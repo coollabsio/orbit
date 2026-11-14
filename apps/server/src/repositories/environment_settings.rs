@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use orbit_platform::{Database, InstanceConfig, Row, S3Config};
+use orbit_platform::{CallsConfig, Database, InstanceConfig, Row, S3Config};
 use sqlx::{Any, Transaction};
 
 use super::instance_settings::{
@@ -31,6 +31,9 @@ pub struct EnvironmentSettings {
     pub sign_in_providers: Vec<SavedSignInProvider>,
     /// `ORBIT_OIDC_*`; its client is in `sign_in_providers`.
     pub oidc: Option<OidcSettings>,
+    /// `ORBIT_CALLS_*`, without the TURN secret: that one is in `calls_turn_secret`.
+    pub calls: CallsConfig,
+    pub calls_turn_secret: Option<Vec<u8>>,
 }
 
 /// The OpenID Connect provider's settings besides its client.
@@ -117,7 +120,18 @@ impl EnvironmentSettings {
                 })
             })
             .transpose()?;
+        let calls_turn_secret = config
+            .calls
+            .turn_secret
+            .as_ref()
+            .map(|secret| seal(secret.expose()))
+            .transpose()?;
         Ok(Self {
+            calls: CallsConfig {
+                turn_secret: None,
+                ..config.calls.clone()
+            },
+            calls_turn_secret,
             registration_open: config.registration_open,
             smtp,
             s3,

@@ -1,0 +1,630 @@
+//! Calls in a conversation: who is in each call, who it rings, and its chat row. A call belongs to one
+//! conversation, so its readers (members; every workspace member for a public channel) get its events on the chat
+//! topic. The unkept signals of a call (rings, a replaced device, WebRTC signals) go out on the `call` topic after
+//! the write ([`CallSignals`]).
+
+use orbit_platform::{Id, Row, TimestampMillis};
+use serde::Serialize;
+use sqlx::AnyConnection;
+use utoipa::ToSchema;
+
+use super::conversations::join_public;
+use super::messages::{CALL_ENDED_BODY, CALL_MISSED_BODY, add_call_row};
+use super::{
+    ChatError, ChatEvent, ChatRepository, ConversationKind, Events, Written, finish, load_access,
+    load_actor, load_message, member_ids, parse_id,
+};
+
+/// How long a DM call rings.
+pub const RING_MILLIS: i64 = 30_000;
+/// A device that sends no heartbeat for this long has left.
+pub const STALE_MILLIS: i64 = 30_000;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct CallRecord {
+    #[schema(value_type = String)]
+    pub id: Id,
+    #[schema(value_type = String)]
+    pub conversation_id: Id,
+    #[schema(value_type = String)]
+    pub started_by: Id,
+    pub started_at: i64,
+    /// `p2p`: the devices send media to each other.
+    pub route: String,
+    /// The devices in the call, in join order.
+    pub participants: Vec<CallParticipantRecord>,
+    /// Who a DM call rang, and what each of them did.
+    pub invites: Vec<CallInviteRecord>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct CallParticipantRecord {
+    #[schema(value_type = String)]
+    pub id: Id,
+    #[schema(value_type = String)]
+    pub user_id: Id,
+    pub joined_at: i64,
+    pub muted: bool,
+    pub deafened: bool,
+    pub camera: bool,
+    pub screen: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct CallInviteRecord {
+    #[schema(value_type = String)]
+    pub user_id: Id,
+    /// `ringing`, `declined`, `missed` or `joined`.
+    pub state: String,
+}
+
+/// The call of a chat row (`MessageRecord.call`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct CallSummary {
+    #[schema(value_type = String)]
+    pub call_id: Id,
+    pub started_at: i64,
+    #[schema(required = true)]
+    pub ended_at: Option<i64>,
+    /// People who were in the call.
+    pub participant_count: i64,
+    /// Nobody answered a call that rang.
+    pub missed: bool,
+}
+
+/// The unkept signals a call write causes, sent after it (topic `call`).
+#[derive(Clone, Debug, Default)]
+pub struct CallSignals {
+    /// A DM call started: it rings these users.
+    pub ring: Option<(Vec<Id>, CallRecord)>,
+    /// `(user, call)`: the user's devices stop ringing.
+    pub ring_stop: Vec<(Id, Id)>,
+    /// `(user, call, participant)`: another device of the user took its place.
+    pub replaced: Vec<(Id, Id, Id)>,
+}
+
+#[derive(Clone, Debug)]
+pub struct CallJoined {
+    pub call: CallRecord,
+    pub participant_id: Id,
+    pub signals: CallSignals,
+}
+
+/// A change of a device's state; `None` keeps it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CallFlags {
+    pub muted: Option<bool>,
+    pub deafened: Option<bool>,
+    pub camera: Option<bool>,
+    pub screen: Option<bool>,
+}
+
+/// One `calls` row.
+#[derive(Clone, Debug)]
+pub(super) struct CallRow {
+    pub(super) id: Id,
+    pub(super) workspace_id: Id,
+    pub(super) conversation_id: Id,
+    pub(super) started_by: Id,
+    pub(super) ended_at: Option<i64>,
+}
+
+impl ChatRepository {
+    /// Starts the call of a conversation, or joins its open call, from one device. A public channel that the caller
+    /// is not in is joined first. The caller's device in another call (or another of its devices) leaves.
+    pub async fn join_call(
+        &self,
+        workspace_id: Id,
+        actor_id: Id,
+        conversation_id: Id,
+        device_id: &str,
+        limit: u8,
+        now: TimestampMillis,
+    ) -> Result<Written<CallJoined>, ChatError> {
+        let device_id = device_id.trim();
+        if device_id.is_empty() || device_id.chars().count() > 64 {
+            return Err(ChatError::Invalid { field: "device_id" });
+        }
+        let mut tx = self.database.immediate_transaction().await?;
+        let access = load_access(&mut tx, workspace_id, actor_id, conversation_id).await?;
+        access.require_open()?;
+        let mut events = Events::default();
+        if access.member.is_none() {
+            join_public(&mut tx, workspace_id, actor_id, conversation_id, now, &mut events).await?;
+        }
+        let mut signals = CallSignals::default();
+        let open = open_call_id(&mut tx, conversation_id).await?;
+        if let Some((participant_id, call_id, device)) = current_device(&mut tx, actor_id).await? {
+            if Some(call_id) == open && device == device_id {
+                touch(&mut tx, participant_id, now).await?;
+                let call = call_record(&mut tx, call_id).await?;
+                return finish(
+                    tx,
+                    events,
+                    CallJoined {
+                        call,
+                        participant_id,
+                        signals,
+                    },
+                )
+                .await;
+            }
+            // Another device in the same call only hands over: the call goes on.
+            let settle = Some(call_id) != open;
+            leave_device(&mut tx, call_id, participant_id, now, settle, &mut events, &mut signals)
+                .await?;
+            signals.replaced.push((actor_id, call_id, participant_id));
+        }
+        let (call_id, ringing) = match open {
+            Some(call_id) => (call_id, Vec::new()),
+            None => {
+                start_call(
+                    &mut tx,
+                    workspace_id,
+                    conversation_id,
+                    access.conversation.kind,
+                    actor_id,
+                    now,
+                    &mut events,
+                )
+                .await?
+            }
+        };
+        let open_devices: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM call_participants WHERE call_id = $1 AND left_at IS NULL",
+        )
+        .bind(call_id.to_string())
+        .fetch_one(&mut *tx)
+        .await?;
+        if open_devices >= i64::from(limit) {
+            return Err(ChatError::Conflict("The call is full."));
+        }
+        let participant_id = Id::new_v7();
+        sqlx::query(
+            "INSERT INTO call_participants (id, call_id, user_id, device_id, joined_at, last_seen_at) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(participant_id.to_string())
+        .bind(call_id.to_string())
+        .bind(actor_id.to_string())
+        .bind(device_id)
+        .bind(now.as_millis())
+        .bind(now.as_millis())
+        .execute(&mut *tx)
+        .await?;
+        let answered = sqlx::query(
+            "UPDATE call_invites SET state = 'joined' WHERE call_id = $1 AND user_id = $2 AND state <> 'joined'",
+        )
+        .bind(call_id.to_string())
+        .bind(actor_id.to_string())
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if answered > 0 {
+            signals.ring_stop.push((actor_id, call_id));
+        }
+        let call = call_record(&mut tx, call_id).await?;
+        if !ringing.is_empty() {
+            signals.ring = Some((ringing, call.clone()));
+        }
+        events.conversation(conversation_id, ChatEvent::CallUpdated { call: call.clone() });
+        finish(
+            tx,
+            events,
+            CallJoined {
+                call,
+                participant_id,
+                signals,
+            },
+        )
+        .await
+    }
+
+    /// The device leaves its call; the call ends when nobody is left. Leaving twice changes nothing.
+    pub async fn leave_call(
+        &self,
+        workspace_id: Id,
+        actor_id: Id,
+        call_id: Id,
+        participant_id: Id,
+        now: TimestampMillis,
+    ) -> Result<Written<CallSignals>, ChatError> {
+        let mut tx = self.database.immediate_transaction().await?;
+        load_actor(&mut tx, workspace_id, actor_id).await?;
+        let call = load_call(&mut tx, workspace_id, call_id).await?;
+        let mut events = Events::default();
+        let mut signals = CallSignals::default();
+        if own_open_device(&mut tx, call.id, participant_id, actor_id).await? {
+            leave_device(&mut tx, call.id, participant_id, now, true, &mut events, &mut signals)
+                .await?;
+        }
+        finish(tx, events, signals).await
+    }
+
+    /// Mute, deafen, camera and screen of the caller's device.
+    pub async fn set_call_flags(
+        &self,
+        workspace_id: Id,
+        actor_id: Id,
+        call_id: Id,
+        participant_id: Id,
+        flags: CallFlags,
+    ) -> Result<Written<()>, ChatError> {
+        let mut tx = self.database.immediate_transaction().await?;
+        load_actor(&mut tx, workspace_id, actor_id).await?;
+        let call = load_call(&mut tx, workspace_id, call_id).await?;
+        if !own_open_device(&mut tx, call.id, participant_id, actor_id).await? {
+            return Err(ChatError::NotFound);
+        }
+        let flag = |value: Option<bool>| value.map(i64::from);
+        sqlx::query(
+            "UPDATE call_participants SET muted = COALESCE($1, muted), deafened = COALESCE($2, deafened), \
+             camera = COALESCE($3, camera), screen = COALESCE($4, screen) WHERE id = $5",
+        )
+        .bind(flag(flags.muted))
+        .bind(flag(flags.deafened))
+        .bind(flag(flags.camera))
+        .bind(flag(flags.screen))
+        .bind(participant_id.to_string())
+        .execute(&mut *tx)
+        .await?;
+        let record = call_record(&mut tx, call.id).await?;
+        let mut events = Events::default();
+        events.conversation(call.conversation_id, ChatEvent::CallUpdated { call: record });
+        finish(tx, events, ()).await
+    }
+
+    /// The device is still there. `NotFound` when it is no longer in the call (it dropped out, or another device
+    /// replaced it).
+    pub async fn call_heartbeat(
+        &self,
+        workspace_id: Id,
+        actor_id: Id,
+        call_id: Id,
+        participant_id: Id,
+        now: TimestampMillis,
+    ) -> Result<(), ChatError> {
+        let touched = sqlx::query(
+            "UPDATE call_participants SET last_seen_at = $1 WHERE id = $2 AND call_id = $3 AND user_id = $4 \
+             AND left_at IS NULL AND call_id IN (SELECT id FROM calls WHERE workspace_id = $5)",
+        )
+        .bind(now.as_millis())
+        .bind(participant_id.to_string())
+        .bind(call_id.to_string())
+        .bind(actor_id.to_string())
+        .bind(workspace_id.to_string())
+        .execute(self.database.pool())
+        .await?
+        .rows_affected();
+        if touched == 0 {
+            return Err(ChatError::NotFound);
+        }
+        Ok(())
+    }
+
+    /// The open calls in the caller's conversations.
+    pub async fn open_calls(
+        &self,
+        workspace_id: Id,
+        actor_id: Id,
+    ) -> Result<Vec<CallRecord>, ChatError> {
+        let mut conn = self.database.pool().acquire().await?;
+        load_actor(&mut conn, workspace_id, actor_id).await?;
+        let ids: Vec<String> = sqlx::query_scalar(
+            "SELECT c.id FROM calls c JOIN chat_members m ON m.conversation_id = c.conversation_id \
+             AND m.user_id = $2 WHERE c.workspace_id = $1 AND c.ended_at IS NULL ORDER BY c.started_at, c.id",
+        )
+        .bind(workspace_id.to_string())
+        .bind(actor_id.to_string())
+        .fetch_all(&mut *conn)
+        .await?;
+        let mut calls = Vec::with_capacity(ids.len());
+        for id in ids {
+            calls.push(call_record(&mut conn, parse_id(id)?).await?);
+        }
+        Ok(calls)
+    }
+}
+
+/// A new call in a conversation, with its chat row. A DM call rings its other members: they are returned.
+async fn start_call(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    conversation_id: Id,
+    kind: ConversationKind,
+    actor_id: Id,
+    now: TimestampMillis,
+    events: &mut Events,
+) -> Result<(Id, Vec<Id>), ChatError> {
+    let call_id = Id::new_v7();
+    let rings = kind == ConversationKind::Dm;
+    sqlx::query(
+        "INSERT INTO calls (id, workspace_id, conversation_id, started_by, started_at, ring_until) \
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(call_id.to_string())
+    .bind(workspace_id.to_string())
+    .bind(conversation_id.to_string())
+    .bind(actor_id.to_string())
+    .bind(now.as_millis())
+    .bind(rings.then(|| now.as_millis() + RING_MILLIS))
+    .execute(&mut *conn)
+    .await?;
+    let mut ringing = Vec::new();
+    if rings {
+        for user_id in member_ids(&mut *conn, conversation_id).await? {
+            if user_id == actor_id {
+                continue;
+            }
+            sqlx::query("INSERT INTO call_invites (call_id, user_id, state) VALUES ($1, $2, 'ringing')")
+                .bind(call_id.to_string())
+                .bind(user_id.to_string())
+                .execute(&mut *conn)
+                .await?;
+            ringing.push(user_id);
+        }
+    }
+    let row = add_call_row(conn, conversation_id, actor_id, call_id, now).await?;
+    events.conversation(conversation_id, ChatEvent::MessageCreated { message: row });
+    events.counted = Some(conversation_id);
+    Ok((call_id, ringing))
+}
+
+/// The device leaves. With `settle`, the call ends when nobody is left in it, and changes for its readers
+/// otherwise.
+pub(super) async fn leave_device(
+    conn: &mut AnyConnection,
+    call_id: Id,
+    participant_id: Id,
+    now: TimestampMillis,
+    settle: bool,
+    events: &mut Events,
+    signals: &mut CallSignals,
+) -> Result<(), ChatError> {
+    sqlx::query("UPDATE call_participants SET left_at = $1 WHERE id = $2 AND left_at IS NULL")
+        .bind(now.as_millis())
+        .bind(participant_id.to_string())
+        .execute(&mut *conn)
+        .await?;
+    if settle {
+        settle_call(conn, call_id, now, events, signals).await?;
+    }
+    Ok(())
+}
+
+/// After a device left or a ring ended: the call ends when nobody is in it, or when only its caller waits and
+/// nobody it rang can still answer. Otherwise its readers get its new state.
+pub(super) async fn settle_call(
+    conn: &mut AnyConnection,
+    call_id: Id,
+    now: TimestampMillis,
+    events: &mut Events,
+    signals: &mut CallSignals,
+) -> Result<(), ChatError> {
+    let call = call_row(conn, call_id).await?;
+    if call.ended_at.is_some() {
+        return Ok(());
+    }
+    let record = call_record(conn, call_id).await?;
+    let only_caller = record
+        .participants
+        .iter()
+        .all(|participant| participant.user_id == call.started_by);
+    let unanswered = !record.invites.is_empty()
+        && record.invites.iter().all(|invite| invite.state != "ringing" && invite.state != "joined");
+    if record.participants.is_empty() || (only_caller && unanswered) {
+        return end_call(conn, &call, now, events, signals).await;
+    }
+    events.conversation(call.conversation_id, ChatEvent::CallUpdated { call: record });
+    Ok(())
+}
+
+/// Ends a call: every device leaves, rings stop, and its chat row shows how it went.
+pub(super) async fn end_call(
+    conn: &mut AnyConnection,
+    call: &CallRow,
+    now: TimestampMillis,
+    events: &mut Events,
+    signals: &mut CallSignals,
+) -> Result<(), ChatError> {
+    let id = call.id.to_string();
+    let ringing: Vec<String> =
+        sqlx::query_scalar("SELECT user_id FROM call_invites WHERE call_id = $1 AND state = 'ringing'")
+            .bind(&id)
+            .fetch_all(&mut *conn)
+            .await?;
+    for user_id in ringing {
+        signals.ring_stop.push((parse_id(user_id)?, call.id));
+    }
+    sqlx::query("UPDATE call_invites SET state = 'missed' WHERE call_id = $1 AND state = 'ringing'")
+        .bind(&id)
+        .execute(&mut *conn)
+        .await?;
+    let invited: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM call_invites WHERE call_id = $1")
+        .bind(&id)
+        .fetch_one(&mut *conn)
+        .await?;
+    let others: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM call_participants WHERE call_id = $1 AND user_id <> $2",
+    )
+    .bind(&id)
+    .bind(call.started_by.to_string())
+    .fetch_one(&mut *conn)
+    .await?;
+    let missed = invited > 0 && others == 0;
+    sqlx::query("UPDATE call_participants SET left_at = $1 WHERE call_id = $2 AND left_at IS NULL")
+        .bind(now.as_millis())
+        .bind(&id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("UPDATE calls SET ended_at = $1, ring_until = NULL, missed = $2 WHERE id = $3")
+        .bind(now.as_millis())
+        .bind(i64::from(missed))
+        .bind(&id)
+        .execute(&mut *conn)
+        .await?;
+    let message_id: Option<String> =
+        sqlx::query_scalar("SELECT id FROM chat_messages WHERE call_id = $1")
+            .bind(&id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if let Some(message_id) = message_id {
+        sqlx::query("UPDATE chat_messages SET body = $1 WHERE id = $2")
+            .bind(if missed { CALL_MISSED_BODY } else { CALL_ENDED_BODY })
+            .bind(&message_id)
+            .execute(&mut *conn)
+            .await?;
+        if let Some(message) = load_message(conn, parse_id(message_id)?).await? {
+            events.conversation(call.conversation_id, ChatEvent::MessageUpdated { message });
+        }
+    }
+    events.conversation(
+        call.conversation_id,
+        ChatEvent::CallEnded {
+            call_id: call.id,
+            conversation_id: call.conversation_id,
+        },
+    );
+    Ok(())
+}
+
+/// The open call of a conversation.
+async fn open_call_id(conn: &mut AnyConnection, conversation_id: Id) -> Result<Option<Id>, ChatError> {
+    sqlx::query_scalar::<_, String>("SELECT id FROM calls WHERE conversation_id = $1 AND ended_at IS NULL")
+        .bind(conversation_id.to_string())
+        .fetch_optional(&mut *conn)
+        .await?
+        .map(parse_id)
+        .transpose()
+}
+
+/// The caller's device in a call: `(participant, call, device)`.
+async fn current_device(
+    conn: &mut AnyConnection,
+    user_id: Id,
+) -> Result<Option<(Id, Id, String)>, ChatError> {
+    let row = sqlx::query(
+        "SELECT id, call_id, device_id FROM call_participants WHERE user_id = $1 AND left_at IS NULL",
+    )
+    .bind(user_id.to_string())
+    .fetch_optional(&mut *conn)
+    .await?;
+    row.map(|row| {
+        Ok((
+            parse_id(row.get("id"))?,
+            parse_id(row.get("call_id"))?,
+            row.get::<String, _>("device_id"),
+        ))
+    })
+    .transpose()
+}
+
+async fn touch(conn: &mut AnyConnection, participant_id: Id, now: TimestampMillis) -> Result<(), ChatError> {
+    sqlx::query("UPDATE call_participants SET last_seen_at = $1 WHERE id = $2")
+        .bind(now.as_millis())
+        .bind(participant_id.to_string())
+        .execute(&mut *conn)
+        .await?;
+    Ok(())
+}
+
+/// The device is the caller's, in the call, and has not left.
+pub(super) async fn own_open_device(
+    conn: &mut AnyConnection,
+    call_id: Id,
+    participant_id: Id,
+    user_id: Id,
+) -> Result<bool, ChatError> {
+    let found: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM call_participants WHERE id = $1 AND call_id = $2 AND user_id = $3 AND left_at IS NULL",
+    )
+    .bind(participant_id.to_string())
+    .bind(call_id.to_string())
+    .bind(user_id.to_string())
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(found.is_some())
+}
+
+/// A call of the workspace whose conversation the caller can read.
+pub(super) async fn load_call(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    call_id: Id,
+) -> Result<CallRow, ChatError> {
+    let call = call_row(conn, call_id).await?;
+    if call.workspace_id != workspace_id {
+        return Err(ChatError::NotFound);
+    }
+    Ok(call)
+}
+
+async fn call_row(conn: &mut AnyConnection, call_id: Id) -> Result<CallRow, ChatError> {
+    let row = sqlx::query(
+        "SELECT id, workspace_id, conversation_id, started_by, ended_at FROM calls WHERE id = $1",
+    )
+    .bind(call_id.to_string())
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or(ChatError::NotFound)?;
+    Ok(CallRow {
+        id: parse_id(row.get("id"))?,
+        workspace_id: parse_id(row.get("workspace_id"))?,
+        conversation_id: parse_id(row.get("conversation_id"))?,
+        started_by: parse_id(row.get("started_by"))?,
+        ended_at: row.get("ended_at"),
+    })
+}
+
+pub(super) async fn call_record(conn: &mut AnyConnection, call_id: Id) -> Result<CallRecord, ChatError> {
+    let row = sqlx::query(
+        "SELECT id, conversation_id, started_by, started_at, route FROM calls WHERE id = $1",
+    )
+    .bind(call_id.to_string())
+    .fetch_optional(&mut *conn)
+    .await?
+    .ok_or(ChatError::NotFound)?;
+    let participants = sqlx::query(
+        "SELECT id, user_id, joined_at, muted, deafened, camera, screen FROM call_participants \
+         WHERE call_id = $1 AND left_at IS NULL ORDER BY joined_at, id",
+    )
+    .bind(call_id.to_string())
+    .fetch_all(&mut *conn)
+    .await?
+    .iter()
+    .map(|row| {
+        Ok(CallParticipantRecord {
+            id: parse_id(row.get("id"))?,
+            user_id: parse_id(row.get("user_id"))?,
+            joined_at: row.get("joined_at"),
+            muted: row.get::<i64, _>("muted") == 1,
+            deafened: row.get::<i64, _>("deafened") == 1,
+            camera: row.get::<i64, _>("camera") == 1,
+            screen: row.get::<i64, _>("screen") == 1,
+        })
+    })
+    .collect::<Result<Vec<_>, ChatError>>()?;
+    let invites = sqlx::query(
+        "SELECT user_id, state FROM call_invites WHERE call_id = $1 ORDER BY user_id",
+    )
+    .bind(call_id.to_string())
+    .fetch_all(&mut *conn)
+    .await?
+    .iter()
+    .map(|row| {
+        Ok(CallInviteRecord {
+            user_id: parse_id(row.get("user_id"))?,
+            state: row.get("state"),
+        })
+    })
+    .collect::<Result<Vec<_>, ChatError>>()?;
+    Ok(CallRecord {
+        id: parse_id(row.get("id"))?,
+        conversation_id: parse_id(row.get("conversation_id"))?,
+        started_by: parse_id(row.get("started_by"))?,
+        started_at: row.get("started_at"),
+        route: row.get("route"),
+        participants,
+        invites,
+    })
+}

@@ -12,6 +12,7 @@
 //! and for the live socket.
 
 mod blocks;
+mod calls;
 mod conversations;
 mod emoji;
 mod files;
@@ -37,6 +38,10 @@ use super::membership;
 use crate::live::NewEvent;
 pub use crate::live::Recipients;
 
+pub use calls::{
+    CallFlags, CallInviteRecord, CallJoined, CallParticipantRecord, CallRecord, CallSignals, CallSummary,
+    RING_MILLIS, STALE_MILLIS,
+};
 pub use blocks::{BlocksError, MessageBlock, check_message_blocks, parse_blocks};
 pub use conversations::{
     ChannelCreate, ChannelUpdate, MAX_GUEST_CHANNELS, join_invited_channels, require_guest_channels,
@@ -389,6 +394,10 @@ pub struct MessageRecord {
     /// Only integrations post them.
     #[schema(required = true)]
     pub blocks: Option<Vec<MessageBlock>>,
+    /// Set on the chat row of a call: it shows as a call row ("started a call", "Missed call"), and nobody can
+    /// edit it.
+    #[schema(required = true)]
+    pub call: Option<CallSummary>,
     #[serde(skip)]
     pub(crate) last_reply_id: Option<Id>,
 }
@@ -512,6 +521,16 @@ pub enum ChatEvent {
     /// An integration's reply that only this member sees, live; it is not stored.
     #[serde(rename = "message.ephemeral")]
     MessageEphemeral { message: MessageRecord },
+    /// A call started, or someone joined, left, muted, or turned a camera or screen share on or off.
+    #[serde(rename = "call.updated")]
+    CallUpdated { call: CallRecord },
+    #[serde(rename = "call.ended")]
+    CallEnded {
+        #[schema(value_type = String)]
+        call_id: Id,
+        #[schema(value_type = String)]
+        conversation_id: Id,
+    },
 }
 
 /// Who an event is for, as the write that made it sees it.
@@ -572,6 +591,18 @@ pub struct Written<T> {
 }
 
 impl<T> Written<T> {
+    /// The same write with another value.
+    #[must_use]
+    pub fn map<U>(self, change: impl FnOnce(T) -> U) -> Written<U> {
+        Written {
+            value: change(self.value),
+            events: self.events,
+            counted: self.counted,
+            replied: self.replied,
+            inbox: self.inbox,
+        }
+    }
+
     /// The events the caller itself sees. Only managers write workspace-wide events (emoji,
     /// stickers, categories) and guests only write in their own conversations, so the caller
     /// counts as a member here.
@@ -1079,8 +1110,12 @@ const MESSAGE_SELECT: &str = "SELECT m.id, m.conversation_id, m.thread_root_id, 
      CAST(CASE WHEN wh.request_url IS NOT NULL AND wh.revoked_at IS NULL THEN 1 ELSE 0 END AS BIGINT) \
      AS bot_interactive, \
      m.blocks, \
-     m.sticker_id, s.workspace_id AS sticker_workspace_id, s.name AS sticker_name \
+     m.sticker_id, s.workspace_id AS sticker_workspace_id, s.name AS sticker_name, \
+     m.call_id, cl.started_at AS call_started_at, cl.ended_at AS call_ended_at, cl.missed AS call_missed, \
+     CAST((SELECT COUNT(DISTINCT cp.user_id) FROM call_participants cp WHERE cp.call_id = m.call_id) AS BIGINT) \
+     AS call_people \
      FROM chat_messages m LEFT JOIN chat_messages l ON l.id = m.last_reply_id \
+     LEFT JOIN calls cl ON cl.id = m.call_id \
      LEFT JOIN chat_messages q ON q.id = m.reply_to_id AND q.deleted_at IS NULL \
      LEFT JOIN custom_stickers s ON s.id = m.sticker_id \
      LEFT JOIN chat_webhooks wh ON wh.id = m.webhook_id";
@@ -1203,6 +1238,16 @@ fn message_from_row(row: &AnyRow) -> Result<MessageRecord, ChatError> {
         sticker,
         bot,
         blocks,
+        call: match parse_optional_id(row.get("call_id"))? {
+            Some(call_id) => Some(CallSummary {
+                call_id,
+                started_at: row.get::<Option<i64>, _>("call_started_at").unwrap_or_default(),
+                ended_at: row.get("call_ended_at"),
+                participant_count: row.get::<Option<i64>, _>("call_people").unwrap_or_default(),
+                missed: row.get::<Option<i64>, _>("call_missed") == Some(1),
+            }),
+            None => None,
+        },
         last_reply_id: parse_optional_id(row.get("last_reply_id"))?,
     })
 }

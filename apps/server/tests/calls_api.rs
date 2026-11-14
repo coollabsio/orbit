@@ -1,0 +1,799 @@
+//! Voice and video calls over the real server (App + TCP listener): settings, start and join, ringing, the live
+//! call events and the signals between devices.
+
+use std::time::Duration;
+
+use futures_util::StreamExt;
+use orbit_platform::{
+    AuthenticatedUser, Config, EnvironmentMode, Id, PasswordService, TimestampMillis,
+};
+use orbit_server::app::App;
+use orbit_server::calls::settings::{self, CallSettingsError, CallSettingsInput, TurnMode};
+use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::HeaderValue;
+use tokio_tungstenite::tungstenite::Message as Ws;
+use tokio_util::sync::CancellationToken;
+
+const COOKIE: &str = "orbit_session_dev";
+
+type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+struct Server {
+    base: String,
+    database: orbit_platform::Database,
+    shutdown: CancellationToken,
+    task: tokio::task::JoinHandle<()>,
+    http: reqwest::Client,
+    workspace: String,
+    _root: TempDir,
+}
+
+struct User {
+    id: Id,
+    token: String,
+}
+
+impl Server {
+    /// A server with one workspace; returns it with the workspace's owner.
+    async fn start() -> (Self, User) {
+        Self::start_with(|_| {}).await
+    }
+
+    /// As [`Self::start`], with a changed config (the `ORBIT_*` variables are in `config.instance`).
+    async fn start_with(change: impl FnOnce(&mut Config)) -> (Self, User) {
+        let root = tempfile::tempdir().unwrap();
+        let mut config = Config {
+            environment: EnvironmentMode::Development,
+            app_key: Some(orbit_platform::AppKey::new([1; 32])),
+            ..Config::default()
+        };
+        config.data.database = root.path().join("data/orbit.sqlite");
+        config.data.attachments = root.path().join("data/attachments");
+        config.data.backups = root.path().join("backups");
+        config.rate_limits.general_per_minute = 100_000;
+        change(&mut config);
+        let app = App::build(config).await.unwrap();
+        let database = app.database().clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let shutdown = CancellationToken::new();
+        let token = shutdown.clone();
+        let task = tokio::spawn(async move {
+            app.serve(listener, token).await.unwrap();
+        });
+        let mut server = Self {
+            base,
+            database,
+            shutdown,
+            task,
+            http: reqwest::Client::new(),
+            workspace: String::new(),
+            _root: root,
+        };
+        let owner = server.setup().await;
+        (server, owner)
+    }
+
+    /// Completes the setup: one workspace and its owner.
+    async fn setup(&mut self) -> User {
+        let identity = IdentityRepository::new(self.database.clone());
+        let now = TimestampMillis::now();
+        identity
+            .store_setup_token(
+                "calls-setup",
+                TimestampMillis::from_millis(now.as_millis() + 60_000),
+            )
+            .await
+            .unwrap();
+        let setup = identity
+            .complete_setup(
+                SetupRequest {
+                    token: "calls-setup".to_owned(),
+                    email: "owner@example.com".to_owned(),
+                    display_name: "Owner".to_owned(),
+                    password_hash: PasswordService::default()
+                        .hash("correct horse battery")
+                        .unwrap(),
+                    workspace_name: "Orbit".to_owned(),
+                    project_name: "General".to_owned(),
+                },
+                now,
+            )
+            .await
+            .unwrap();
+        self.workspace = setup.workspace_id.to_string();
+        User {
+            id: setup.user_id,
+            token: setup.session.token.clone(),
+        }
+    }
+
+    async fn stop(self) {
+        self.shutdown.cancel();
+        self.task.await.unwrap();
+    }
+
+    /// A user with a session; a member of the workspace if `member`.
+    async fn user(&self, name: &str, member: bool) -> User {
+        let id = Id::new_v7();
+        let now = TimestampMillis::now();
+        let email = format!("{name}@example.com");
+        sqlx::query(
+            "INSERT INTO users (id, email, normalized_email, display_name, password_hash, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, 'unused', $5, $6)",
+        )
+        .bind(id.to_string())
+        .bind(&email)
+        .bind(&email)
+        .bind(name)
+        .bind(now.as_millis())
+        .bind(now.as_millis())
+        .execute(self.database.pool())
+        .await
+        .unwrap();
+        if member {
+            sqlx::query(
+                "INSERT INTO memberships (id, workspace_id, user_id, role, version, created_at, updated_at) \
+                 VALUES ($1, $2, $3, 'member', 0, $4, $5)",
+            )
+            .bind(Id::new_v7().to_string())
+            .bind(&self.workspace)
+            .bind(id.to_string())
+            .bind(now.as_millis())
+            .bind(now.as_millis())
+            .execute(self.database.pool())
+            .await
+            .unwrap();
+        }
+        let session = IdentityRepository::new(self.database.clone())
+            .create_session(
+                &AuthenticatedUser {
+                    id,
+                    email,
+                    display_name: name.to_owned(),
+                },
+                now,
+            )
+            .await
+            .unwrap();
+        User {
+            id,
+            token: session.token,
+        }
+    }
+
+    /// A chat API call: its status and JSON body (`null` when there is none).
+    async fn request(
+        &self,
+        user: &User,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> (u16, Value) {
+        let mut request = self
+            .http
+            .request(
+                method.parse().unwrap(),
+                format!(
+                    "{}/api/v1/workspaces/{}/chat{path}",
+                    self.base, self.workspace
+                ),
+            )
+            .header("origin", &self.base)
+            .header("cookie", format!("{COOKIE}={}", user.token));
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        let response = request.send().await.unwrap();
+        let status = response.status().as_u16();
+        let text = response.text().await.unwrap();
+        let value = if text.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text).unwrap_or(Value::String(text))
+        };
+        (status, value)
+    }
+
+    /// A chat API call that must succeed.
+    async fn chat(&self, user: &User, method: &str, path: &str, body: Option<Value>) -> Value {
+        let (status, value) = self.request(user, method, path, body).await;
+        assert!((200..300).contains(&status), "{method} {path}: {status} {value}");
+        value
+    }
+
+    async fn general(&self, user: &User) -> String {
+        let conversations = self.chat(user, "GET", "/conversations", None).await;
+        conversations[0]["id"].as_str().unwrap().to_owned()
+    }
+
+    /// Opens the live socket of `user`, past its `hello` and first `resync`.
+    async fn client(&self, user: &User) -> Socket {
+        let url = format!(
+            "{}/api/v1/workspaces/{}/live",
+            self.base.replacen("http", "ws", 1),
+            self.workspace
+        );
+        let mut request = url.into_client_request().unwrap();
+        request
+            .headers_mut()
+            .insert("origin", HeaderValue::from_str(&self.base).unwrap());
+        request.headers_mut().insert(
+            "cookie",
+            HeaderValue::from_str(&format!("{COOKIE}={}", user.token)).unwrap(),
+        );
+        let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
+        assert_eq!(next(&mut socket).await.unwrap()["type"], "hello");
+        assert_eq!(next(&mut socket).await.unwrap()["type"], "resync");
+        socket
+    }
+}
+
+/// The next JSON frame, or `None` when nothing comes for a moment.
+async fn next(socket: &mut Socket) -> Option<Value> {
+    loop {
+        let message = tokio::time::timeout(Duration::from_millis(400), socket.next())
+            .await
+            .ok()??
+            .ok()?;
+        if let Ws::Text(text) = message {
+            let value: Value = serde_json::from_str(&text).unwrap();
+            if value["type"] != "ping" {
+                return Some(value);
+            }
+        }
+    }
+}
+
+/// The `call` frames that wait, as their events.
+async fn call_frames(socket: &mut Socket) -> Vec<Value> {
+    let mut seen = Vec::new();
+    while let Some(frame) = next(socket).await {
+        if frame["topic"] == "call" {
+            seen.push(frame["event"].clone());
+        }
+    }
+    seen
+}
+
+#[tokio::test]
+async fn call_settings_defaults_and_env_override() {
+    let (server, owner) = Server::start().await;
+    let saved = settings::load(&server.database).await.unwrap();
+    assert!(saved.enabled);
+    assert_eq!(saved.p2p_limit, 4);
+    assert_eq!(saved.turn_mode, TurnMode::Builtin);
+    assert_eq!(
+        (saved.camera_max_kbps, saved.screen_max_height, saved.screen_max_fps),
+        (2500, 1440, 30)
+    );
+    assert_eq!(saved.turn_port, 3478);
+    assert_eq!(saved.relay_ports, 49160..=49359);
+    assert!(!saved.allow_private);
+    assert!(saved.locked.is_empty());
+
+    let now = TimestampMillis::now();
+    settings::save(
+        &server.database,
+        &[1; 32],
+        owner.id,
+        CallSettingsInput {
+            p2p_limit: Some(5),
+            camera_max_kbps: Some(1800),
+            ..CallSettingsInput::default()
+        },
+        "calls-test",
+        now,
+    )
+    .await
+    .unwrap();
+    let changed = settings::load(&server.database).await.unwrap();
+    assert_eq!((changed.p2p_limit, changed.camera_max_kbps), (5, 1800));
+    for input in [
+        CallSettingsInput {
+            p2p_limit: Some(7),
+            ..CallSettingsInput::default()
+        },
+        CallSettingsInput {
+            turn_mode: Some(TurnMode::External),
+            ..CallSettingsInput::default()
+        },
+    ] {
+        let error = settings::save(&server.database, &[1; 32], owner.id, input, "calls-test", now)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, CallSettingsError::Invalid(_)), "{error:?}");
+    }
+    server.stop().await;
+
+    let (server, owner) = Server::start_with(|config| {
+        config.instance.calls.p2p_limit = Some(3);
+    })
+    .await;
+    let locked = settings::load(&server.database).await.unwrap();
+    assert_eq!(locked.p2p_limit, 3);
+    assert!(locked.locked.contains(&"p2p_limit"));
+    let error = settings::save(
+        &server.database,
+        &[1; 32],
+        owner.id,
+        CallSettingsInput {
+            p2p_limit: Some(2),
+            ..CallSettingsInput::default()
+        },
+        "calls-test",
+        TimestampMillis::now(),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(error, CallSettingsError::Locked("p2p_limit")), "{error:?}");
+    server.stop().await;
+}
+
+impl Server {
+    /// Starts or joins the call of `conversation` from `device`: the `CallJoinView`.
+    async fn join(&self, user: &User, conversation: &str, device: &str) -> Value {
+        self.chat(
+            user,
+            "POST",
+            &format!("/conversations/{conversation}/call"),
+            Some(json!({ "device_id": device, "video": false })),
+        )
+        .await["result"]
+            .clone()
+    }
+
+    async fn try_join(&self, user: &User, conversation: &str, device: &str) -> (u16, Value) {
+        self.request(
+            user,
+            "POST",
+            &format!("/conversations/{conversation}/call"),
+            Some(json!({ "device_id": device, "video": false })),
+        )
+        .await
+    }
+
+    async fn leave(&self, user: &User, joined: &Value) {
+        let call = joined["call"]["id"].as_str().unwrap();
+        self.chat(
+            user,
+            "POST",
+            &format!("/calls/{call}/leave"),
+            Some(json!({ "participant_id": joined["participant_id"] })),
+        )
+        .await;
+    }
+
+    async fn channel(&self, user: &User, name: &str, kind: &str, members: &[&User]) -> String {
+        let ids: Vec<String> = members.iter().map(|member| member.id.to_string()).collect();
+        let written = self
+            .chat(
+                user,
+                "POST",
+                "/conversations",
+                Some(json!({ "name": name, "kind": kind, "member_ids": ids })),
+            )
+            .await;
+        written["result"]["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn dm(&self, user: &User, others: &[&User]) -> String {
+        let ids: Vec<String> = others.iter().map(|other| other.id.to_string()).collect();
+        let written = self
+            .chat(user, "POST", "/dms", Some(json!({ "user_ids": ids })))
+            .await;
+        written["result"]["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn calls(&self, user: &User) -> Vec<Value> {
+        self.chat(user, "GET", "/calls", None)
+            .await
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+}
+
+/// The `chat` events about calls that wait on `socket`.
+async fn call_events(socket: &mut Socket) -> Vec<Value> {
+    let mut seen = Vec::new();
+    while let Some(frame) = next(socket).await {
+        let kind = frame["event"]["type"].as_str().unwrap_or_default();
+        if kind.starts_with("call.") {
+            seen.push(frame["event"].clone());
+        }
+    }
+    seen
+}
+
+fn participants(call: &Value) -> Vec<String> {
+    call["participants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|participant| participant["user_id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn start_and_join_channel_call() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let general = server.general(&owner).await;
+    server.chat(&bea, "POST", &format!("/conversations/{general}/join"), None).await;
+    let mut bea_socket = server.client(&bea).await;
+
+    let started = server.join(&owner, &general, "owner-tab").await;
+    assert_eq!(started["call"]["conversation_id"], general);
+    assert_eq!(participants(&started["call"]), [owner.id.to_string()]);
+    assert!(started["participant_id"].is_string());
+    assert_eq!(started["limits"]["p2p_limit"], 4);
+    let events = call_events(&mut bea_socket).await;
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0]["type"], "call.updated");
+    assert_eq!(participants(&events[0]["call"]), [owner.id.to_string()]);
+
+    let joined = server.join(&bea, &general, "bea-tab").await;
+    assert_eq!(joined["call"]["id"], started["call"]["id"]);
+    assert_eq!(
+        participants(&joined["call"]),
+        [owner.id.to_string(), bea.id.to_string()]
+    );
+    let listed = server.calls(&owner).await;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(participants(&listed[0]).len(), 2);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn simultaneous_start_gives_one_call() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    let (first, second) = tokio::join!(
+        server.join(&owner, &dm, "owner-tab"),
+        server.join(&bea, &dm, "bea-tab")
+    );
+    assert_eq!(first["call"]["id"], second["call"]["id"]);
+    let listed = server.calls(&owner).await;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(participants(&listed[0]).len(), 2);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn second_device_replaces_first() {
+    let (server, owner) = Server::start().await;
+    let general = server.general(&owner).await;
+    let mut socket = server.client(&owner).await;
+    let laptop = server.join(&owner, &general, "laptop").await;
+    let _ = next_call_signals(&mut socket).await;
+    let phone = server.join(&owner, &general, "phone").await;
+    assert_eq!(phone["call"]["id"], laptop["call"]["id"]);
+    assert_ne!(phone["participant_id"], laptop["participant_id"]);
+    assert_eq!(participants(&phone["call"]), [owner.id.to_string()]);
+    let signals = next_call_signals(&mut socket).await;
+    assert!(
+        signals.iter().any(|signal| signal["type"] == "call.replaced"
+            && signal["participant_id"] == laptop["participant_id"]),
+        "{signals:?}"
+    );
+    // The same device joining again is the same participant.
+    let again = server.join(&owner, &general, "phone").await;
+    assert_eq!(again["participant_id"], phone["participant_id"]);
+    server.stop().await;
+}
+
+/// The unkept `call` signals that wait on `socket`.
+async fn next_call_signals(socket: &mut Socket) -> Vec<Value> {
+    call_frames(socket).await
+}
+
+#[tokio::test]
+async fn joining_second_call_leaves_first() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let general = server.general(&owner).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    let first = server.join(&owner, &general, "tab").await;
+    let second = server.join(&owner, &dm, "tab").await;
+    assert_ne!(first["call"]["id"], second["call"]["id"]);
+    let listed = server.calls(&owner).await;
+    assert_eq!(listed.len(), 1, "the empty channel call ended: {listed:?}");
+    assert_eq!(listed[0]["conversation_id"], dm);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn non_member_joins_public_channel_call() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let cleo = server.user("cleo", true).await;
+    let channel = server.channel(&owner, "design", "public", &[&bea]).await;
+    server.join(&owner, &channel, "owner-tab").await;
+    let joined = server.join(&cleo, &channel, "cleo-tab").await;
+    assert_eq!(participants(&joined["call"]).len(), 2);
+    let listed = server.chat(&cleo, "GET", "/conversations", None).await;
+    let conversation = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|conversation| conversation["id"] == channel.as_str())
+        .expect("cleo lists the channel")
+        .clone();
+    assert!(
+        conversation["member_ids"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(cleo.id.to_string())),
+        "cleo is a member now: {conversation}"
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn private_call_hidden_from_non_members() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let cleo = server.user("cleo", true).await;
+    let channel = server.channel(&owner, "secret", "private", &[&bea]).await;
+    let mut cleo_socket = server.client(&cleo).await;
+    server.join(&owner, &channel, "owner-tab").await;
+    assert_eq!(server.try_join(&cleo, &channel, "cleo-tab").await.0, 404);
+    assert!(call_events(&mut cleo_socket).await.is_empty());
+    assert!(server.calls(&cleo).await.is_empty());
+    assert_eq!(server.calls(&bea).await.len(), 1);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn call_full_at_p2p_limit() {
+    let (server, owner) = Server::start_with(|config| {
+        config.instance.calls.p2p_limit = Some(2);
+    })
+    .await;
+    let bea = server.user("bea", true).await;
+    let cleo = server.user("cleo", true).await;
+    let general = server.general(&owner).await;
+    server.join(&owner, &general, "a").await;
+    server.join(&bea, &general, "b").await;
+    let (status, body) = server.try_join(&cleo, &general, "c").await;
+    assert_eq!(status, 409, "{body}");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn last_leave_ends_call() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let general = server.general(&owner).await;
+    server.chat(&bea, "POST", &format!("/conversations/{general}/join"), None).await;
+    let a = server.join(&owner, &general, "a").await;
+    let b = server.join(&bea, &general, "b").await;
+    let mut socket = server.client(&bea).await;
+    server.leave(&owner, &a).await;
+    let events = call_events(&mut socket).await;
+    assert_eq!(events.last().unwrap()["type"], "call.updated", "{events:?}");
+    server.leave(&bea, &b).await;
+    let events = call_events(&mut socket).await;
+    assert_eq!(events.last().unwrap()["type"], "call.ended", "{events:?}");
+    assert_eq!(events.last().unwrap()["call_id"], a["call"]["id"]);
+    assert!(server.calls(&owner).await.is_empty());
+    let ended: Option<i64> = sqlx::query_scalar("SELECT ended_at FROM calls WHERE id = $1")
+        .bind(a["call"]["id"].as_str().unwrap())
+        .fetch_one(server.database.pool())
+        .await
+        .unwrap();
+    assert!(ended.is_some());
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn calls_disabled() {
+    let (server, owner) = Server::start_with(|config| {
+        config.instance.calls.enabled = Some(false);
+    })
+    .await;
+    let general = server.general(&owner).await;
+    assert_eq!(server.try_join(&owner, &general, "a").await.0, 403);
+    server.stop().await;
+}
+
+impl Server {
+    /// The chat row of the call in `conversation`.
+    async fn call_row(&self, user: &User, conversation: &str) -> Value {
+        let page = self
+            .chat(user, "GET", &format!("/conversations/{conversation}/messages"), None)
+            .await;
+        let rows: Vec<Value> = page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|message| !message["call"].is_null())
+            .cloned()
+            .collect();
+        assert_eq!(rows.len(), 1, "one call row: {page}");
+        rows[0].clone()
+    }
+
+    async fn decline(&self, user: &User, call: &str) {
+        self.chat(user, "POST", &format!("/calls/{call}/decline"), None).await;
+    }
+
+    /// Waits for the sweeper (every 5 s) to settle what `change` set back in time.
+    async fn sweep_after(&self, sql: &'static str, id: &str) {
+        sqlx::query(sql)
+            .bind(TimestampMillis::now().as_millis() - 120_000)
+            .bind(id)
+            .execute(self.database.pool())
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(6_500)).await;
+    }
+}
+
+#[tokio::test]
+async fn dm_call_rings_and_accept_stops_ring() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    let mut bea_socket = server.client(&bea).await;
+    let started = server.join(&owner, &dm, "a").await;
+    let call_id = started["call"]["id"].as_str().unwrap().to_owned();
+    let signals = call_frames(&mut bea_socket).await;
+    let ring = signals.iter().find(|signal| signal["type"] == "call.ring").expect("a ring");
+    assert_eq!(ring["call"]["id"], call_id.as_str());
+    assert_eq!(ring["from"], owner.id.to_string());
+    assert_eq!(started["call"]["invites"][0]["state"], "ringing");
+
+    let joined = server.join(&bea, &dm, "b").await;
+    assert_eq!(joined["call"]["invites"][0]["state"], "joined");
+    let signals = call_frames(&mut bea_socket).await;
+    assert!(
+        signals.iter().any(|signal| signal["type"] == "call.ring.stop" && signal["call_id"] == call_id.as_str()),
+        "{signals:?}"
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn dm_decline_ends_call_as_missed() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    let started = server.join(&owner, &dm, "a").await;
+    let call_id = started["call"]["id"].as_str().unwrap();
+    assert_eq!(server.call_row(&owner, &dm).await["call"]["ended_at"], Value::Null);
+    server.decline(&bea, call_id).await;
+    assert!(server.calls(&owner).await.is_empty());
+    let row = server.call_row(&bea, &dm).await;
+    assert_eq!(row["call"]["missed"], true);
+    assert!(row["call"]["ended_at"].is_i64());
+    assert_eq!(row["body"], "Missed call");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn ring_timeout_ends_1to1_as_missed() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    let started = server.join(&owner, &dm, "a").await;
+    let call_id = started["call"]["id"].as_str().unwrap();
+    let mut bea_socket = server.client(&bea).await;
+    server
+        .sweep_after("UPDATE calls SET ring_until = $1 WHERE id = $2", call_id)
+        .await;
+    assert!(server.calls(&owner).await.is_empty());
+    assert_eq!(server.call_row(&owner, &dm).await["call"]["missed"], true);
+    let signals = call_frames(&mut bea_socket).await;
+    assert!(signals.iter().any(|signal| signal["type"] == "call.ring.stop"), "{signals:?}");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn group_dm_continues_after_one_decline() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let cleo = server.user("cleo", true).await;
+    let dm = server.dm(&owner, &[&bea, &cleo]).await;
+    let started = server.join(&owner, &dm, "a").await;
+    let call_id = started["call"]["id"].as_str().unwrap();
+    server.decline(&bea, call_id).await;
+    let open = server.calls(&owner).await;
+    assert_eq!(open.len(), 1);
+    let states: Vec<(String, String)> = open[0]["invites"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|invite| (invite["user_id"].as_str().unwrap().to_owned(), invite["state"].as_str().unwrap().to_owned()))
+        .collect();
+    assert!(states.contains(&(bea.id.to_string(), "declined".to_owned())), "{states:?}");
+    assert!(states.contains(&(cleo.id.to_string(), "ringing".to_owned())), "{states:?}");
+    server.decline(&cleo, call_id).await;
+    assert!(server.calls(&owner).await.is_empty());
+    assert_eq!(server.call_row(&owner, &dm).await["call"]["missed"], true);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn channel_call_posts_one_row_updated_on_end() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let general = server.general(&owner).await;
+    let a = server.join(&owner, &general, "a").await;
+    let b = server.join(&bea, &general, "b").await;
+    assert_eq!(server.call_row(&owner, &general).await["body"], "started a call");
+    server.leave(&owner, &a).await;
+    server.leave(&bea, &b).await;
+    let row = server.call_row(&owner, &general).await;
+    assert_eq!(row["call"]["participant_count"], 2);
+    assert_eq!(row["call"]["missed"], false);
+    assert!(row["call"]["ended_at"].is_i64());
+    assert_eq!(row["body"], "Call ended");
+    let (status, _) = server
+        .request(
+            &owner,
+            "PATCH",
+            &format!("/messages/{}", row["id"].as_str().unwrap()),
+            Some(json!({ "body": "edited" })),
+        )
+        .await;
+    assert_eq!(status, 403, "a call row cannot be edited");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn stale_participant_removed_after_30s() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let general = server.general(&owner).await;
+    server.join(&owner, &general, "a").await;
+    let b = server.join(&bea, &general, "b").await;
+    server
+        .sweep_after(
+            "UPDATE call_participants SET last_seen_at = $1 WHERE id = $2",
+            b["participant_id"].as_str().unwrap(),
+        )
+        .await;
+    let open = server.calls(&owner).await;
+    assert_eq!(participants(&open[0]), [owner.id.to_string()]);
+    let (status, _) = server
+        .request(
+            &bea,
+            "POST",
+            &format!(
+                "/calls/{}/participants/{}/heartbeat",
+                b["call"]["id"].as_str().unwrap(),
+                b["participant_id"].as_str().unwrap()
+            ),
+            None,
+        )
+        .await;
+    assert_eq!(status, 404, "a dropped device learns it from its heartbeat");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn removed_member_leaves_call() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let channel = server.channel(&owner, "secret", "private", &[&bea]).await;
+    server.join(&owner, &channel, "a").await;
+    server.join(&bea, &channel, "b").await;
+    server
+        .chat(
+            &owner,
+            "DELETE",
+            &format!("/conversations/{channel}/members/{}", bea.id),
+            None,
+        )
+        .await;
+    let open = server.calls(&owner).await;
+    assert_eq!(participants(&open[0]), [owner.id.to_string()]);
+    server.stop().await;
+}

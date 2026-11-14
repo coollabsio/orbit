@@ -328,7 +328,8 @@ impl ChatRepository {
             sticker: None,
             bot: Some(super::BotRecord { interactive, ..bot }),
             blocks,
-            last_reply_id: None,
+            call: None,
+        last_reply_id: None,
         };
         let mut events = Events::default();
         events.user(

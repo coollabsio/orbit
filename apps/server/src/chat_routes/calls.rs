@@ -1,0 +1,237 @@
+//! Calls (`/chat/conversations/{id}/call`, `/chat/calls/…`). The state of a call changes with kept chat events
+//! (`call.updated`, `call.ended`); rings and replaced devices go out after the write as unkept signals on the
+//! `call` topic, to every device of each user.
+
+use axum::Json;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode, Uri};
+use orbit_platform::{Id, TimestampMillis};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use utoipa::ToSchema;
+
+use super::{Call, ChatEvents, ChatState, ChatWrite, RequestIdExtension};
+use crate::calls::settings;
+use crate::calls::{CallLimitsView, IceServerView, ice_servers};
+use crate::repositories::chat::{CallFlags, CallRecord, CallSignals, ChatError};
+use crate::task_routes::{ApiError, ApiJson};
+
+/// The topic of a call's unkept signals on the live socket.
+pub const CALL_TOPIC: &str = "call";
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChatCallJoinBody {
+    /// Made by the client for one browser tab or one app; at most 64 characters.
+    device_id: String,
+    /// The caller starts with the camera on.
+    #[serde(default)]
+    #[schema(required = false)]
+    video: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct CallJoinView {
+    call: CallRecord,
+    /// The caller's device in the call.
+    #[schema(value_type = String)]
+    participant_id: Id,
+    /// STUN and TURN servers for `RTCPeerConnection`, with short-lived credentials.
+    ice_servers: Vec<IceServerView>,
+    limits: CallLimitsView,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChatCallLeaveBody {
+    participant_id: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChatCallFlagsBody {
+    muted: Option<bool>,
+    deafened: Option<bool>,
+    camera: Option<bool>,
+    screen: Option<bool>,
+}
+
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/chat/conversations/{conversation_id}/call", params(("workspace_id" = String, Path), ("conversation_id" = String, Path)), request_body = ChatCallJoinBody, responses((status = 200, body = ChatWrite<CallJoinView>)))]
+pub(crate) async fn join_chat_call(
+    State(state): State<ChatState>,
+    Path((workspace, conversation)): Path<(String, String)>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+    ApiJson(body): ApiJson<ChatCallJoinBody>,
+) -> Result<Json<ChatWrite<CallJoinView>>, ApiError> {
+    let call = Call::enter(&state, &headers, &uri, &workspace, &request_id).await?;
+    let conversation_id = call.id(&conversation)?;
+    let database = state.identity.database();
+    let calls = settings::load(database)
+        .await
+        .map_err(|error| call.problem(ChatError::Unavailable(error)))?;
+    if !calls.enabled {
+        return Err(call.problem(ChatError::Forbidden("Calls are turned off on this server.")));
+    }
+    let _ = body.video;
+    let (written, seq) = state
+        .publish(
+            call.workspace_id,
+            call.actor_id,
+            state.chat.join_call(
+                call.workspace_id,
+                call.actor_id,
+                conversation_id,
+                &body.device_id,
+                calls.p2p_limit,
+                TimestampMillis::now(),
+            ),
+        )
+        .await
+        .map_err(|error| call.problem(error))?;
+    send_signals(&state, call.workspace_id, &written.value.signals);
+    let events = written.events_for(call.actor_id);
+    let joined = written.value;
+    Ok(Json(ChatWrite {
+        result: CallJoinView {
+            call: joined.call,
+            participant_id: joined.participant_id,
+            ice_servers: ice_servers(&calls, state.app_key.as_ref(), call.actor_id),
+            limits: CallLimitsView::of(&calls),
+        },
+        events,
+        seq,
+    }))
+}
+
+#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/chat/calls", params(("workspace_id" = String, Path)), responses((status = 200, body = Vec<CallRecord>)))]
+pub(crate) async fn list_chat_calls(
+    State(state): State<ChatState>,
+    Path(workspace): Path<String>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+) -> Result<Json<Vec<CallRecord>>, ApiError> {
+    let call = Call::enter(&state, &headers, &uri, &workspace, &request_id).await?;
+    call.read(state.chat.open_calls(call.workspace_id, call.actor_id).await)
+}
+
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/leave", params(("workspace_id" = String, Path), ("call_id" = String, Path)), request_body = ChatCallLeaveBody, responses((status = 200, body = ChatEvents)))]
+pub(crate) async fn leave_chat_call(
+    State(state): State<ChatState>,
+    Path((workspace, call_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+    ApiJson(body): ApiJson<ChatCallLeaveBody>,
+) -> Result<Json<ChatEvents>, ApiError> {
+    let call = Call::enter(&state, &headers, &uri, &workspace, &request_id).await?;
+    let call_id = call.id(&call_id)?;
+    let participant_id = call.body_id(&body.participant_id, "participant_id")?;
+    let (written, seq) = state
+        .publish(
+            call.workspace_id,
+            call.actor_id,
+            state.chat.leave_call(
+                call.workspace_id,
+                call.actor_id,
+                call_id,
+                participant_id,
+                TimestampMillis::now(),
+            ),
+        )
+        .await
+        .map_err(|error| call.problem(error))?;
+    send_signals(&state, call.workspace_id, &written.value);
+    Ok(Json(ChatEvents {
+        events: written.events_for(call.actor_id),
+        seq,
+    }))
+}
+
+#[utoipa::path(patch, path = "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/participants/{participant_id}", params(("workspace_id" = String, Path), ("call_id" = String, Path), ("participant_id" = String, Path)), request_body = ChatCallFlagsBody, responses((status = 200, body = ChatEvents)))]
+pub(crate) async fn update_chat_call_participant(
+    State(state): State<ChatState>,
+    Path((workspace, call_id, participant_id)): Path<(String, String, String)>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+    ApiJson(body): ApiJson<ChatCallFlagsBody>,
+) -> Result<Json<ChatEvents>, ApiError> {
+    let call = Call::enter(&state, &headers, &uri, &workspace, &request_id).await?;
+    let call_id = call.id(&call_id)?;
+    let participant_id = call.id(&participant_id)?;
+    call.events(
+        &state,
+        state.chat.set_call_flags(
+            call.workspace_id,
+            call.actor_id,
+            call_id,
+            participant_id,
+            CallFlags {
+                muted: body.muted,
+                deafened: body.deafened,
+                camera: body.camera,
+                screen: body.screen,
+            },
+        ),
+    )
+    .await
+}
+
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/participants/{participant_id}/heartbeat", params(("workspace_id" = String, Path), ("call_id" = String, Path), ("participant_id" = String, Path)), responses((status = 204)))]
+pub(crate) async fn chat_call_heartbeat(
+    State(state): State<ChatState>,
+    Path((workspace, call_id, participant_id)): Path<(String, String, String)>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+) -> Result<StatusCode, ApiError> {
+    let call = Call::enter(&state, &headers, &uri, &workspace, &request_id).await?;
+    let call_id = call.id(&call_id)?;
+    let participant_id = call.id(&participant_id)?;
+    state
+        .chat
+        .call_heartbeat(
+            call.workspace_id,
+            call.actor_id,
+            call_id,
+            participant_id,
+            TimestampMillis::now(),
+        )
+        .await
+        .map_err(|error| call.problem(error))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Sends the rings, ring stops and replaced devices of a call write to every device of each user.
+pub(crate) fn send_signals(state: &ChatState, workspace_id: Id, signals: &CallSignals) {
+    if let Some((users, call)) = &signals.ring {
+        let ring = json!({
+            "type": "call.ring",
+            "workspace_id": workspace_id,
+            "call": call,
+            "from": call.started_by,
+        });
+        for user_id in users {
+            state.hub.signal_user(*user_id, false, CALL_TOPIC, &ring);
+        }
+    }
+    for (user_id, call_id) in &signals.ring_stop {
+        state.hub.signal_user(
+            *user_id,
+            false,
+            CALL_TOPIC,
+            &json!({ "type": "call.ring.stop", "call_id": call_id }),
+        );
+    }
+    for (user_id, call_id, participant_id) in &signals.replaced {
+        state.hub.signal_user(
+            *user_id,
+            false,
+            CALL_TOPIC,
+            &json!({ "type": "call.replaced", "call_id": call_id, "participant_id": participant_id }),
+        );
+    }
+}
