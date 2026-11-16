@@ -757,6 +757,28 @@ turns its routes, navigation and shortcuts off.
   the app (`app/ConnectionScreen.tsx`, the animated logo and Retry) until the connection is back. A page
   shows its error state only with no data or on an answer that is not a connection failure.
 
+## Calls
+
+Core files: `features/calls/*` (web), `src/calls/*` and `src/app/call.tsx` (mobile), `packages/calls` (shared
+session, negotiation, quality, store, API), server `repositories/chat/calls.rs`, `chat_routes/calls.rs`,
+`chat_routes/call_admin.rs`, `calls/settings.rs`, `calls/turn.rs`. Design: `docs/superpowers/specs/2026-11-13-calls-design.md`
+(local file). Operators: `docs/operations.md#calls`.
+
+- Voice, video and screen share in DMs, group DMs and channels. DMs ring for 30 seconds (decline or no answer ends a
+  1:1 call as "Missed call"); channels are drop-in with a live mark in the sidebar. One call per conversation, one
+  device per user: a new device takes over.
+- Peer-to-peer mesh (up to the admin's limit, 2–6), with Orbit's built-in TURN server (UDP) or an external one.
+  Relay through an SFU is the next sub-project.
+- The web call lives in a panel at the bottom of the sidebar; it grows to show a screen share or the speaker's camera,
+  with Pop out (Document Picture-in-Picture) and Expand (full-window view). The chat row of a call shows "started a
+  call · Join", then "Call · n min · n people" or "Missed call".
+- Quality adapts to the network: a ladder lowers resolution, then frame rate, then pauses video (audio stays), from
+  `getStats` every 2 seconds. Opus with FEC and DTX (32 kb/s voice, 96 kb/s stereo screen audio), RED where supported.
+- Noise suppression on web: RNNoise (default), the browser's filter, or off (Account → Voice & video). Mobile uses
+  the OS voice processing. Mobile watches screen shares but does not share, and needs a development build.
+- Admin → Calls: on/off, people in a call, TURN mode, address and ports, a TURN test from the browser, video limits,
+  and the open calls. `ORBIT_CALLS_*` variables lock the matching settings.
+
 ## Notifications, profile, and settings
 
 - Inbox can mark individual/all notifications read and links to resources (tasks; docs comment mentions open the page
