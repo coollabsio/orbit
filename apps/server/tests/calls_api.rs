@@ -985,3 +985,109 @@ async fn turn_allocation_succeeds() {
     assert!(allocate(port, username, "wrong").await.is_err(), "a wrong password is refused");
     server.stop().await;
 }
+
+impl Server {
+    async fn admin(&self, user: &User, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
+        let mut request = self
+            .http
+            .request(method.parse().unwrap(), format!("{}/api/v1/admin{path}", self.base))
+            .header("origin", &self.base)
+            .header("cookie", format!("{COOKIE}={}", user.token));
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        let response = request.send().await.unwrap();
+        let status = response.status().as_u16();
+        let text = response.text().await.unwrap();
+        (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    }
+}
+
+#[tokio::test]
+async fn admin_reads_and_saves_call_settings() {
+    let (server, owner) = Server::start().await;
+    let general = server.general(&owner).await;
+    server.join(&owner, &general, "a").await;
+    let (status, view) = server.admin(&owner, "GET", "/settings/calls", None).await;
+    assert_eq!(status, 200, "{view}");
+    assert_eq!(view["enabled"], true);
+    assert_eq!(view["p2p_limit"], 4);
+    assert_eq!(view["turn_mode"], "builtin");
+    assert_eq!(view["turn_port"], 3478);
+    assert_eq!(view["relay_ports"], "49160-49359");
+    assert_eq!(view["active"].as_array().unwrap().len(), 1);
+    assert_eq!(view["active"][0]["conversation_name"], "general");
+    assert_eq!(view["active"][0]["participants"], 1);
+
+    let (status, saved) = server
+        .admin(
+            &owner,
+            "PUT",
+            "/settings/calls",
+            Some(json!({ "p2p_limit": 3, "screen_max_height": 1080, "turn_mode": "external",
+                         "turn_urls": ["turn:turn.example.com:3478"], "turn_secret": "shh" })),
+        )
+        .await;
+    assert_eq!(status, 200, "{saved}");
+    assert_eq!(saved["p2p_limit"], 3);
+    assert_eq!(saved["screen_max_height"], 1080);
+    assert_eq!(saved["turn_mode"], "external");
+    assert_eq!(saved["turn_secret_set"], true);
+
+    let (status, _) = server
+        .admin(&owner, "PUT", "/settings/calls", Some(json!({ "p2p_limit": 9 })))
+        .await;
+    assert_eq!(status, 422);
+
+    let (status, servers) = server.admin(&owner, "GET", "/calls/ice-test", None).await;
+    assert_eq!(status, 200);
+    assert_eq!(servers[0]["urls"][0], "turn:turn.example.com:3478");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn non_root_cannot_save() {
+    let (server, _owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    assert_eq!(server.admin(&bea, "GET", "/settings/calls", None).await.0, 403);
+    let (status, _) = server
+        .admin(&bea, "PUT", "/settings/calls", Some(json!({ "enabled": false })))
+        .await;
+    assert_eq!(status, 403);
+    assert_eq!(server.admin(&bea, "GET", "/calls/ice-test", None).await.0, 403);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn locked_field_rejected() {
+    let (server, owner) = Server::start_with(|config| {
+        config.instance.calls.p2p_limit = Some(3);
+    })
+    .await;
+    let (_, view) = server.admin(&owner, "GET", "/settings/calls", None).await;
+    assert_eq!(view["locked"], json!(["p2p_limit"]));
+    let (status, body) = server
+        .admin(&owner, "PUT", "/settings/calls", Some(json!({ "p2p_limit": 2 })))
+        .await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["code"], "set_by_environment");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn secret_never_returned() {
+    let (server, owner) = Server::start().await;
+    let (status, saved) = server
+        .admin(
+            &owner,
+            "PUT",
+            "/settings/calls",
+            Some(json!({ "turn_mode": "external", "turn_urls": ["turn:t.example.com"], "turn_secret": "hunter2" })),
+        )
+        .await;
+    assert_eq!(status, 200);
+    assert!(!saved.to_string().contains("hunter2"));
+    let (_, view) = server.admin(&owner, "GET", "/settings/calls", None).await;
+    assert!(!view.to_string().contains("hunter2"));
+    server.stop().await;
+}

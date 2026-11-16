@@ -1,6 +1,7 @@
 //! Chat (`/chat`). Session-authenticated. Every write answers with the changed record and the
 //! chat events it caused for the caller, so the web client updates its cache without a refetch.
 
+pub(crate) mod call_admin;
 pub(crate) mod calls;
 pub(crate) mod conversations;
 pub(crate) mod emoji;
@@ -185,6 +186,11 @@ fn json_router(state: ChatState) -> Router {
             "/api/v1/workspaces/{workspace_id}/chat/conversations/{conversation_id}/archive",
             post(conversations::archive_chat_channel),
         )
+        .route(
+            "/api/v1/admin/settings/calls",
+            get(call_admin::get_call_settings).put(call_admin::save_call_settings),
+        )
+        .route("/api/v1/admin/calls/ice-test", get(call_admin::call_ice_test))
         .route(
             "/api/v1/workspaces/{workspace_id}/chat/conversations/{conversation_id}/call",
             post(calls::join_chat_call),
