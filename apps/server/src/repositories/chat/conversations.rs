@@ -1093,6 +1093,7 @@ async fn remove_from(
         .execute(&mut *conn)
         .await?;
     let (mut events, _) = changed(conn, conversation.workspace_id, conversation.id).await?;
+    super::calls::drop_member(conn, conversation.id, user_id, TimestampMillis::now(), &mut events).await?;
     events.conversation(conversation.id, ChatEvent::MessageCreated { message: row });
     if conversation.kind != ConversationKind::Public {
         sqlx::query("DELETE FROM chat_thread_members WHERE conversation_id = $1 AND user_id = $2")

@@ -107,6 +107,8 @@ pub struct App {
     /// Built when `ORBIT_MAIL_ENABLED=true`; `serve` binds and runs it.
     mail_listener: Option<MailListener>,
     mail_status: Arc<MailListenerStatus>,
+    /// Runs the call sweeper (rings that time out, devices that drop out).
+    chat: ChatState,
 }
 
 struct ProductionServices {
@@ -508,6 +510,16 @@ impl App {
             origin_policy = origin_policy.trust_proxy(*proxy);
         }
         let metrics = Metrics::default();
+        let chat = ChatState::new(
+            Arc::clone(&identity),
+            attachment_state.uploads.clone(),
+            cookie_mode,
+        )
+        .with_public_origin(&config.http.public_origin)
+        .with_interactivity(
+            app_key,
+            config.environment == orbit_platform::EnvironmentMode::Development,
+        );
         let oauth = crate::oauth::OAuthState::new(
             Arc::clone(&identity),
             cookie_mode,
@@ -641,16 +653,7 @@ impl App {
                     orbit_imports,
                     cookie_mode,
                 ),
-                chat: ChatState::new(
-                    Arc::clone(&identity),
-                    attachment_state.uploads.clone(),
-                    cookie_mode,
-                )
-                .with_public_origin(&config.http.public_origin)
-                .with_interactivity(
-                    app_key,
-                    config.environment == orbit_platform::EnvironmentMode::Development,
-                ),
+                chat: chat.clone(),
                 mail: MailState::new(
                     Arc::clone(&identity),
                     mail,
@@ -709,6 +712,7 @@ impl App {
             draining,
             mail_listener,
             mail_status,
+            chat,
         })
     }
 
@@ -863,6 +867,12 @@ impl App {
             service_shutdown.clone(),
         );
         spawn_service(&mut services, "object storage mover", mover);
+        let chat = self.chat.clone();
+        let token = service_shutdown.clone();
+        spawn_service(&mut services, "call sweeper", async move {
+            crate::chat_routes::calls::run_call_sweeper(chat, token).await;
+            Ok(())
+        });
         let attachments = self.attachments.clone();
         let token = service_shutdown.clone();
         spawn_service(&mut services, "attachment reconciliation", async move {

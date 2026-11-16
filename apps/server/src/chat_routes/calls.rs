@@ -235,3 +235,64 @@ pub(crate) fn send_signals(state: &ChatState, workspace_id: Id, signals: &CallSi
         );
     }
 }
+
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/decline", params(("workspace_id" = String, Path), ("call_id" = String, Path)), responses((status = 200, body = ChatEvents)))]
+pub(crate) async fn decline_chat_call(
+    State(state): State<ChatState>,
+    Path((workspace, call_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+) -> Result<Json<ChatEvents>, ApiError> {
+    let call = Call::enter(&state, &headers, &uri, &workspace, &request_id).await?;
+    let call_id = call.id(&call_id)?;
+    let (written, seq) = state
+        .publish(
+            call.workspace_id,
+            call.actor_id,
+            state
+                .chat
+                .decline_call(call.workspace_id, call.actor_id, call_id, TimestampMillis::now()),
+        )
+        .await
+        .map_err(|error| call.problem(error))?;
+    send_signals(&state, call.workspace_id, &written.value);
+    Ok(Json(ChatEvents {
+        events: written.events_for(call.actor_id),
+        seq,
+    }))
+}
+
+/// How often the sweeper looks for rings that timed out and devices that dropped out.
+const SWEEP_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Ends rings after 30 s, drops devices without a heartbeat for 30 s, and ends calls that nobody is in. Every
+/// server runs it; each call is settled in its own transaction, so two servers that sweep together agree.
+pub async fn run_call_sweeper(state: ChatState, token: tokio_util::sync::CancellationToken) {
+    let mut interval = tokio::time::interval(SWEEP_EVERY);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            () = token.cancelled() => return,
+            _ = interval.tick() => {}
+        }
+        let now = TimestampMillis::now();
+        let calls = match state.chat.calls_to_sweep(now).await {
+            Ok(calls) => calls,
+            Err(error) => {
+                tracing::warn!(error = %error, "calls to sweep");
+                continue;
+            }
+        };
+        for (workspace_id, call_id) in calls {
+            // No member did this; the sweep changes no unread counters, so the actor only fills the slot.
+            match state
+                .publish(workspace_id, call_id, state.chat.sweep_call(call_id, now))
+                .await
+            {
+                Ok((written, _)) => send_signals(&state, workspace_id, &written.value),
+                Err(error) => tracing::warn!(error = %error, call = %call_id, "call sweep"),
+            }
+        }
+    }
+}

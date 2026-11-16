@@ -628,3 +628,130 @@ pub(super) async fn call_record(conn: &mut AnyConnection, call_id: Id) -> Result
         invites,
     })
 }
+
+impl ChatRepository {
+    /// The caller declines a call that rings for it. A 1:1 call then ends as missed; a group DM call goes on while
+    /// someone else can still answer.
+    pub async fn decline_call(
+        &self,
+        workspace_id: Id,
+        actor_id: Id,
+        call_id: Id,
+        now: TimestampMillis,
+    ) -> Result<Written<CallSignals>, ChatError> {
+        let mut tx = self.database.immediate_transaction().await?;
+        let call = load_call(&mut tx, workspace_id, call_id).await?;
+        load_access(&mut tx, workspace_id, actor_id, call.conversation_id).await?;
+        let mut events = Events::default();
+        let mut signals = CallSignals::default();
+        let declined = sqlx::query(
+            "UPDATE call_invites SET state = 'declined' WHERE call_id = $1 AND user_id = $2 AND state = 'ringing'",
+        )
+        .bind(call.id.to_string())
+        .bind(actor_id.to_string())
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if declined > 0 {
+            signals.ring_stop.push((actor_id, call.id));
+            settle_call(&mut tx, call.id, now, &mut events, &mut signals).await?;
+        }
+        finish(tx, events, signals).await
+    }
+
+    /// Open calls that the sweeper must look at: a ring that timed out, a device with no heartbeat, or nobody in
+    /// the call. `(workspace, call)`.
+    pub async fn calls_to_sweep(&self, now: TimestampMillis) -> Result<Vec<(Id, Id)>, ChatError> {
+        let rows = sqlx::query(
+            "SELECT c.workspace_id, c.id FROM calls c WHERE c.ended_at IS NULL AND (c.ring_until < $1 \
+             OR EXISTS (SELECT 1 FROM call_participants p WHERE p.call_id = c.id AND p.left_at IS NULL \
+             AND p.last_seen_at < $2) \
+             OR NOT EXISTS (SELECT 1 FROM call_participants p WHERE p.call_id = c.id AND p.left_at IS NULL))",
+        )
+        .bind(now.as_millis())
+        .bind(now.as_millis() - STALE_MILLIS)
+        .fetch_all(self.database.pool())
+        .await?;
+        rows.iter()
+            .map(|row| Ok((parse_id(row.get("workspace_id"))?, parse_id(row.get("id"))?)))
+            .collect()
+    }
+
+    /// Ends the rings of a call that timed out and drops the devices with no heartbeat; the call ends when that
+    /// leaves nobody who can talk.
+    pub async fn sweep_call(&self, call_id: Id, now: TimestampMillis) -> Result<Written<CallSignals>, ChatError> {
+        let mut tx = self.database.immediate_transaction().await?;
+        let call = call_row(&mut tx, call_id).await?;
+        let mut events = Events::default();
+        let mut signals = CallSignals::default();
+        if call.ended_at.is_none() {
+            let id = call.id.to_string();
+            let timed_out: Vec<String> = sqlx::query_scalar(
+                "SELECT i.user_id FROM call_invites i JOIN calls c ON c.id = i.call_id \
+                 WHERE i.call_id = $1 AND i.state = 'ringing' AND c.ring_until < $2",
+            )
+            .bind(&id)
+            .bind(now.as_millis())
+            .fetch_all(&mut *tx)
+            .await?;
+            if !timed_out.is_empty() {
+                sqlx::query("UPDATE call_invites SET state = 'missed' WHERE call_id = $1 AND state = 'ringing'")
+                    .bind(&id)
+                    .execute(&mut *tx)
+                    .await?;
+                for user_id in timed_out {
+                    signals.ring_stop.push((parse_id(user_id)?, call.id));
+                }
+            }
+            sqlx::query("UPDATE calls SET ring_until = NULL WHERE id = $1 AND ring_until < $2")
+                .bind(&id)
+                .bind(now.as_millis())
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query(
+                "UPDATE call_participants SET left_at = $1 WHERE call_id = $2 AND left_at IS NULL \
+                 AND last_seen_at < $3",
+            )
+            .bind(now.as_millis())
+            .bind(&id)
+            .bind(now.as_millis() - STALE_MILLIS)
+            .execute(&mut *tx)
+            .await?;
+            settle_call(&mut tx, call.id, now, &mut events, &mut signals).await?;
+        }
+        finish(tx, events, signals).await
+    }
+}
+
+/// A member left or was removed from a conversation: its device leaves the conversation's call.
+pub(super) async fn drop_member(
+    conn: &mut AnyConnection,
+    conversation_id: Id,
+    user_id: Id,
+    now: TimestampMillis,
+    events: &mut Events,
+) -> Result<(), ChatError> {
+    let row = sqlx::query(
+        "SELECT p.id, p.call_id FROM call_participants p JOIN calls c ON c.id = p.call_id \
+         WHERE c.conversation_id = $1 AND p.user_id = $2 AND p.left_at IS NULL",
+    )
+    .bind(conversation_id.to_string())
+    .bind(user_id.to_string())
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(row) = row {
+        // Only DMs ring, and nobody leaves a DM: there are no rings to stop.
+        let mut signals = CallSignals::default();
+        leave_device(
+            conn,
+            parse_id(row.get("call_id"))?,
+            parse_id(row.get("id"))?,
+            now,
+            true,
+            events,
+            &mut signals,
+        )
+        .await?;
+    }
+    Ok(())
+}
