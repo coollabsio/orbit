@@ -1,6 +1,6 @@
-import type { apiClient } from '@/api/client'
+import type { createOrbitClient } from '@orbit/api/client'
 
-type ApiClient = typeof apiClient
+type ApiClient = ReturnType<typeof createOrbitClient>
 import {
   declineChatCall,
   chatCallHeartbeat,
@@ -11,7 +11,7 @@ import {
   sendChatCallSignal,
   updateChatCallParticipant,
 } from '@orbit/api/generated/sdk.gen'
-import type { CallApi, CallJoin, CallSignalView, CallView } from '@orbit/calls/types'
+import type { CallApi, CallJoin, CallSignalView, CallView } from './types'
 
 /** The call routes of one workspace, as `CallSession` uses them. */
 export function createCallApi(client: ApiClient, workspaceId: string): CallApi & { list(): Promise<CallView[]>; decline(callId: string): Promise<void> } {

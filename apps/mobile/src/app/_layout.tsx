@@ -12,6 +12,7 @@ import { useEffect, useState } from 'react'
 import { AppState, View } from 'react-native'
 
 import { NoWorkspace } from '../components/NoWorkspace'
+import { CallLayer } from '../calls/CallProvider'
 import { OrbitProvider } from '../orbit-context'
 import { SessionProvider, useSession } from '../session-context'
 import { fonts, loadAppearance, palettes, type Theme, useTheme } from '../theme'
@@ -121,6 +122,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
         <Stack.Screen name="chat/unreads" />
         <Stack.Screen name="chat/threads" />
         <Stack.Screen name="chat/browse" />
+        <Stack.Screen name="call" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" options={{ animation: 'none' }} />
@@ -132,7 +134,7 @@ function RootNavigator({ fontsReady }: { fontsReady: boolean }) {
     <AppColorScope>
       <ThemeProvider value={navigationTheme(theme)}>
         <StatusBar style={theme.scheme === 'dark' ? 'light' : 'dark'} />
-        {state.status === 'offline' ? <SessionOffline server={state.session.server} /> : signedIn ? <OrbitProvider noWorkspace={<NoWorkspace />}>{stack}</OrbitProvider> : stack}
+        {state.status === 'offline' ? <SessionOffline server={state.session.server} /> : signedIn ? <OrbitProvider noWorkspace={<NoWorkspace />}><CallLayer>{stack}</CallLayer></OrbitProvider> : stack}
       </ThemeProvider>
     </AppColorScope>
   )

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { apiClient } from '@/api/client'
 import { useConnectionStatus } from '@/features/chat/api/liveStore'
-import { createCallApi } from './api'
+import { createCallApi } from '@orbit/calls/api'
 import { useCallPrefs } from './prefs'
 import { attachWorkspace, callActions, currentCall, handleReconnect, useCallStore } from './store'
 import { CallAudio } from './components/MediaVideo'

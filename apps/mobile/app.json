@@ -80,6 +80,11 @@
             ]
           }
         ]
+      },
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "audio"
+        ]
       }
     },
     "android": {
@@ -116,7 +121,15 @@
           "imageWidth": 120,
           "backgroundColor": "#0a0a0a"
         }
-      ]
+      ],
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Orbit uses the camera for video calls.",
+          "microphonePermission": "Orbit uses the microphone for calls."
+        }
+      ],
+      "expo-dev-client"
     ],
     "backgroundColor": "#0a0a0a"
   }

@@ -9,5 +9,8 @@
   "scripts": {
     "test": "bun test src",
     "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@orbit/api": "workspace:*"
   }
 }

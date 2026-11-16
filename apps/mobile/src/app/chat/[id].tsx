@@ -17,6 +17,7 @@ import { useChatStates, useConversations, useMembers, usePeople } from '../../qu
 import { useTheme } from '../../theme'
 import { Avatar, Button, ErrorView, Icon, IconButton, LoadingView, KeyboardSpace, SafeAreaView, Text } from '../../ui'
 import { useShownPresence } from '../../components/chat/Pane'
+import { CallButtons } from '../../calls/CallButtons'
 
 /**
  * A conversation on a phone, painted on the card surface like the web. `?message=` opens it around that message (a
@@ -94,6 +95,7 @@ export default function ConversationScreen() {
         </View>
         <View className="flex-row gap-0.5">
           {/* the web's `size={20}` loses to the button's svg `size-4`: 16px */}
+          <CallButtons conversation={conversation} />
           <IconButton icon="search" label="Search" size={32} iconSize={16} color={colors.mutedForeground} onPress={() => router.push(`/chat/${id}/search`)} />
           <IconButton icon="people" label="Members" size={32} iconSize={16} color={colors.mutedForeground} onPress={() => router.push(`/chat/${id}/members`)} />
           <IconButton icon="more" label={`Options for ${name}`} size={32} iconSize={16} color={colors.mutedForeground} disabled={!conversation} onPress={() => setOptions(true)} />

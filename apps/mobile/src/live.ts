@@ -4,7 +4,8 @@ import { useEffect } from 'react'
 import { AppState, Platform } from 'react-native'
 
 import { keys } from './data/keys'
-import { chatResyncKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './data/live'
+import { callWire, chatResyncKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './data/live'
+import { callStore } from './calls/store'
 import { reconnectingSocket, type SocketLike } from './data/socket'
 import { applyChatEvents } from './chat-cache'
 import { readPresenceFrame, resetPresence } from './data/chat-presence'
@@ -61,8 +62,12 @@ export function useLiveUpdates() {
         const frame = parseLiveFrame(raw)
         if (!frame) return
         cursor.read(frame)
+        // A new connection: a call reads the signals it missed while the socket was away.
+        if (frame.type === 'hello') callStore.handleReconnect()
         if (frame.type === 'resync') invalidate(chatResyncKeys(workspaceId))
-        if (frame.type === 'event' && frame.topic === 'chat' && isChatEvent(frame.event)) {
+        const call = callWire(frame)
+        if (call) callStore.handleWire(workspaceId, call)
+        else if (frame.type === 'event' && frame.topic === 'chat' && isChatEvent(frame.event)) {
           applyChatEvents(queryClient, workspaceId, [frame.event])
         }
       },
@@ -74,7 +79,8 @@ export function useLiveUpdates() {
         live.reconnect()
       } else if (next === 'background') {
         events.close()
-        live.close()
+        // In a call the app keeps running (background audio): its signals still need the live socket.
+        if (!callStore.get().active) live.close()
       }
     })
     return () => {
