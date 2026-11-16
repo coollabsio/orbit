@@ -3,8 +3,10 @@
 //! a direct path fails.
 
 pub mod settings;
+pub mod turn;
 
-use orbit_platform::Id;
+pub use turn::ice_servers;
+
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -42,12 +44,3 @@ impl CallLimitsView {
     }
 }
 
-/// The STUN and TURN servers for `user_id`'s devices.
-#[must_use]
-pub fn ice_servers(
-    _settings: &CallSettings,
-    _app_key: Option<&[u8; 32]>,
-    _user_id: Id,
-) -> Vec<IceServerView> {
-    Vec::new()
-}

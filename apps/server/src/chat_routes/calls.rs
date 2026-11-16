@@ -99,7 +99,7 @@ pub(crate) async fn join_chat_call(
         result: CallJoinView {
             call: joined.call,
             participant_id: joined.participant_id,
-            ice_servers: ice_servers(&calls, state.app_key.as_ref(), call.actor_id),
+            ice_servers: ice_servers(&calls, state.app_key.as_ref(), call.actor_id, unix_now()),
             limits: CallLimitsView::of(&calls),
         },
         events,
@@ -398,4 +398,10 @@ pub(crate) async fn list_chat_call_signals(
             .call_signals(call.workspace_id, call.actor_id, call_id, participant_id, after)
             .await,
     )
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }

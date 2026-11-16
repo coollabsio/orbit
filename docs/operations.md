@@ -79,6 +79,15 @@ The variables of one group are set together. For example, `ORBIT_SMTP_HOST` need
 | `ORBIT_OIDC_ISSUER` | none | The issuer URL of an OpenID Connect provider, for example `https://auth.example.com/application/o/orbit/`. Requires `ORBIT_OIDC_CLIENT_ID` and `ORBIT_OIDC_CLIENT_SECRET`. See [Sign in with OpenID Connect](#sign-in-with-openid-connect). |
 | `ORBIT_OIDC_CLIENT_ID`, `ORBIT_OIDC_CLIENT_SECRET`, `ORBIT_OIDC_CLIENT_SECRET_FILE` | none | The client that the provider issued to Orbit. |
 | `ORBIT_OIDC_DISPLAY_NAME` | `SSO` | The name on the sign-in button ("Continue with SSO"), at most 50 characters. |
+| `ORBIT_CALLS_ENABLED` | saved value (`true`) | `true` or `false`: voice and video calls. See [Calls](#calls). |
+| `ORBIT_CALLS_P2P_LIMIT` | saved value (4) | 2 to 6: the devices in one peer-to-peer call. |
+| `ORBIT_CALLS_TURN` | saved value (`builtin`) | `builtin`, `external` or `off`. `external` requires `ORBIT_CALLS_TURN_URLS` and `ORBIT_CALLS_TURN_SECRET`. |
+| `ORBIT_CALLS_TURN_URLS` | none | An external TURN server, for example `turn:turn.example.com:3478,turns:turn.example.com:443`. |
+| `ORBIT_CALLS_TURN_SECRET`, `ORBIT_CALLS_TURN_SECRET_FILE` | none | The external TURN server's shared secret (coturn `static-auth-secret`). |
+| `ORBIT_CALLS_PUBLIC_IP` | the address of the default route | The address devices reach the built-in TURN server at. Set it behind NAT and on each server of a cluster. |
+| `ORBIT_CALLS_TURN_PORT` | `3478` | The UDP port of the built-in TURN server. |
+| `ORBIT_CALLS_TURN_RELAY_PORTS` | `49160-49359` | The UDP ports of TURN relays. |
+| `ORBIT_CALLS_TURN_ALLOW_PRIVATE` | `false` | `true` lets TURN relay to private, loopback and link-local addresses: only for an instance on a LAN. |
 
 Orbit does not test the `ORBIT_S3_*` bucket at startup, as Admin does when it saves one. An unreachable bucket shows up as a move error on **Admin → Storage** and as failed backups. Orbit refuses to start when a workspace's own bucket overlaps the `ORBIT_S3_*` bucket.
 
@@ -449,6 +458,34 @@ Workspace owners and admins can connect their own bucket in **Settings → File 
 - As with the installation's bucket, Orbit keeps an unused file in the workspace's bucket for 40 days. If the bucket fails (for example, revoked keys), other workspaces are not affected: reads try the other tiers, and cleanup skips that bucket until it works again.
 - Files in a workspace's bucket still count toward the workspace's storage quota.
 - When a workspace is deleted for good, its files in its own bucket stay there.
+## Calls
+
+Orbit has voice and video calls with screen sharing in DMs, group DMs and channels. The devices of a call send their media to each other (peer to peer, up to `ORBIT_CALLS_P2P_LIMIT` devices). When two devices cannot reach each other directly (a strict NAT or firewall), the media goes through a TURN server. The root user sets calls in **Admin → Calls**; the variables in [Instance settings from environment variables](#instance-settings-from-environment-variables) replace those settings.
+
+### The built-in TURN server
+
+Orbit runs its own TURN server when calls are on and TURN is `builtin`. It needs these ports open to the internet:
+
+| Port | Use |
+|---|---|
+| UDP 3478 (`ORBIT_CALLS_TURN_PORT`) | STUN and TURN requests |
+| UDP 49160–49359 (`ORBIT_CALLS_TURN_RELAY_PORTS`) | Relayed media; each relayed device uses one port |
+
+- **Address:** devices reach the server at `ORBIT_CALLS_PUBLIC_IP`. Without it, Orbit uses the address of its default route, which is a private address behind NAT or in Docker. Set it to the public address.
+- **Docker:** a large UDP port range through Docker's port mapping is slow. Run the Orbit service with `network_mode: host`, or map the ports in `deploy/compose.yaml` (see the comments there).
+- **Credentials:** each device gets a TURN username and password that expire after one hour (the coturn REST format). The secret comes from the app key, so every server of a cluster accepts them.
+- **Safety:** the built-in server does not relay to loopback, private or link-local addresses, so a caller cannot reach the server's own network. `ORBIT_CALLS_TURN_ALLOW_PRIVATE=true` turns this off for an instance that only runs on a LAN.
+- **Settings change:** the TURN server reads its settings at startup. Restart Orbit after a change in **Admin → Calls**.
+- **Port in use:** when the port cannot be bound, Orbit logs a warning and starts without TURN. Calls then work only between devices that reach each other directly.
+
+### An external TURN server
+
+Networks that block UDP need TURN over TCP or TLS on port 443, which the built-in server does not offer. Run coturn (or another TURN server with a shared secret) and set **Admin → Calls → TURN** to External, or set `ORBIT_CALLS_TURN=external`, `ORBIT_CALLS_TURN_URLS` and `ORBIT_CALLS_TURN_SECRET`. In coturn, use `use-auth-secret` and `static-auth-secret` with the same secret.
+
+### Privacy
+
+In a peer-to-peer call, each device sees the IP addresses of the other devices. A later version adds a relay mode that sends all media through Orbit.
+
 ## Mail
 
 Orbit is its own mail server for incoming mail. Mail for the verified domains of the workspaces arrives in one of two ways: at Orbit's own SMTP listener, or through a mail provider that sends each message to Orbit over HTTPS (no port 25 on this server; see [Receive through a provider](#receive-through-a-provider)). Members read it in **Mail**. Outgoing mail is not in this release.

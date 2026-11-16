@@ -932,3 +932,56 @@ async fn old_signals_deleted_after_60s() {
     assert!(stored.as_array().unwrap().is_empty(), "{stored}");
     server.stop().await;
 }
+
+/// A free UDP port on this machine.
+fn free_udp_port() -> u16 {
+    std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+}
+
+async fn allocate(port: u16, username: &str, password: &str) -> Result<(), String> {
+    let conn = std::sync::Arc::new(tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let client = turn::client::Client::new(turn::client::ClientConfig {
+        stun_serv_addr: format!("127.0.0.1:{port}"),
+        turn_serv_addr: format!("127.0.0.1:{port}"),
+        username: username.to_owned(),
+        password: password.to_owned(),
+        realm: String::new(),
+        software: String::new(),
+        rto_in_ms: 0,
+        conn,
+        vnet: None,
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+    client.listen().await.map_err(|error| error.to_string())?;
+    let result = tokio::time::timeout(Duration::from_secs(5), client.allocate())
+        .await
+        .map_err(|_| "timed out".to_owned())
+        .and_then(|allocated| allocated.map(|_| ()).map_err(|error| error.to_string()));
+    let _ = client.close().await;
+    result
+}
+
+#[tokio::test]
+async fn turn_allocation_succeeds() {
+    let port = free_udp_port();
+    let relay = free_udp_port();
+    let (server, owner) = Server::start_with(|config| {
+        config.instance.calls.turn_port = Some(port);
+        config.instance.calls.public_ip = Some("127.0.0.1".parse().unwrap());
+        config.instance.calls.relay_ports = Some((relay, relay));
+        config.instance.calls.allow_private = Some(true);
+    })
+    .await;
+    let general = server.general(&owner).await;
+    let joined = server.join(&owner, &general, "a").await;
+    let servers = joined["ice_servers"].as_array().unwrap();
+    assert_eq!(servers[0]["urls"][0], format!("stun:127.0.0.1:{port}"));
+    let turn = &servers[1];
+    assert_eq!(turn["urls"][0], format!("turn:127.0.0.1:{port}?transport=udp"));
+    let username = turn["username"].as_str().unwrap();
+    let password = turn["credential"].as_str().unwrap();
+    allocate(port, username, password).await.expect("an allocation");
+    assert!(allocate(port, username, "wrong").await.is_err(), "a wrong password is refused");
+    server.stop().await;
+}

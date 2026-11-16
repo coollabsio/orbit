@@ -889,6 +889,21 @@ impl App {
             let token = service_shutdown.clone();
             services.spawn(async move { mail.run(listener, token, BACKGROUND_DRAIN).await });
         }
+        // The built-in TURN server reads its settings once: a change in Admin → Calls needs a restart. A port in
+        // use or no address is logged, and calls still work where devices reach each other.
+        if let Some(app_key) = self.config.app_key.as_ref().map(|key| *key.bytes()) {
+            match crate::calls::settings::load(&self.database).await {
+                Ok(calls) => match crate::calls::turn::TurnListener::bind(&calls, &app_key).await {
+                    Ok(Some(turn)) => {
+                        let token = service_shutdown.clone();
+                        services.spawn(async move { turn.run(token).await });
+                    }
+                    Ok(None) => {}
+                    Err(error) => tracing::warn!(error = %error, port = calls.turn_port, "built-in TURN server not started"),
+                },
+                Err(error) => tracing::warn!(error = %error, "call settings"),
+            }
+        }
         let http_shutdown = CancellationToken::new();
         let server = serve_http(
             listener,

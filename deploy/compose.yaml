@@ -28,6 +28,10 @@ services:
     # service with network_mode: host. Otherwise every client looks like the Docker gateway, and relay mode
     # and SPF fail.
     # ports: ['25:2525']
+    # Calls (see docs/operations.md#calls): the built-in TURN server. Set ORBIT_CALLS_PUBLIC_IP to the public address
+    # of this host. A large UDP range through Docker's port mapping is slow: network_mode: host is the better choice.
+    # ORBIT_CALLS_PUBLIC_IP: 203.0.113.7
+    # ports: ['3478:3478/udp', '49160-49359:49160-49359/udp']
     volumes:
       - orbit-data:/var/lib/orbit
       - orbit-backups:/var/backups/orbit

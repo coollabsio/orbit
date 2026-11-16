@@ -60,6 +60,10 @@ p256 = { version = "0.14", features = ["ecdh", "ecdsa", "getrandom"] }
 hkdf = "0.12"
 aes-gcm = "0.10"
 rand_core = { version = "0.6", features = ["getrandom"] }
+turn = "0.17"
+webrtc-util = { version = "0.17", default-features = false, features = ["conn"] }
+async-trait = "0.1"
+sha1 = "0.10"
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
