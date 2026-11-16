@@ -1,3 +1,4 @@
+import type { CallSummary } from '@orbit/calls/types'
 import type { MessageBlock } from '@orbit/api/generated/types.gen'
 import type { PresenceEntry } from '@/features/realtime/presence'
 
@@ -219,6 +220,8 @@ export interface Message {
    * plain text for previews, quotes and search. Missing on a row cached before blocks existed.
    */
   blocks?: MessageBlock[] | null
+  /** Set on the chat row of a call: it shows as a call row ("started a call", "Missed call"). Times in milliseconds. */
+  call?: CallSummary | null
   /** Client only: set on a message that the server has not confirmed. */
   sendState?: 'sending' | 'failed'
 }

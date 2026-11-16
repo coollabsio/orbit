@@ -13,6 +13,7 @@
         "@blocknote/react": "^0.55.0",
         "@expo-google-fonts/noto-sans": "^0.4.2",
         "@orbit/api": "workspace:*",
+        "@orbit/calls": "workspace:*",
         "@orbit/database": "workspace:*",
         "@orbit/editor": "workspace:*",
         "@react-native-community/datetimepicker": "9.2.1",
@@ -71,8 +72,10 @@
         "@fontsource-variable/noto-sans": "^5.3.0",
         "@hey-api/client-fetch": "^0.13.1",
         "@orbit/api": "workspace:*",
+        "@orbit/calls": "workspace:*",
         "@orbit/database": "workspace:*",
         "@orbit/editor": "workspace:*",
+        "@sapphi-red/web-noise-suppressor": "0.4.1",
         "@tailwindcss/vite": "^4.3.3",
         "@tanstack/react-hotkeys": "0.11.0",
         "@tanstack/react-query": "^5.102.8",
@@ -130,6 +133,10 @@
       "dependencies": {
         "@hey-api/client-fetch": "^0.13.1",
       },
+    },
+    "packages/calls": {
+      "name": "@orbit/calls",
+      "version": "0.0.0",
     },
     "packages/database": {
       "name": "@orbit/database",
@@ -543,6 +550,8 @@
 
     "@orbit/api": ["@orbit/api@workspace:packages/api"],
 
+    "@orbit/calls": ["@orbit/calls@workspace:packages/calls"],
+
     "@orbit/database": ["@orbit/database@workspace:packages/database"],
 
     "@orbit/editor": ["@orbit/editor@workspace:packages/editor"],
@@ -696,6 +705,8 @@
     "@rolldown/plugin-babel": ["@rolldown/plugin-babel@0.2.3", "", { "dependencies": { "picomatch": "^4.0.4" }, "peerDependencies": { "@babel/core": "^7.29.0 || ^8.0.0-rc.1", "@babel/plugin-transform-runtime": "^7.29.0 || ^8.0.0-rc.1", "@babel/runtime": "^7.27.0 || ^8.0.0-rc.1", "rolldown": "^1.0.0-rc.5", "vite": "^8.0.0" }, "optionalPeers": ["@babel/plugin-transform-runtime", "@babel/runtime", "vite"] }, "sha512-+zEk16yGlz1F9STiRr6uG9hmIXb6nprjLczV/htGptYuLoCuxb+itZ03RKCEeOhBpDDd1NU7qF6x1VLMUp62bw=="],
 
     "@rolldown/pluginutils": ["@rolldown/pluginutils@1.0.1", "", {}, "sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw=="],
+
+    "@sapphi-red/web-noise-suppressor": ["@sapphi-red/web-noise-suppressor@0.4.1", "", {}, "sha512-hy2GnF079+zi4n9BZUf+GGIQ1IofApAk6rgGMyMQ3soHfz/GKu1pcCsmePyIHVvUuv1LrFudw9BmmBqoOKay5w=="],
 
     "@sec-ant/readable-stream": ["@sec-ant/readable-stream@0.4.1", "", {}, "sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg=="],
 

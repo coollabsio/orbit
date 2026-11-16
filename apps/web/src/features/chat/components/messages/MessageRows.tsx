@@ -1,3 +1,4 @@
+import { CallRow } from '@/features/calls/components/CallRow'
 import type { Message } from '../../api/types'
 import { dayChip, fullTimestamp, messageTime } from '../../lib/time'
 import { useMessageList } from './messageListContext'
@@ -42,9 +43,23 @@ const SYSTEM_TEXT: Record<Exclude<Message['kind'], 'message'>, string> = {
   leave: 'left',
 }
 
-/** A pin, join or leave: one muted line. */
+/** A pin, join or leave: one muted line. The row of a call shows as a call row. */
 export function SystemRow({ message }: { message: Message }) {
   const { people } = useMessageList()
+  if (message.call) {
+    return (
+      <CallRow
+        conversationId={message.conversationId}
+        summary={message.call}
+        author={people.byId.get(message.authorId)?.name ?? 'Someone'}
+        time={
+          <time dateTime={new Date(message.createdAt).toISOString()} title={fullTimestamp(message.createdAt)} className="shrink-0 text-xs text-muted-foreground">
+            {messageTime(message.createdAt)}
+          </time>
+        }
+      />
+    )
+  }
   if (message.kind === 'message') return null
   return (
     <div role="listitem" data-slot="system-message" data-kind={message.kind} className="px-4 py-1 text-xs text-muted-foreground">

@@ -59,6 +59,22 @@ export type ActionResponsePayload = IncomingWebhookPayload & {
     response_type?: string | null;
 };
 
+export type ActiveCallView = {
+    call_id: string;
+    /**
+     * `public`, `private` or `dm`.
+     */
+    conversation_kind: string;
+    /**
+     * The channel name; empty for a DM.
+     */
+    conversation_name: string;
+    participants: number;
+    route: string;
+    started_at: number;
+    workspace_name: string;
+};
+
 /**
  * Accounts with a signed-in session used in a rolling window, for the Admin area. API tokens do not count.
  */
@@ -781,6 +797,168 @@ export type ButtonElement = {
 
 export type ButtonStyle = 'primary' | 'danger';
 
+export type CallInviteRecord = {
+    /**
+     * `ringing`, `declined`, `missed` or `joined`.
+     */
+    state: string;
+    user_id: string;
+};
+
+export type CallJoinView = {
+    call: CallRecord;
+    /**
+     * STUN and TURN servers for `RTCPeerConnection`, with short-lived credentials.
+     */
+    ice_servers: Array<IceServerView>;
+    limits: CallLimitsView;
+    /**
+     * The caller's device in the call.
+     */
+    participant_id: string;
+};
+
+/**
+ * The limits a device keeps to in a call.
+ */
+export type CallLimitsView = {
+    camera_max_kbps: number;
+    /**
+     * Devices in a peer-to-peer call.
+     */
+    p2p_limit: number;
+    screen_max_fps: number;
+    screen_max_height: number;
+};
+
+export type CallParticipantRecord = {
+    camera: boolean;
+    deafened: boolean;
+    id: string;
+    joined_at: number;
+    muted: boolean;
+    screen: boolean;
+    user_id: string;
+};
+
+export type CallRecord = {
+    conversation_id: string;
+    id: string;
+    /**
+     * Who a DM call rang, and what each of them did.
+     */
+    invites: Array<CallInviteRecord>;
+    /**
+     * The devices in the call, in join order.
+     */
+    participants: Array<CallParticipantRecord>;
+    /**
+     * `p2p`: the devices send media to each other.
+     */
+    route: string;
+    started_at: number;
+    started_by: string;
+};
+
+export type CallSettingsBody = {
+    camera_max_kbps?: number | null;
+    enabled?: boolean | null;
+    p2p_limit?: number | null;
+    screen_max_fps?: number | null;
+    /**
+     * 720, 1080, 1440 or 2160.
+     */
+    screen_max_height?: number | null;
+    turn_mode?: null | TurnMode;
+    /**
+     * A new external TURN secret; leave it out to keep the saved one.
+     */
+    turn_secret?: string | null;
+    turn_urls?: Array<string> | null;
+};
+
+export type CallSettingsView = {
+    /**
+     * The open calls of every workspace.
+     */
+    active: Array<ActiveCallView>;
+    camera_max_kbps: number;
+    enabled: boolean;
+    /**
+     * The fields an `ORBIT_CALLS_*` variable sets (`enabled`, `p2p_limit`, `turn_mode`, `turn_urls`,
+     * `turn_secret`); changing one gives 409 `set_by_environment`.
+     */
+    locked: Array<string>;
+    /**
+     * 2 to 6 devices in a peer-to-peer call.
+     */
+    p2p_limit: number;
+    /**
+     * The address devices reach the built-in TURN server at: `ORBIT_CALLS_PUBLIC_IP`, or the default route's.
+     */
+    public_ip: string | null;
+    /**
+     * That address is private: devices outside this network cannot reach TURN.
+     */
+    public_ip_private: boolean;
+    /**
+     * The address came from `ORBIT_CALLS_PUBLIC_IP`.
+     */
+    public_ip_set: boolean;
+    /**
+     * The UDP relay ports, as `first-last`.
+     */
+    relay_ports: string;
+    screen_max_fps: number;
+    screen_max_height: number;
+    turn_mode: TurnMode;
+    turn_port: number;
+    /**
+     * An external TURN secret is saved; it is never sent back.
+     */
+    turn_secret_set: boolean;
+    turn_urls: Array<string>;
+};
+
+/**
+ * A WebRTC signal for one device: a session description or an ICE candidate, as JSON.
+ */
+export type CallSignalRecord = {
+    /**
+     * The participant that sent it.
+     */
+    from: string;
+    /**
+     * UUIDv7: read the ones after the last one a device has.
+     */
+    id: string;
+    /**
+     * `description` or `candidate`.
+     */
+    kind: string;
+    /**
+     * Null on the live socket when it is longer than 6000 bytes: read it with `GET …/signals`.
+     */
+    payload: string | null;
+};
+
+/**
+ * The call of a chat row (`MessageRecord.call`).
+ */
+export type CallSummary = {
+    call_id: string;
+    ended_at: number | null;
+    /**
+     * Nobody answered a call that rang.
+     */
+    missed: boolean;
+    /**
+     * People who were in the call.
+     */
+    participant_count: number;
+    started_at: number;
+};
+
 export type CategoryRecord = {
     id: string;
     name: string;
@@ -820,6 +998,47 @@ export type ChatActionBody = {
 
 export type ChatActionResult = {
     ok: boolean;
+};
+
+export type ChatCallFlagsBody = {
+    camera?: boolean | null;
+    deafened?: boolean | null;
+    muted?: boolean | null;
+    screen?: boolean | null;
+};
+
+export type ChatCallJoinBody = {
+    /**
+     * Made by the client for one browser tab or one app; at most 64 characters.
+     */
+    device_id: string;
+    /**
+     * The caller starts with the camera on.
+     */
+    video?: boolean;
+};
+
+export type ChatCallLeaveBody = {
+    participant_id: string;
+};
+
+export type ChatCallSignalBody = {
+    /**
+     * The caller's device.
+     */
+    from: string;
+    /**
+     * `description` or `candidate`.
+     */
+    kind: string;
+    /**
+     * JSON of an `RTCSessionDescriptionInit` or an `RTCIceCandidateInit`; at most 64 KiB.
+     */
+    payload: string;
+    /**
+     * Another device of the same call.
+     */
+    to: string;
 };
 
 export type ChatCategoryBody = {
@@ -913,6 +1132,13 @@ export type ChatEvent = {
 } | {
     message: MessageRecord;
     type: 'message.ephemeral';
+} | {
+    call: CallRecord;
+    type: 'call.updated';
+} | {
+    call_id: string;
+    conversation_id: string;
+    type: 'call.ended';
 };
 
 /**
@@ -1107,6 +1333,28 @@ export type ChatWebhookWithUrl = {
  * are the same records that the live socket sends; `seq` is the socket's number of the last
  * one, so a client that got a later event on its socket leaves these out.
  */
+export type ChatWriteCallJoinView = {
+    events: Array<ChatEvent>;
+    result: {
+        call: CallRecord;
+        /**
+         * STUN and TURN servers for `RTCPeerConnection`, with short-lived credentials.
+         */
+        ice_servers: Array<IceServerView>;
+        limits: CallLimitsView;
+        /**
+         * The caller's device in the call.
+         */
+        participant_id: string;
+    };
+    seq: number;
+};
+
+/**
+ * The changed record and the chat events that this write caused for the caller. The events
+ * are the same records that the live socket sends; `seq` is the socket's number of the last
+ * one, so a client that got a later event on its socket leaves these out.
+ */
 export type ChatWriteCategoryRecord = {
     events: Array<ChatEvent>;
     result: {
@@ -1207,6 +1455,7 @@ export type ChatWriteMessageRecord = {
          */
         body: string;
         bot: null | BotRecord;
+        call: null | CallSummary;
         conversation_id: string;
         created_at: string;
         /**
@@ -2729,6 +2978,15 @@ export type HookMessages = {
      */
     next_before?: string | null;
     ok: boolean;
+};
+
+/**
+ * One entry of `RTCConfiguration.iceServers`.
+ */
+export type IceServerView = {
+    credential: string | null;
+    urls: Array<string>;
+    username: string | null;
 };
 
 export type ImportDatabaseCsvBody = {
@@ -4359,6 +4617,7 @@ export type MessageRecord = {
      */
     body: string;
     bot: null | BotRecord;
+    call: null | CallSummary;
     conversation_id: string;
     created_at: string;
     /**
@@ -6802,7 +7061,8 @@ export type PublicMe = {
     user: null | PublicUser;
     workspace: PublicNamed;
     /**
-     * Every workspace the token may use, with its access there. Always one item today.
+     * Every workspace the token may use, with its access there. An API token has one; an OAuth
+     * connection can have several.
      */
     workspaces: Array<PublicWorkspaceGrant>;
 };
@@ -8763,6 +9023,11 @@ export type TrialView = {
     pages: Usage;
     tasks: Usage;
 };
+
+/**
+ * Where a call's media goes when a direct path between two devices fails.
+ */
+export type TurnMode = 'builtin' | 'external' | 'off';
 
 /**
  * The answer to a right password when the account has two-factor sign-in on.
@@ -13800,6 +14065,58 @@ export type RestoreBackupItemResponses = {
 
 export type RestoreBackupItemResponse = RestoreBackupItemResponses[keyof RestoreBackupItemResponses];
 
+export type CallIceTestData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/calls/ice-test';
+};
+
+export type CallIceTestErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type CallIceTestError = CallIceTestErrors[keyof CallIceTestErrors];
+
+export type CallIceTestResponses = {
+    200: Array<IceServerView>;
+};
+
+export type CallIceTestResponse = CallIceTestResponses[keyof CallIceTestResponses];
+
 export type GetJobLimitsData = {
     body?: never;
     headers?: {
@@ -14459,6 +14776,106 @@ export type GetInstanceSettingsResponses = {
 };
 
 export type GetInstanceSettingsResponse = GetInstanceSettingsResponses[keyof GetInstanceSettingsResponses];
+
+export type GetCallSettingsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/calls';
+};
+
+export type GetCallSettingsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GetCallSettingsError = GetCallSettingsErrors[keyof GetCallSettingsErrors];
+
+export type GetCallSettingsResponses = {
+    200: CallSettingsView;
+};
+
+export type GetCallSettingsResponse = GetCallSettingsResponses[keyof GetCallSettingsResponses];
+
+export type SaveCallSettingsData = {
+    body: CallSettingsBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/calls';
+};
+
+export type SaveCallSettingsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type SaveCallSettingsError = SaveCallSettingsErrors[keyof SaveCallSettingsErrors];
+
+export type SaveCallSettingsResponses = {
+    200: CallSettingsView;
+};
+
+export type SaveCallSettingsResponse = SaveCallSettingsResponses[keyof SaveCallSettingsResponses];
 
 export type SaveLimitsData = {
     body: LimitsView;
@@ -19800,6 +20217,441 @@ export type BillingPortalResponses = {
 
 export type BillingPortalResponse = BillingPortalResponses[keyof BillingPortalResponses];
 
+export type ListChatCallsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/calls';
+};
+
+export type ListChatCallsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListChatCallsError = ListChatCallsErrors[keyof ListChatCallsErrors];
+
+export type ListChatCallsResponses = {
+    200: Array<CallRecord>;
+};
+
+export type ListChatCallsResponse = ListChatCallsResponses[keyof ListChatCallsResponses];
+
+export type DeclineChatCallData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/decline';
+};
+
+export type DeclineChatCallErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, chat_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type DeclineChatCallError = DeclineChatCallErrors[keyof DeclineChatCallErrors];
+
+export type DeclineChatCallResponses = {
+    200: ChatEvents;
+};
+
+export type DeclineChatCallResponse = DeclineChatCallResponses[keyof DeclineChatCallResponses];
+
+export type LeaveChatCallData = {
+    body: ChatCallLeaveBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/leave';
+};
+
+export type LeaveChatCallErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, chat_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type LeaveChatCallError = LeaveChatCallErrors[keyof LeaveChatCallErrors];
+
+export type LeaveChatCallResponses = {
+    200: ChatEvents;
+};
+
+export type LeaveChatCallResponse = LeaveChatCallResponses[keyof LeaveChatCallResponses];
+
+export type UpdateChatCallParticipantData = {
+    body: ChatCallFlagsBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        call_id: string;
+        participant_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/participants/{participant_id}';
+};
+
+export type UpdateChatCallParticipantErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, chat_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type UpdateChatCallParticipantError = UpdateChatCallParticipantErrors[keyof UpdateChatCallParticipantErrors];
+
+export type UpdateChatCallParticipantResponses = {
+    200: ChatEvents;
+};
+
+export type UpdateChatCallParticipantResponse = UpdateChatCallParticipantResponses[keyof UpdateChatCallParticipantResponses];
+
+export type ChatCallHeartbeatData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        call_id: string;
+        participant_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/participants/{participant_id}/heartbeat';
+};
+
+export type ChatCallHeartbeatErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, chat_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ChatCallHeartbeatError = ChatCallHeartbeatErrors[keyof ChatCallHeartbeatErrors];
+
+export type ChatCallHeartbeatResponses = {
+    204: void;
+};
+
+export type ChatCallHeartbeatResponse = ChatCallHeartbeatResponses[keyof ChatCallHeartbeatResponses];
+
+export type ListChatCallSignalsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        call_id: string;
+    };
+    query: {
+        /**
+         * The caller's device.
+         */
+        participant_id: string;
+        /**
+         * Only signals after this signal id.
+         */
+        after?: string;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/signals';
+};
+
+export type ListChatCallSignalsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListChatCallSignalsError = ListChatCallSignalsErrors[keyof ListChatCallSignalsErrors];
+
+export type ListChatCallSignalsResponses = {
+    200: Array<CallSignalRecord>;
+};
+
+export type ListChatCallSignalsResponse = ListChatCallSignalsResponses[keyof ListChatCallSignalsResponses];
+
+export type SendChatCallSignalData = {
+    body: ChatCallSignalBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/signals';
+};
+
+export type SendChatCallSignalErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, chat_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SendChatCallSignalError = SendChatCallSignalErrors[keyof SendChatCallSignalErrors];
+
+export type SendChatCallSignalResponses = {
+    204: void;
+};
+
+export type SendChatCallSignalResponse = SendChatCallSignalResponses[keyof SendChatCallSignalResponses];
+
 export type ListChatCategoriesData = {
     body?: never;
     headers?: {
@@ -20283,6 +21135,69 @@ export type ArchiveChatChannelResponses = {
 };
 
 export type ArchiveChatChannelResponse = ArchiveChatChannelResponses[keyof ArchiveChatChannelResponses];
+
+export type JoinChatCallData = {
+    body: ChatCallJoinBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/conversations/{conversation_id}/call';
+};
+
+export type JoinChatCallErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, chat_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type JoinChatCallError = JoinChatCallErrors[keyof JoinChatCallErrors];
+
+export type JoinChatCallResponses = {
+    200: ChatWriteCallJoinView;
+};
+
+export type JoinChatCallResponse = JoinChatCallResponses[keyof JoinChatCallResponses];
 
 export type ListChatFilesData = {
     body?: never;
