@@ -3,7 +3,9 @@ import { apiClient } from '@/api/client'
 import { useConnectionStatus } from '@/features/chat/api/liveStore'
 import { createCallApi } from '@orbit/calls/api'
 import { useCallPrefs } from './prefs'
+import { layerWishes } from '@orbit/calls/wishes'
 import { attachWorkspace, callActions, callStore, currentCall, handleReconnect, useCallStore } from './store'
+import { pickPreview } from './preview'
 import { CallAudio } from './components/MediaVideo'
 import { CallView } from './components/CallView'
 import { RingCard } from './components/RingCard'
@@ -43,6 +45,14 @@ export function CallProvider({ workspaceId }: { workspaceId: string }) {
     window.addEventListener('pagehide', leave)
     return () => window.removeEventListener('pagehide', leave)
   }, [workspaceId])
+  // Through the SFU: the camera layer to receive of each person, from how big their tile is now.
+  const session = useCallStore((store) => store.session)
+  const expanded = useCallStore((store) => store.expanded)
+  const activeCall = useCallStore((store) => store.active)
+  const wishes = activeCall?.call?.route === 'sfu' ? JSON.stringify(wishesFor(activeCall, expanded)) : null
+  useEffect(() => {
+    if (session && wishes) session.setWants(JSON.parse(wishes))
+  }, [session, wishes])
   useCommand('call.mute', callActions.toggleMute)
   useCommand('call.deafen', callActions.toggleDeafen)
   const active = useCallStore((store) => store.active)
@@ -55,4 +65,22 @@ export function CallProvider({ workspaceId }: { workspaceId: string }) {
       <CallView />
     </>
   )
+}
+
+function wishesFor(active: NonNullable<ReturnType<typeof callStore.get>['active']>, expanded: boolean) {
+  const participants = active.call?.participants ?? []
+  const preview = pickPreview({
+    selfId: active.participantId,
+    participants,
+    remote: active.remote,
+    speaking: active.speaking,
+    local: active.local,
+  })
+  return layerWishes({
+    participants: participants.map((participant) => participant.id),
+    selfId: active.participantId,
+    view: expanded ? 'full' : 'panel',
+    previewId: preview?.participantId ?? participants.find((participant) => participant.camera && participant.id !== active.participantId)?.id ?? null,
+    sharing: participants.some((participant) => participant.screen),
+  })
 }

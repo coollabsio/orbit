@@ -1,9 +1,11 @@
-import type { CallSettingsBody, CallSettingsView, TurnMode } from '@orbit/api/generated/types.gen'
+import type { CallRoute, CallSettingsBody, CallSettingsView, TurnMode } from '@orbit/api/generated/types.gen'
 
 /** The editable part of Admin → Calls, as the form holds it. */
 export type CallSettingsForm = {
   enabled: boolean
   p2p_limit: number
+  route: CallRoute
+  max_people: number
   turn_mode: TurnMode
   /** Comma-separated. */
   turn_urls: string
@@ -18,6 +20,8 @@ export function callSettingsForm(view: CallSettingsView): CallSettingsForm {
   return {
     enabled: view.enabled,
     p2p_limit: view.p2p_limit,
+    route: view.route,
+    max_people: view.max_people,
     turn_mode: view.turn_mode,
     turn_urls: view.turn_urls.join(', '),
     turn_secret: '',
@@ -39,6 +43,8 @@ export function callSettingsChanges(saved: CallSettingsForm, form: CallSettingsF
   const allowed = (field: string) => !locked.includes(field)
   if (form.enabled !== saved.enabled && allowed('enabled')) body.enabled = form.enabled
   if (form.p2p_limit !== saved.p2p_limit && allowed('p2p_limit')) body.p2p_limit = form.p2p_limit
+  if (form.route !== saved.route && allowed('route')) body.route = form.route
+  if (form.max_people !== saved.max_people && allowed('max_people')) body.max_people = form.max_people
   if (form.turn_mode !== saved.turn_mode && allowed('turn_mode')) body.turn_mode = form.turn_mode
   if (urls(form.turn_urls).join(',') !== urls(saved.turn_urls).join(',') && allowed('turn_urls')) body.turn_urls = urls(form.turn_urls)
   if (form.turn_secret.trim() && allowed('turn_secret')) body.turn_secret = form.turn_secret.trim()

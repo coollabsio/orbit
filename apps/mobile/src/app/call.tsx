@@ -26,6 +26,11 @@ export default function CallScreen() {
   useEffect(() => {
     if (!active || active.state === 'ended') router.back()
   }, [active, router])
+  // The call screen shows video: through the SFU, this asks for it.
+  useEffect(() => {
+    callStore.setExpanded(true)
+    return () => callStore.setExpanded(false)
+  }, [])
   if (!active || active.state === 'ended') return null
   const participants = active.call?.participants ?? []
   const sharer = participants.find((participant) => participant.id !== active.participantId && participant.screen && active.remote[participant.id]?.screen)
@@ -41,7 +46,7 @@ export default function CallScreen() {
           <Icon name="chevronDown" size={22} color={dark.foreground} />
         </Pressable>
         <Text className="flex-1 text-center font-noto-semibold" style={{ color: dark.foreground }}>
-          {active.state === 'joining' ? 'Joining…' : `${participants.length} in call · ${active.level === 'good' ? 'Good' : active.level === 'weak' ? 'Weak' : 'Bad'} connection`}
+          {active.state === 'joining' ? 'Joining…' : `${participants.length} in call · ${active.level === 'good' ? 'Good' : active.level === 'weak' ? 'Weak' : 'Bad'} · ${active.call?.route === 'sfu' ? 'Relay' : 'P2P'}`}
         </Text>
         <View className="size-9" />
       </View>

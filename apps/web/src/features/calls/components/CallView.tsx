@@ -37,8 +37,8 @@ export function CallView() {
       <header className="flex items-center gap-2 text-sm font-semibold">
         <span className="truncate">{title}</span>
         <span className="ml-auto inline-flex items-center gap-1.5 text-xs font-normal text-white/70">
-          <SignalBars level={active.level} />
-          {active.level === 'good' ? 'Good' : active.level === 'weak' ? 'Weak' : 'Bad'} · P2P
+          <SignalBars level={active.level} route={active.call?.route === 'sfu' ? 'Relay' : 'P2P'} />
+          {active.level === 'good' ? 'Good' : active.level === 'weak' ? 'Weak' : 'Bad'} · {active.call?.route === 'sfu' ? 'Relay' : 'P2P'}
         </span>
         <Tip label="Back to the app (Esc)">
           <button type="button" aria-label="Back to the app" className="flex size-8 items-center justify-center rounded-md hover:bg-white/10" onClick={() => setExpanded(false)}>

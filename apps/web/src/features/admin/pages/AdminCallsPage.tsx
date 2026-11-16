@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
-import type { CallSettingsView, TurnMode } from '@orbit/api/generated/types.gen'
+import type { CallRoute, CallSettingsView, TurnMode } from '@orbit/api/generated/types.gen'
 import { ApiProblem } from '@orbit/api/problem'
 import { InfoTip } from '@/components/common/InfoTip'
 import { SettingsCard } from '@/components/common/SettingsCard'
@@ -18,11 +18,18 @@ import { testTurn, type TurnTestResult } from '@/features/calls/turnTest'
 const VARIABLE: Record<string, string> = {
   enabled: 'ORBIT_CALLS_ENABLED',
   p2p_limit: 'ORBIT_CALLS_P2P_LIMIT',
+  route: 'ORBIT_CALLS_ROUTE',
+  max_people: 'ORBIT_CALLS_MAX_PEOPLE',
   turn_mode: 'ORBIT_CALLS_TURN',
   turn_urls: 'ORBIT_CALLS_TURN_URLS',
   turn_secret: 'ORBIT_CALLS_TURN_SECRET',
 }
 const LIMITS = [2, 3, 4, 5, 6].map((value) => ({ value: String(value), label: `${value} people` }))
+const MAX_PEOPLE = [6, 10, 25, 50, 100].map((value) => ({ value: String(value), label: `${value} people` }))
+const ROUTES: { value: CallRoute; label: string }[] = [
+  { value: 'p2p', label: 'Peer-to-peer' },
+  { value: 'relay', label: 'Relay' },
+]
 const TURN_MODES: { value: TurnMode; label: string }[] = [
   { value: 'builtin', label: 'Built-in' },
   { value: 'external', label: 'External' },
@@ -93,26 +100,42 @@ function CallSettings({ view }: { view: CallSettingsView }) {
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">
               <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                 Media route
-                <InfoTip text="Peer-to-peer: each device sends its audio and video to the other devices directly, through TURN when a direct path fails. Each device sees the IP addresses of the others. Relay (all media through Orbit, which hides IP addresses) comes in a later version." />
+                <InfoTip text="Peer-to-peer: each device sends its audio and video to the others directly (through TURN when a direct path fails), and sees their IP addresses; a call larger than the peer-to-peer limit moves to Orbit's SFU. Relay: every call goes through Orbit's SFU, which hides IP addresses and needs one UDP port open." />
               </span>
+              {lockNote('route')}
             </div>
-            <Select items={[{ value: 'p2p', label: 'Peer-to-peer' }]} value="p2p" disabled>
+            <Select items={ROUTES} value={view.route} disabled={locked('route') || save.isPending} onValueChange={(value) => change({ route: value as CallRoute }, value === 'relay' ? 'Calls go through the SFU' : 'Calls go peer to peer')}>
               <SelectTrigger aria-label="Media route" className="w-40"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="p2p">Peer-to-peer</SelectItem>
+                {ROUTES.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
               </SelectContent>
             </Select>
           </SettingsRow>
           <SettingsRow className="flex-nowrap">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">
               <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-                People in a call
-                <InfoTip text="In a peer-to-peer call each device sends its video once to every other device, so its upload grows with each person. Above 4 people, video quality drops on slow connections." />
+                Most people in a call
+                <InfoTip text="The largest call, through Orbit's SFU. Each device sends its video once; the SFU sends each person the quality their connection carries." />
+              </span>
+              {lockNote('max_people')}
+            </div>
+            <Select items={MAX_PEOPLE.some((option) => option.value === String(view.max_people)) ? MAX_PEOPLE : [...MAX_PEOPLE, { value: String(view.max_people), label: `${view.max_people} people` }]} value={String(view.max_people)} disabled={locked('max_people') || save.isPending} onValueChange={(value) => change({ max_people: Number(value) }, 'Call size saved')}>
+              <SelectTrigger aria-label="Most people in a call" className="w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {MAX_PEOPLE.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </SettingsRow>
+          <SettingsRow className="flex-nowrap">
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">
+              <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+                Peer-to-peer limit
+                <InfoTip text="In a peer-to-peer call each device sends its video once to every other device, so its upload grows with each person. A call larger than this moves to Orbit's SFU." />
               </span>
               {lockNote('p2p_limit')}
             </div>
             <Select items={LIMITS} value={String(view.p2p_limit)} disabled={locked('p2p_limit') || save.isPending} onValueChange={(value) => change({ p2p_limit: Number(value) }, 'Call size saved')}>
-              <SelectTrigger aria-label="People in a call" className="w-40"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Peer-to-peer limit" className="w-40"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {LIMITS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
               </SelectContent>
@@ -147,7 +170,7 @@ function CallSettings({ view }: { view: CallSettingsView }) {
                   <InfoTip text="Open these UDP ports to the internet. Set ORBIT_CALLS_PUBLIC_IP when Orbit runs behind NAT or in Docker. Orbit reads the TURN settings at startup." />
                 </span>
                 <span className="font-mono text-xs text-muted-foreground">
-                  {view.public_ip ?? 'no address'} · UDP {view.turn_port} · relays UDP {view.relay_ports}
+                  {view.public_ip ?? 'no address'} · UDP {view.turn_port} · relays UDP {view.relay_ports} · SFU UDP {view.sfu_port}
                 </span>
                 {!view.public_ip_set && (view.public_ip_private || !view.public_ip) ? (
                   <span role="alert" className="text-xs text-amber-600 dark:text-amber-400">
