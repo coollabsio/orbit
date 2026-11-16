@@ -39,8 +39,8 @@ use crate::live::NewEvent;
 pub use crate::live::Recipients;
 
 pub use calls::{
-    CallFlags, CallInviteRecord, CallJoined, CallParticipantRecord, CallRecord, CallSignals, CallSummary,
-    RING_MILLIS, STALE_MILLIS,
+    CallFlags, CallInviteRecord, CallJoined, CallParticipantRecord, CallRecord, CallSignalRecord, CallSignals,
+    CallSummary, INLINE_SIGNAL_BYTES, RING_MILLIS, STALE_MILLIS, SentSignal,
 };
 pub use blocks::{BlocksError, MessageBlock, check_message_blocks, parse_blocks};
 pub use conversations::{

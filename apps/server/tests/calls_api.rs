@@ -797,3 +797,138 @@ async fn removed_member_leaves_call() {
     assert_eq!(participants(&open[0]), [owner.id.to_string()]);
     server.stop().await;
 }
+
+impl Server {
+    async fn signal(&self, user: &User, call: &str, from: &Value, to: &Value, payload: &str) -> u16 {
+        self.request(
+            user,
+            "POST",
+            &format!("/calls/{call}/signals"),
+            Some(json!({ "from": from, "to": to, "kind": "description", "payload": payload })),
+        )
+        .await
+        .0
+    }
+
+    async fn stored_signals(&self, user: &User, call: &str, participant: &Value, after: Option<&str>) -> (u16, Value) {
+        let mut path = format!("/calls/{call}/signals?participant_id={}", participant.as_str().unwrap());
+        if let Some(after) = after {
+            path.push_str(&format!("&after={after}"));
+        }
+        self.request(user, "GET", &path, None).await
+    }
+}
+
+/// Owner and bea in one channel call, with bea's socket open: `(a, b, bea socket, call id)`.
+async fn two_in_a_call(server: &Server, owner: &User, bea: &User) -> (Value, Value, Socket, String) {
+    let general = server.general(owner).await;
+    server.chat(bea, "POST", &format!("/conversations/{general}/join"), None).await;
+    let a = server.join(owner, &general, "a").await;
+    let b = server.join(bea, &general, "b").await;
+    let call = a["call"]["id"].as_str().unwrap().to_owned();
+    let socket = server.client(bea).await;
+    (a, b, socket, call)
+}
+
+#[tokio::test]
+async fn signal_reaches_target_device_only() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let cleo = server.user("cleo", true).await;
+    let (a, b, mut bea_socket, call) = two_in_a_call(&server, &owner, &bea).await;
+    let mut cleo_socket = server.client(&cleo).await;
+    let mut owner_socket = server.client(&owner).await;
+    assert_eq!(server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], "{\"sdp\":\"x\"}").await, 204);
+    let signals = call_frames(&mut bea_socket).await;
+    let signal = signals.iter().find(|frame| frame["type"] == "call.signal").expect("bea gets it");
+    assert_eq!(signal["to"], b["participant_id"]);
+    assert_eq!(signal["signal"]["from"], a["participant_id"]);
+    assert_eq!(signal["signal"]["payload"], "{\"sdp\":\"x\"}");
+    assert!(call_frames(&mut cleo_socket).await.is_empty());
+    assert!(call_frames(&mut owner_socket).await.is_empty());
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn large_signal_sent_without_payload_and_fetched() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let (a, b, mut bea_socket, call) = two_in_a_call(&server, &owner, &bea).await;
+    let big = "x".repeat(7000);
+    assert_eq!(server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], &big).await, 204);
+    let signals = call_frames(&mut bea_socket).await;
+    let signal = signals.iter().find(|frame| frame["type"] == "call.signal").expect("a signal");
+    assert_eq!(signal["signal"]["payload"], Value::Null);
+    let (status, stored) = server.stored_signals(&bea, &call, &b["participant_id"], None).await;
+    assert_eq!(status, 200);
+    assert_eq!(stored[0]["payload"].as_str().unwrap().len(), 7000);
+    assert_eq!(stored[0]["id"], signal["signal"]["id"]);
+    let too_big = "x".repeat(70_000);
+    assert_eq!(server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], &too_big).await, 422);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn signals_after_cursor() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let (a, b, _socket, call) = two_in_a_call(&server, &owner, &bea).await;
+    for payload in ["1", "2", "3"] {
+        server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], payload).await;
+    }
+    let (_, all) = server.stored_signals(&bea, &call, &b["participant_id"], None).await;
+    let payloads: Vec<&str> = all.as_array().unwrap().iter().map(|signal| signal["payload"].as_str().unwrap()).collect();
+    assert_eq!(payloads, ["1", "2", "3"]);
+    let first = all[0]["id"].as_str().unwrap();
+    let (_, after) = server.stored_signals(&bea, &call, &b["participant_id"], Some(first)).await;
+    assert_eq!(after.as_array().unwrap().len(), 2);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn cannot_signal_other_call() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let cleo = server.user("cleo", true).await;
+    let (a, b, _socket, call) = two_in_a_call(&server, &owner, &bea).await;
+    let dm = server.dm(&cleo, &[&owner]).await;
+    let other = server.join(&cleo, &dm, "c").await;
+    // From someone else's device, or to a device of another call.
+    assert_eq!(server.signal(&owner, &call, &b["participant_id"], &a["participant_id"], "x").await, 404);
+    assert_eq!(server.signal(&owner, &call, &a["participant_id"], &other["participant_id"], "x").await, 404);
+    assert_eq!(
+        server
+            .signal(&cleo, other["call"]["id"].as_str().unwrap(), &other["participant_id"], &b["participant_id"], "x")
+            .await,
+        404
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn cannot_read_other_participants_signals() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let (a, b, _socket, call) = two_in_a_call(&server, &owner, &bea).await;
+    server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], "secret").await;
+    let (status, _) = server.stored_signals(&owner, &call, &b["participant_id"], None).await;
+    assert_eq!(status, 404);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn old_signals_deleted_after_60s() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let (a, b, _socket, call) = two_in_a_call(&server, &owner, &bea).await;
+    server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], "old").await;
+    sqlx::query("UPDATE call_signals SET created_at = $1")
+        .bind(TimestampMillis::now().as_millis() - 120_000)
+        .execute(server.database.pool())
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(6_500)).await;
+    let (_, stored) = server.stored_signals(&bea, &call, &b["participant_id"], None).await;
+    assert!(stored.as_array().unwrap().is_empty(), "{stored}");
+    server.stop().await;
+}

@@ -8,13 +8,15 @@ use axum::http::{HeaderMap, StatusCode, Uri};
 use orbit_platform::{Id, TimestampMillis};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use super::{Call, ChatEvents, ChatState, ChatWrite, RequestIdExtension};
 use crate::calls::settings;
 use crate::calls::{CallLimitsView, IceServerView, ice_servers};
-use crate::repositories::chat::{CallFlags, CallRecord, CallSignals, ChatError};
-use crate::task_routes::{ApiError, ApiJson};
+use crate::repositories::chat::{
+    CallFlags, CallRecord, CallSignalRecord, CallSignals, ChatError, INLINE_SIGNAL_BYTES,
+};
+use crate::task_routes::{ApiError, ApiJson, ApiQuery};
 
 /// The topic of a call's unkept signals on the live socket.
 pub const CALL_TOPIC: &str = "call";
@@ -277,6 +279,9 @@ pub async fn run_call_sweeper(state: ChatState, token: tokio_util::sync::Cancell
             _ = interval.tick() => {}
         }
         let now = TimestampMillis::now();
+        if let Err(error) = state.chat.delete_old_call_signals(now).await {
+            tracing::warn!(error = %error, "old call signals");
+        }
         let calls = match state.chat.calls_to_sweep(now).await {
             Ok(calls) => calls,
             Err(error) => {
@@ -295,4 +300,102 @@ pub async fn run_call_sweeper(state: ChatState, token: tokio_util::sync::Cancell
             }
         }
     }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChatCallSignalBody {
+    /// The caller's device.
+    from: String,
+    /// Another device of the same call.
+    to: String,
+    /// `description` or `candidate`.
+    kind: String,
+    /// JSON of an `RTCSessionDescriptionInit` or an `RTCIceCandidateInit`; at most 64 KiB.
+    payload: String,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[serde(deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub(crate) struct ChatCallSignalsQuery {
+    /// The caller's device.
+    participant_id: String,
+    /// Only signals after this signal id.
+    after: Option<String>,
+}
+
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/signals", params(("workspace_id" = String, Path), ("call_id" = String, Path)), request_body = ChatCallSignalBody, responses((status = 204)))]
+pub(crate) async fn send_chat_call_signal(
+    State(state): State<ChatState>,
+    Path((workspace, call_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+    ApiJson(body): ApiJson<ChatCallSignalBody>,
+) -> Result<StatusCode, ApiError> {
+    let call = Call::enter(&state, &headers, &uri, &workspace, &request_id).await?;
+    let call_id = call.id(&call_id)?;
+    let from = call.body_id(&body.from, "from")?;
+    let to = call.body_id(&body.to, "to")?;
+    let mut sent = state
+        .chat
+        .send_call_signal(
+            call.workspace_id,
+            call.actor_id,
+            call_id,
+            from,
+            to,
+            &body.kind,
+            &body.payload,
+            TimestampMillis::now(),
+        )
+        .await
+        .map_err(|error| call.problem(error))?;
+    // A cluster message must stay small: a long signal goes without its payload, and the device reads it.
+    if sent
+        .signal
+        .payload
+        .as_ref()
+        .is_some_and(|payload| payload.len() > INLINE_SIGNAL_BYTES)
+    {
+        sent.signal.payload = None;
+    }
+    state.hub.signal_user(
+        sent.to_user,
+        false,
+        CALL_TOPIC,
+        &json!({
+            "type": "call.signal",
+            "call_id": call_id,
+            "to": sent.to_participant,
+            "signal": sent.signal,
+        }),
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/signals", params(("workspace_id" = String, Path), ("call_id" = String, Path), ChatCallSignalsQuery), responses((status = 200, body = Vec<CallSignalRecord>)))]
+pub(crate) async fn list_chat_call_signals(
+    State(state): State<ChatState>,
+    Path((workspace, call_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+    ApiQuery(query): ApiQuery<ChatCallSignalsQuery>,
+) -> Result<Json<Vec<CallSignalRecord>>, ApiError> {
+    let call = Call::enter(&state, &headers, &uri, &workspace, &request_id).await?;
+    let call_id = call.id(&call_id)?;
+    let participant_id = call.body_id(&query.participant_id, "participant_id")?;
+    let after = query
+        .after
+        .as_deref()
+        .map(|after| call.body_id(after, "after"))
+        .transpose()?;
+    call.read(
+        state
+            .chat
+            .call_signals(call.workspace_id, call.actor_id, call_id, participant_id, after)
+            .await,
+    )
 }

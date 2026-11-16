@@ -755,3 +755,143 @@ pub(super) async fn drop_member(
     }
     Ok(())
 }
+
+/// Signals are kept this long, for a device that missed one on its socket.
+pub const SIGNAL_KEEP_MILLIS: i64 = 60_000;
+/// A longer payload goes out on the socket without it; the device reads it.
+pub const INLINE_SIGNAL_BYTES: usize = 6000;
+const MAX_SIGNAL_BYTES: usize = 65_536;
+
+/// A WebRTC signal for one device: a session description or an ICE candidate, as JSON.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+pub struct CallSignalRecord {
+    /// UUIDv7: read the ones after the last one a device has.
+    #[schema(value_type = String)]
+    pub id: Id,
+    /// The participant that sent it.
+    #[schema(value_type = String)]
+    pub from: Id,
+    /// `description` or `candidate`.
+    pub kind: String,
+    /// Null on the live socket when it is longer than 6000 bytes: read it with `GET …/signals`.
+    #[schema(required = true)]
+    pub payload: Option<String>,
+}
+
+/// A stored signal and the user whose device it is for.
+#[derive(Clone, Debug)]
+pub struct SentSignal {
+    pub to_user: Id,
+    pub to_participant: Id,
+    pub signal: CallSignalRecord,
+}
+
+impl ChatRepository {
+    /// Stores a signal from the caller's device to another device of the same call.
+    pub async fn send_call_signal(
+        &self,
+        workspace_id: Id,
+        actor_id: Id,
+        call_id: Id,
+        from: Id,
+        to: Id,
+        kind: &str,
+        payload: &str,
+        now: TimestampMillis,
+    ) -> Result<SentSignal, ChatError> {
+        if kind != "description" && kind != "candidate" {
+            return Err(ChatError::Invalid { field: "kind" });
+        }
+        if payload.len() > MAX_SIGNAL_BYTES {
+            return Err(ChatError::Invalid { field: "payload" });
+        }
+        let mut tx = self.database.immediate_transaction().await?;
+        load_call(&mut tx, workspace_id, call_id).await?;
+        if !own_open_device(&mut tx, call_id, from, actor_id).await? {
+            return Err(ChatError::NotFound);
+        }
+        let to_user: Option<String> = sqlx::query_scalar(
+            "SELECT user_id FROM call_participants WHERE id = $1 AND call_id = $2 AND left_at IS NULL",
+        )
+        .bind(to.to_string())
+        .bind(call_id.to_string())
+        .fetch_optional(&mut *tx)
+        .await?;
+        let to_user = parse_id(to_user.ok_or(ChatError::NotFound)?)?;
+        let id = Id::new_v7();
+        sqlx::query(
+            "INSERT INTO call_signals (id, call_id, from_participant, to_participant, kind, payload, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(id.to_string())
+        .bind(call_id.to_string())
+        .bind(from.to_string())
+        .bind(to.to_string())
+        .bind(kind)
+        .bind(payload)
+        .bind(now.as_millis())
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(SentSignal {
+            to_user,
+            to_participant: to,
+            signal: CallSignalRecord {
+                id,
+                from,
+                kind: kind.to_owned(),
+                payload: Some(payload.to_owned()),
+            },
+        })
+    }
+
+    /// The signals for the caller's device, after `after`, oldest first.
+    pub async fn call_signals(
+        &self,
+        workspace_id: Id,
+        actor_id: Id,
+        call_id: Id,
+        participant_id: Id,
+        after: Option<Id>,
+    ) -> Result<Vec<CallSignalRecord>, ChatError> {
+        let mut conn = self.database.pool().acquire().await?;
+        load_call(&mut conn, workspace_id, call_id).await?;
+        let owner: Option<String> = sqlx::query_scalar(
+            "SELECT user_id FROM call_participants WHERE id = $1 AND call_id = $2",
+        )
+        .bind(participant_id.to_string())
+        .bind(call_id.to_string())
+        .fetch_optional(&mut *conn)
+        .await?;
+        if owner.as_deref() != Some(actor_id.to_string().as_str()) {
+            return Err(ChatError::NotFound);
+        }
+        let rows = sqlx::query(
+            "SELECT id, from_participant, kind, payload FROM call_signals \
+             WHERE to_participant = $1 AND id > $2 ORDER BY id",
+        )
+        .bind(participant_id.to_string())
+        .bind(after.map_or_else(String::new, |id| id.to_string()))
+        .fetch_all(&mut *conn)
+        .await?;
+        rows.iter()
+            .map(|row| {
+                Ok(CallSignalRecord {
+                    id: parse_id(row.get("id"))?,
+                    from: parse_id(row.get("from_participant"))?,
+                    kind: row.get("kind"),
+                    payload: Some(row.get("payload")),
+                })
+            })
+            .collect()
+    }
+
+    /// Deletes the signals older than a minute.
+    pub async fn delete_old_call_signals(&self, now: TimestampMillis) -> Result<(), ChatError> {
+        sqlx::query("DELETE FROM call_signals WHERE created_at < $1")
+            .bind(now.as_millis() - SIGNAL_KEEP_MILLIS)
+            .execute(self.database.pool())
+            .await?;
+        Ok(())
+    }
+}

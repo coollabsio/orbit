@@ -194,6 +194,10 @@ fn json_router(state: ChatState) -> Router {
             get(calls::list_chat_calls),
         )
         .route(
+            "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/signals",
+            get(calls::list_chat_call_signals).post(calls::send_chat_call_signal),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/decline",
             post(calls::decline_chat_call),
         )
