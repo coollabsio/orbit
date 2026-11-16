@@ -68,6 +68,8 @@ const SCREEN_AUDIO: OpusOptions = { stereo: true, maxKbps: 96 }
 const SCREEN_CODECS = ['video/AV1', 'video/VP9', 'video/VP8', 'video/H264']
 /** The peer id of Orbit's SFU, as its signals name it. */
 const SFU = 'sfu'
+/** The end of the SFU's stream id for a screen share (`<participant>.screen`). */
+const SCREEN_SUFFIX = '.screen'
 /** The low and medium layers of a camera through the SFU (the high one is the admin's camera limit). */
 const LOW_KBPS = 150
 const MEDIUM_MIN_KBPS = 300
@@ -355,13 +357,26 @@ export class CallSession {
     }
     const existing = this.peers.get(SFU)
     if (existing && this.sfuEpoch === call.sfu_epoch) return
-    if (existing) {
-      existing.link.close()
-      this.peers.delete(SFU)
-      this.sfuMedia = {}
-    }
+    if (existing) this.dropSfu()
     this.sfuEpoch = call.sfu_epoch
     this.peer(SFU)
+  }
+
+  private dropSfu() {
+    this.peers.get(SFU)?.link.close()
+    this.peers.delete(SFU)
+    this.sfuMedia = {}
+  }
+
+  /**
+   * The SFU link failed: a new connection, not an ICE restart. After an SFU restart the SFU no longer knows this
+   * device, and only a new offer makes it a peer again.
+   */
+  private reconnectSfu(peer: Peer) {
+    if (this.peers.get(SFU) !== peer || this.call?.route !== 'sfu') return
+    this.dropSfu()
+    this.peer(SFU)
+    this.emit()
   }
 
   private peer(id: string): Peer {
@@ -395,6 +410,7 @@ export class CallSession {
       onDescribed: (fields) => {
         peer.remoteScreen = typeof fields.screen === 'string' ? fields.screen : null
       },
+      onFailed: id === SFU ? () => this.reconnectSfu(peer) : undefined,
     })
     pc.ontrack = (event) => this.onTrack(peer, event)
     this.peers.set(id, peer)
@@ -472,11 +488,13 @@ export class CallSession {
     if (!stream) return
     if (event.track.kind === 'audio' && this.local.deafened) event.track.enabled = false
     if (peer.id === SFU) {
-      // The SFU names each stream by its participant: `<id>` for microphone and camera, `<id>:screen`.
-      const [participant, part] = stream.id.split(':')
+      // The SFU names each stream by its participant: `<id>` for microphone and camera, `<id>.screen` for the screen
+      // share (SDP stream ids allow no `:`).
+      const screen = stream.id.endsWith(SCREEN_SUFFIX)
+      const participant = screen ? stream.id.slice(0, -SCREEN_SUFFIX.length) : stream.id
       if (!participant) return
       const media = this.sfuMedia[participant] ?? {}
-      this.sfuMedia[participant] = part === 'screen' ? { ...media, screen: stream } : { ...media, main: stream }
+      this.sfuMedia[participant] = screen ? { ...media, screen: stream } : { ...media, main: stream }
       this.emit()
       return
     }
@@ -600,7 +618,7 @@ export class CallSession {
           this.stats[id] = sample
           this.levels[id] = signalLevel(sample)
         }
-        this.sfuSpeaking(peer, now)
+        this.sfuSpeaking(rows, now)
       } else {
         this.stats[peer.id] = sample
         this.levels[peer.id] = signalLevel(sample)
@@ -619,15 +637,16 @@ export class CallSession {
     this.emit()
   }
 
-  /** Who speaks through the SFU: the audio level of each receiver, matched to its participant's stream. */
-  private sfuSpeaking(peer: Peer, now: number) {
-    const receivers = peer.pc.getReceivers?.() ?? []
-    for (const receiver of receivers) {
-      if (receiver.track?.kind !== 'audio') continue
-      const level = receiver.getSynchronizationSources?.()[0]?.audioLevel ?? 0
-      if (level <= SPEAKING_LEVEL) continue
+  /**
+   * Who speaks through the SFU: the audio level of each incoming audio track (its `inbound-rtp` stats, which mobile
+   * has too), matched to the participant whose stream holds the track.
+   */
+  private sfuSpeaking(rows: Array<Record<string, unknown> & { type: string }>, now: number) {
+    for (const row of rows) {
+      if (row.type !== 'inbound-rtp' || row.kind !== 'audio') continue
+      if (typeof row.audioLevel !== 'number' || row.audioLevel <= SPEAKING_LEVEL) continue
       const owner = Object.entries(this.sfuMedia).find(([, media]) =>
-        media.main?.getAudioTracks().some((track) => track.id === receiver.track.id),
+        media.main?.getAudioTracks().some((track) => track.id === row.trackIdentifier),
       )?.[0]
       if (owner) this.speakingUntil[owner] = now + SPEAKING_HOLD_MS
     }

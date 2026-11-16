@@ -495,7 +495,7 @@ pub(crate) async fn send_chat_call_sfu_signal(
         .map_err(|error| call.problem(error))?;
     match Sfu::of(database) {
         Some(sfu) if node == Cluster::of(database).server() => {
-            if body.payload.len() > 65_536 {
+            if body.payload.len() > crate::calls::sfu::MAX_SFU_SIGNAL_BYTES {
                 return Err(call.problem(ChatError::Invalid { field: "payload" }));
             }
             sfu.signal(call_id, participant, &body.kind, body.payload);
@@ -520,9 +520,12 @@ pub(crate) async fn send_chat_call_sfu_signal(
 
 /// How often the SFU's server reads what other servers kept for it.
 const SFU_INBOX_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
+/// How often it checks its connections against the open devices, and takes over calls whose SFU stopped.
+const SFU_RECONCILE_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Runs beside this server's SFU: its messages go to the devices (kept for a minute, and sent on their live
-/// sockets), and every 100 ms it reads the signals other servers kept for it and the devices that left.
+/// sockets); every 100 ms it takes the signals other servers kept for it; every 2 s it closes connections of devices
+/// that left and takes over the calls of SFU servers that stopped (their devices reconnect here).
 pub async fn run_sfu_service(
     state: ChatState,
     sfu: std::sync::Arc<Sfu>,
@@ -530,11 +533,12 @@ pub async fn run_sfu_service(
     token: tokio_util::sync::CancellationToken,
 ) {
     let database = state.identity.database().clone();
-    let node = Cluster::of(&database).server().to_owned();
-    let mut cursor: Option<Id> = Some(Id::new_v7());
-    let mut since = TimestampMillis::now();
-    let mut interval = tokio::time::interval(SFU_INBOX_EVERY);
-    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let cluster = Cluster::of(&database);
+    let node = cluster.server().to_owned();
+    let mut inbox = tokio::time::interval(SFU_INBOX_EVERY);
+    inbox.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut reconcile = tokio::time::interval(SFU_RECONCILE_EVERY);
+    reconcile.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
             () = token.cancelled() => return,
@@ -542,23 +546,31 @@ pub async fn run_sfu_service(
                 let Some(message) = message else { return };
                 deliver_sfu(&state, message).await;
             }
-            _ = interval.tick() => {
-                let now = TimestampMillis::now();
-                match state.chat.sfu_inbox(&node, cursor, since).await {
-                    Ok((signals, left, ended)) => {
-                        for (id, call, participant, kind, payload) in signals {
-                            sfu.signal(call, participant, &kind, payload);
-                            cursor = Some(id);
-                        }
-                        for (call, participant) in left {
-                            sfu.leave(call, participant);
-                        }
-                        for call in ended {
-                            sfu.end(call);
-                        }
-                        since = TimestampMillis::from_millis(now.as_millis() - 1_000);
+            _ = inbox.tick() => match state.chat.take_sfu_inbox(&node).await {
+                Ok(signals) => {
+                    for (call, participant, kind, payload) in signals {
+                        sfu.signal(call, participant, &kind, payload);
                     }
-                    Err(error) => tracing::warn!(error = %error, "SFU inbox"),
+                }
+                Err(error) => tracing::warn!(error = %error, "SFU inbox"),
+            },
+            _ = reconcile.tick() => {
+                match state.chat.sfu_calls_elsewhere(&node).await {
+                    Ok(calls) => {
+                        for (workspace, call, from) in calls {
+                            if cluster.alive(&from) {
+                                continue;
+                            }
+                            if let Err(error) = state.publish(workspace, call, state.chat.move_sfu_call(call, &from, &node)).await {
+                                tracing::warn!(error = %error, call = %call, "SFU call not taken over");
+                            }
+                        }
+                    }
+                    Err(error) => tracing::warn!(error = %error, "SFU calls of stopped servers"),
+                }
+                match state.chat.sfu_open_devices(&node).await {
+                    Ok(open) => sfu.keep(open),
+                    Err(error) => tracing::warn!(error = %error, "SFU open devices"),
                 }
             }
         }

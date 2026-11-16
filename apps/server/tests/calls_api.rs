@@ -1680,3 +1680,101 @@ async fn a_device_signals_the_sfu_and_reads_its_answer() {
     assert_eq!(status, 404);
     server.stop().await;
 }
+
+/// A device of a Relay call posts an offer to the SFU.
+async fn offer_to_sfu(server: &Server, user: &User, call: &str, participant: &Value) {
+    let mut rtc = str0m::Rtc::builder()
+        .set_crypto_provider(orbit_rtc_crypto::provider())
+        .set_dtls_cert(orbit_rtc_crypto::certificate().unwrap())
+        .build(std::time::Instant::now());
+    let mut change = rtc.sdp_api();
+    change.add_media(
+        str0m::media::MediaKind::Audio,
+        str0m::media::Direction::SendRecv,
+        None,
+        None,
+        None,
+    );
+    let (offer, _pending) = change.apply().unwrap();
+    let payload = json!({ "type": "offer", "sdp": offer.to_sdp_string() }).to_string();
+    let (status, body) = server
+        .request(
+            user,
+            "POST",
+            &format!("/calls/{call}/sfu"),
+            Some(json!({ "from": participant, "kind": "description", "payload": payload })),
+        )
+        .await;
+    assert_eq!(status, 204, "{body}");
+}
+
+#[tokio::test]
+async fn the_sfu_closes_the_connection_of_a_device_that_left() {
+    use orbit_server::calls::sfu::Sfu;
+    let (server, owner) =
+        with_sfu(|config| config.instance.calls.route = Some(orbit_platform::CallRoute::Relay))
+            .await;
+    let bea = server.user("bea", true).await;
+    let general = server.general(&owner).await;
+    server
+        .chat(
+            &bea,
+            "POST",
+            &format!("/conversations/{general}/join"),
+            None,
+        )
+        .await;
+    let a = server.join(&owner, &general, "a").await;
+    let b = server.join(&bea, &general, "b").await;
+    let call = a["call"]["id"].as_str().unwrap().to_owned();
+    offer_to_sfu(&server, &owner, &call, &a["participant_id"]).await;
+    offer_to_sfu(&server, &bea, &call, &b["participant_id"]).await;
+    let sfu = Sfu::of(&server.database).expect("the SFU runs");
+    let call_id: Id = call.parse().unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(sfu.count().await.get(&call_id), Some(&2));
+    // Bea's device drops out without a Leave on this server: the 2 s check closes its connection.
+    sqlx::query("UPDATE call_participants SET left_at = $1 WHERE id = $2")
+        .bind(TimestampMillis::now().as_millis())
+        .bind(b["participant_id"].as_str().unwrap())
+        .execute(server.database.pool())
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(2_600)).await;
+    assert_eq!(sfu.count().await.get(&call_id), Some(&1));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn calls_of_a_stopped_sfu_move_here_and_devices_reconnect() {
+    let (server, owner) =
+        with_sfu(|config| config.instance.calls.route = Some(orbit_platform::CallRoute::Relay))
+            .await;
+    let general = server.general(&owner).await;
+    let joined = server.join(&owner, &general, "a").await;
+    let call = joined["call"]["id"].as_str().unwrap().to_owned();
+    let mut socket = server.client(&owner).await;
+    // As after a restart: the call's SFU server is one that no longer runs.
+    sqlx::query("UPDATE calls SET sfu_node = 'a-stopped-server' WHERE id = $1")
+        .bind(&call)
+        .execute(server.database.pool())
+        .await
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(2_600)).await;
+    let events = call_events(&mut socket).await;
+    let moved = events
+        .iter()
+        .find(|event| event["type"] == "call.updated")
+        .expect("the devices learn of the move");
+    assert_eq!(
+        moved["call"]["sfu_epoch"],
+        joined["call"]["sfu_epoch"].as_i64().unwrap() + 1
+    );
+    let node: Option<String> = sqlx::query_scalar("SELECT sfu_node FROM calls WHERE id = $1")
+        .bind(&call)
+        .fetch_one(server.database.pool())
+        .await
+        .unwrap();
+    assert_ne!(node.as_deref(), Some("a-stopped-server"));
+    server.stop().await;
+}

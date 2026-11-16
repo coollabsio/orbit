@@ -8,7 +8,12 @@
 pub mod layers;
 mod peer;
 
-use std::collections::HashMap;
+pub use self::peer::stream_id;
+
+/// The longest signal between a device and the SFU: the SFU's offers grow with the people in the call.
+pub const MAX_SFU_SIGNAL_BYTES: usize = 524_288;
+
+use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -48,6 +53,10 @@ enum Command {
     End {
         call: Id,
     },
+    /// The open devices of every call this SFU carries: anything else closes.
+    Keep(HashMap<Id, HashSet<Id>>),
+    /// The connections of each call (for tests and Admin).
+    Count(tokio::sync::oneshot::Sender<HashMap<Id, usize>>),
 }
 
 /// The SFU of this server, while it runs.
@@ -132,6 +141,18 @@ impl Sfu {
     pub fn end(&self, call: Id) {
         let _ = self.commands.send(Command::End { call });
     }
+
+    /// The open devices of every call this SFU should carry; it closes the rest.
+    pub fn keep(&self, open: HashMap<Id, HashSet<Id>>) {
+        let _ = self.commands.send(Command::Keep(open));
+    }
+
+    /// How many connections each call has now.
+    pub async fn count(&self) -> HashMap<Id, usize> {
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let _ = self.commands.send(Command::Count(sender));
+        receiver.await.unwrap_or_default()
+    }
 }
 
 struct Engine {
@@ -145,6 +166,8 @@ struct Engine {
 
 /// The longest the loop sleeps without a packet or a command.
 const IDLE: Duration = Duration::from_millis(100);
+/// Packets read at once before the connections run.
+const BATCH: usize = 64;
 
 impl Engine {
     async fn run(
@@ -156,24 +179,47 @@ impl Engine {
         let mut wake = Instant::now() + IDLE;
         loop {
             let sleep = tokio::time::sleep_until(wake.into());
+            let mut touched: HashSet<Id> = HashSet::new();
+            let mut all = false;
             tokio::select! {
                 () = token.cancelled() => return,
                 command = commands.recv() => match command {
-                    Some(command) => self.command(command),
+                    Some(command) => {
+                        if let Some(call) = self.command(command) {
+                            touched.insert(call);
+                        } else {
+                            all = true;
+                        }
+                    }
                     None => return,
                 },
                 received = self.socket.recv_from(&mut buf) => {
                     if let Ok((size, source)) = received {
-                        self.receive(source, &buf[..size]);
+                        touched.extend(self.receive(source, &buf[..size]));
+                        // More packets that wait: read them before the connections run.
+                        for _ in 0..BATCH {
+                            match self.socket.try_recv_from(&mut buf) {
+                                Ok((size, source)) => touched.extend(self.receive(source, &buf[..size])),
+                                Err(_) => break,
+                            }
+                        }
                     }
                 }
-                () = sleep => {}
+                () = sleep => all = true,
             }
-            wake = self.pump();
+            let now = Instant::now();
+            if all || now >= wake {
+                wake = self.pump(None, now);
+            } else {
+                for call in touched {
+                    wake = wake.min(self.pump(Some(call), now));
+                }
+            }
         }
     }
 
-    fn command(&mut self, command: Command) {
+    /// Runs a command; returns the call it touched (`None`: look at every call).
+    fn command(&mut self, command: Command) -> Option<Id> {
         match command {
             Command::Signal {
                 call,
@@ -183,21 +229,28 @@ impl Engine {
             } => {
                 if kind != "description" {
                     // ICE-lite: the SFU learns a device's address from its checks; its candidates are not needed.
-                    return;
+                    return Some(call);
                 }
                 let room = self.rooms.entry(call).or_default();
                 if !room.iter().any(|peer| peer.id == participant) {
-                    let Some(mut peer) =
-                        new_peer(participant, self.public, &self.certificate, self.cap_kbps)
-                    else {
-                        return;
+                    let public = self.public;
+                    let cap = self.cap_kbps;
+                    let certificate = &self.certificate;
+                    let Ok(Some(mut peer)) = catch_unwind(AssertUnwindSafe(|| {
+                        new_peer(participant, public, certificate, cap)
+                    })) else {
+                        return Some(call);
                     };
+                    let mut asks = Vec::new();
                     for other in room.iter() {
                         for track in &other.tracks_in {
-                            peer.open_track(other.id, track);
+                            let _ = catch_unwind(AssertUnwindSafe(|| {
+                                peer.open_track(other.id, track, &mut asks)
+                            }));
                         }
                     }
                     room.push(peer);
+                    apply(room, participant, asks);
                 }
                 let peer = room
                     .iter_mut()
@@ -208,19 +261,13 @@ impl Engine {
                 if let Some(answer) = answer {
                     self.send(call, participant, answer);
                 }
+                Some(call)
             }
             Command::Leave { call, participant } => {
                 if let Some(room) = self.rooms.get_mut(&call) {
-                    room.retain_mut(|peer| {
-                        if peer.id == participant {
-                            peer.rtc.disconnect();
-                            false
-                        } else {
-                            peer.close_tracks_of(participant);
-                            true
-                        }
-                    });
+                    leave(room, participant);
                 }
+                Some(call)
             }
             Command::End { call } => {
                 if let Some(room) = self.rooms.remove(&call) {
@@ -228,17 +275,47 @@ impl Engine {
                         peer.rtc.disconnect();
                     }
                 }
+                Some(call)
+            }
+            Command::Keep(open) => {
+                self.rooms.retain(|call, room| {
+                    let Some(devices) = open.get(call) else {
+                        for peer in room.iter_mut() {
+                            peer.rtc.disconnect();
+                        }
+                        return false;
+                    };
+                    let gone: Vec<Id> = room
+                        .iter()
+                        .map(|peer| peer.id)
+                        .filter(|id| !devices.contains(id))
+                        .collect();
+                    for participant in gone {
+                        leave(room, participant);
+                    }
+                    true
+                });
+                None
+            }
+            Command::Count(reply) => {
+                let _ = reply.send(
+                    self.rooms
+                        .iter()
+                        .map(|(call, room)| (*call, room.len()))
+                        .collect(),
+                );
+                Some(Id::new_v7())
             }
         }
     }
 
-    fn receive(&mut self, source: SocketAddr, packet: &[u8]) {
-        let destination = self.public;
-        let Ok(receive) = Receive::new(Protocol::Udp, source, destination, packet) else {
-            return;
+    /// A packet for one connection; returns its call.
+    fn receive(&mut self, source: SocketAddr, packet: &[u8]) -> Option<Id> {
+        let Ok(receive) = Receive::new(Protocol::Udp, source, self.public, packet) else {
+            return None;
         };
         let input = Input::Receive(Instant::now(), receive);
-        for room in self.rooms.values_mut() {
+        for (call, room) in &mut self.rooms {
             if let Some(peer) = room.iter_mut().find(|peer| peer.rtc.accepts(&input)) {
                 let failed =
                     catch_unwind(AssertUnwindSafe(|| peer.rtc.handle_input(input).is_err()))
@@ -246,24 +323,28 @@ impl Engine {
                 if failed {
                     peer.rtc.disconnect();
                 }
-                return;
+                return Some(*call);
             }
         }
+        None
     }
 
-    /// Drives every connection until each waits: sends its packets, forwards its media within its call, and offers
-    /// the tracks to add. Returns when to wake next.
-    fn pump(&mut self) -> Instant {
-        let now = Instant::now();
+    /// Drives the connections of one call (or of every call) until each waits: sends their packets, forwards their
+    /// media, and offers the tracks to add. Returns when to wake next.
+    fn pump(&mut self, only: Option<Id>, now: Instant) -> Instant {
         let mut wake = now + IDLE;
         let mut offers = Vec::new();
+        let socket = &self.socket;
         for (call, room) in &mut self.rooms {
+            if only.is_some_and(|only| only != *call) {
+                continue;
+            }
             for peer in room.iter_mut() {
                 let alive = catch_unwind(AssertUnwindSafe(|| {
                     peer.rtc.handle_input(Input::Timeout(now)).is_ok()
                 }))
                 .unwrap_or(false);
-                if !alive {
+                if !alive || peer.dead(now) {
                     peer.rtc.disconnect();
                 }
             }
@@ -271,7 +352,6 @@ impl Engine {
                 let mut moved = false;
                 for index in 0..room.len() {
                     let mut propagate = Vec::new();
-                    let socket = &self.socket;
                     let peer = &mut room[index];
                     let result = catch_unwind(AssertUnwindSafe(|| {
                         loop {
@@ -279,12 +359,12 @@ impl Engine {
                                 return None;
                             }
                             match peer.poll(&mut propagate) {
-                                Ok(Some(Output::Transmit(packet))) => {
+                                Ok(Output::Transmit(packet)) => {
                                     let _ =
                                         socket.try_send_to(&packet.contents, packet.destination);
                                 }
-                                Ok(Some(Output::Timeout(at))) => return Some(at),
-                                Ok(_) => {}
+                                Ok(Output::Timeout(at)) => return Some(at),
+                                Ok(Output::Event(_)) => {}
                                 Err(_) => return None,
                             }
                         }
@@ -296,7 +376,7 @@ impl Engine {
                     if !propagate.is_empty() {
                         moved = true;
                         let origin = room[index].id;
-                        apply(room, origin, propagate);
+                        let _ = catch_unwind(AssertUnwindSafe(|| apply(room, origin, propagate)));
                     }
                 }
                 if !moved {
@@ -310,7 +390,14 @@ impl Engine {
                     offers.push((*call, peer.id, offer));
                 }
             }
-            room.retain(|peer| peer.rtc.is_alive());
+            let gone: Vec<Id> = room
+                .iter()
+                .filter(|peer| !peer.rtc.is_alive())
+                .map(|peer| peer.id)
+                .collect();
+            for participant in gone {
+                leave(room, participant);
+            }
         }
         self.rooms.retain(|_, room| !room.is_empty());
         for (call, participant, offer) in offers {
@@ -329,30 +416,59 @@ impl Engine {
     }
 }
 
+/// A device leaves its call's room: its connection closes and its tracks stop for the others.
+fn leave(room: &mut Vec<Peer>, participant: Id) {
+    room.retain_mut(|peer| {
+        if peer.id == participant {
+            peer.rtc.disconnect();
+            false
+        } else {
+            peer.close_tracks_of(participant, None);
+            true
+        }
+    });
+}
+
 /// What one device's output does to the others of its call.
 fn apply(room: &mut [Peer], origin: Id, propagate: Vec<Propagate>) {
+    let mut asks = Vec::new();
     for item in propagate {
         match item {
             Propagate::TrackOpen(track) => {
                 for peer in room.iter_mut().filter(|peer| peer.id != origin) {
-                    peer.open_track(origin, &track);
+                    peer.open_track(origin, &track, &mut asks);
+                }
+            }
+            Propagate::TrackClose(mid) => {
+                for peer in room.iter_mut().filter(|peer| peer.id != origin) {
+                    peer.close_tracks_of(origin, Some(mid));
                 }
             }
             Propagate::Media(data) => {
                 for peer in room.iter_mut().filter(|peer| peer.id != origin) {
-                    let _ = catch_unwind(AssertUnwindSafe(|| peer.forward(origin, &data)));
+                    if let Some((mid, rid)) = peer.forward(origin, &data) {
+                        asks.push(Propagate::Keyframe {
+                            origin,
+                            mid,
+                            rid,
+                            kind: str0m::media::KeyframeRequestKind::Pli,
+                        });
+                    }
                 }
             }
-            Propagate::Keyframe {
-                origin: sender,
-                mid,
-                rid,
-                kind,
-            } => {
-                if let Some(peer) = room.iter_mut().find(|peer| peer.id == sender) {
-                    peer.request_keyframe(mid, rid, kind);
-                }
-            }
+            keyframe @ Propagate::Keyframe { .. } => asks.push(keyframe),
+        }
+    }
+    for ask in asks {
+        if let Propagate::Keyframe {
+            origin: sender,
+            mid,
+            rid,
+            kind,
+        } = ask
+            && let Some(peer) = room.iter_mut().find(|peer| peer.id == sender)
+        {
+            peer.request_keyframe(mid, rid, kind);
         }
     }
 }
@@ -363,10 +479,15 @@ fn new_peer(
     certificate: &orbit_rtc_crypto::DtlsCert,
     cap_kbps: u64,
 ) -> Option<Peer> {
+    // Opus, VP8 and H264 only: every browser and phone has them, and short offers stay short with many people.
     let mut rtc = Rtc::builder()
         .set_crypto_provider(orbit_rtc_crypto::provider())
         .set_dtls_cert(certificate.clone())
         .set_ice_lite(true)
+        .clear_codecs()
+        .enable_opus(true, true)
+        .enable_vp8(true)
+        .enable_h264(true)
         .enable_bwe(Some(Bitrate::kbps(300)))
         .build(Instant::now());
     rtc.add_local_candidate(Candidate::host(public, "udp").ok()?)?;

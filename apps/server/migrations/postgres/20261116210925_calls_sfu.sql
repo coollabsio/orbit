@@ -16,9 +16,11 @@ CREATE TABLE call_sfu_signals (
     participant_id TEXT NOT NULL REFERENCES call_participants(id) ON DELETE CASCADE,
     direction TEXT NOT NULL CHECK (direction IN ('in', 'out')),
     kind TEXT NOT NULL CHECK (kind IN ('description', 'candidate')),
-    payload TEXT NOT NULL CHECK (length(payload) <= 65536),
+    -- The SFU's offers grow with the people in the call.
+    payload TEXT NOT NULL CHECK (length(payload) <= 524288),
     created_at BIGINT NOT NULL
 );
 CREATE INDEX call_sfu_signals_read ON call_sfu_signals (participant_id, direction, id);
 CREATE INDEX call_sfu_signals_call ON call_sfu_signals (call_id, direction, id);
 CREATE INDEX call_sfu_signals_created ON call_sfu_signals (created_at);
+CREATE INDEX calls_open_sfu_node ON calls (sfu_node) WHERE ended_at IS NULL;

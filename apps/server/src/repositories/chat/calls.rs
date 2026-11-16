@@ -1073,7 +1073,7 @@ impl ChatRepository {
         payload: &str,
         now: TimestampMillis,
     ) -> Result<Id, ChatError> {
-        if payload.len() > MAX_SIGNAL_BYTES {
+        if payload.len() > crate::calls::sfu::MAX_SFU_SIGNAL_BYTES {
             return Err(ChatError::Invalid { field: "payload" });
         }
         let id = Id::new_v7();
@@ -1103,56 +1103,111 @@ impl ChatRepository {
             .transpose()
     }
 
-    /// What the SFU of `node` has to catch up on: signals other servers stored for its calls after `after`, and the
-    /// devices that left and calls that ended lately. `(signals, left, ended)`.
-    pub async fn sfu_inbox(
+    /// The signals other servers kept for the SFU of `node`, taken (deleted) as they are read, oldest first: none is
+    /// skipped, whatever the order they were written in. `(call, participant, kind, payload)`.
+    pub async fn take_sfu_inbox(
         &self,
         node: &str,
-        after: Option<Id>,
-        since: TimestampMillis,
-    ) -> Result<(Vec<(Id, Id, Id, String, String)>, Vec<(Id, Id)>, Vec<Id>), ChatError> {
-        let pool = self.database.pool();
-        let signals = sqlx::query(
-            "SELECT s.id, s.call_id, s.participant_id, s.kind, s.payload FROM call_sfu_signals s \
-             JOIN calls c ON c.id = s.call_id WHERE c.sfu_node = $1 AND s.direction = 'in' AND s.id > $2 ORDER BY s.id",
+    ) -> Result<Vec<(Id, Id, String, String)>, ChatError> {
+        let rows = sqlx::query(
+            "DELETE FROM call_sfu_signals WHERE direction = 'in' AND call_id IN \
+             (SELECT id FROM calls WHERE sfu_node = $1 AND ended_at IS NULL) \
+             RETURNING id, call_id, participant_id, kind, payload",
         )
         .bind(node)
-        .bind(after.map_or_else(String::new, |id| id.to_string()))
-        .fetch_all(pool)
+        .fetch_all(self.database.pool())
+        .await?;
+        let mut signals = rows
+            .iter()
+            .map(|row| {
+                Ok((
+                    row.get::<String, _>("id"),
+                    parse_id(row.get("call_id"))?,
+                    parse_id(row.get("participant_id"))?,
+                    row.get::<String, _>("kind"),
+                    row.get::<String, _>("payload"),
+                ))
+            })
+            .collect::<Result<Vec<_>, ChatError>>()?;
+        signals.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(signals
+            .into_iter()
+            .map(|(_, call, participant, kind, payload)| (call, participant, kind, payload))
+            .collect())
+    }
+
+    /// The open devices of every open call on the SFU of `node`.
+    pub async fn sfu_open_devices(
+        &self,
+        node: &str,
+    ) -> Result<std::collections::HashMap<Id, std::collections::HashSet<Id>>, ChatError> {
+        let rows = sqlx::query(
+            "SELECT c.id AS call_id, p.id AS participant_id FROM calls c \
+             LEFT JOIN call_participants p ON p.call_id = c.id AND p.left_at IS NULL \
+             WHERE c.sfu_node = $1 AND c.ended_at IS NULL",
+        )
+        .bind(node)
+        .fetch_all(self.database.pool())
+        .await?;
+        let mut open: std::collections::HashMap<Id, std::collections::HashSet<Id>> =
+            std::collections::HashMap::new();
+        for row in rows {
+            let devices = open.entry(parse_id(row.get("call_id"))?).or_default();
+            if let Some(participant) = row.get::<Option<String>, _>("participant_id") {
+                devices.insert(parse_id(participant)?);
+            }
+        }
+        Ok(open)
+    }
+
+    /// Open calls on the SFU of another server: `(workspace, call, node)`.
+    pub async fn sfu_calls_elsewhere(
+        &self,
+        node: &str,
+    ) -> Result<Vec<(Id, Id, String)>, ChatError> {
+        sqlx::query(
+            "SELECT workspace_id, id, sfu_node FROM calls WHERE ended_at IS NULL AND route = 'sfu' \
+             AND sfu_node IS NOT NULL AND sfu_node <> $1",
+        )
+        .bind(node)
+        .fetch_all(self.database.pool())
         .await?
         .iter()
         .map(|row| {
             Ok((
+                parse_id(row.get("workspace_id"))?,
                 parse_id(row.get("id"))?,
-                parse_id(row.get("call_id"))?,
-                parse_id(row.get("participant_id"))?,
-                row.get("kind"),
-                row.get("payload"),
+                row.get("sfu_node"),
             ))
         })
-        .collect::<Result<Vec<_>, ChatError>>()?;
-        let left = sqlx::query(
-            "SELECT p.call_id, p.id FROM call_participants p JOIN calls c ON c.id = p.call_id \
-             WHERE c.sfu_node = $1 AND p.left_at > $2",
+        .collect()
+    }
+
+    /// Moves a call from the stopped SFU of `from` to the one of `to`: the devices reconnect on the new epoch.
+    /// Nothing happens when another server took it first.
+    pub async fn move_sfu_call(
+        &self,
+        call_id: Id,
+        from: &str,
+        to: &str,
+    ) -> Result<Written<()>, ChatError> {
+        let mut tx = self.database.immediate_transaction().await?;
+        let moved = sqlx::query(
+            "UPDATE calls SET sfu_node = $1, sfu_epoch = sfu_epoch + 1 \
+             WHERE id = $2 AND sfu_node = $3 AND ended_at IS NULL",
         )
-        .bind(node)
-        .bind(since.as_millis())
-        .fetch_all(pool)
+        .bind(to)
+        .bind(call_id.to_string())
+        .bind(from)
+        .execute(&mut *tx)
         .await?
-        .iter()
-        .map(|row| Ok((parse_id(row.get("call_id"))?, parse_id(row.get("id"))?)))
-        .collect::<Result<Vec<_>, ChatError>>()?;
-        let ended = sqlx::query_scalar::<_, String>(
-            "SELECT id FROM calls WHERE sfu_node = $1 AND ended_at > $2",
-        )
-        .bind(node)
-        .bind(since.as_millis())
-        .fetch_all(pool)
-        .await?
-        .into_iter()
-        .map(parse_id)
-        .collect::<Result<Vec<_>, ChatError>>()?;
-        Ok((signals, left, ended))
+        .rows_affected();
+        let mut events = Events::default();
+        if moved > 0 {
+            let call = call_record(&mut tx, call_id).await?;
+            events.conversation(call.conversation_id, ChatEvent::CallUpdated { call });
+        }
+        finish(tx, events, ()).await
     }
 }
 

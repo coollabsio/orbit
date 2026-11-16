@@ -198,3 +198,193 @@ fn layers_drop_the_most_expensive_first_and_low_layers_last() {
     assert_eq!(pick(&[High, High, High], 300, 2500), [Low, Low, Off]);
     assert_eq!(pick(&[Off, Medium], 10_000, 2500), [Off, Medium]);
 }
+
+/// Runs every client and delivers the SFU's messages until `done` or 15 s.
+async fn run_until(
+    sfu: &Sfu,
+    out: &mut tokio::sync::mpsc::UnboundedReceiver<SfuOut>,
+    call: Id,
+    clients: &mut HashMap<Id, Client>,
+    seen: &mut Vec<(Id, String)>,
+    mut each: impl FnMut(&mut HashMap<Id, Client>),
+    done: impl Fn(&HashMap<Id, Client>, &[(Id, String)]) -> bool,
+) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while Instant::now() < deadline {
+        while let Ok(SfuOut {
+            participant,
+            payload,
+            ..
+        }) = out.try_recv()
+        {
+            seen.push((participant, payload.clone()));
+            let client = clients.get_mut(&participant).unwrap();
+            if let Some(answer) = client.handle(&payload) {
+                sfu.signal(call, participant, "description", answer);
+            }
+        }
+        for client in clients.values_mut() {
+            client.drive();
+        }
+        each(clients);
+        if done(clients, seen) {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    false
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_screen_share_reaches_the_others_as_its_own_stream() {
+    let address: SocketAddr = format!("127.0.0.1:{}", free_port()).parse().unwrap();
+    let token = CancellationToken::new();
+    let (sfu, mut out) = Sfu::start(address, address, 2500, token.clone())
+        .await
+        .unwrap();
+    let call = Id::new_v7();
+    let mut clients = HashMap::new();
+    // A shares a screen: a video track in the stream "scr", which its description names.
+    let (mut sharer, _) = Client::new();
+    let mut change = sharer.rtc.sdp_api();
+    change.add_media(
+        MediaKind::Video,
+        Direction::SendOnly,
+        Some("scr".to_owned()),
+        None,
+        None,
+    );
+    let (offer, pending) = change.apply().unwrap();
+    let _ = sharer.pending.replace(pending);
+    // The first offer of `new` was never sent: this one replaces it.
+    let payload =
+        serde_json::json!({ "type": "offer", "sdp": offer.to_sdp_string(), "screen": "scr" })
+            .to_string();
+    let sharer_id = sharer.id;
+    sfu.signal(call, sharer_id, "description", payload);
+    clients.insert(sharer_id, sharer);
+    let (viewer, offer) = Client::new();
+    let viewer_id = viewer.id;
+    sfu.signal(call, viewer_id, "description", offer);
+    clients.insert(viewer_id, viewer);
+    let mut seen = Vec::new();
+    let screen = orbit_server::calls::sfu::stream_id(sharer_id, true);
+    let found = run_until(
+        &sfu,
+        &mut out,
+        call,
+        &mut clients,
+        &mut seen,
+        |_| {},
+        |_, seen| {
+            seen.iter().any(|(to, payload)| {
+                *to == viewer_id && payload.contains(&format!("a=msid:{screen} "))
+            })
+        },
+    )
+    .await;
+    token.cancel();
+    assert!(
+        found,
+        "the viewer gets an offer with the stream {screen}: {seen:?}"
+    );
+    assert!(screen.ends_with(".screen"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn when_both_offer_at_once_the_sfu_keeps_its_offer_and_the_device_gives_way() {
+    let address: SocketAddr = format!("127.0.0.1:{}", free_port()).parse().unwrap();
+    let token = CancellationToken::new();
+    let (sfu, mut out) = Sfu::start(address, address, 2500, token.clone())
+        .await
+        .unwrap();
+    let call = Id::new_v7();
+    let mut clients = HashMap::new();
+    let (first, offer) = Client::new();
+    let first_id = first.id;
+    sfu.signal(call, first_id, "description", offer);
+    clients.insert(first_id, first);
+    let mut seen = Vec::new();
+    assert!(
+        run_until(
+            &sfu,
+            &mut out,
+            call,
+            &mut clients,
+            &mut seen,
+            |_| {},
+            |clients, _| clients[&first_id].connected
+        )
+        .await
+    );
+    // A second device joins and speaks: the SFU offers its audio to the first. That offer is held back, and the
+    // first offers too, so both offers cross.
+    let (second, offer) = Client::new();
+    let second_id = second.id;
+    sfu.signal(call, second_id, "description", offer);
+    clients.insert(second_id, second);
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let held = loop {
+        assert!(
+            Instant::now() < deadline,
+            "the SFU offers the second's audio to the first"
+        );
+        if let Ok(SfuOut {
+            participant,
+            payload,
+            ..
+        }) = out.try_recv()
+        {
+            if participant == first_id && payload.contains("\"type\":\"offer\"") {
+                break payload;
+            }
+            if let Some(answer) = clients.get_mut(&participant).unwrap().handle(&payload) {
+                sfu.signal(call, participant, "description", answer);
+            }
+        }
+        for client in clients.values_mut() {
+            client.drive();
+        }
+        if clients[&second_id].connected {
+            clients.get_mut(&second_id).unwrap().speak();
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    let first = clients.get_mut(&first_id).unwrap();
+    let mut change = first.rtc.sdp_api();
+    change.add_media(MediaKind::Audio, Direction::SendOnly, None, None, None);
+    let (glare, _) = change.apply().unwrap();
+    let before = seen.len();
+    sfu.signal(
+        call,
+        first_id,
+        "description",
+        serde_json::json!({ "type": "offer", "sdp": glare.to_sdp_string() }).to_string(),
+    );
+    // The first device is polite: it drops its offer and answers the SFU's.
+    let answer = clients.get_mut(&first_id).unwrap().handle(&held).unwrap();
+    sfu.signal(call, first_id, "description", answer);
+    let ok = run_until(
+        &sfu,
+        &mut out,
+        call,
+        &mut clients,
+        &mut seen,
+        |clients| {
+            if clients[&second_id].connected {
+                clients.get_mut(&second_id).unwrap().speak();
+            }
+        },
+        |clients, _| clients[&first_id].heard > 0,
+    )
+    .await;
+    token.cancel();
+    let answered_glare = seen[before..]
+        .iter()
+        .any(|(to, payload)| *to == first_id && payload.contains("\"type\":\"answer\""));
+    assert!(
+        !answered_glare,
+        "the SFU answered an offer that crossed its own"
+    );
+    assert!(ok, "after the glare the first device hears the second");
+}

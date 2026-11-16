@@ -249,12 +249,45 @@ describe('CallSession on the SFU', () => {
     const camera = new FakeStream([new FakeTrack('video')])
     const screen = new FakeStream([new FakeTrack('video')])
     Object.defineProperty(camera, 'id', { value: 'p-zed' })
-    Object.defineProperty(screen, 'id', { value: 'p-zed:screen' })
+    Object.defineProperty(screen, 'id', { value: 'p-zed.screen' })
     const pc = peers[0]! as unknown as { ontrack: (event: unknown) => void }
     pc.ontrack({ streams: [camera], track: camera.tracks[0] })
     pc.ontrack({ streams: [screen], track: screen.tracks[0] })
     expect(session.snapshot().remote['p-zed']?.main).toBe(camera as unknown as MediaStream)
     expect(session.snapshot().remote['p-zed']?.screen).toBe(screen as unknown as MediaStream)
+  })
+
+  test('a failed SFU connection makes a new connection, not an ICE restart', async () => {
+    const { session, peers } = harness()
+    await session.join('conv', { video: false })
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed'], 'sfu', 1) })
+    await settle()
+    peers[0]!.iceConnectionState = 'failed'
+    peers[0]!.oniceconnectionstatechange?.()
+    await settle()
+    expect(peers[0]!.restarts).toBe(0)
+    expect(peers[0]!.closed).toBe(true)
+    expect(peers).toHaveLength(2)
+  })
+
+  test('through the SFU, the audio level of a received track marks its participant as speaking', async () => {
+    const { session, peers } = harness()
+    await session.join('conv', { video: false })
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed', 'p-amy'], 'sfu', 1) })
+    await settle()
+    const zed = new FakeStream([new FakeTrack('audio')])
+    const amy = new FakeStream([new FakeTrack('audio')])
+    Object.defineProperty(zed, 'id', { value: 'p-zed' })
+    Object.defineProperty(amy, 'id', { value: 'p-amy' })
+    const pc = peers[0]! as unknown as { ontrack: (event: unknown) => void }
+    pc.ontrack({ streams: [zed], track: zed.tracks[0] })
+    pc.ontrack({ streams: [amy], track: amy.tracks[0] })
+    peers[0]!.stats = [
+      { type: 'inbound-rtp', kind: 'audio', trackIdentifier: zed.tracks[0]!.id, audioLevel: 0.4 },
+      { type: 'inbound-rtp', kind: 'audio', trackIdentifier: amy.tracks[0]!.id, audioLevel: 0 },
+    ]
+    await (session as unknown as { sample(): Promise<void> }).sample()
+    expect(session.snapshot().speaking).toEqual(['p-zed'])
   })
 
   test('a new SFU epoch reconnects', async () => {

@@ -17,6 +17,8 @@ export type PeerLinkOptions = {
   describe?: () => Record<string, unknown>;
   /** The extra fields of a remote description. */
   onDescribed?: (fields: Record<string, unknown>) => void;
+  /** Called instead of an ICE restart when the connection fails (the SFU link makes a new connection). */
+  onFailed?: () => void;
 };
 
 export type PeerLink = {
@@ -79,15 +81,16 @@ export function createPeerLink(options: PeerLinkOptions): PeerLink {
     if (event.candidate) send("candidate", JSON.stringify(event.candidate));
   };
 
+  const recover = () => (options.onFailed ? options.onFailed() : pc.restartIce());
+
   pc.oniceconnectionstatechange = () => {
     const state = pc.iceConnectionState;
     if (state === "failed") {
-      pc.restartIce();
+      recover();
     } else if (state === "disconnected") {
       restartTimer ??= setTimeout(() => {
         restartTimer = null;
-        if (!closed && pc.iceConnectionState === "disconnected")
-          pc.restartIce();
+        if (!closed && pc.iceConnectionState === "disconnected") recover();
       }, DISCONNECTED_RESTART_MS);
     } else if (restartTimer) {
       clearTimeout(restartTimer);
