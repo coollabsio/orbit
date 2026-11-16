@@ -24,7 +24,13 @@ fn drive(rtc: &mut Rtc, other: &mut Rtc, now: Instant, events: &mut Vec<Event>) 
         match rtc.poll_output().unwrap() {
             Output::Timeout(at) => return at,
             Output::Transmit(packet) => {
-                let receive = Receive::new(Protocol::Udp, packet.source, packet.destination, &packet.contents).unwrap();
+                let receive = Receive::new(
+                    Protocol::Udp,
+                    packet.source,
+                    packet.destination,
+                    &packet.contents,
+                )
+                .unwrap();
                 other.handle_input(Input::Receive(now, receive)).unwrap();
             }
             Output::Event(event) => events.push(event),
@@ -39,8 +45,12 @@ fn client_and_ice_lite_server_connect_and_carry_audio() {
     let server_addr: SocketAddr = "198.51.100.20:3479".parse().unwrap();
     let mut client = rtc(false, start);
     let mut server = rtc(true, start);
-    client.add_local_candidate(Candidate::host(client_addr, "udp").unwrap()).unwrap();
-    server.add_local_candidate(Candidate::host(server_addr, "udp").unwrap()).unwrap();
+    client
+        .add_local_candidate(Candidate::host(client_addr, "udp").unwrap())
+        .unwrap();
+    server
+        .add_local_candidate(Candidate::host(server_addr, "udp").unwrap())
+        .unwrap();
 
     let mut change = client.sdp_api();
     let mid = change.add_media(MediaKind::Audio, Direction::SendRecv, None, None, None);
@@ -56,18 +66,41 @@ fn client_and_ice_lite_server_connect_and_carry_audio() {
     for _ in 0..2000 {
         let a = drive(&mut client, &mut server, now, &mut client_events);
         let b = drive(&mut server, &mut client, now, &mut server_events);
-        let connected = client_events.iter().any(|event| matches!(event, Event::Connected));
+        let connected = client_events
+            .iter()
+            .any(|event| matches!(event, Event::Connected));
         if connected && !sent {
             let writer = client.writer(mid).unwrap();
-            let pt = writer.payload_params().find(|params| params.spec().codec == Codec::Opus).unwrap().pt();
-            writer.write(pt, now, MediaTime::new(960, Frequency::FORTY_EIGHT_KHZ), vec![1u8; 40]).unwrap();
+            let pt = writer
+                .payload_params()
+                .find(|params| params.spec().codec == Codec::Opus)
+                .unwrap()
+                .pt();
+            writer
+                .write(
+                    pt,
+                    now,
+                    MediaTime::new(960, Frequency::FORTY_EIGHT_KHZ),
+                    vec![1u8; 40],
+                )
+                .unwrap();
             sent = true;
         }
-        if server_events.iter().any(|event| matches!(event, Event::MediaData(data) if data.data.len() == 40)) {
-            assert!(server_events.iter().any(|event| matches!(event, Event::Connected)));
+        if server_events
+            .iter()
+            .any(|event| matches!(event, Event::MediaData(data) if data.data.len() == 40))
+        {
+            assert!(
+                server_events
+                    .iter()
+                    .any(|event| matches!(event, Event::Connected))
+            );
             return;
         }
-        now = a.min(b).max(now + Duration::from_millis(1)).min(now + Duration::from_millis(50));
+        now = a
+            .min(b)
+            .max(now + Duration::from_millis(1))
+            .min(now + Duration::from_millis(50));
         client.handle_input(Input::Timeout(now)).unwrap();
         server.handle_input(Input::Timeout(now)).unwrap();
     }

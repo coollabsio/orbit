@@ -5,7 +5,7 @@
 use std::net::IpAddr;
 use std::ops::RangeInclusive;
 
-pub use orbit_platform::TurnMode;
+pub use orbit_platform::{CallRoute, TurnMode};
 use orbit_platform::{Database, Id, Row, TimestampMillis, valid_ice_url};
 use thiserror::Error;
 
@@ -14,6 +14,7 @@ use crate::repositories::environment_settings::EnvironmentSettings;
 use crate::secret_box::encrypt_secret;
 
 pub const DEFAULT_TURN_PORT: u16 = 3478;
+pub const DEFAULT_SFU_PORT: u16 = 3479;
 pub const DEFAULT_RELAY_PORTS: RangeInclusive<u16> = 49160..=49359;
 /// The screen heights Admin offers for a screen share.
 pub const SCREEN_HEIGHTS: [u32; 4] = [720, 1080, 1440, 2160];
@@ -21,8 +22,15 @@ pub const SCREEN_HEIGHTS: [u32; 4] = [720, 1080, 1440, 2160];
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CallSettings {
     pub enabled: bool,
-    /// Devices in a peer-to-peer call; also the largest call until the SFU comes.
+    /// Devices in a peer-to-peer call; a larger call moves to the SFU.
     pub p2p_limit: u8,
+    pub route: CallRoute,
+    /// Devices in a call through the SFU.
+    pub max_people: u8,
+    /// The UDP port of the SFU (only from `ORBIT_CALLS_SFU_PORT`).
+    pub sfu_port: u16,
+    /// `ORBIT_CALLS_SFU=false` runs no SFU: calls stay peer to peer.
+    pub sfu_enabled: bool,
     pub turn_mode: TurnMode,
     pub turn_urls: Vec<String>,
     /// The external TURN server's shared secret, encrypted under the app key.
@@ -44,6 +52,8 @@ pub struct CallSettings {
 pub struct CallSettingsInput {
     pub enabled: Option<bool>,
     pub p2p_limit: Option<u8>,
+    pub route: Option<CallRoute>,
+    pub max_people: Option<u8>,
     pub turn_mode: Option<TurnMode>,
     pub turn_urls: Option<Vec<String>>,
     /// The plain secret; encrypted before it is saved.
@@ -66,7 +76,7 @@ pub enum CallSettingsError {
 
 pub async fn load(database: &Database) -> Result<CallSettings, sqlx::Error> {
     let row = sqlx::query(
-        "SELECT calls_enabled, calls_p2p_limit, calls_turn_mode, calls_turn_urls, calls_turn_secret, \
+        "SELECT calls_enabled, calls_p2p_limit, calls_route, calls_max_people, calls_turn_mode, calls_turn_urls, calls_turn_secret, \
          calls_camera_max_kbps, calls_screen_max_height, calls_screen_max_fps FROM instance_settings WHERE id = 1",
     )
     .fetch_one(database.pool())
@@ -81,6 +91,8 @@ pub async fn load(database: &Database) -> Result<CallSettings, sqlx::Error> {
     };
     lock(calls.enabled.is_some(), "enabled");
     lock(calls.p2p_limit.is_some(), "p2p_limit");
+    lock(calls.route.is_some(), "route");
+    lock(calls.max_people.is_some(), "max_people");
     lock(calls.turn_mode.is_some(), "turn_mode");
     lock(calls.turn_urls.is_some(), "turn_urls");
     lock(environment.calls_turn_secret.is_some(), "turn_secret");
@@ -96,6 +108,17 @@ pub async fn load(database: &Database) -> Result<CallSettings, sqlx::Error> {
                 .filter(|limit| (2..=6).contains(limit))
                 .unwrap_or(4)
         }),
+        route: calls.route.unwrap_or_else(|| {
+            CallRoute::parse(&row.get::<String, _>("calls_route")).unwrap_or(CallRoute::P2p)
+        }),
+        max_people: calls.max_people.unwrap_or_else(|| {
+            u8::try_from(row.get::<i64, _>("calls_max_people"))
+                .ok()
+                .filter(|limit| (2..=100).contains(limit))
+                .unwrap_or(25)
+        }),
+        sfu_port: calls.sfu_port.unwrap_or(DEFAULT_SFU_PORT),
+        sfu_enabled: calls.sfu.unwrap_or(true),
         turn_mode: calls.turn_mode.unwrap_or_else(|| {
             TurnMode::parse(&row.get::<String, _>("calls_turn_mode")).unwrap_or(TurnMode::Builtin)
         }),
@@ -134,6 +157,8 @@ pub async fn save(
     for (set, name) in [
         (input.enabled.is_some(), "enabled"),
         (input.p2p_limit.is_some(), "p2p_limit"),
+        (input.route.is_some(), "route"),
+        (input.max_people.is_some(), "max_people"),
         (input.turn_mode.is_some(), "turn_mode"),
         (input.turn_urls.is_some(), "turn_urls"),
         (input.turn_secret.is_some(), "turn_secret"),
@@ -148,6 +173,14 @@ pub async fn save(
     {
         return Err(CallSettingsError::Invalid(
             "the peer-to-peer limit must be 2 to 6",
+        ));
+    }
+    if input
+        .max_people
+        .is_some_and(|limit| !(2..=100).contains(&limit))
+    {
+        return Err(CallSettingsError::Invalid(
+            "the most people in a call must be 2 to 100",
         ));
     }
     if input
@@ -214,7 +247,8 @@ pub async fn save(
     let mut transaction = database.immediate_transaction().await?;
     sqlx::query(
         "UPDATE instance_settings SET calls_enabled = COALESCE($1, calls_enabled), \
-         calls_p2p_limit = COALESCE($2, calls_p2p_limit), calls_turn_mode = COALESCE($3, calls_turn_mode), \
+         calls_p2p_limit = COALESCE($2, calls_p2p_limit), calls_route = COALESCE($10, calls_route), \
+         calls_max_people = COALESCE($11, calls_max_people), calls_turn_mode = COALESCE($3, calls_turn_mode), \
          calls_turn_urls = COALESCE($4, calls_turn_urls), calls_turn_secret = COALESCE($5, calls_turn_secret), \
          calls_camera_max_kbps = COALESCE($6, calls_camera_max_kbps), \
          calls_screen_max_height = COALESCE($7, calls_screen_max_height), \
@@ -229,6 +263,8 @@ pub async fn save(
     .bind(input.screen_max_height.map(i64::from))
     .bind(input.screen_max_fps.map(i64::from))
     .bind(now.as_millis())
+    .bind(input.route.map(CallRoute::as_str))
+    .bind(input.max_people.map(i64::from))
     .execute(&mut *transaction)
     .await?;
     audit::record_global(
@@ -242,6 +278,8 @@ pub async fn save(
         serde_json::json!({
             "enabled": input.enabled,
             "p2p_limit": input.p2p_limit,
+            "route": input.route.map(CallRoute::as_str),
+            "max_people": input.max_people,
             "turn_mode": input.turn_mode.map(TurnMode::as_str),
             "turn_urls": urls,
             "turn_secret_changed": input.turn_secret.is_some(),

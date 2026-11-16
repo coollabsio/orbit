@@ -28,7 +28,7 @@ pub use backup::{
     SnapshotRow,
 };
 pub use config::{
-    ApnsConfig, AppKey, BackupSchedule, BillingConfig, CallsConfig, Config, ConfigError,
+    ApnsConfig, AppKey, BackupSchedule, BillingConfig, CallRoute, CallsConfig, Config, ConfigError,
     DataConfig, EnvironmentMode, HttpConfig, InstanceConfig, JobsConfig, MailConfig, MailMode,
     MetricsConfig, OAuthClientConfig, OidcConfig, Plan, RateLimitConfig, Secret, SmtpConfig,
     SmtpSecurity, TrialConfig, TurnMode, UploadConfig, redact_database_url, valid_ice_url,

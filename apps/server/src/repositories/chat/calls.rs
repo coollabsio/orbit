@@ -32,8 +32,10 @@ pub struct CallRecord {
     #[schema(value_type = String)]
     pub started_by: Id,
     pub started_at: i64,
-    /// `p2p`: the devices send media to each other.
+    /// `p2p`: the devices send media to each other. `sfu`: through Orbit's SFU.
     pub route: String,
+    /// Grows each time the call moves to an SFU (or another one): devices reconnect when it changes.
+    pub sfu_epoch: i64,
     /// The devices in the call, in join order.
     pub participants: Vec<CallParticipantRecord>,
     /// Who a DM call rang, and what each of them did.
@@ -73,6 +75,18 @@ pub struct CallSummary {
     pub participant_count: i64,
     /// Nobody answered a call that rang.
     pub missed: bool,
+}
+
+/// How a join may place its call: the limits, and this server's SFU if it runs one.
+pub struct JoinPolicy<'a> {
+    pub p2p_limit: u8,
+    pub max_people: u8,
+    /// Every call through the SFU (Relay mode).
+    pub relay: bool,
+    /// This server's id when it runs an SFU.
+    pub sfu_server: Option<&'a str>,
+    /// Whether a server (an SFU node) is still running.
+    pub alive: &'a (dyn Fn(&str) -> bool + Send + Sync),
 }
 
 /// The unkept signals a call write causes, sent after it (topic `call`).
@@ -121,7 +135,7 @@ impl ChatRepository {
         actor_id: Id,
         conversation_id: Id,
         device_id: &str,
-        limit: u8,
+        policy: &JoinPolicy<'_>,
         now: TimestampMillis,
     ) -> Result<Written<CallJoined>, ChatError> {
         let device_id = device_id.trim();
@@ -174,6 +188,7 @@ impl ChatRepository {
                     conversation_id,
                     access.conversation.kind,
                     actor_id,
+                    policy.relay.then_some(policy.sfu_server).flatten(),
                     now,
                     &mut events,
                 )
@@ -186,9 +201,7 @@ impl ChatRepository {
         .bind(call_id.to_string())
         .fetch_one(&mut *tx)
         .await?;
-        if open_devices >= i64::from(limit) {
-            return Err(ChatError::Conflict("The call is full."));
-        }
+        place_call(&mut tx, call_id, open_devices, policy).await?;
         let participant_id = Id::new_v7();
         sqlx::query(
             "INSERT INTO call_participants (id, call_id, user_id, device_id, joined_at, last_seen_at) \
@@ -358,6 +371,7 @@ async fn start_call(
     conversation_id: Id,
     kind: ConversationKind,
     actor_id: Id,
+    sfu_server: Option<&str>,
     now: TimestampMillis,
     events: &mut Events,
 ) -> Result<(Id, Vec<Id>), ChatError> {
@@ -376,8 +390,8 @@ async fn start_call(
     let call_id = Id::new_v7();
     let rings = kind == ConversationKind::Dm;
     sqlx::query(
-        "INSERT INTO calls (id, workspace_id, conversation_id, started_by, started_at, ring_until) \
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO calls (id, workspace_id, conversation_id, started_by, started_at, ring_until, route, sfu_node) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(call_id.to_string())
     .bind(workspace_id.to_string())
@@ -385,6 +399,8 @@ async fn start_call(
     .bind(actor_id.to_string())
     .bind(now.as_millis())
     .bind(rings.then(|| now.as_millis() + RING_MILLIS))
+    .bind(if sfu_server.is_some() { "sfu" } else { "p2p" })
+    .bind(sfu_server)
     .execute(&mut *conn)
     .await?;
     let mut ringing = Vec::new();
@@ -540,6 +556,52 @@ pub(super) async fn end_call(
     Ok(())
 }
 
+/// Room for one more device: a peer-to-peer call past its limit moves to this server's SFU, an SFU call whose server
+/// stopped moves to this one (devices reconnect on the new epoch), and a call at its most people is full.
+async fn place_call(
+    conn: &mut AnyConnection,
+    call_id: Id,
+    open_devices: i64,
+    policy: &JoinPolicy<'_>,
+) -> Result<(), ChatError> {
+    let row = sqlx::query("SELECT route, sfu_node FROM calls WHERE id = $1")
+        .bind(call_id.to_string())
+        .fetch_one(&mut *conn)
+        .await?;
+    let route: String = row.get("route");
+    let node: Option<String> = row.get("sfu_node");
+    let devices = open_devices + 1;
+    let full = || Err(ChatError::Conflict("The call is full."));
+    let move_to = |server: &str| {
+        sqlx::query("UPDATE calls SET route = 'sfu', sfu_node = $1, sfu_epoch = sfu_epoch + 1 WHERE id = $2")
+            .bind(server.to_owned())
+            .bind(call_id.to_string())
+    };
+    if route == "p2p" {
+        if devices <= i64::from(policy.p2p_limit) {
+            return Ok(());
+        }
+        let Some(server) = policy.sfu_server else {
+            return full();
+        };
+        if devices > i64::from(policy.max_people) {
+            return full();
+        }
+        move_to(server).execute(&mut *conn).await?;
+        return Ok(());
+    }
+    if devices > i64::from(policy.max_people) {
+        return full();
+    }
+    if let (Some(server), Some(node)) = (policy.sfu_server, node.as_deref())
+        && node != server
+        && !(policy.alive)(node)
+    {
+        move_to(server).execute(&mut *conn).await?;
+    }
+    Ok(())
+}
+
 /// The open call of a conversation.
 async fn open_call_id(
     conn: &mut AnyConnection,
@@ -632,7 +694,7 @@ pub(super) async fn call_record(
     call_id: Id,
 ) -> Result<CallRecord, ChatError> {
     let row = sqlx::query(
-        "SELECT id, conversation_id, started_by, started_at, route FROM calls WHERE id = $1",
+        "SELECT id, conversation_id, started_by, started_at, route, sfu_epoch FROM calls WHERE id = $1",
     )
     .bind(call_id.to_string())
     .fetch_optional(&mut *conn)
@@ -677,6 +739,7 @@ pub(super) async fn call_record(
         started_by: parse_id(row.get("started_by"))?,
         started_at: row.get("started_at"),
         route: row.get("route"),
+        sfu_epoch: row.get("sfu_epoch"),
         participants,
         invites,
     })
@@ -836,9 +899,8 @@ pub struct CallSignalRecord {
     /// UUIDv7: read the ones after the last one a device has.
     #[schema(value_type = String)]
     pub id: Id,
-    /// The participant that sent it.
-    #[schema(value_type = String)]
-    pub from: Id,
+    /// The participant that sent it, or `sfu` for Orbit's SFU.
+    pub from: String,
     /// `description` or `candidate`.
     pub kind: String,
     /// Null on the live socket when it is longer than 6000 bytes: read it with `GET …/signals`.
@@ -908,7 +970,7 @@ impl ChatRepository {
             to_participant: to,
             signal: CallSignalRecord {
                 id,
-                from,
+                from: from.to_string(),
                 kind: kind.to_owned(),
                 payload: Some(payload.to_owned()),
             },
@@ -937,9 +999,12 @@ impl ChatRepository {
         if owner.as_deref() != Some(actor_id.to_string().as_str()) {
             return Err(ChatError::NotFound);
         }
+        // The SFU's messages are read with the devices' signals, in one order (both ids are UUIDv7).
         let rows = sqlx::query(
             "SELECT id, from_participant, kind, payload FROM call_signals \
-             WHERE to_participant = $1 AND id > $2 ORDER BY id",
+             WHERE to_participant = $1 AND id > $2 \
+             UNION ALL SELECT id, 'sfu' AS from_participant, kind, payload FROM call_sfu_signals \
+             WHERE participant_id = $1 AND direction = 'out' AND id > $2 ORDER BY id",
         )
         .bind(participant_id.to_string())
         .bind(after.map_or_else(String::new, |id| id.to_string()))
@@ -949,7 +1014,7 @@ impl ChatRepository {
             .map(|row| {
                 Ok(CallSignalRecord {
                     id: parse_id(row.get("id"))?,
-                    from: parse_id(row.get("from_participant"))?,
+                    from: row.get("from_participant"),
                     kind: row.get("kind"),
                     payload: Some(row.get("payload")),
                 })
@@ -959,11 +1024,135 @@ impl ChatRepository {
 
     /// Deletes the signals older than a minute.
     pub async fn delete_old_call_signals(&self, now: TimestampMillis) -> Result<(), ChatError> {
-        sqlx::query("DELETE FROM call_signals WHERE created_at < $1")
+        for table in ["call_signals", "call_sfu_signals"] {
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE created_at < $1"
+            )))
             .bind(now.as_millis() - SIGNAL_KEEP_MILLIS)
             .execute(self.database.pool())
             .await?;
+        }
         Ok(())
+    }
+
+    /// The SFU node of a call, for a signal from the caller's device `participant_id` to the SFU. `NotFound` unless
+    /// the device is the caller's and in the call, and the call runs on an SFU.
+    pub async fn sfu_node(
+        &self,
+        workspace_id: Id,
+        actor_id: Id,
+        call_id: Id,
+        participant_id: Id,
+    ) -> Result<(String, i64), ChatError> {
+        let mut conn = self.database.pool().acquire().await?;
+        load_actor(&mut conn, workspace_id, actor_id).await?;
+        load_call(&mut conn, workspace_id, call_id).await?;
+        if !own_open_device(&mut conn, call_id, participant_id, actor_id).await? {
+            return Err(ChatError::NotFound);
+        }
+        let row = sqlx::query("SELECT route, sfu_node, sfu_epoch FROM calls WHERE id = $1")
+            .bind(call_id.to_string())
+            .fetch_one(&mut *conn)
+            .await?;
+        match (
+            row.get::<String, _>("route").as_str(),
+            row.get::<Option<String>, _>("sfu_node"),
+        ) {
+            ("sfu", Some(node)) => Ok((node, row.get("sfu_epoch"))),
+            _ => Err(ChatError::Conflict("This call does not run on the SFU.")),
+        }
+    }
+
+    /// Keeps a signal between a device and the SFU: `in` for the SFU's server to read, `out` for the device.
+    pub async fn store_sfu_signal(
+        &self,
+        call_id: Id,
+        participant_id: Id,
+        direction: &str,
+        kind: &str,
+        payload: &str,
+        now: TimestampMillis,
+    ) -> Result<Id, ChatError> {
+        if payload.len() > MAX_SIGNAL_BYTES {
+            return Err(ChatError::Invalid { field: "payload" });
+        }
+        let id = Id::new_v7();
+        sqlx::query(
+            "INSERT INTO call_sfu_signals (id, call_id, participant_id, direction, kind, payload, created_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        )
+        .bind(id.to_string())
+        .bind(call_id.to_string())
+        .bind(participant_id.to_string())
+        .bind(direction)
+        .bind(kind)
+        .bind(payload)
+        .bind(now.as_millis())
+        .execute(self.database.pool())
+        .await?;
+        Ok(id)
+    }
+
+    /// The user of a device, for an SFU message to it.
+    pub async fn participant_user(&self, participant_id: Id) -> Result<Option<Id>, ChatError> {
+        sqlx::query_scalar::<_, String>("SELECT user_id FROM call_participants WHERE id = $1")
+            .bind(participant_id.to_string())
+            .fetch_optional(self.database.pool())
+            .await?
+            .map(parse_id)
+            .transpose()
+    }
+
+    /// What the SFU of `node` has to catch up on: signals other servers stored for its calls after `after`, and the
+    /// devices that left and calls that ended lately. `(signals, left, ended)`.
+    pub async fn sfu_inbox(
+        &self,
+        node: &str,
+        after: Option<Id>,
+        since: TimestampMillis,
+    ) -> Result<(Vec<(Id, Id, Id, String, String)>, Vec<(Id, Id)>, Vec<Id>), ChatError> {
+        let pool = self.database.pool();
+        let signals = sqlx::query(
+            "SELECT s.id, s.call_id, s.participant_id, s.kind, s.payload FROM call_sfu_signals s \
+             JOIN calls c ON c.id = s.call_id WHERE c.sfu_node = $1 AND s.direction = 'in' AND s.id > $2 ORDER BY s.id",
+        )
+        .bind(node)
+        .bind(after.map_or_else(String::new, |id| id.to_string()))
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .map(|row| {
+            Ok((
+                parse_id(row.get("id"))?,
+                parse_id(row.get("call_id"))?,
+                parse_id(row.get("participant_id"))?,
+                row.get("kind"),
+                row.get("payload"),
+            ))
+        })
+        .collect::<Result<Vec<_>, ChatError>>()?;
+        let left = sqlx::query(
+            "SELECT p.call_id, p.id FROM call_participants p JOIN calls c ON c.id = p.call_id \
+             WHERE c.sfu_node = $1 AND p.left_at > $2",
+        )
+        .bind(node)
+        .bind(since.as_millis())
+        .fetch_all(pool)
+        .await?
+        .iter()
+        .map(|row| Ok((parse_id(row.get("call_id"))?, parse_id(row.get("id"))?)))
+        .collect::<Result<Vec<_>, ChatError>>()?;
+        let ended = sqlx::query_scalar::<_, String>(
+            "SELECT id FROM calls WHERE sfu_node = $1 AND ended_at > $2",
+        )
+        .bind(node)
+        .bind(since.as_millis())
+        .fetch_all(pool)
+        .await?
+        .into_iter()
+        .map(parse_id)
+        .collect::<Result<Vec<_>, ChatError>>()?;
+        Ok((signals, left, ended))
     }
 }
 

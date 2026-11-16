@@ -3,6 +3,7 @@
 //! a direct path fails.
 
 pub mod settings;
+pub mod sfu;
 pub mod turn;
 
 pub use turn::ice_servers;

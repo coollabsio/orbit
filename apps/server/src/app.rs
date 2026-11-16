@@ -906,6 +906,45 @@ impl App {
                 Err(error) => tracing::warn!(error = %error, "call settings"),
             }
         }
+        // The SFU (calls in Relay mode, and calls past the peer-to-peer limit). Without an address or its port,
+        // calls stay peer to peer.
+        if let Ok(calls) = crate::calls::settings::load(&self.database).await
+            && calls.enabled
+            && calls.sfu_enabled
+        {
+            match calls
+                .public_ip
+                .or_else(crate::calls::turn::detect_public_ip)
+            {
+                Some(ip) => {
+                    let bind = crate::calls::turn::listen_address(ip, calls.sfu_port);
+                    let public = SocketAddr::new(ip, calls.sfu_port);
+                    match crate::calls::sfu::Sfu::start(
+                        bind,
+                        public,
+                        u64::from(calls.camera_max_kbps),
+                        service_shutdown.clone(),
+                    )
+                    .await
+                    {
+                        Ok((sfu, out)) => {
+                            crate::calls::sfu::Sfu::install(&self.database, Some(Arc::clone(&sfu)));
+                            let chat = self.chat.clone();
+                            let token = service_shutdown.clone();
+                            spawn_service(&mut services, "call SFU", async move {
+                                crate::chat_routes::calls::run_sfu_service(chat, sfu, out, token)
+                                    .await;
+                                Ok(())
+                            });
+                        }
+                        Err(error) => {
+                            tracing::warn!(error = %error, port = calls.sfu_port, "SFU not started")
+                        }
+                    }
+                }
+                None => tracing::warn!("SFU not started: no address, set ORBIT_CALLS_PUBLIC_IP"),
+            }
+        }
         let http_shutdown = CancellationToken::new();
         let server = serve_http(
             listener,

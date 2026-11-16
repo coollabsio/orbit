@@ -193,6 +193,8 @@ struct Relays {
     public_ip: IpAddr,
     ports: std::ops::RangeInclusive<u16>,
     allow_private: bool,
+    /// The port of this server's SFU, which relays may reach on this server's own address.
+    sfu_port: Option<u16>,
 }
 
 #[async_trait::async_trait]
@@ -229,6 +231,7 @@ impl RelayAddressGenerator for Relays {
                 let conn: Arc<dyn Conn + Send + Sync> = Arc::new(PublicOnly {
                     socket,
                     own: self.public_ip,
+                    sfu_port: self.sfu_port,
                     allow_private: self.allow_private,
                 });
                 return Ok((conn, relay));
@@ -242,19 +245,28 @@ impl RelayAddressGenerator for Relays {
 struct PublicOnly {
     socket: UdpSocket,
     own: IpAddr,
+    sfu_port: Option<u16>,
     allow_private: bool,
 }
 
 impl PublicOnly {
     fn refused(&self, address: SocketAddr) -> bool {
-        refuses(address, self.own, self.allow_private)
+        refuses(address, self.own, self.sfu_port, self.allow_private)
     }
 }
 
 /// A relay never reaches private addresses or this server's own address (services the firewall keeps from the
-/// internet, and its own relay ports), unless the instance is on a LAN (`allow_private`).
-#[must_use]
-pub fn refuses(address: SocketAddr, own: IpAddr, allow_private: bool) -> bool {
+/// internet, and its own relay ports), unless the instance is on a LAN (`allow_private`). The one exception is this
+/// server's SFU port: a device that can only use TURN reaches the SFU through it.
+pub fn refuses(
+    address: SocketAddr,
+    own: IpAddr,
+    sfu_port: Option<u16>,
+    allow_private: bool,
+) -> bool {
+    if address.ip() == own && sfu_port == Some(address.port()) {
+        return false;
+    }
     !allow_private && (is_private(address.ip()) || address.ip() == own)
 }
 
@@ -351,6 +363,7 @@ impl TurnListener {
                 public_ip,
                 ports: settings.relay_ports.clone(),
                 allow_private: settings.allow_private,
+                sfu_port: settings.sfu_enabled.then_some(settings.sfu_port),
             },
             secret: builtin_secret(app_key),
         }))
@@ -390,6 +403,10 @@ mod tests {
         CallSettings {
             enabled: true,
             p2p_limit: 4,
+            route: crate::calls::settings::CallRoute::P2p,
+            max_people: 25,
+            sfu_port: crate::calls::settings::DEFAULT_SFU_PORT,
+            sfu_enabled: true,
             turn_mode: mode,
             turn_urls: vec!["turns:turn.example.com:443".to_owned()],
             turn_secret: Some(crate::secret_box::encrypt_secret(&[7; 32], "shared").unwrap()),
@@ -480,10 +497,10 @@ mod tests {
     #[test]
     fn relays_refuse_the_servers_own_address() {
         let own: IpAddr = "203.0.113.7".parse().unwrap();
-        assert!(refuses("203.0.113.7:22".parse().unwrap(), own, false));
-        assert!(refuses("10.0.0.1:5000".parse().unwrap(), own, false));
-        assert!(!refuses("8.8.8.8:5000".parse().unwrap(), own, false));
-        assert!(!refuses("10.0.0.1:5000".parse().unwrap(), own, true));
+        assert!(refuses("203.0.113.7:22".parse().unwrap(), own, None, false));
+        assert!(refuses("10.0.0.1:5000".parse().unwrap(), own, None, false));
+        assert!(!refuses("8.8.8.8:5000".parse().unwrap(), own, None, false));
+        assert!(!refuses("10.0.0.1:5000".parse().unwrap(), own, None, true));
     }
 
     #[test]

@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::ChatState;
-use crate::calls::settings::{self, CallSettings, CallSettingsError, CallSettingsInput, TurnMode};
+use crate::calls::settings::{
+    self, CallRoute, CallSettings, CallSettingsError, CallSettingsInput, TurnMode,
+};
 use crate::calls::turn::{detect_public_ip, is_private};
 use crate::calls::{IceServerView, ice_servers};
 use crate::task_routes::{ApiError, ApiJson, authenticate_session};
@@ -22,6 +24,12 @@ pub(crate) struct CallSettingsView {
     enabled: bool,
     /// 2 to 6 devices in a peer-to-peer call.
     p2p_limit: u8,
+    /// `p2p`, or `relay`: every call through Orbit's SFU.
+    route: CallRoute,
+    /// 2 to 100 devices in a call through the SFU.
+    max_people: u8,
+    /// The UDP port of the SFU (`ORBIT_CALLS_SFU_PORT`).
+    sfu_port: u16,
     turn_mode: TurnMode,
     turn_urls: Vec<String>,
     /// An external TURN secret is saved; it is never sent back.
@@ -65,6 +73,8 @@ pub(crate) struct ActiveCallView {
 pub(crate) struct CallSettingsBody {
     enabled: Option<bool>,
     p2p_limit: Option<u8>,
+    route: Option<CallRoute>,
+    max_people: Option<u8>,
     turn_mode: Option<TurnMode>,
     turn_urls: Option<Vec<String>>,
     /// A new external TURN secret; leave it out to keep the saved one.
@@ -114,6 +124,8 @@ pub(crate) async fn save_call_settings(
     let input = CallSettingsInput {
         enabled: body.enabled,
         p2p_limit: body.p2p_limit,
+        route: body.route,
+        max_people: body.max_people,
         turn_mode: body.turn_mode,
         turn_urls: body.turn_urls,
         turn_secret: body.turn_secret,
@@ -219,6 +231,9 @@ async fn view(
     Ok(CallSettingsView {
         enabled: calls.enabled,
         p2p_limit: calls.p2p_limit,
+        route: calls.route,
+        max_people: calls.max_people,
+        sfu_port: calls.sfu_port,
         turn_mode: calls.turn_mode,
         turn_urls: calls.turn_urls.clone(),
         turn_secret_set: calls.turn_secret.is_some(),
@@ -276,6 +291,8 @@ fn variable(field: &str) -> &'static str {
     match field {
         "enabled" => "ORBIT_CALLS_ENABLED",
         "p2p_limit" => "ORBIT_CALLS_P2P_LIMIT",
+        "route" => "ORBIT_CALLS_ROUTE",
+        "max_people" => "ORBIT_CALLS_MAX_PEOPLE",
         "turn_mode" => "ORBIT_CALLS_TURN",
         "turn_urls" => "ORBIT_CALLS_TURN_URLS",
         _ => "ORBIT_CALLS_TURN_SECRET",

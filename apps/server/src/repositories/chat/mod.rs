@@ -41,7 +41,8 @@ pub use crate::live::Recipients;
 pub use blocks::{BlocksError, MessageBlock, check_message_blocks, parse_blocks};
 pub use calls::{
     CallFlags, CallInviteRecord, CallJoined, CallParticipantRecord, CallRecord, CallSignalRecord,
-    CallSignals, CallSummary, INLINE_SIGNAL_BYTES, RING_MILLIS, STALE_MILLIS, SentSignal,
+    CallSignals, CallSummary, INLINE_SIGNAL_BYTES, JoinPolicy, RING_MILLIS, STALE_MILLIS,
+    SentSignal,
 };
 pub use conversations::{
     ChannelCreate, ChannelUpdate, MAX_GUEST_CHANNELS, join_invited_channels, require_guest_channels,

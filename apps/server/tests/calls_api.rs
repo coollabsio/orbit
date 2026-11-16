@@ -55,6 +55,8 @@ impl Server {
         config.data.attachments = root.path().join("data/attachments");
         config.data.backups = root.path().join("backups");
         config.rate_limits.general_per_minute = 100_000;
+        // No SFU unless a test asks for one: the default port is shared by every test server.
+        config.instance.calls.sfu = Some(false);
         change(&mut config);
         let app = App::build(config).await.unwrap();
         let database = app.database().clone();
@@ -1419,10 +1421,33 @@ async fn turn_credentials_last_a_day_and_relays_skip_own_address() {
         "a long call keeps its TURN relay: {expiry} vs {now}"
     );
     let own = "203.0.113.7".parse().unwrap();
-    assert!(refuses("203.0.113.7:22".parse().unwrap(), own, false));
-    assert!(refuses("192.168.1.5:5000".parse().unwrap(), own, false));
-    assert!(!refuses("8.8.8.8:5000".parse().unwrap(), own, false));
-    assert!(!refuses("192.168.1.5:5000".parse().unwrap(), own, true));
+    assert!(refuses("203.0.113.7:22".parse().unwrap(), own, None, false));
+    assert!(refuses(
+        "192.168.1.5:5000".parse().unwrap(),
+        own,
+        None,
+        false
+    ));
+    assert!(!refuses("8.8.8.8:5000".parse().unwrap(), own, None, false));
+    assert!(!refuses(
+        "192.168.1.5:5000".parse().unwrap(),
+        own,
+        None,
+        true
+    ));
+    // The SFU on the same address takes relayed devices on its port, and only there.
+    assert!(!refuses(
+        "203.0.113.7:3479".parse().unwrap(),
+        own,
+        Some(3479),
+        false
+    ));
+    assert!(refuses(
+        "203.0.113.7:3480".parse().unwrap(),
+        own,
+        Some(3479),
+        false
+    ));
     server.stop().await;
 }
 
@@ -1455,4 +1480,203 @@ fn turn_listens_on_the_family_of_its_address() {
         listen_address("2001:db8::7".parse().unwrap(), 3478),
         "[::]:3478".parse().unwrap()
     );
+}
+
+#[tokio::test]
+async fn sfu_settings_defaults_env_lock_and_save() {
+    use orbit_server::calls::settings::CallRoute;
+    let (server, owner) = Server::start().await;
+    let saved = settings::load(&server.database).await.unwrap();
+    assert_eq!(
+        (saved.route, saved.max_people, saved.sfu_port),
+        (CallRoute::P2p, 25, 3479)
+    );
+    let (status, view) = server
+        .admin(
+            &owner,
+            "PUT",
+            "/settings/calls",
+            Some(json!({ "route": "relay", "max_people": 40 })),
+        )
+        .await;
+    assert_eq!(status, 200, "{view}");
+    assert_eq!(
+        (
+            view["route"].as_str(),
+            view["max_people"].as_u64(),
+            view["sfu_port"].as_u64()
+        ),
+        (Some("relay"), Some(40), Some(3479))
+    );
+    assert_eq!(
+        server
+            .admin(
+                &owner,
+                "PUT",
+                "/settings/calls",
+                Some(json!({ "max_people": 101 }))
+            )
+            .await
+            .0,
+        422
+    );
+    server.stop().await;
+
+    let (server, owner) = Server::start_with(|config| {
+        config.instance.calls.route = Some(orbit_platform::CallRoute::Relay);
+    })
+    .await;
+    let (_, view) = server.admin(&owner, "GET", "/settings/calls", None).await;
+    assert!(view["locked"].as_array().unwrap().contains(&json!("route")));
+    assert_eq!(
+        server
+            .admin(
+                &owner,
+                "PUT",
+                "/settings/calls",
+                Some(json!({ "route": "p2p" }))
+            )
+            .await
+            .0,
+        409
+    );
+    server.stop().await;
+}
+
+/// A server with its SFU on a free localhost port.
+async fn with_sfu(change: impl FnOnce(&mut Config)) -> (Server, User) {
+    let port = free_udp_port();
+    Server::start_with(move |config| {
+        config.instance.calls.sfu = Some(true);
+        config.instance.calls.sfu_port = Some(port);
+        config.instance.calls.public_ip = Some("127.0.0.1".parse().unwrap());
+        config.instance.calls.turn_mode = Some(orbit_platform::TurnMode::Off);
+        change(config);
+    })
+    .await
+}
+
+#[tokio::test]
+async fn relay_calls_start_on_the_sfu() {
+    let (server, owner) =
+        with_sfu(|config| config.instance.calls.route = Some(orbit_platform::CallRoute::Relay))
+            .await;
+    let general = server.general(&owner).await;
+    let joined = server.join(&owner, &general, "a").await;
+    assert_eq!(joined["call"]["route"], "sfu");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn p2p_call_moves_to_the_sfu_past_its_limit() {
+    let (server, owner) = with_sfu(|config| config.instance.calls.p2p_limit = Some(2)).await;
+    let bea = server.user("bea", true).await;
+    let cleo = server.user("cleo", true).await;
+    let general = server.general(&owner).await;
+    server
+        .chat(
+            &bea,
+            "POST",
+            &format!("/conversations/{general}/join"),
+            None,
+        )
+        .await;
+    let first = server.join(&owner, &general, "a").await;
+    assert_eq!(first["call"]["route"], "p2p");
+    server.join(&bea, &general, "b").await;
+    let mut bea_socket = server.client(&bea).await;
+    let third = server.join(&cleo, &general, "c").await;
+    assert_eq!(
+        (
+            third["call"]["route"].as_str(),
+            third["call"]["sfu_epoch"].as_i64()
+        ),
+        (Some("sfu"), Some(1))
+    );
+    let events = call_events(&mut bea_socket).await;
+    assert_eq!(
+        events.last().unwrap()["call"]["route"],
+        "sfu",
+        "the others learn of the move: {events:?}"
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn sfu_call_is_full_at_its_most_people() {
+    let (server, owner) = with_sfu(|config| {
+        config.instance.calls.p2p_limit = Some(2);
+        config.instance.calls.max_people = Some(3);
+    })
+    .await;
+    let general = server.general(&owner).await;
+    for name in ["b", "c"] {
+        let user = server.user(name, true).await;
+        server.join(&user, &general, name).await;
+    }
+    server.join(&owner, &general, "a").await;
+    let dana = server.user("dana", true).await;
+    assert_eq!(server.try_join(&dana, &general, "d").await.0, 409);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_device_signals_the_sfu_and_reads_its_answer() {
+    let (server, owner) =
+        with_sfu(|config| config.instance.calls.route = Some(orbit_platform::CallRoute::Relay))
+            .await;
+    let general = server.general(&owner).await;
+    let joined = server.join(&owner, &general, "a").await;
+    let call = joined["call"]["id"].as_str().unwrap().to_owned();
+    let mut socket = server.client(&owner).await;
+    let mut rtc = str0m::Rtc::builder()
+        .set_crypto_provider(orbit_rtc_crypto::provider())
+        .set_dtls_cert(orbit_rtc_crypto::certificate().unwrap())
+        .build(std::time::Instant::now());
+    let mut change = rtc.sdp_api();
+    change.add_media(
+        str0m::media::MediaKind::Audio,
+        str0m::media::Direction::SendRecv,
+        None,
+        None,
+        None,
+    );
+    let (offer, _pending) = change.apply().unwrap();
+    let payload = json!({ "type": "offer", "sdp": offer.to_sdp_string() }).to_string();
+    let (status, body) = server
+        .request(
+            &owner,
+            "POST",
+            &format!("/calls/{call}/sfu"),
+            Some(json!({ "from": joined["participant_id"], "kind": "description", "payload": payload })),
+        )
+        .await;
+    assert_eq!(status, 204, "{body}");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let signals = call_frames(&mut socket).await;
+    let signal = signals
+        .iter()
+        .find(|frame| frame["type"] == "call.signal")
+        .expect("the SFU answers");
+    assert_eq!(signal["signal"]["from"], "sfu");
+    let (_, stored) = server
+        .stored_signals(&owner, &call, &joined["participant_id"], None)
+        .await;
+    let answer: Value = serde_json::from_str(stored[0]["payload"].as_str().unwrap()).unwrap();
+    assert_eq!(answer["type"], "answer");
+    assert!(answer["sdp"].as_str().unwrap().contains("a=ice-lite"));
+    // Another device cannot post for this one.
+    let bea = server.user("bea", true).await;
+    let (status, _) = server
+        .request(
+            &bea,
+            "POST",
+            &format!("/calls/{call}/sfu"),
+            Some(
+                json!({ "from": joined["participant_id"], "kind": "description", "payload": "{}" }),
+            ),
+        )
+        .await;
+    assert_eq!(status, 404);
+    server.stop().await;
 }

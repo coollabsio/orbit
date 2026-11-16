@@ -48,6 +48,10 @@ const CALLS_PUBLIC_IP: &str = "ORBIT_CALLS_PUBLIC_IP";
 const CALLS_TURN_PORT: &str = "ORBIT_CALLS_TURN_PORT";
 const CALLS_TURN_RELAY_PORTS: &str = "ORBIT_CALLS_TURN_RELAY_PORTS";
 const CALLS_TURN_ALLOW_PRIVATE: &str = "ORBIT_CALLS_TURN_ALLOW_PRIVATE";
+const CALLS_ROUTE: &str = "ORBIT_CALLS_ROUTE";
+const CALLS_MAX_PEOPLE: &str = "ORBIT_CALLS_MAX_PEOPLE";
+const CALLS_SFU_PORT: &str = "ORBIT_CALLS_SFU_PORT";
+const CALLS_SFU: &str = "ORBIT_CALLS_SFU";
 
 const SECRETS: [&str; 6] = [
     SMTP_PASSWORD,
@@ -75,8 +79,12 @@ const S3_KEYS: [&str; 7] = [
     S3_SECRET_ACCESS_KEY,
     S3_PATH_STYLE,
 ];
-const OTHER_KEYS: [&str; 22] = [
+const OTHER_KEYS: [&str; 26] = [
     CALLS_ENABLED,
+    CALLS_SFU,
+    CALLS_ROUTE,
+    CALLS_MAX_PEOPLE,
+    CALLS_SFU_PORT,
     CALLS_P2P_LIMIT,
     CALLS_TURN,
     CALLS_TURN_URLS,
@@ -258,6 +266,35 @@ impl TurnMode {
     }
 }
 
+/// How the media of calls travels.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum CallRoute {
+    /// Devices send to each other; a call past the peer-to-peer limit moves to the SFU.
+    P2p,
+    /// Every call goes through Orbit's SFU: devices never see each other's IP addresses.
+    Relay,
+}
+
+impl CallRoute {
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "p2p" => Some(Self::P2p),
+            "relay" => Some(Self::Relay),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::P2p => "p2p",
+            Self::Relay => "relay",
+        }
+    }
+}
+
 /// The call settings from `ORBIT_CALLS_*`. `None` keeps the value saved in Admin (or the default, for the ones
 /// that only the environment sets: the public IP and the ports).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -276,6 +313,13 @@ pub struct CallsConfig {
     pub relay_ports: Option<(u16, u16)>,
     /// Let TURN relay to private, loopback and link-local addresses (for an instance on a LAN).
     pub allow_private: Option<bool>,
+    pub route: Option<CallRoute>,
+    /// 2–100 devices in a call through the SFU.
+    pub max_people: Option<u8>,
+    /// The UDP port of the SFU.
+    pub sfu_port: Option<u16>,
+    /// `false` keeps every call peer to peer (no SFU, no UDP port), for a host that cannot open the port.
+    pub sfu: Option<bool>,
 }
 
 impl InstanceConfig {
@@ -439,6 +483,18 @@ impl InstanceConfig {
         if let Some(on) = calls.allow_private {
             push(CALLS_TURN_ALLOW_PRIVATE, &on.to_string());
         }
+        if let Some(route) = calls.route {
+            push(CALLS_ROUTE, route.as_str());
+        }
+        if let Some(limit) = calls.max_people {
+            push(CALLS_MAX_PEOPLE, &limit.to_string());
+        }
+        if let Some(port) = calls.sfu_port {
+            push(CALLS_SFU_PORT, &port.to_string());
+        }
+        if let Some(on) = calls.sfu {
+            push(CALLS_SFU, &on.to_string());
+        }
         lines
     }
 }
@@ -567,6 +623,28 @@ fn calls(values: &Values<'_>) -> Result<CallsConfig, ConfigError> {
             })
             .transpose()?,
         allow_private: values.flag(CALLS_TURN_ALLOW_PRIVATE)?,
+        route: values
+            .policy(CALLS_ROUTE)
+            .map(|value| {
+                CallRoute::parse(&value.to_ascii_lowercase())
+                    .ok_or_else(|| invalid(CALLS_ROUTE, "must be p2p or relay"))
+            })
+            .transpose()?,
+        max_people: values
+            .policy(CALLS_MAX_PEOPLE)
+            .map(|value| {
+                value
+                    .parse::<u8>()
+                    .ok()
+                    .filter(|limit| (2..=100).contains(limit))
+                    .ok_or_else(|| invalid(CALLS_MAX_PEOPLE, "must be a number from 2 to 100"))
+            })
+            .transpose()?,
+        sfu_port: values
+            .policy(CALLS_SFU_PORT)
+            .map(|value| port(CALLS_SFU_PORT, &value))
+            .transpose()?,
+        sfu: values.flag(CALLS_SFU)?,
     };
     if config.turn_mode == Some(TurnMode::External)
         && (config.turn_urls.is_none() || config.turn_secret.is_none())
@@ -961,6 +1039,30 @@ mod tests {
             CALLS_TURN_URLS
         );
         assert!(is_instance_key("ORBIT_CALLS_TURN_SECRET_FILE"));
+    }
+
+    #[test]
+    fn calls_sfu_variables_parse_and_check_ranges() {
+        let config = parse(&[
+            (CALLS_ROUTE, "relay"),
+            (CALLS_MAX_PEOPLE, "50"),
+            (CALLS_SFU_PORT, "3500"),
+            (CALLS_SFU, "false"),
+        ])
+        .unwrap()
+        .calls;
+        assert_eq!(config.sfu, Some(false));
+        assert_eq!(config.route, Some(CallRoute::Relay));
+        assert_eq!(config.max_people, Some(50));
+        assert_eq!(config.sfu_port, Some(3500));
+        for (key, value) in [
+            (CALLS_ROUTE, "mesh"),
+            (CALLS_MAX_PEOPLE, "1"),
+            (CALLS_MAX_PEOPLE, "101"),
+            (CALLS_SFU_PORT, "0"),
+        ] {
+            assert_eq!(invalid_key(parse(&[(key, value)])), key, "{key}={value}");
+        }
     }
 
     #[test]

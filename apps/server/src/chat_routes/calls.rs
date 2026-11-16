@@ -11,10 +11,13 @@ use serde_json::json;
 use utoipa::{IntoParams, ToSchema};
 
 use super::{Call, ChatEvents, ChatState, ChatWrite, RequestIdExtension};
-use crate::calls::settings;
+use crate::calls::settings::{self, CallRoute};
+use crate::calls::sfu::{Sfu, SfuOut};
 use crate::calls::{CallLimitsView, IceServerView, ice_servers};
+use crate::cluster::Cluster;
 use crate::repositories::chat::{
     CallFlags, CallRecord, CallSignalRecord, CallSignals, ChatError, INLINE_SIGNAL_BYTES,
+    JoinPolicy,
 };
 use crate::task_routes::{ApiError, ApiJson, ApiQuery};
 
@@ -99,6 +102,16 @@ pub(crate) async fn join_chat_call(
             .map_err(|error| call.problem(error))?;
         send_signals(&state, other, &left.value);
     }
+    let cluster = Cluster::of(database);
+    let sfu_server = Sfu::of(database).map(|_| cluster.server().to_owned());
+    let alive = |server: &str| cluster.alive(server);
+    let policy = JoinPolicy {
+        p2p_limit: calls.p2p_limit,
+        max_people: calls.max_people,
+        relay: calls.route == CallRoute::Relay,
+        sfu_server: sfu_server.as_deref(),
+        alive: &alive,
+    };
     let (written, seq) = state
         .publish(
             call.workspace_id,
@@ -108,7 +121,7 @@ pub(crate) async fn join_chat_call(
                 call.actor_id,
                 conversation_id,
                 &body.device_id,
-                calls.p2p_limit,
+                &policy,
                 TimestampMillis::now(),
             ),
         )
@@ -173,6 +186,9 @@ pub(crate) async fn leave_chat_call(
         .await
         .map_err(|error| call.problem(error))?;
     send_signals(&state, call.workspace_id, &written.value);
+    if let Some(sfu) = Sfu::of(state.identity.database()) {
+        sfu.leave(call_id, participant_id);
+    }
     Ok(Json(ChatEvents {
         events: written.events_for(call.actor_id),
         seq,
@@ -440,4 +456,142 @@ fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ChatCallSfuBody {
+    /// The caller's device.
+    from: String,
+    /// `description` or `candidate`.
+    kind: String,
+    /// JSON of an `RTCSessionDescriptionInit` (with `screen`, the stream id of a screen share) or an
+    /// `RTCIceCandidateInit`; at most 64 KiB.
+    payload: String,
+}
+
+/// A signal from a device to the SFU of its call. The SFU's server takes it at once; another server keeps it for
+/// that server to read.
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/sfu", params(("workspace_id" = String, Path), ("call_id" = String, Path)), request_body = ChatCallSfuBody, responses((status = 204)))]
+pub(crate) async fn send_chat_call_sfu_signal(
+    State(state): State<ChatState>,
+    Path((workspace, call_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+    ApiJson(body): ApiJson<ChatCallSfuBody>,
+) -> Result<StatusCode, ApiError> {
+    let call = Call::enter(&state, &headers, &uri, &workspace, &request_id).await?;
+    let call_id = call.id(&call_id)?;
+    let participant = call.body_id(&body.from, "from")?;
+    if body.kind != "description" && body.kind != "candidate" {
+        return Err(call.problem(ChatError::Invalid { field: "kind" }));
+    }
+    let database = state.identity.database();
+    let (node, _) = state
+        .chat
+        .sfu_node(call.workspace_id, call.actor_id, call_id, participant)
+        .await
+        .map_err(|error| call.problem(error))?;
+    match Sfu::of(database) {
+        Some(sfu) if node == Cluster::of(database).server() => {
+            if body.payload.len() > 65_536 {
+                return Err(call.problem(ChatError::Invalid { field: "payload" }));
+            }
+            sfu.signal(call_id, participant, &body.kind, body.payload);
+        }
+        _ => {
+            state
+                .chat
+                .store_sfu_signal(
+                    call_id,
+                    participant,
+                    "in",
+                    &body.kind,
+                    &body.payload,
+                    TimestampMillis::now(),
+                )
+                .await
+                .map_err(|error| call.problem(error))?;
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// How often the SFU's server reads what other servers kept for it.
+const SFU_INBOX_EVERY: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// Runs beside this server's SFU: its messages go to the devices (kept for a minute, and sent on their live
+/// sockets), and every 100 ms it reads the signals other servers kept for it and the devices that left.
+pub async fn run_sfu_service(
+    state: ChatState,
+    sfu: std::sync::Arc<Sfu>,
+    mut out: tokio::sync::mpsc::UnboundedReceiver<SfuOut>,
+    token: tokio_util::sync::CancellationToken,
+) {
+    let database = state.identity.database().clone();
+    let node = Cluster::of(&database).server().to_owned();
+    let mut cursor: Option<Id> = Some(Id::new_v7());
+    let mut since = TimestampMillis::now();
+    let mut interval = tokio::time::interval(SFU_INBOX_EVERY);
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        tokio::select! {
+            () = token.cancelled() => return,
+            message = out.recv() => {
+                let Some(message) = message else { return };
+                deliver_sfu(&state, message).await;
+            }
+            _ = interval.tick() => {
+                let now = TimestampMillis::now();
+                match state.chat.sfu_inbox(&node, cursor, since).await {
+                    Ok((signals, left, ended)) => {
+                        for (id, call, participant, kind, payload) in signals {
+                            sfu.signal(call, participant, &kind, payload);
+                            cursor = Some(id);
+                        }
+                        for (call, participant) in left {
+                            sfu.leave(call, participant);
+                        }
+                        for call in ended {
+                            sfu.end(call);
+                        }
+                        since = TimestampMillis::from_millis(now.as_millis() - 1_000);
+                    }
+                    Err(error) => tracing::warn!(error = %error, "SFU inbox"),
+                }
+            }
+        }
+    }
+}
+
+async fn deliver_sfu(state: &ChatState, message: SfuOut) {
+    let stored = state
+        .chat
+        .store_sfu_signal(
+            message.call,
+            message.participant,
+            "out",
+            message.kind,
+            &message.payload,
+            TimestampMillis::now(),
+        )
+        .await;
+    let user = state.chat.participant_user(message.participant).await;
+    let (Ok(id), Ok(Some(user))) = (stored, user) else {
+        tracing::warn!(call = %message.call, "SFU message not delivered");
+        return;
+    };
+    let payload = (message.payload.len() <= INLINE_SIGNAL_BYTES).then_some(message.payload);
+    state.hub.signal_user(
+        user,
+        false,
+        CALL_TOPIC,
+        &json!({
+            "type": "call.signal",
+            "call_id": message.call,
+            "to": message.participant,
+            "signal": CallSignalRecord { id, from: "sfu".to_owned(), kind: message.kind.to_owned(), payload },
+        }),
+    );
 }
