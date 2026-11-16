@@ -176,7 +176,7 @@ function CallSettings({ view }: { view: CallSettingsView }) {
                 <label className="flex flex-col gap-1 text-[0.8125rem] font-medium">
                   <span className="inline-flex items-center gap-1.5">
                     Shared secret
-                    <InfoTip text="coturn's static-auth-secret (with use-auth-secret). Orbit gives each device a password that expires after one hour." />
+                    <InfoTip text="coturn's static-auth-secret (with use-auth-secret). Orbit gives each device a password that expires after a day." />
                   </span>
                   <Input type="password" autoComplete="off" value={turn.secret} disabled={locked('turn_secret')} placeholder={view.turn_secret_set ? 'Saved (leave empty to keep it)' : ''} onChange={(event) => setTurn({ ...turn, secret: event.target.value })} />
                 </label>

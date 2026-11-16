@@ -84,7 +84,8 @@ pub async fn load(database: &Database) -> Result<CallSettings, sqlx::Error> {
     lock(calls.turn_mode.is_some(), "turn_mode");
     lock(calls.turn_urls.is_some(), "turn_urls");
     lock(environment.calls_turn_secret.is_some(), "turn_secret");
-    let number = |column: &str, default: u32| u32::try_from(row.get::<i64, _>(column)).unwrap_or(default);
+    let number =
+        |column: &str, default: u32| u32::try_from(row.get::<i64, _>(column)).unwrap_or(default);
     Ok(CallSettings {
         enabled: calls
             .enabled
@@ -141,23 +142,37 @@ pub async fn save(
             return Err(CallSettingsError::Locked(name));
         }
     }
-    if input.p2p_limit.is_some_and(|limit| !(2..=6).contains(&limit)) {
-        return Err(CallSettingsError::Invalid("the peer-to-peer limit must be 2 to 6"));
+    if input
+        .p2p_limit
+        .is_some_and(|limit| !(2..=6).contains(&limit))
+    {
+        return Err(CallSettingsError::Invalid(
+            "the peer-to-peer limit must be 2 to 6",
+        ));
     }
     if input
         .camera_max_kbps
         .is_some_and(|kbps| !(300..=8000).contains(&kbps))
     {
-        return Err(CallSettingsError::Invalid("the camera bitrate must be 300 to 8000 kb/s"));
+        return Err(CallSettingsError::Invalid(
+            "the camera bitrate must be 300 to 8000 kb/s",
+        ));
     }
     if input
         .screen_max_height
         .is_some_and(|height| !SCREEN_HEIGHTS.contains(&height))
     {
-        return Err(CallSettingsError::Invalid("the screen height must be 720, 1080, 1440 or 2160"));
+        return Err(CallSettingsError::Invalid(
+            "the screen height must be 720, 1080, 1440 or 2160",
+        ));
     }
-    if input.screen_max_fps.is_some_and(|fps| !(5..=60).contains(&fps)) {
-        return Err(CallSettingsError::Invalid("the screen frame rate must be 5 to 60"));
+    if input
+        .screen_max_fps
+        .is_some_and(|fps| !(5..=60).contains(&fps))
+    {
+        return Err(CallSettingsError::Invalid(
+            "the screen frame rate must be 5 to 60",
+        ));
     }
     let urls = input
         .turn_urls

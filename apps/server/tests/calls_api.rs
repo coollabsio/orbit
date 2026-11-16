@@ -12,9 +12,9 @@ use orbit_server::calls::settings::{self, CallSettingsError, CallSettingsInput, 
 use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use tokio_tungstenite::tungstenite::Message as Ws;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
-use tokio_tungstenite::tungstenite::Message as Ws;
 use tokio_util::sync::CancellationToken;
 
 const COOKIE: &str = "orbit_session_dev";
@@ -202,7 +202,10 @@ impl Server {
     /// A chat API call that must succeed.
     async fn chat(&self, user: &User, method: &str, path: &str, body: Option<Value>) -> Value {
         let (status, value) = self.request(user, method, path, body).await;
-        assert!((200..300).contains(&status), "{method} {path}: {status} {value}");
+        assert!(
+            (200..300).contains(&status),
+            "{method} {path}: {status} {value}"
+        );
         value
     }
 
@@ -268,7 +271,11 @@ async fn call_settings_defaults_and_env_override() {
     assert_eq!(saved.p2p_limit, 4);
     assert_eq!(saved.turn_mode, TurnMode::Builtin);
     assert_eq!(
-        (saved.camera_max_kbps, saved.screen_max_height, saved.screen_max_fps),
+        (
+            saved.camera_max_kbps,
+            saved.screen_max_height,
+            saved.screen_max_fps
+        ),
         (2500, 1440, 30)
     );
     assert_eq!(saved.turn_port, 3478);
@@ -303,9 +310,16 @@ async fn call_settings_defaults_and_env_override() {
             ..CallSettingsInput::default()
         },
     ] {
-        let error = settings::save(&server.database, &[1; 32], owner.id, input, "calls-test", now)
-            .await
-            .unwrap_err();
+        let error = settings::save(
+            &server.database,
+            &[1; 32],
+            owner.id,
+            input,
+            "calls-test",
+            now,
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(error, CallSettingsError::Invalid(_)), "{error:?}");
     }
     server.stop().await;
@@ -330,7 +344,10 @@ async fn call_settings_defaults_and_env_override() {
     )
     .await
     .unwrap_err();
-    assert!(matches!(error, CallSettingsError::Locked("p2p_limit")), "{error:?}");
+    assert!(
+        matches!(error, CallSettingsError::Locked("p2p_limit")),
+        "{error:?}"
+    );
     server.stop().await;
 }
 
@@ -424,7 +441,14 @@ async fn start_and_join_channel_call() {
     let (server, owner) = Server::start().await;
     let bea = server.user("bea", true).await;
     let general = server.general(&owner).await;
-    server.chat(&bea, "POST", &format!("/conversations/{general}/join"), None).await;
+    server
+        .chat(
+            &bea,
+            "POST",
+            &format!("/conversations/{general}/join"),
+            None,
+        )
+        .await;
     let mut bea_socket = server.client(&bea).await;
 
     let started = server.join(&owner, &general, "owner-tab").await;
@@ -478,13 +502,12 @@ async fn second_device_replaces_first() {
     assert_eq!(participants(&phone["call"]), [owner.id.to_string()]);
     let signals = next_call_signals(&mut socket).await;
     assert!(
-        signals.iter().any(|signal| signal["type"] == "call.replaced"
-            && signal["participant_id"] == laptop["participant_id"]),
+        signals
+            .iter()
+            .any(|signal| signal["type"] == "call.replaced"
+                && signal["participant_id"] == laptop["participant_id"]),
         "{signals:?}"
     );
-    // The same device joining again is the same participant.
-    let again = server.join(&owner, &general, "phone").await;
-    assert_eq!(again["participant_id"], phone["participant_id"]);
     server.stop().await;
 }
 
@@ -571,7 +594,14 @@ async fn last_leave_ends_call() {
     let (server, owner) = Server::start().await;
     let bea = server.user("bea", true).await;
     let general = server.general(&owner).await;
-    server.chat(&bea, "POST", &format!("/conversations/{general}/join"), None).await;
+    server
+        .chat(
+            &bea,
+            "POST",
+            &format!("/conversations/{general}/join"),
+            None,
+        )
+        .await;
     let a = server.join(&owner, &general, "a").await;
     let b = server.join(&bea, &general, "b").await;
     let mut socket = server.client(&bea).await;
@@ -607,7 +637,12 @@ impl Server {
     /// The chat row of the call in `conversation`.
     async fn call_row(&self, user: &User, conversation: &str) -> Value {
         let page = self
-            .chat(user, "GET", &format!("/conversations/{conversation}/messages"), None)
+            .chat(
+                user,
+                "GET",
+                &format!("/conversations/{conversation}/messages"),
+                None,
+            )
             .await;
         let rows: Vec<Value> = page["items"]
             .as_array()
@@ -621,7 +656,8 @@ impl Server {
     }
 
     async fn decline(&self, user: &User, call: &str) {
-        self.chat(user, "POST", &format!("/calls/{call}/decline"), None).await;
+        self.chat(user, "POST", &format!("/calls/{call}/decline"), None)
+            .await;
     }
 
     /// Waits for the sweeper (every 5 s) to settle what `change` set back in time.
@@ -645,7 +681,10 @@ async fn dm_call_rings_and_accept_stops_ring() {
     let started = server.join(&owner, &dm, "a").await;
     let call_id = started["call"]["id"].as_str().unwrap().to_owned();
     let signals = call_frames(&mut bea_socket).await;
-    let ring = signals.iter().find(|signal| signal["type"] == "call.ring").expect("a ring");
+    let ring = signals
+        .iter()
+        .find(|signal| signal["type"] == "call.ring")
+        .expect("a ring");
     assert_eq!(ring["call"]["id"], call_id.as_str());
     assert_eq!(ring["from"], owner.id.to_string());
     assert_eq!(started["call"]["invites"][0]["state"], "ringing");
@@ -654,7 +693,10 @@ async fn dm_call_rings_and_accept_stops_ring() {
     assert_eq!(joined["call"]["invites"][0]["state"], "joined");
     let signals = call_frames(&mut bea_socket).await;
     assert!(
-        signals.iter().any(|signal| signal["type"] == "call.ring.stop" && signal["call_id"] == call_id.as_str()),
+        signals
+            .iter()
+            .any(|signal| signal["type"] == "call.ring.stop"
+                && signal["call_id"] == call_id.as_str()),
         "{signals:?}"
     );
     server.stop().await;
@@ -667,7 +709,10 @@ async fn dm_decline_ends_call_as_missed() {
     let dm = server.dm(&owner, &[&bea]).await;
     let started = server.join(&owner, &dm, "a").await;
     let call_id = started["call"]["id"].as_str().unwrap();
-    assert_eq!(server.call_row(&owner, &dm).await["call"]["ended_at"], Value::Null);
+    assert_eq!(
+        server.call_row(&owner, &dm).await["call"]["ended_at"],
+        Value::Null
+    );
     server.decline(&bea, call_id).await;
     assert!(server.calls(&owner).await.is_empty());
     let row = server.call_row(&bea, &dm).await;
@@ -691,7 +736,12 @@ async fn ring_timeout_ends_1to1_as_missed() {
     assert!(server.calls(&owner).await.is_empty());
     assert_eq!(server.call_row(&owner, &dm).await["call"]["missed"], true);
     let signals = call_frames(&mut bea_socket).await;
-    assert!(signals.iter().any(|signal| signal["type"] == "call.ring.stop"), "{signals:?}");
+    assert!(
+        signals
+            .iter()
+            .any(|signal| signal["type"] == "call.ring.stop"),
+        "{signals:?}"
+    );
     server.stop().await;
 }
 
@@ -710,10 +760,21 @@ async fn group_dm_continues_after_one_decline() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|invite| (invite["user_id"].as_str().unwrap().to_owned(), invite["state"].as_str().unwrap().to_owned()))
+        .map(|invite| {
+            (
+                invite["user_id"].as_str().unwrap().to_owned(),
+                invite["state"].as_str().unwrap().to_owned(),
+            )
+        })
         .collect();
-    assert!(states.contains(&(bea.id.to_string(), "declined".to_owned())), "{states:?}");
-    assert!(states.contains(&(cleo.id.to_string(), "ringing".to_owned())), "{states:?}");
+    assert!(
+        states.contains(&(bea.id.to_string(), "declined".to_owned())),
+        "{states:?}"
+    );
+    assert!(
+        states.contains(&(cleo.id.to_string(), "ringing".to_owned())),
+        "{states:?}"
+    );
     server.decline(&cleo, call_id).await;
     assert!(server.calls(&owner).await.is_empty());
     assert_eq!(server.call_row(&owner, &dm).await["call"]["missed"], true);
@@ -727,7 +788,10 @@ async fn channel_call_posts_one_row_updated_on_end() {
     let general = server.general(&owner).await;
     let a = server.join(&owner, &general, "a").await;
     let b = server.join(&bea, &general, "b").await;
-    assert_eq!(server.call_row(&owner, &general).await["body"], "started a call");
+    assert_eq!(
+        server.call_row(&owner, &general).await["body"],
+        "started a call"
+    );
     server.leave(&owner, &a).await;
     server.leave(&bea, &b).await;
     let row = server.call_row(&owner, &general).await;
@@ -799,7 +863,14 @@ async fn removed_member_leaves_call() {
 }
 
 impl Server {
-    async fn signal(&self, user: &User, call: &str, from: &Value, to: &Value, payload: &str) -> u16 {
+    async fn signal(
+        &self,
+        user: &User,
+        call: &str,
+        from: &Value,
+        to: &Value,
+        payload: &str,
+    ) -> u16 {
         self.request(
             user,
             "POST",
@@ -810,8 +881,17 @@ impl Server {
         .0
     }
 
-    async fn stored_signals(&self, user: &User, call: &str, participant: &Value, after: Option<&str>) -> (u16, Value) {
-        let mut path = format!("/calls/{call}/signals?participant_id={}", participant.as_str().unwrap());
+    async fn stored_signals(
+        &self,
+        user: &User,
+        call: &str,
+        participant: &Value,
+        after: Option<&str>,
+    ) -> (u16, Value) {
+        let mut path = format!(
+            "/calls/{call}/signals?participant_id={}",
+            participant.as_str().unwrap()
+        );
         if let Some(after) = after {
             path.push_str(&format!("&after={after}"));
         }
@@ -820,9 +900,15 @@ impl Server {
 }
 
 /// Owner and bea in one channel call, with bea's socket open: `(a, b, bea socket, call id)`.
-async fn two_in_a_call(server: &Server, owner: &User, bea: &User) -> (Value, Value, Socket, String) {
+async fn two_in_a_call(
+    server: &Server,
+    owner: &User,
+    bea: &User,
+) -> (Value, Value, Socket, String) {
     let general = server.general(owner).await;
-    server.chat(bea, "POST", &format!("/conversations/{general}/join"), None).await;
+    server
+        .chat(bea, "POST", &format!("/conversations/{general}/join"), None)
+        .await;
     let a = server.join(owner, &general, "a").await;
     let b = server.join(bea, &general, "b").await;
     let call = a["call"]["id"].as_str().unwrap().to_owned();
@@ -838,9 +924,23 @@ async fn signal_reaches_target_device_only() {
     let (a, b, mut bea_socket, call) = two_in_a_call(&server, &owner, &bea).await;
     let mut cleo_socket = server.client(&cleo).await;
     let mut owner_socket = server.client(&owner).await;
-    assert_eq!(server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], "{\"sdp\":\"x\"}").await, 204);
+    assert_eq!(
+        server
+            .signal(
+                &owner,
+                &call,
+                &a["participant_id"],
+                &b["participant_id"],
+                "{\"sdp\":\"x\"}"
+            )
+            .await,
+        204
+    );
     let signals = call_frames(&mut bea_socket).await;
-    let signal = signals.iter().find(|frame| frame["type"] == "call.signal").expect("bea gets it");
+    let signal = signals
+        .iter()
+        .find(|frame| frame["type"] == "call.signal")
+        .expect("bea gets it");
     assert_eq!(signal["to"], b["participant_id"]);
     assert_eq!(signal["signal"]["from"], a["participant_id"]);
     assert_eq!(signal["signal"]["payload"], "{\"sdp\":\"x\"}");
@@ -855,16 +955,43 @@ async fn large_signal_sent_without_payload_and_fetched() {
     let bea = server.user("bea", true).await;
     let (a, b, mut bea_socket, call) = two_in_a_call(&server, &owner, &bea).await;
     let big = "x".repeat(7000);
-    assert_eq!(server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], &big).await, 204);
+    assert_eq!(
+        server
+            .signal(
+                &owner,
+                &call,
+                &a["participant_id"],
+                &b["participant_id"],
+                &big
+            )
+            .await,
+        204
+    );
     let signals = call_frames(&mut bea_socket).await;
-    let signal = signals.iter().find(|frame| frame["type"] == "call.signal").expect("a signal");
+    let signal = signals
+        .iter()
+        .find(|frame| frame["type"] == "call.signal")
+        .expect("a signal");
     assert_eq!(signal["signal"]["payload"], Value::Null);
-    let (status, stored) = server.stored_signals(&bea, &call, &b["participant_id"], None).await;
+    let (status, stored) = server
+        .stored_signals(&bea, &call, &b["participant_id"], None)
+        .await;
     assert_eq!(status, 200);
     assert_eq!(stored[0]["payload"].as_str().unwrap().len(), 7000);
     assert_eq!(stored[0]["id"], signal["signal"]["id"]);
     let too_big = "x".repeat(70_000);
-    assert_eq!(server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], &too_big).await, 422);
+    assert_eq!(
+        server
+            .signal(
+                &owner,
+                &call,
+                &a["participant_id"],
+                &b["participant_id"],
+                &too_big
+            )
+            .await,
+        422
+    );
     server.stop().await;
 }
 
@@ -874,13 +1001,30 @@ async fn signals_after_cursor() {
     let bea = server.user("bea", true).await;
     let (a, b, _socket, call) = two_in_a_call(&server, &owner, &bea).await;
     for payload in ["1", "2", "3"] {
-        server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], payload).await;
+        server
+            .signal(
+                &owner,
+                &call,
+                &a["participant_id"],
+                &b["participant_id"],
+                payload,
+            )
+            .await;
     }
-    let (_, all) = server.stored_signals(&bea, &call, &b["participant_id"], None).await;
-    let payloads: Vec<&str> = all.as_array().unwrap().iter().map(|signal| signal["payload"].as_str().unwrap()).collect();
+    let (_, all) = server
+        .stored_signals(&bea, &call, &b["participant_id"], None)
+        .await;
+    let payloads: Vec<&str> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|signal| signal["payload"].as_str().unwrap())
+        .collect();
     assert_eq!(payloads, ["1", "2", "3"]);
     let first = all[0]["id"].as_str().unwrap();
-    let (_, after) = server.stored_signals(&bea, &call, &b["participant_id"], Some(first)).await;
+    let (_, after) = server
+        .stored_signals(&bea, &call, &b["participant_id"], Some(first))
+        .await;
     assert_eq!(after.as_array().unwrap().len(), 2);
     server.stop().await;
 }
@@ -894,11 +1038,39 @@ async fn cannot_signal_other_call() {
     let dm = server.dm(&cleo, &[&owner]).await;
     let other = server.join(&cleo, &dm, "c").await;
     // From someone else's device, or to a device of another call.
-    assert_eq!(server.signal(&owner, &call, &b["participant_id"], &a["participant_id"], "x").await, 404);
-    assert_eq!(server.signal(&owner, &call, &a["participant_id"], &other["participant_id"], "x").await, 404);
     assert_eq!(
         server
-            .signal(&cleo, other["call"]["id"].as_str().unwrap(), &other["participant_id"], &b["participant_id"], "x")
+            .signal(
+                &owner,
+                &call,
+                &b["participant_id"],
+                &a["participant_id"],
+                "x"
+            )
+            .await,
+        404
+    );
+    assert_eq!(
+        server
+            .signal(
+                &owner,
+                &call,
+                &a["participant_id"],
+                &other["participant_id"],
+                "x"
+            )
+            .await,
+        404
+    );
+    assert_eq!(
+        server
+            .signal(
+                &cleo,
+                other["call"]["id"].as_str().unwrap(),
+                &other["participant_id"],
+                &b["participant_id"],
+                "x"
+            )
             .await,
         404
     );
@@ -910,8 +1082,18 @@ async fn cannot_read_other_participants_signals() {
     let (server, owner) = Server::start().await;
     let bea = server.user("bea", true).await;
     let (a, b, _socket, call) = two_in_a_call(&server, &owner, &bea).await;
-    server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], "secret").await;
-    let (status, _) = server.stored_signals(&owner, &call, &b["participant_id"], None).await;
+    server
+        .signal(
+            &owner,
+            &call,
+            &a["participant_id"],
+            &b["participant_id"],
+            "secret",
+        )
+        .await;
+    let (status, _) = server
+        .stored_signals(&owner, &call, &b["participant_id"], None)
+        .await;
     assert_eq!(status, 404);
     server.stop().await;
 }
@@ -921,21 +1103,35 @@ async fn old_signals_deleted_after_60s() {
     let (server, owner) = Server::start().await;
     let bea = server.user("bea", true).await;
     let (a, b, _socket, call) = two_in_a_call(&server, &owner, &bea).await;
-    server.signal(&owner, &call, &a["participant_id"], &b["participant_id"], "old").await;
+    server
+        .signal(
+            &owner,
+            &call,
+            &a["participant_id"],
+            &b["participant_id"],
+            "old",
+        )
+        .await;
     sqlx::query("UPDATE call_signals SET created_at = $1")
         .bind(TimestampMillis::now().as_millis() - 120_000)
         .execute(server.database.pool())
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(6_500)).await;
-    let (_, stored) = server.stored_signals(&bea, &call, &b["participant_id"], None).await;
+    let (_, stored) = server
+        .stored_signals(&bea, &call, &b["participant_id"], None)
+        .await;
     assert!(stored.as_array().unwrap().is_empty(), "{stored}");
     server.stop().await;
 }
 
 /// A free UDP port on this machine.
 fn free_udp_port() -> u16 {
-    std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    std::net::UdpSocket::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
 }
 
 async fn allocate(port: u16, username: &str, password: &str) -> Result<(), String> {
@@ -978,19 +1174,36 @@ async fn turn_allocation_succeeds() {
     let servers = joined["ice_servers"].as_array().unwrap();
     assert_eq!(servers[0]["urls"][0], format!("stun:127.0.0.1:{port}"));
     let turn = &servers[1];
-    assert_eq!(turn["urls"][0], format!("turn:127.0.0.1:{port}?transport=udp"));
+    assert_eq!(
+        turn["urls"][0],
+        format!("turn:127.0.0.1:{port}?transport=udp")
+    );
     let username = turn["username"].as_str().unwrap();
     let password = turn["credential"].as_str().unwrap();
-    allocate(port, username, password).await.expect("an allocation");
-    assert!(allocate(port, username, "wrong").await.is_err(), "a wrong password is refused");
+    allocate(port, username, password)
+        .await
+        .expect("an allocation");
+    assert!(
+        allocate(port, username, "wrong").await.is_err(),
+        "a wrong password is refused"
+    );
     server.stop().await;
 }
 
 impl Server {
-    async fn admin(&self, user: &User, method: &str, path: &str, body: Option<Value>) -> (u16, Value) {
+    async fn admin(
+        &self,
+        user: &User,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> (u16, Value) {
         let mut request = self
             .http
-            .request(method.parse().unwrap(), format!("{}/api/v1/admin{path}", self.base))
+            .request(
+                method.parse().unwrap(),
+                format!("{}/api/v1/admin{path}", self.base),
+            )
             .header("origin", &self.base)
             .header("cookie", format!("{COOKIE}={}", user.token));
         if let Some(body) = body {
@@ -999,7 +1212,10 @@ impl Server {
         let response = request.send().await.unwrap();
         let status = response.status().as_u16();
         let text = response.text().await.unwrap();
-        (status, serde_json::from_str(&text).unwrap_or(Value::String(text)))
+        (
+            status,
+            serde_json::from_str(&text).unwrap_or(Value::String(text)),
+        )
     }
 }
 
@@ -1024,8 +1240,10 @@ async fn admin_reads_and_saves_call_settings() {
             &owner,
             "PUT",
             "/settings/calls",
-            Some(json!({ "p2p_limit": 3, "screen_max_height": 1080, "turn_mode": "external",
-                         "turn_urls": ["turn:turn.example.com:3478"], "turn_secret": "shh" })),
+            Some(
+                json!({ "p2p_limit": 3, "screen_max_height": 1080, "turn_mode": "external",
+                         "turn_urls": ["turn:turn.example.com:3478"], "turn_secret": "shh" }),
+            ),
         )
         .await;
     assert_eq!(status, 200, "{saved}");
@@ -1035,7 +1253,12 @@ async fn admin_reads_and_saves_call_settings() {
     assert_eq!(saved["turn_secret_set"], true);
 
     let (status, _) = server
-        .admin(&owner, "PUT", "/settings/calls", Some(json!({ "p2p_limit": 9 })))
+        .admin(
+            &owner,
+            "PUT",
+            "/settings/calls",
+            Some(json!({ "p2p_limit": 9 })),
+        )
         .await;
     assert_eq!(status, 422);
 
@@ -1049,12 +1272,23 @@ async fn admin_reads_and_saves_call_settings() {
 async fn non_root_cannot_save() {
     let (server, _owner) = Server::start().await;
     let bea = server.user("bea", true).await;
-    assert_eq!(server.admin(&bea, "GET", "/settings/calls", None).await.0, 403);
+    assert_eq!(
+        server.admin(&bea, "GET", "/settings/calls", None).await.0,
+        403
+    );
     let (status, _) = server
-        .admin(&bea, "PUT", "/settings/calls", Some(json!({ "enabled": false })))
+        .admin(
+            &bea,
+            "PUT",
+            "/settings/calls",
+            Some(json!({ "enabled": false })),
+        )
         .await;
     assert_eq!(status, 403);
-    assert_eq!(server.admin(&bea, "GET", "/calls/ice-test", None).await.0, 403);
+    assert_eq!(
+        server.admin(&bea, "GET", "/calls/ice-test", None).await.0,
+        403
+    );
     server.stop().await;
 }
 
@@ -1067,7 +1301,12 @@ async fn locked_field_rejected() {
     let (_, view) = server.admin(&owner, "GET", "/settings/calls", None).await;
     assert_eq!(view["locked"], json!(["p2p_limit"]));
     let (status, body) = server
-        .admin(&owner, "PUT", "/settings/calls", Some(json!({ "p2p_limit": 2 })))
+        .admin(
+            &owner,
+            "PUT",
+            "/settings/calls",
+            Some(json!({ "p2p_limit": 2 })),
+        )
         .await;
     assert_eq!(status, 409, "{body}");
     assert_eq!(body["code"], "set_by_environment");
@@ -1089,5 +1328,97 @@ async fn secret_never_returned() {
     assert!(!saved.to_string().contains("hunter2"));
     let (_, view) = server.admin(&owner, "GET", "/settings/calls", None).await;
     assert!(!view.to_string().contains("hunter2"));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn removed_workspace_member_leaves_call() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let (a, b, _socket, call) = two_in_a_call(&server, &owner, &bea).await;
+    sqlx::query("DELETE FROM memberships WHERE user_id = $1")
+        .bind(bea.id.to_string())
+        .execute(server.database.pool())
+        .await
+        .unwrap();
+    let heartbeat = format!(
+        "/calls/{call}/participants/{}/heartbeat",
+        b["participant_id"].as_str().unwrap()
+    );
+    assert_eq!(
+        server.request(&bea, "POST", &heartbeat, None).await.0,
+        404,
+        "no heartbeat after removal"
+    );
+    assert_eq!(
+        server
+            .signal(&bea, &call, &b["participant_id"], &a["participant_id"], "x")
+            .await,
+        404,
+        "no signals after removal"
+    );
+    tokio::time::sleep(Duration::from_millis(6_500)).await;
+    let open = server.calls(&owner).await;
+    assert_eq!(
+        participants(&open[0]),
+        [owner.id.to_string()],
+        "the sweeper drops the removed member"
+    );
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn same_device_rejoin_is_a_new_participant() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let general = server.general(&owner).await;
+    server
+        .chat(
+            &bea,
+            "POST",
+            &format!("/conversations/{general}/join"),
+            None,
+        )
+        .await;
+    let first = server.join(&owner, &general, "tab").await;
+    server.join(&bea, &general, "b").await;
+    let mut bea_socket = server.client(&bea).await;
+    let again = server.join(&owner, &general, "tab").await;
+    assert_eq!(again["call"]["id"], first["call"]["id"]);
+    assert_ne!(
+        again["participant_id"], first["participant_id"],
+        "a reloaded tab gets a fresh participant"
+    );
+    let events = call_events(&mut bea_socket).await;
+    let last = events.last().expect("the others learn of it");
+    let ids: Vec<&str> = last["call"]["participants"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|participant| participant["id"].as_str().unwrap())
+        .collect();
+    assert!(ids.contains(&again["participant_id"].as_str().unwrap()));
+    assert!(!ids.contains(&first["participant_id"].as_str().unwrap()));
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn turn_credentials_last_a_day_and_relays_skip_own_address() {
+    use orbit_server::calls::turn::refuses;
+    let (server, owner) = Server::start_with(|config| {
+        config.instance.calls.public_ip = Some("203.0.113.7".parse().unwrap());
+    })
+    .await;
+    let general = server.general(&owner).await;
+    let joined = server.join(&owner, &general, "a").await;
+    let username = joined["ice_servers"][1]["username"].as_str().unwrap();
+    let expiry: i64 = username.split(':').next().unwrap().parse().unwrap();
+    let now = TimestampMillis::now().as_millis() / 1000;
+    assert!((expiry - now - 86_400).abs() < 60, "a long call keeps its TURN relay: {expiry} vs {now}");
+    let own = "203.0.113.7".parse().unwrap();
+    assert!(refuses("203.0.113.7:22".parse().unwrap(), own, false));
+    assert!(refuses("192.168.1.5:5000".parse().unwrap(), own, false));
+    assert!(!refuses("8.8.8.8:5000".parse().unwrap(), own, false));
+    assert!(!refuses("192.168.1.5:5000".parse().unwrap(), own, true));
     server.stop().await;
 }

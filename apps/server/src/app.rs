@@ -899,7 +899,9 @@ impl App {
                         services.spawn(async move { turn.run(token).await });
                     }
                     Ok(None) => {}
-                    Err(error) => tracing::warn!(error = %error, port = calls.turn_port, "built-in TURN server not started"),
+                    Err(error) => {
+                        tracing::warn!(error = %error, port = calls.turn_port, "built-in TURN server not started")
+                    }
                 },
                 Err(error) => tracing::warn!(error = %error, "call settings"),
             }

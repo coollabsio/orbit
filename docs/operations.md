@@ -473,8 +473,8 @@ Orbit runs its own TURN server when calls are on and TURN is `builtin`. It needs
 
 - **Address:** devices reach the server at `ORBIT_CALLS_PUBLIC_IP`. Without it, Orbit uses the address of its default route, which is a private address behind NAT or in Docker. Set it to the public address.
 - **Docker:** a large UDP port range through Docker's port mapping is slow. Run the Orbit service with `network_mode: host`, or map the ports in `deploy/compose.yaml` (see the comments there).
-- **Credentials:** each device gets a TURN username and password that expire after one hour (the coturn REST format). The secret comes from the app key, so every server of a cluster accepts them.
-- **Safety:** the built-in server does not relay to loopback, private or link-local addresses, so a caller cannot reach the server's own network. `ORBIT_CALLS_TURN_ALLOW_PRIVATE=true` turns this off for an instance that only runs on a LAN.
+- **Credentials:** each device gets a TURN username and password that expire after a day (the coturn REST format), so a long call keeps its relay. The secret comes from the app key, so every server of a cluster accepts them.
+- **Safety:** the built-in server does not relay to loopback, private or link-local addresses, or to its own public address, so a caller cannot reach the server's own network or services. `ORBIT_CALLS_TURN_ALLOW_PRIVATE=true` turns this off for an instance that only runs on a LAN.
 - **Settings change:** the TURN server reads its settings at startup. Restart Orbit after a change in **Admin → Calls**.
 - **Port in use:** when the port cannot be bound, Orbit logs a warning and starts without TURN. Calls then work only between devices that reach each other directly.
 

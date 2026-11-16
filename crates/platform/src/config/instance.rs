@@ -549,7 +549,12 @@ fn calls(values: &Values<'_>) -> Result<CallsConfig, ConfigError> {
         relay_ports: values
             .policy(CALLS_TURN_RELAY_PORTS)
             .map(|value| {
-                let wrong = || invalid(CALLS_TURN_RELAY_PORTS, "must be a range such as 49160-49359");
+                let wrong = || {
+                    invalid(
+                        CALLS_TURN_RELAY_PORTS,
+                        "must be a range such as 49160-49359",
+                    )
+                };
                 let (first, last) = value.split_once('-').ok_or_else(wrong)?;
                 let (first, last) = (
                     port(CALLS_TURN_RELAY_PORTS, first).map_err(|_| wrong())?,
@@ -926,9 +931,15 @@ mod tests {
         assert_eq!(config.turn_mode, Some(TurnMode::External));
         assert_eq!(
             config.turn_urls,
-            Some(vec!["turn:a.example:3478".to_owned(), "turns:b.example:443".to_owned()])
+            Some(vec![
+                "turn:a.example:3478".to_owned(),
+                "turns:b.example:443".to_owned()
+            ])
         );
-        assert_eq!(config.turn_secret.as_ref().map(Secret::expose), Some("shared"));
+        assert_eq!(
+            config.turn_secret.as_ref().map(Secret::expose),
+            Some("shared")
+        );
         assert_eq!(config.public_ip, Some("203.0.113.7".parse().unwrap()));
         assert_eq!(config.turn_port, Some(3479));
         assert_eq!(config.relay_ports, Some((50000, 50100)));
@@ -945,7 +956,10 @@ mod tests {
         ] {
             assert_eq!(invalid_key(parse(&[(key, value)])), key, "{key}={value}");
         }
-        assert_eq!(invalid_key(parse(&[(CALLS_TURN, "external")])), CALLS_TURN_URLS);
+        assert_eq!(
+            invalid_key(parse(&[(CALLS_TURN, "external")])),
+            CALLS_TURN_URLS
+        );
         assert!(is_instance_key("ORBIT_CALLS_TURN_SECRET_FILE"));
     }
 

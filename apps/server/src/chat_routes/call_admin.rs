@@ -174,7 +174,12 @@ pub(crate) async fn call_ice_test(
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    Ok(Json(ice_servers(&calls, state.app_key.as_ref(), actor, now)))
+    Ok(Json(ice_servers(
+        &calls,
+        state.app_key.as_ref(),
+        actor,
+        now,
+    )))
 }
 
 async fn view(
@@ -225,7 +230,11 @@ async fn view(
         public_ip_set: calls.public_ip.is_some(),
         turn_port: calls.turn_port,
         relay_ports: format!("{}-{}", calls.relay_ports.start(), calls.relay_ports.end()),
-        locked: calls.locked.iter().map(|field| (*field).to_owned()).collect(),
+        locked: calls
+            .locked
+            .iter()
+            .map(|field| (*field).to_owned())
+            .collect(),
         active,
     })
 }
@@ -237,7 +246,14 @@ async fn require_root(
     instance: &str,
     request_id: Option<&Extension<RequestId>>,
 ) -> Result<Id, ApiError> {
-    let session = authenticate_session(&state.identity, state.cookie_mode, headers, instance, request_id).await?;
+    let session = authenticate_session(
+        &state.identity,
+        state.cookie_mode,
+        headers,
+        instance,
+        request_id,
+    )
+    .await?;
     let admin = state
         .identity
         .is_installation_admin(session.user.id)

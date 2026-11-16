@@ -77,6 +77,28 @@ pub(crate) async fn join_chat_call(
         return Err(call.problem(ChatError::Forbidden("Calls are turned off on this server.")));
     }
     let _ = body.video;
+    // A device of the caller in a call of another workspace leaves that call first, with that workspace's events.
+    let elsewhere = state
+        .chat
+        .device_in_other_workspace(call.workspace_id, call.actor_id)
+        .await
+        .map_err(|error| call.problem(error))?;
+    if let Some((other, old_call, participant)) = elsewhere {
+        let (left, _) = state
+            .publish(
+                other,
+                call.actor_id,
+                state.chat.drop_own_device(
+                    call.actor_id,
+                    old_call,
+                    participant,
+                    TimestampMillis::now(),
+                ),
+            )
+            .await
+            .map_err(|error| call.problem(error))?;
+        send_signals(&state, other, &left.value);
+    }
     let (written, seq) = state
         .publish(
             call.workspace_id,
@@ -116,7 +138,12 @@ pub(crate) async fn list_chat_calls(
     request_id: RequestIdExtension,
 ) -> Result<Json<Vec<CallRecord>>, ApiError> {
     let call = Call::enter(&state, &headers, &uri, &workspace, &request_id).await?;
-    call.read(state.chat.open_calls(call.workspace_id, call.actor_id).await)
+    call.read(
+        state
+            .chat
+            .open_calls(call.workspace_id, call.actor_id)
+            .await,
+    )
 }
 
 #[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/leave", params(("workspace_id" = String, Path), ("call_id" = String, Path)), request_body = ChatCallLeaveBody, responses((status = 200, body = ChatEvents)))]
@@ -252,9 +279,12 @@ pub(crate) async fn decline_chat_call(
         .publish(
             call.workspace_id,
             call.actor_id,
-            state
-                .chat
-                .decline_call(call.workspace_id, call.actor_id, call_id, TimestampMillis::now()),
+            state.chat.decline_call(
+                call.workspace_id,
+                call.actor_id,
+                call_id,
+                TimestampMillis::now(),
+            ),
         )
         .await
         .map_err(|error| call.problem(error))?;
@@ -395,7 +425,13 @@ pub(crate) async fn list_chat_call_signals(
     call.read(
         state
             .chat
-            .call_signals(call.workspace_id, call.actor_id, call_id, participant_id, after)
+            .call_signals(
+                call.workspace_id,
+                call.actor_id,
+                call_id,
+                participant_id,
+                after,
+            )
             .await,
     )
 }

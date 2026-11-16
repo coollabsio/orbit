@@ -38,11 +38,11 @@ use super::membership;
 use crate::live::NewEvent;
 pub use crate::live::Recipients;
 
-pub use calls::{
-    CallFlags, CallInviteRecord, CallJoined, CallParticipantRecord, CallRecord, CallSignalRecord, CallSignals,
-    CallSummary, INLINE_SIGNAL_BYTES, RING_MILLIS, STALE_MILLIS, SentSignal,
-};
 pub use blocks::{BlocksError, MessageBlock, check_message_blocks, parse_blocks};
+pub use calls::{
+    CallFlags, CallInviteRecord, CallJoined, CallParticipantRecord, CallRecord, CallSignalRecord,
+    CallSignals, CallSummary, INLINE_SIGNAL_BYTES, RING_MILLIS, STALE_MILLIS, SentSignal,
+};
 pub use conversations::{
     ChannelCreate, ChannelUpdate, MAX_GUEST_CHANNELS, join_invited_channels, require_guest_channels,
 };
@@ -1241,7 +1241,9 @@ fn message_from_row(row: &AnyRow) -> Result<MessageRecord, ChatError> {
         call: match parse_optional_id(row.get("call_id"))? {
             Some(call_id) => Some(CallSummary {
                 call_id,
-                started_at: row.get::<Option<i64>, _>("call_started_at").unwrap_or_default(),
+                started_at: row
+                    .get::<Option<i64>, _>("call_started_at")
+                    .unwrap_or_default(),
                 ended_at: row.get("call_ended_at"),
                 participant_count: row.get::<Option<i64>, _>("call_people").unwrap_or_default(),
                 missed: row.get::<Option<i64>, _>("call_missed") == Some(1),

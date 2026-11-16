@@ -26,8 +26,9 @@ use super::IceServerView;
 use super::settings::{CallSettings, TurnMode};
 use crate::secret_box::decrypt_secret;
 
-/// Credentials last this long; a device asks for new ones each time it joins a call.
-pub const CREDENTIAL_TTL_SECS: u64 = 3600;
+/// Credentials last this long. A browser refreshes its allocation with the credentials it joined with for the whole
+/// call, so they must outlast the longest call (the TURN REST draft suggests a day).
+pub const CREDENTIAL_TTL_SECS: u64 = 86_400;
 const REALM: &str = "orbit";
 
 /// The built-in TURN secret, the same on every server of a cluster (they share the app key).
@@ -66,7 +67,8 @@ pub fn ice_servers(
     match settings.turn_mode {
         TurnMode::Off => Vec::new(),
         TurnMode::Builtin => {
-            let (Some(app_key), Some(ip)) = (app_key, settings.public_ip.or_else(detect_public_ip)) else {
+            let (Some(app_key), Some(ip)) = (app_key, settings.public_ip.or_else(detect_public_ip))
+            else {
                 return Vec::new();
             };
             let host = match ip {
@@ -74,8 +76,12 @@ pub fn ice_servers(
                 IpAddr::V6(ip) => format!("[{ip}]"),
             };
             let port = settings.turn_port;
-            let (username, credential) =
-                turn_credentials(&builtin_secret(app_key), user_id, now_unix, CREDENTIAL_TTL_SECS);
+            let (username, credential) = turn_credentials(
+                &builtin_secret(app_key),
+                user_id,
+                now_unix,
+                CREDENTIAL_TTL_SECS,
+            );
             vec![
                 IceServerView {
                     urls: vec![format!("stun:{host}:{port}")],
@@ -158,7 +164,12 @@ struct RestAuth {
 }
 
 impl AuthHandler for RestAuth {
-    fn auth_handle(&self, username: &str, realm: &str, _source: SocketAddr) -> Result<Vec<u8>, turn::Error> {
+    fn auth_handle(
+        &self,
+        username: &str,
+        realm: &str,
+        _source: SocketAddr,
+    ) -> Result<Vec<u8>, turn::Error> {
         let expiry = username
             .split_once(':')
             .and_then(|(expiry, _)| expiry.parse::<u64>().ok())
@@ -169,7 +180,11 @@ impl AuthHandler for RestAuth {
         if expiry < now {
             return Err(turn::Error::Other("expired TURN credentials".into()));
         }
-        Ok(generate_auth_key(username, realm, &password(&self.secret, username)))
+        Ok(generate_auth_key(
+            username,
+            realm,
+            &password(&self.secret, username),
+        ))
     }
 }
 
@@ -198,7 +213,11 @@ impl RelayAddressGenerator for Relays {
         if !self.supports_family(use_ipv4) {
             return Err(turn::Error::ErrInvalidRequestedFamilyValue);
         }
-        let any: IpAddr = if use_ipv4 { Ipv4Addr::UNSPECIFIED.into() } else { Ipv6Addr::UNSPECIFIED.into() };
+        let any: IpAddr = if use_ipv4 {
+            Ipv4Addr::UNSPECIFIED.into()
+        } else {
+            Ipv6Addr::UNSPECIFIED.into()
+        };
         let (first, last) = (*self.ports.start(), *self.ports.end());
         let span = u32::from(last - first) + 1;
         let start = rand_core::RngCore::next_u32(&mut rand_core::OsRng) % span;
@@ -209,6 +228,7 @@ impl RelayAddressGenerator for Relays {
                 let relay = SocketAddr::new(self.public_ip, port);
                 let conn: Arc<dyn Conn + Send + Sync> = Arc::new(PublicOnly {
                     socket,
+                    own: self.public_ip,
                     allow_private: self.allow_private,
                 });
                 return Ok((conn, relay));
@@ -218,23 +238,33 @@ impl RelayAddressGenerator for Relays {
     }
 }
 
-/// A relay socket that neither sends to nor accepts from a private address.
+/// A relay socket that neither sends to nor accepts from a private address or this server.
 struct PublicOnly {
     socket: UdpSocket,
+    own: IpAddr,
     allow_private: bool,
 }
 
 impl PublicOnly {
     fn refused(&self, address: SocketAddr) -> bool {
-        !self.allow_private && is_private(address.ip())
+        refuses(address, self.own, self.allow_private)
     }
+}
+
+/// A relay never reaches private addresses or this server's own address (services the firewall keeps from the
+/// internet, and its own relay ports), unless the instance is on a LAN (`allow_private`).
+#[must_use]
+pub fn refuses(address: SocketAddr, own: IpAddr, allow_private: bool) -> bool {
+    !allow_private && (is_private(address.ip()) || address.ip() == own)
 }
 
 #[async_trait::async_trait]
 impl Conn for PublicOnly {
     async fn connect(&self, address: SocketAddr) -> webrtc_util::Result<()> {
         if self.refused(address) {
-            return Err(webrtc_util::Error::Other("TURN does not relay to private addresses".into()));
+            return Err(webrtc_util::Error::Other(
+                "TURN does not relay to private addresses".into(),
+            ));
         }
         Ok(self.socket.connect(address).await?)
     }
@@ -290,15 +320,24 @@ pub struct TurnListener {
 
 impl TurnListener {
     /// Binds UDP `turn_port` on every address. `None` when the settings do not ask for the built-in server.
-    pub async fn bind(settings: &CallSettings, app_key: &[u8; 32]) -> std::io::Result<Option<Self>> {
+    pub async fn bind(
+        settings: &CallSettings,
+        app_key: &[u8; 32],
+    ) -> std::io::Result<Option<Self>> {
         if !settings.enabled || settings.turn_mode != TurnMode::Builtin {
             return Ok(None);
         }
         let public_ip = settings
             .public_ip
             .or_else(detect_public_ip)
-            .ok_or_else(|| std::io::Error::other("no address for TURN relays: set ORBIT_CALLS_PUBLIC_IP"))?;
-        let socket = UdpSocket::bind(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), settings.turn_port)).await?;
+            .ok_or_else(|| {
+                std::io::Error::other("no address for TURN relays: set ORBIT_CALLS_PUBLIC_IP")
+            })?;
+        let socket = UdpSocket::bind(SocketAddr::new(
+            Ipv4Addr::UNSPECIFIED.into(),
+            settings.turn_port,
+        ))
+        .await?;
         Ok(Some(Self {
             socket: Arc::new(socket),
             relays: Relays {
@@ -322,7 +361,9 @@ impl TurnListener {
                 relay_addr_generator: Box::new(self.relays),
             }],
             realm: REALM.to_owned(),
-            auth_handler: Arc::new(RestAuth { secret: self.secret }),
+            auth_handler: Arc::new(RestAuth {
+                secret: self.secret,
+            }),
             channel_bind_timeout: std::time::Duration::from_secs(0),
             alloc_close_notify: None,
         })
@@ -373,7 +414,8 @@ mod tests {
         let builtin = ice_servers(&settings(TurnMode::Builtin), Some(&[7; 32]), user, 1);
         assert_eq!(builtin[0].urls, ["stun:203.0.113.7:3478"]);
         assert_eq!(builtin[1].urls, ["turn:203.0.113.7:3478?transport=udp"]);
-        let (username, password) = turn_credentials(&builtin_secret(&[7; 32]), user, 1, CREDENTIAL_TTL_SECS);
+        let (username, password) =
+            turn_credentials(&builtin_secret(&[7; 32]), user, 1, CREDENTIAL_TTL_SECS);
         assert_eq!(builtin[1].username.as_deref(), Some(username.as_str()));
         assert_eq!(builtin[1].credential.as_deref(), Some(password.as_str()));
         assert!(ice_servers(&settings(TurnMode::Builtin), None, user, 1).is_empty());
@@ -386,21 +428,70 @@ mod tests {
 
     #[test]
     fn private_addresses() {
-        for private in ["10.0.0.1", "192.168.1.1", "172.16.0.1", "127.0.0.1", "169.254.1.1", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:10.0.0.1"] {
+        for private in [
+            "10.0.0.1",
+            "192.168.1.1",
+            "172.16.0.1",
+            "127.0.0.1",
+            "169.254.1.1",
+            "100.64.0.1",
+            "0.0.0.0",
+            "::1",
+            "fd00::1",
+            "fe80::1",
+            "::ffff:10.0.0.1",
+        ] {
             assert!(is_private(private.parse().unwrap()), "{private}");
         }
-        for public in ["203.0.112.1", "8.8.8.8", "2001:4860:4860::8888", "::ffff:8.8.8.8"] {
+        for public in [
+            "203.0.112.1",
+            "8.8.8.8",
+            "2001:4860:4860::8888",
+            "::ffff:8.8.8.8",
+        ] {
             assert!(!is_private(public.parse().unwrap()), "{public}");
         }
+    }
+
+    #[test]
+    fn credentials_outlast_a_long_call() {
+        // Browsers refresh their TURN allocation with the same credentials for the whole call.
+        let user = Id::new_v7();
+        let servers = ice_servers(&settings(TurnMode::Builtin), Some(&[7; 32]), user, 1_000);
+        let expiry: u64 = servers[1]
+            .username
+            .as_deref()
+            .unwrap()
+            .split(':')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(expiry, 1_000 + 86_400);
+    }
+
+    #[test]
+    fn relays_refuse_the_servers_own_address() {
+        let own: IpAddr = "203.0.113.7".parse().unwrap();
+        assert!(refuses("203.0.113.7:22".parse().unwrap(), own, false));
+        assert!(refuses("10.0.0.1:5000".parse().unwrap(), own, false));
+        assert!(!refuses("8.8.8.8:5000".parse().unwrap(), own, false));
+        assert!(!refuses("10.0.0.1:5000".parse().unwrap(), own, true));
     }
 
     #[test]
     fn rest_auth_checks_expiry_and_password() {
         let auth = RestAuth { secret: [3; 32] };
         let source: SocketAddr = "203.0.113.9:5000".parse().unwrap();
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
         let (username, password) = turn_credentials(&[3; 32], Id::new_v7(), now, 60);
-        assert_eq!(auth.auth_handle(&username, REALM, source).unwrap(), generate_auth_key(&username, REALM, &password));
+        assert_eq!(
+            auth.auth_handle(&username, REALM, source).unwrap(),
+            generate_auth_key(&username, REALM, &password)
+        );
         let (expired, _) = turn_credentials(&[3; 32], Id::new_v7(), now - 120, 60);
         assert!(auth.auth_handle(&expired, REALM, source).is_err());
         assert!(auth.auth_handle("nobody", REALM, source).is_err());
