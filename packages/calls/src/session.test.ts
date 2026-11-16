@@ -24,7 +24,7 @@ function view(participants: string[]): CallView {
   }
 }
 
-function harness(stored: CallSignalView[] = []) {
+function harness(stored: CallSignalView[] = [], options: { cameraFails?: boolean } = {}) {
   const calls: { method: string; args: unknown[] }[] = []
   const peers: FakePeerConnection[] = []
   const mic = new FakeTrack('audio')
@@ -63,6 +63,7 @@ function harness(stored: CallSignalView[] = []) {
       return new FakeStream([mic]) as unknown as MediaStream
     },
     async getCamera() {
+      if (options.cameraFails) throw new Error('NotAllowedError')
       return new FakeStream([new FakeTrack('video')]) as unknown as MediaStream
     },
   }
@@ -145,5 +146,49 @@ describe('CallSession', () => {
     expect(calls.find((call) => call.method === 'leave')?.args).toEqual(['call-1', 'p-me'])
     expect(peers[0]!.closed).toBe(true)
     expect(session.snapshot().state).toBe('ended')
+  })
+})
+
+describe('CallSession edge cases', () => {
+  test('leaving while the join is on its way leaves the call the server made', async () => {
+    const { session, calls } = harness()
+    const joining = session.join('conv', { video: false })
+    await session.leave()
+    await joining.catch(() => {})
+    await settle(20)
+    expect(session.snapshot().state).toBe('ended')
+    // Every participant the server made is left again: none stays behind in the call.
+    expect(calls.filter((call) => call.method === 'leave').length).toBe(calls.filter((call) => call.method === 'join').length)
+  })
+
+  test('a refused camera keeps the call, with the camera off', async () => {
+    const { session, calls } = harness([], { cameraFails: true })
+    await session.join('conv', { video: true })
+    expect(session.snapshot().state).toBe('joined')
+    expect(session.snapshot().local.camera).toBe(false)
+    expect(calls.some((call) => call.method === 'leave')).toBe(false)
+  })
+
+  test('a live signal does not hide an earlier lost one: the next read gets it', async () => {
+    const stored: CallSignalView[] = [offer('s-1', JSON.stringify({ type: 'offer', sdp: 'offer zed 1' }))]
+    const { session, calls, peers } = harness(stored)
+    await session.join('conv', { video: false })
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed']) })
+    // s-1 never came on the socket; s-2 did.
+    stored.push({ id: 's-2', from: 'p-zed', kind: 'candidate', payload: JSON.stringify({ candidate: 'c2' }) })
+    session.onWire({ type: 'call.signal', call_id: 'call-1', to: 'p-me', signal: stored[1]! })
+    await session.onReconnect()
+    await settle(60)
+    expect(calls.filter((call) => call.method === 'signals').at(-1)?.args[2]).toBeUndefined()
+    expect(peers[0]!.remoteDescription?.sdp).toBe('offer zed 1')
+    expect(peers[0]!.candidates).toEqual([{ candidate: 'c2' }])
+  })
+
+  test('the join reads the signals that came before it', async () => {
+    const stored: CallSignalView[] = [offer('s-1', JSON.stringify({ type: 'offer', sdp: 'offer zed 1' }))]
+    const { session, calls } = harness(stored)
+    await session.join('conv', { video: false })
+    await settle(20)
+    expect(calls.some((call) => call.method === 'signals')).toBe(true)
   })
 })

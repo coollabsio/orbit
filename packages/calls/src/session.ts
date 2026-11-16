@@ -100,6 +100,7 @@ export class CallSession {
   /** Every signal up to this id was applied; a fetch reads the ones after it. */
   private cursor: string | undefined
   private fetching: Promise<void> | null = null
+  private fetchAgain = false
   private levels: Record<string, SignalLevel> = {}
   private stats: Record<string, Sample> = {}
   private speakingUntil: Record<string, number> = {}
@@ -135,8 +136,19 @@ export class CallSession {
     this.conversationId = conversationId
     this.emit()
     try {
-      this.mic = await this.platform.getMic(this.options.noise)
+      const mic = await this.platform.getMic(this.options.noise)
+      // Left while the microphone was asked for: nothing on the server yet.
+      if (this.status !== 'joining') {
+        for (const track of mic.getTracks()) track.stop()
+        return
+      }
+      this.mic = mic
       const joined = await this.api.join(conversationId, { device_id: this.options.deviceId, video })
+      // Left while the server made the participant: it leaves again, so nobody waits for it.
+      if (this.status !== 'joining') {
+        await this.api.leave(joined.call.id, joined.participant_id).catch(() => {})
+        return
+      }
       this.callId = joined.call.id
       this.participantId = joined.participant_id
       this.iceServers = joined.ice_servers
@@ -147,11 +159,18 @@ export class CallSession {
         this.timers.push(setInterval(() => void this.heartbeat(), HEARTBEAT_MS))
         this.timers.push(setInterval(() => void this.sample(), STATS_MS))
       }
-      if (video) await this.setCamera(true)
+      // Offers that came before this device listened.
+      void this.fetchSignals()
+      if (video) {
+        // A refused or busy camera keeps the call, with the camera off.
+        await this.setCamera(true).catch((error) => {
+          console.warn('[calls] camera not available', error)
+        })
+      }
       this.emit()
     } catch (error) {
       this.error = error instanceof Error ? error.message : String(error)
-      this.end('error', false)
+      await this.end('error', this.participantId !== null)
       throw error
     }
   }
@@ -260,7 +279,10 @@ export class CallSession {
       return
     }
     others.delete(this.participantId ?? '')
+    const newcomers = [...others].some((id) => !this.peers.has(id))
     for (const id of others) this.peer(id)
+    // A newcomer's offer may have come before this update listed it.
+    if (newcomers) void this.fetchSignals()
     for (const [id, peer] of this.peers) {
       if (!others.has(id)) {
         peer.link.close()
@@ -379,43 +401,60 @@ export class CallSession {
     })
   }
 
+  /**
+   * A live signal is applied at once, but only a read moves the cursor: a signal lost on the way (a cluster message, a
+   * reconnect) is older than the next live one, and the next read still gets it.
+   */
   private receive(signal: CallSignalView) {
     if (this.seen.has(signal.id)) return
     if (signal.payload === null) {
       void this.fetchSignals()
       return
     }
-    const gap = this.fetching !== null
     this.apply(signal)
-    if (!gap && (this.cursor === undefined || signal.id > this.cursor)) this.cursor = signal.id
   }
 
-  private apply(signal: CallSignalView) {
-    if (this.seen.has(signal.id) || signal.payload === null) return
+  /** False when the signal waits: its sender is not in the call (yet), so a later read must get it again. */
+  private apply(signal: CallSignalView): boolean {
+    if (this.seen.has(signal.id)) return true
+    if (signal.payload === null) return false
+    // From a device the call does not list (yet, or any more): a read after the next call update gets it.
+    if (this.call && !this.call.participants.some((participant) => participant.id === signal.from)) return false
     this.seen.add(signal.id)
     const peer = this.peer(signal.from)
     const payload = signal.payload
     peer.queue = peer.queue
       .then(() => peer.link.receive(signal.kind, payload))
       .catch((error) => console.warn('[calls] signal not applied', error))
+    return true
   }
 
+  /** Reads the signals after the cursor. A read asked for while one runs runs again after it. */
   private fetchSignals(): Promise<void> {
-    if (this.fetching) return this.fetching
+    if (this.fetching) {
+      this.fetchAgain = true
+      return this.fetching
+    }
     const callId = this.callId
     const participantId = this.participantId
     if (!callId || !participantId) return Promise.resolve()
     this.fetching = this.api
       .signals(callId, participantId, this.cursor)
       .then((signals) => {
+        // The cursor stops before the first signal that waits, so the next read gets it again.
+        let waiting = false
         for (const signal of [...signals].sort((a, b) => (a.id < b.id ? -1 : 1))) {
-          this.apply(signal)
-          if (this.cursor === undefined || signal.id > this.cursor) this.cursor = signal.id
+          if (!this.apply(signal)) waiting = true
+          if (!waiting && (this.cursor === undefined || signal.id > this.cursor)) this.cursor = signal.id
         }
       })
       .catch((error) => console.warn('[calls] signals not read', error))
       .finally(() => {
         this.fetching = null
+        if (this.fetchAgain) {
+          this.fetchAgain = false
+          void this.fetchSignals()
+        }
       })
     return this.fetching
   }
@@ -426,6 +465,8 @@ export class CallSession {
     if (!this.callId || !this.participantId) return
     try {
       await this.api.heartbeat(this.callId, this.participantId)
+      // Picks up any signal that the live socket lost.
+      void this.fetchSignals()
     } catch (error) {
       if ((error as { status?: number }).status === 404) void this.end('dropped', false)
     }
