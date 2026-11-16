@@ -1414,11 +1414,45 @@ async fn turn_credentials_last_a_day_and_relays_skip_own_address() {
     let username = joined["ice_servers"][1]["username"].as_str().unwrap();
     let expiry: i64 = username.split(':').next().unwrap().parse().unwrap();
     let now = TimestampMillis::now().as_millis() / 1000;
-    assert!((expiry - now - 86_400).abs() < 60, "a long call keeps its TURN relay: {expiry} vs {now}");
+    assert!(
+        (expiry - now - 86_400).abs() < 60,
+        "a long call keeps its TURN relay: {expiry} vs {now}"
+    );
     let own = "203.0.113.7".parse().unwrap();
     assert!(refuses("203.0.113.7:22".parse().unwrap(), own, false));
     assert!(refuses("192.168.1.5:5000".parse().unwrap(), own, false));
     assert!(!refuses("8.8.8.8:5000".parse().unwrap(), own, false));
     assert!(!refuses("192.168.1.5:5000".parse().unwrap(), own, true));
     server.stop().await;
+}
+
+#[tokio::test]
+async fn starting_calls_is_rate_limited() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    for _ in 0..10 {
+        let joined = server.join(&owner, &dm, "a").await;
+        server.leave(&owner, &joined).await;
+    }
+    let (status, body) = server.try_join(&owner, &dm, "a").await;
+    assert_eq!(status, 409, "the 11th call in a minute is refused: {body}");
+    // Joining a call that someone else started is not limited.
+    let other = server.join(&bea, &dm, "b").await;
+    assert_eq!(server.try_join(&owner, &dm, "a").await.0, 200);
+    server.leave(&bea, &other).await;
+    server.stop().await;
+}
+
+#[test]
+fn turn_listens_on_the_family_of_its_address() {
+    use orbit_server::calls::turn::listen_address;
+    assert_eq!(
+        listen_address("203.0.113.7".parse().unwrap(), 3478),
+        "0.0.0.0:3478".parse().unwrap()
+    );
+    assert_eq!(
+        listen_address("2001:db8::7".parse().unwrap(), 3478),
+        "[::]:3478".parse().unwrap()
+    );
 }

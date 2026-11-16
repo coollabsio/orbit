@@ -221,8 +221,8 @@ impl RelayAddressGenerator for Relays {
         let (first, last) = (*self.ports.start(), *self.ports.end());
         let span = u32::from(last - first) + 1;
         let start = rand_core::RngCore::next_u32(&mut rand_core::OsRng) % span;
-        // Every port of the range once, from a random place.
-        for step in 0..span.min(64) {
+        // Every port of the range at most once, from a random place.
+        for step in 0..span {
             let port = first + u16::try_from((start + step) % span).unwrap_or(0);
             if let Ok(socket) = UdpSocket::bind(SocketAddr::new(any, port)).await {
                 let relay = SocketAddr::new(self.public_ip, port);
@@ -311,6 +311,17 @@ impl Conn for PublicOnly {
     }
 }
 
+/// Where the TURN listener binds: every address of the family of the address devices reach it at.
+#[must_use]
+pub fn listen_address(public_ip: IpAddr, port: u16) -> SocketAddr {
+    let any: IpAddr = if public_ip.is_ipv4() {
+        Ipv4Addr::UNSPECIFIED.into()
+    } else {
+        Ipv6Addr::UNSPECIFIED.into()
+    };
+    SocketAddr::new(any, port)
+}
+
 /// The TURN listener of this server, bound before it runs.
 pub struct TurnListener {
     socket: Arc<UdpSocket>,
@@ -333,11 +344,7 @@ impl TurnListener {
             .ok_or_else(|| {
                 std::io::Error::other("no address for TURN relays: set ORBIT_CALLS_PUBLIC_IP")
             })?;
-        let socket = UdpSocket::bind(SocketAddr::new(
-            Ipv4Addr::UNSPECIFIED.into(),
-            settings.turn_port,
-        ))
-        .await?;
+        let socket = UdpSocket::bind(listen_address(public_ip, settings.turn_port)).await?;
         Ok(Some(Self {
             socket: Arc::new(socket),
             relays: Relays {

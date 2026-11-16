@@ -17,6 +17,9 @@ use super::{
 
 /// How long a DM call rings.
 pub const RING_MILLIS: i64 = 30_000;
+/// A user starts at most this many calls in this time (joining a call is not limited).
+const STARTS_PER_WINDOW: i64 = 10;
+const START_WINDOW_MILLIS: i64 = 60_000;
 /// A device that sends no heartbeat for this long has left.
 pub const STALE_MILLIS: i64 = 30_000;
 
@@ -358,6 +361,18 @@ async fn start_call(
     now: TimestampMillis,
     events: &mut Events,
 ) -> Result<(Id, Vec<Id>), ChatError> {
+    // Starting and leaving calls over and over would ring someone over and over.
+    let started: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM calls WHERE started_by = $1 AND started_at > $2")
+            .bind(actor_id.to_string())
+            .bind(now.as_millis() - START_WINDOW_MILLIS)
+            .fetch_one(&mut *conn)
+            .await?;
+    if started >= STARTS_PER_WINDOW {
+        return Err(ChatError::Conflict(
+            "You started too many calls. Wait a minute, then try again.",
+        ));
+    }
     let call_id = Id::new_v7();
     let rings = kind == ConversationKind::Dm;
     sqlx::query(
