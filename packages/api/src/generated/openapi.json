@@ -23719,6 +23719,152 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/sfu": {
+      "post": {
+        "tags": [
+          "crate::chat_routes::calls"
+        ],
+        "summary": "A signal from a device to the SFU of its call. The SFU's server takes it at once; another server keeps it for\nthat server to read.",
+        "operationId": "send_chat_call_sfu_signal",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatCallSfuBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "origin_forbidden, chat_forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "chat_not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/signals": {
       "get": {
         "tags": [
@@ -69089,6 +69235,7 @@
           "started_by",
           "started_at",
           "route",
+          "sfu_epoch",
           "participants",
           "invites"
         ],
@@ -69115,7 +69262,12 @@
           },
           "route": {
             "type": "string",
-            "description": "`p2p`: the devices send media to each other."
+            "description": "`p2p`: the devices send media to each other. `sfu`: through Orbit's SFU."
+          },
+          "sfu_epoch": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Grows each time the call moves to an SFU (or another one): devices reconnect when it changes."
           },
           "started_at": {
             "type": "integer",
@@ -69125,6 +69277,14 @@
             "type": "string"
           }
         }
+      },
+      "CallRoute": {
+        "type": "string",
+        "description": "How the media of calls travels.",
+        "enum": [
+          "p2p",
+          "relay"
+        ]
       },
       "CallSettingsBody": {
         "type": "object",
@@ -69143,6 +69303,14 @@
               "null"
             ]
           },
+          "max_people": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
           "p2p_limit": {
             "type": [
               "integer",
@@ -69150,6 +69318,16 @@
             ],
             "format": "int32",
             "minimum": 0
+          },
+          "route": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CallRoute"
+              }
+            ]
           },
           "screen_max_fps": {
             "type": [
@@ -69202,6 +69380,9 @@
         "required": [
           "enabled",
           "p2p_limit",
+          "route",
+          "max_people",
+          "sfu_port",
           "turn_mode",
           "turn_urls",
           "turn_secret_set",
@@ -69239,6 +69420,12 @@
             },
             "description": "The fields an `ORBIT_CALLS_*` variable sets (`enabled`, `p2p_limit`, `turn_mode`, `turn_urls`,\n`turn_secret`); changing one gives 409 `set_by_environment`."
           },
+          "max_people": {
+            "type": "integer",
+            "format": "int32",
+            "description": "2 to 100 devices in a call through the SFU.",
+            "minimum": 0
+          },
           "p2p_limit": {
             "type": "integer",
             "format": "int32",
@@ -69264,6 +69451,10 @@
             "type": "string",
             "description": "The UDP relay ports, as `first-last`."
           },
+          "route": {
+            "$ref": "#/components/schemas/CallRoute",
+            "description": "`p2p`, or `relay`: every call through Orbit's SFU."
+          },
           "screen_max_fps": {
             "type": "integer",
             "format": "int32",
@@ -69272,6 +69463,12 @@
           "screen_max_height": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          },
+          "sfu_port": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The UDP port of the SFU (`ORBIT_CALLS_SFU_PORT`).",
             "minimum": 0
           },
           "turn_mode": {
@@ -69306,7 +69503,7 @@
         "properties": {
           "from": {
             "type": "string",
-            "description": "The participant that sent it."
+            "description": "The participant that sent it, or `sfu` for Orbit's SFU."
           },
           "id": {
             "type": "string",
@@ -69504,6 +69701,29 @@
         "properties": {
           "participant_id": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChatCallSfuBody": {
+        "type": "object",
+        "required": [
+          "from",
+          "kind",
+          "payload"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The caller's device."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`description` or `candidate`."
+          },
+          "payload": {
+            "type": "string",
+            "description": "JSON of an `RTCSessionDescriptionInit` (with `screen`, the stream id of a screen share) or an\n`RTCIceCandidateInit`; at most 64 KiB."
           }
         },
         "additionalProperties": false

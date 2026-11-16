@@ -10,6 +10,7 @@ function call(id: string, conversation: string, users: string[] = ['u1']): CallV
     started_by: users[0] ?? 'u1',
     started_at: 1_000,
     route: 'p2p',
+    sfu_epoch: 0,
     participants: users.map((user, index) => ({
       id: `p-${user}`,
       user_id: user,

@@ -94,11 +94,25 @@ export class FakePeerConnection {
     sender.track = null
     queueMicrotask(() => this.onnegotiationneeded?.())
   }
+  readonly transceivers: { sender: FakeSender; init: { direction?: string; sendEncodings?: Record<string, unknown>[] }; mid: string | null }[] = []
+  readonly channels: FakeChannel[] = []
+  addTransceiver(track: FakeTrack, init: { direction?: string; sendEncodings?: Record<string, unknown>[] }) {
+    const sender = new FakeSender(track)
+    this.senders.push(sender)
+    this.transceivers.push({ sender, init, mid: null })
+    queueMicrotask(() => this.onnegotiationneeded?.())
+    return { sender }
+  }
+  createDataChannel(label: string) {
+    const channel = new FakeChannel(label)
+    this.channels.push(channel)
+    return channel
+  }
   getSenders() {
     return this.senders
   }
   getTransceivers() {
-    return []
+    return this.transceivers
   }
   async createOffer(): Promise<Description> {
     return { type: 'offer', sdp: `offer ${this.name} ${++this.offers}` }
@@ -150,4 +164,22 @@ export class FakePeerConnection {
 /** Lets queued microtasks and awaited promises run. */
 export async function settle(rounds = 20) {
   for (let i = 0; i < rounds; i++) await Promise.resolve()
+}
+
+export class FakeChannel {
+  readonly label: string
+  readyState: 'connecting' | 'open' = 'connecting'
+  readonly sent: string[] = []
+  onopen: (() => void) | null = null
+  constructor(label: string) {
+    this.label = label
+  }
+  send(data: string) {
+    this.sent.push(data)
+  }
+  close() {}
+  open() {
+    this.readyState = 'open'
+    this.onopen?.()
+  }
 }

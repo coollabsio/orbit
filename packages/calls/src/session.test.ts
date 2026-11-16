@@ -4,13 +4,14 @@ import { CallSession, type CallPlatform } from './session'
 import { FakePeerConnection, FakeStream, FakeTrack, settle } from './testing/fakes'
 import type { CallApi, CallFlags, CallJoin, CallSignalView, CallView } from './types'
 
-function view(participants: string[]): CallView {
+function view(participants: string[], route = 'p2p', epoch = 0): CallView {
   return {
     id: 'call-1',
     conversation_id: 'conv',
     started_by: 'u-me',
     started_at: 0,
-    route: 'p2p',
+    route,
+    sfu_epoch: epoch,
     participants: participants.map((id, index) => ({
       id,
       user_id: id === 'p-me' ? 'u-me' : `u-${id}`,
@@ -47,6 +48,9 @@ function harness(stored: CallSignalView[] = [], options: { cameraFails?: boolean
     async heartbeat() {},
     async signal(callId, body) {
       calls.push({ method: 'signal', args: [callId, body] })
+    },
+    async sfuSignal(callId, body) {
+      calls.push({ method: 'sfuSignal', args: [callId, body] })
     },
     async signals(callId, participantId, after) {
       calls.push({ method: 'signals', args: [callId, participantId, after] })
@@ -206,5 +210,93 @@ describe('CallSession double clicks', () => {
     await session.join('conv', { video: false })
     await Promise.all([session.setCamera(true), session.setCamera(true)])
     expect(cameras).toBe(1)
+  })
+})
+
+describe('CallSession on the SFU', () => {
+  test('a call on the SFU closes the mesh and sends to the SFU on one connection', async () => {
+    const { session, peers, calls } = harness()
+    await session.join('conv', { video: false })
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed']) })
+    await settle()
+    expect(peers).toHaveLength(1)
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed', 'p-amy'], 'sfu', 1) })
+    await settle(40)
+    expect(peers[0]!.closed).toBe(true)
+    expect(peers).toHaveLength(2)
+    expect(peers[1]!.channels.map((channel) => channel.label)).toEqual(['orbit'])
+    const sent = calls.filter((call) => call.method === 'sfuSignal')
+    expect(sent.length).toBeGreaterThan(0)
+    expect((sent[0]!.args[1] as { from: string; kind: string }).from).toBe('p-me')
+    expect(JSON.parse((sent[0]!.args[1] as { payload: string }).payload).type).toBe('offer')
+  })
+
+  test('the camera on the SFU sends three simulcast layers', async () => {
+    const { session, peers } = harness()
+    await session.join('conv', { video: false })
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed'], 'sfu', 1) })
+    await settle()
+    await session.setCamera(true)
+    const video = peers[0]!.transceivers.find((transceiver) => transceiver.sender.track?.kind === 'video')
+    expect(video?.init.sendEncodings?.map((encoding) => encoding.rid)).toEqual(['l', 'm', 'h'])
+  })
+
+  test('remote streams from the SFU belong to their participants', async () => {
+    const { session, peers } = harness()
+    await session.join('conv', { video: false })
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed'], 'sfu', 1) })
+    await settle()
+    const camera = new FakeStream([new FakeTrack('video')])
+    const screen = new FakeStream([new FakeTrack('video')])
+    Object.defineProperty(camera, 'id', { value: 'p-zed' })
+    Object.defineProperty(screen, 'id', { value: 'p-zed:screen' })
+    const pc = peers[0]! as unknown as { ontrack: (event: unknown) => void }
+    pc.ontrack({ streams: [camera], track: camera.tracks[0] })
+    pc.ontrack({ streams: [screen], track: screen.tracks[0] })
+    expect(session.snapshot().remote['p-zed']?.main).toBe(camera as unknown as MediaStream)
+    expect(session.snapshot().remote['p-zed']?.screen).toBe(screen as unknown as MediaStream)
+  })
+
+  test('a new SFU epoch reconnects', async () => {
+    const { session, peers } = harness()
+    await session.join('conv', { video: false })
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed'], 'sfu', 1) })
+    await settle()
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed'], 'sfu', 1) })
+    await settle()
+    expect(peers).toHaveLength(1)
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed'], 'sfu', 2) })
+    await settle()
+    expect(peers[0]!.closed).toBe(true)
+    expect(peers).toHaveLength(2)
+  })
+
+  test('layer wishes go to the SFU when its channel opens', async () => {
+    const { session, peers } = harness()
+    await session.join('conv', { video: false })
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed'], 'sfu', 1) })
+    await settle()
+    session.setWants({ 'p-zed': 'h' })
+    const channel = peers[0]!.channels[0]!
+    expect(channel.sent).toEqual([])
+    channel.open()
+    expect(JSON.parse(channel.sent.at(-1)!)).toEqual({ want: { 'p-zed': 'h' } })
+    session.setWants({ 'p-zed': 'l' })
+    expect(JSON.parse(channel.sent.at(-1)!)).toEqual({ want: { 'p-zed': 'l' } })
+  })
+
+  test('signals from the SFU reach its connection', async () => {
+    const { session, peers } = harness()
+    await session.join('conv', { video: false })
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed'], 'sfu', 1) })
+    await settle(40)
+    session.onWire({
+      type: 'call.signal',
+      call_id: 'call-1',
+      to: 'p-me',
+      signal: { id: 's-9', from: 'sfu', kind: 'description', payload: JSON.stringify({ type: 'answer', sdp: 'answer sfu' }) },
+    })
+    await settle(40)
+    expect(peers[0]!.remoteDescription?.sdp).toBe('answer sfu')
   })
 })

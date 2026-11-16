@@ -11,6 +11,7 @@ function view(id: string, conversation: string, participants: string[]): CallVie
     started_by: 'u1',
     started_at: 0,
     route: 'p2p',
+    sfu_epoch: 0,
     participants: participants.map((pid, index) => ({ id: pid, user_id: `u-${pid}`, joined_at: index, muted: false, deafened: false, camera: false, screen: false })),
     invites: [],
   }
@@ -29,6 +30,7 @@ function harness() {
     patch: async () => {},
     heartbeat: async () => {},
     signal: async () => {},
+    sfuSignal: async () => {},
     signals: async () => [],
   }
   const platform: CallPlatform = {

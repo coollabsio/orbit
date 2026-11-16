@@ -7,7 +7,7 @@
 import { createPeerLink, type PeerLink } from './peer'
 import { LADDER, budgetKbps, nextRung, sampleFromStats, signalLevel, type RungState, type Sample, type SignalLevel } from './quality'
 import { preferCodecs, tuneOpus, type OpusOptions } from './sdp'
-import type { CallApi, CallFlags, CallLimits, CallSignalView, CallView, CallWire, IceServer, NoiseMode } from './types'
+import type { CallApi, CallFlags, CallLimits, CallSignalView, CallView, CallWire, IceServer, LayerWish, NoiseMode } from './types'
 
 export interface CallPlatform {
   createPeerConnection(config: RTCConfiguration): RTCPeerConnection
@@ -66,6 +66,11 @@ const SPEAKING_HOLD_MS = 600
 const VOICE: OpusOptions = { stereo: false, maxKbps: 32 }
 const SCREEN_AUDIO: OpusOptions = { stereo: true, maxKbps: 96 }
 const SCREEN_CODECS = ['video/AV1', 'video/VP9', 'video/VP8', 'video/H264']
+/** The peer id of Orbit's SFU, as its signals name it. */
+const SFU = 'sfu'
+/** The low and medium layers of a camera through the SFU (the high one is the admin's camera limit). */
+const LOW_KBPS = 150
+const MEDIUM_MIN_KBPS = 300
 const DEFAULT_LIMITS: CallLimits = { p2p_limit: 4, camera_max_kbps: 2500, screen_max_height: 1440, screen_max_fps: 30 }
 
 type Peer = {
@@ -80,6 +85,8 @@ type Peer = {
   screen: RTCRtpSender[]
   /** Signals are applied in order. */
   queue: Promise<void>
+  /** The SFU's data channel, for layer wishes. */
+  channel?: RTCDataChannel
 }
 
 export class CallSession {
@@ -102,6 +109,10 @@ export class CallSession {
   private fetching: Promise<void> | null = null
   private fetchAgain = false
   private cameraBusy = false
+  /** Through the SFU: its epoch, the media of each participant, and the layers this device wants. */
+  private sfuEpoch: number | null = null
+  private sfuMedia: Record<string, RemoteMedia> = {}
+  private wants: Record<string, LayerWish> = {}
   private screenBusy = false
   private levels: Record<string, SignalLevel> = {}
   private stats: Record<string, Sample> = {}
@@ -287,6 +298,20 @@ export class CallSession {
     await this.patch({ screen: false })
   }
 
+  /**
+   * The camera layers this device wants of each participant, through the SFU: high for a large tile, low for a
+   * small one, off for one not shown. The SFU picks within the connection's bandwidth.
+   */
+  setWants(wants: Record<string, LayerWish>): void {
+    this.wants = { ...wants }
+    this.sendWants()
+  }
+
+  private sendWants() {
+    const channel = this.peers.get(SFU)?.channel
+    if (channel?.readyState === 'open') channel.send(JSON.stringify({ want: this.wants }))
+  }
+
   // The devices of the call.
 
   private sync(call: CallView) {
@@ -297,6 +322,12 @@ export class CallSession {
       return
     }
     others.delete(this.participantId ?? '')
+    if (call.route === 'sfu') {
+      this.useSfu(call)
+      for (const id of Object.keys(this.sfuMedia)) if (!others.has(id)) delete this.sfuMedia[id]
+      this.emit()
+      return
+    }
     const newcomers = [...others].some((id) => !this.peers.has(id))
     for (const id of others) this.peer(id)
     // A newcomer's offer may have come before this update listed it.
@@ -310,6 +341,27 @@ export class CallSession {
       }
     }
     this.emit()
+  }
+
+  /** One connection to the SFU: the mesh closes, and a new epoch (the call moved) makes a new connection. */
+  private useSfu(call: CallView) {
+    for (const [id, peer] of this.peers) {
+      if (id !== SFU) {
+        peer.link.close()
+        this.peers.delete(id)
+        delete this.levels[id]
+        delete this.stats[id]
+      }
+    }
+    const existing = this.peers.get(SFU)
+    if (existing && this.sfuEpoch === call.sfu_epoch) return
+    if (existing) {
+      existing.link.close()
+      this.peers.delete(SFU)
+      this.sfuMedia = {}
+    }
+    this.sfuEpoch = call.sfu_epoch
+    this.peer(SFU)
   }
 
   private peer(id: string): Peer {
@@ -335,7 +387,8 @@ export class CallSession {
     }
     peer.link = createPeerLink({
       pc,
-      polite: (this.participantId ?? '') < id,
+      // The SFU is the impolite side: the device gives way.
+      polite: id === SFU || (this.participantId ?? '') < id,
       send: (kind, payload) => this.send(id, kind, payload),
       tune: (sdp) => tuneOpus(sdp, (mid) => (this.isScreenAudio(peer, mid) ? SCREEN_AUDIO : VOICE)),
       describe: () => ({ screen: this.screen?.id ?? null }),
@@ -345,6 +398,11 @@ export class CallSession {
     })
     pc.ontrack = (event) => this.onTrack(peer, event)
     this.peers.set(id, peer)
+    if (id === SFU) {
+      const channel = pc.createDataChannel('orbit')
+      channel.onopen = () => this.sendWants()
+      peer.channel = channel
+    }
     for (const track of this.mic?.getAudioTracks() ?? []) {
       const sender = pc.addTrack(track, this.mic!)
       this.prefer(pc, sender, 'audio', ['audio/red', 'audio/opus'])
@@ -357,6 +415,20 @@ export class CallSession {
   private addCamera(peer: Peer) {
     const track = this.camera?.getVideoTracks()[0]
     if (!track) return
+    if (peer.id === SFU) {
+      // Three layers: the SFU sends each receiver the one that fits its connection and tile.
+      const high = this.limits.camera_max_kbps
+      peer.camera = peer.pc.addTransceiver(track, {
+        direction: 'sendonly',
+        streams: [this.mic ?? this.camera!],
+        sendEncodings: [
+          { rid: 'l', scaleResolutionDownBy: 4, maxBitrate: LOW_KBPS * 1000 },
+          { rid: 'm', scaleResolutionDownBy: 2, maxBitrate: Math.max(MEDIUM_MIN_KBPS, Math.round(high / 3)) * 1000 },
+          { rid: 'h', scaleResolutionDownBy: 1, maxBitrate: high * 1000 },
+        ],
+      }).sender
+      return
+    }
     peer.camera = peer.pc.addTrack(track, this.mic ?? this.camera!)
   }
 
@@ -398,6 +470,16 @@ export class CallSession {
   private onTrack(peer: Peer, event: RTCTrackEvent) {
     const stream = event.streams[0]
     if (!stream) return
+    if (event.track.kind === 'audio' && this.local.deafened) event.track.enabled = false
+    if (peer.id === SFU) {
+      // The SFU names each stream by its participant: `<id>` for microphone and camera, `<id>:screen`.
+      const [participant, part] = stream.id.split(':')
+      if (!participant) return
+      const media = this.sfuMedia[participant] ?? {}
+      this.sfuMedia[participant] = part === 'screen' ? { ...media, screen: stream } : { ...media, main: stream }
+      this.emit()
+      return
+    }
     if (stream.id === peer.remoteScreen) peer.media = { ...peer.media, screen: stream }
     else peer.media = { ...peer.media, main: stream }
     if (event.track.kind === 'audio' && this.local.deafened) event.track.enabled = false
@@ -405,7 +487,8 @@ export class CallSession {
   }
 
   private applyDeafen(peer: Peer) {
-    for (const stream of [peer.media.main, peer.media.screen]) {
+    const media = peer.id === SFU ? Object.values(this.sfuMedia) : [peer.media]
+    for (const stream of media.flatMap((entry) => [entry.main, entry.screen])) {
       for (const track of stream?.getAudioTracks() ?? []) track.enabled = !this.local.deafened
     }
   }
@@ -414,6 +497,12 @@ export class CallSession {
 
   private send(to: string, kind: CallSignalView['kind'], payload: string) {
     if (!this.callId || !this.participantId) return
+    if (to === SFU) {
+      void this.api.sfuSignal(this.callId, { from: this.participantId, kind, payload }).catch((error) => {
+        console.warn('[calls] SFU signal failed', error)
+      })
+      return
+    }
     void this.api.signal(this.callId, { from: this.participantId, to, kind, payload }).catch((error) => {
       console.warn('[calls] signal failed', error)
     })
@@ -437,7 +526,9 @@ export class CallSession {
     if (this.seen.has(signal.id)) return true
     if (signal.payload === null) return false
     // From a device the call does not list (yet, or any more): a read after the next call update gets it.
-    if (this.call && !this.call.participants.some((participant) => participant.id === signal.from)) return false
+    if (signal.from === SFU ? this.call?.route !== 'sfu' : this.call && !this.call.participants.some((participant) => participant.id === signal.from)) {
+      return false
+    }
     this.seen.add(signal.id)
     const peer = this.peer(signal.from)
     const payload = signal.payload
@@ -503,19 +594,43 @@ export class CallSession {
       }
       const rows = [...report]
       const sample = sampleFromStats(rows)
-      this.stats[peer.id] = sample
-      this.levels[peer.id] = signalLevel(sample)
-      if (sample.audioLevel > SPEAKING_LEVEL) this.speakingUntil[peer.id] = now + SPEAKING_HOLD_MS
+      if (peer.id === SFU) {
+        // One connection for everyone: its quality is each participant's, and the audio level comes per receiver.
+        for (const id of Object.keys(this.sfuMedia)) {
+          this.stats[id] = sample
+          this.levels[id] = signalLevel(sample)
+        }
+        this.sfuSpeaking(peer, now)
+      } else {
+        this.stats[peer.id] = sample
+        this.levels[peer.id] = signalLevel(sample)
+        if (sample.audioLevel > SPEAKING_LEVEL) this.speakingUntil[peer.id] = now + SPEAKING_HOLD_MS
+      }
       const own = rows.find((row) => row.type === 'media-source' && row.kind === 'audio')?.audioLevel
       if (typeof own === 'number' && own > SPEAKING_LEVEL && !this.local.muted && this.participantId) {
         this.speakingUntil[this.participantId] = now + SPEAKING_HOLD_MS
       }
-      if (peer.camera) {
+      // Through the SFU the camera sends its three layers; the SFU picks for each receiver.
+      if (peer.camera && peer.id !== SFU) {
         peer.rung = nextRung(peer.rung, sample, { peers, capKbps: this.limits.camera_max_kbps })
         await this.applyRung(peer, budgetKbps(sample.availableKbps, peers, this.limits.camera_max_kbps))
       }
     }
     this.emit()
+  }
+
+  /** Who speaks through the SFU: the audio level of each receiver, matched to its participant's stream. */
+  private sfuSpeaking(peer: Peer, now: number) {
+    const receivers = peer.pc.getReceivers?.() ?? []
+    for (const receiver of receivers) {
+      if (receiver.track?.kind !== 'audio') continue
+      const level = receiver.getSynchronizationSources?.()[0]?.audioLevel ?? 0
+      if (level <= SPEAKING_LEVEL) continue
+      const owner = Object.entries(this.sfuMedia).find(([, media]) =>
+        media.main?.getAudioTracks().some((track) => track.id === receiver.track.id),
+      )?.[0]
+      if (owner) this.speakingUntil[owner] = now + SPEAKING_HOLD_MS
+    }
   }
 
   private async applyRung(peer: Peer, budget: number) {
@@ -570,7 +685,8 @@ export class CallSession {
     const now = Date.now()
     const levels = Object.values(this.levels)
     const remote: Record<string, RemoteMedia> = {}
-    for (const [id, peer] of this.peers) remote[id] = peer.media
+    for (const [id, peer] of this.peers) if (id !== SFU) remote[id] = peer.media
+    Object.assign(remote, this.sfuMedia)
     return {
       state: this.status,
       conversationId: this.conversationId,

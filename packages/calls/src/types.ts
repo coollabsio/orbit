@@ -20,7 +20,10 @@ export type CallView = {
   conversation_id: string
   started_by: string
   started_at: number
+  /** `p2p`: a mesh; `sfu`: one connection to Orbit's SFU. */
   route: string
+  /** Grows each time the call moves to an SFU: devices reconnect to it. */
+  sfu_epoch: number
   participants: CallParticipant[]
   invites: CallInvite[]
 }
@@ -83,6 +86,11 @@ export interface CallApi {
   heartbeat(callId: string, participantId: string): Promise<void>
   signal(callId: string, body: { from: string; to: string; kind: CallSignalView['kind']; payload: string }): Promise<void>
   signals(callId: string, participantId: string, after?: string): Promise<CallSignalView[]>
+  /** A signal from this device to the SFU of its call. */
+  sfuSignal(callId: string, body: { from: string; kind: CallSignalView['kind']; payload: string }): Promise<void>
 }
+
+/** A camera layer the device wants of another participant, through the SFU. */
+export type LayerWish = 'h' | 'm' | 'l' | 'off'
 
 export type NoiseMode = 'off' | 'standard' | 'enhanced'

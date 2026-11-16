@@ -8,6 +8,7 @@ import {
   leaveChatCall,
   listChatCallSignals,
   listChatCalls,
+  sendChatCallSfuSignal,
   sendChatCallSignal,
   updateChatCallParticipant,
 } from '@orbit/api/generated/sdk.gen'
@@ -32,6 +33,9 @@ export function createCallApi(client: ApiClient, workspaceId: string): CallApi &
     },
     async signal(callId, body) {
       await sendChatCallSignal({ ...base, path: { workspace_id: workspaceId, call_id: callId }, body })
+    },
+    async sfuSignal(callId, body) {
+      await sendChatCallSfuSignal({ ...base, path: { workspace_id: workspaceId, call_id: callId }, body })
     },
     async signals(callId, participantId, after) {
       const { data } = await listChatCallSignals({ ...base, path: { workspace_id: workspaceId, call_id: callId }, query: { participant_id: participantId, after } })

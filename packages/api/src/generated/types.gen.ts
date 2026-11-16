@@ -853,17 +853,28 @@ export type CallRecord = {
      */
     participants: Array<CallParticipantRecord>;
     /**
-     * `p2p`: the devices send media to each other.
+     * `p2p`: the devices send media to each other. `sfu`: through Orbit's SFU.
      */
     route: string;
+    /**
+     * Grows each time the call moves to an SFU (or another one): devices reconnect when it changes.
+     */
+    sfu_epoch: number;
     started_at: number;
     started_by: string;
 };
 
+/**
+ * How the media of calls travels.
+ */
+export type CallRoute = 'p2p' | 'relay';
+
 export type CallSettingsBody = {
     camera_max_kbps?: number | null;
     enabled?: boolean | null;
+    max_people?: number | null;
     p2p_limit?: number | null;
+    route?: null | CallRoute;
     screen_max_fps?: number | null;
     /**
      * 720, 1080, 1440 or 2160.
@@ -890,6 +901,10 @@ export type CallSettingsView = {
      */
     locked: Array<string>;
     /**
+     * 2 to 100 devices in a call through the SFU.
+     */
+    max_people: number;
+    /**
      * 2 to 6 devices in a peer-to-peer call.
      */
     p2p_limit: number;
@@ -909,8 +924,16 @@ export type CallSettingsView = {
      * The UDP relay ports, as `first-last`.
      */
     relay_ports: string;
+    /**
+     * `p2p`, or `relay`: every call through Orbit's SFU.
+     */
+    route: CallRoute;
     screen_max_fps: number;
     screen_max_height: number;
+    /**
+     * The UDP port of the SFU (`ORBIT_CALLS_SFU_PORT`).
+     */
+    sfu_port: number;
     turn_mode: TurnMode;
     turn_port: number;
     /**
@@ -925,7 +948,7 @@ export type CallSettingsView = {
  */
 export type CallSignalRecord = {
     /**
-     * The participant that sent it.
+     * The participant that sent it, or `sfu` for Orbit's SFU.
      */
     from: string;
     /**
@@ -1020,6 +1043,22 @@ export type ChatCallJoinBody = {
 
 export type ChatCallLeaveBody = {
     participant_id: string;
+};
+
+export type ChatCallSfuBody = {
+    /**
+     * The caller's device.
+     */
+    from: string;
+    /**
+     * `description` or `candidate`.
+     */
+    kind: string;
+    /**
+     * JSON of an `RTCSessionDescriptionInit` (with `screen`, the stream id of a screen share) or an
+     * `RTCIceCandidateInit`; at most 64 KiB.
+     */
+    payload: string;
 };
 
 export type ChatCallSignalBody = {
@@ -20524,6 +20563,69 @@ export type ChatCallHeartbeatResponses = {
 };
 
 export type ChatCallHeartbeatResponse = ChatCallHeartbeatResponses[keyof ChatCallHeartbeatResponses];
+
+export type SendChatCallSfuSignalData = {
+    body: ChatCallSfuBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/sfu';
+};
+
+export type SendChatCallSfuSignalErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, chat_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SendChatCallSfuSignalError = SendChatCallSfuSignalErrors[keyof SendChatCallSfuSignalErrors];
+
+export type SendChatCallSfuSignalResponses = {
+    204: void;
+};
+
+export type SendChatCallSfuSignalResponse = SendChatCallSfuSignalResponses[keyof SendChatCallSfuSignalResponses];
 
 export type ListChatCallSignalsData = {
     body?: never;
