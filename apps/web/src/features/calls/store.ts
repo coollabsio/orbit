@@ -5,16 +5,12 @@ import { browserPlatform } from './adapter'
 import { readCallPrefs } from './prefs'
 import { startRing, stopRing } from './ringtone'
 
-/** A tab id, kept for the life of the tab: the server treats each tab as one device. */
-function deviceId(): string {
-  const key = 'orbit:call-device'
-  let id = window.sessionStorage.getItem(key)
-  if (!id) {
-    id = crypto.randomUUID()
-    window.sessionStorage.setItem(key, id)
-  }
-  return id
-}
+/**
+ * This page's device id. It lives in memory, not in `sessionStorage`: a duplicated tab copies `sessionStorage`, and two
+ * tabs with one id would be one participant. A reload is a new device, and the server makes a new participant for it.
+ */
+const pageDevice = crypto.randomUUID()
+const deviceId = () => pageDevice
 
 /** This page's calls: one store for the page, as a tab is in at most one call. */
 export const callStore = createCallStore({

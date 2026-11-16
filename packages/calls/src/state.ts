@@ -16,8 +16,15 @@ export function seedCalls(list: CallView[]): CallsState {
 /** The state after one live frame. A frame that changes nothing returns the same object. */
 export function reduceCalls(state: CallsState, wire: CallWire): CallsState {
   switch (wire.type) {
-    case 'call.updated':
-      return { ...state, calls: { ...state.calls, [wire.call.conversation_id]: wire.call } }
+    case 'call.updated': {
+      const calls = { ...state.calls, [wire.call.conversation_id]: wire.call }
+      // Nobody rings any more (answered, declined, timed out): the ring ends, even if its stop signal was lost.
+      if (state.ringing[wire.call.id] && !wire.call.invites.some((invite) => invite.state === 'ringing')) {
+        const { [wire.call.id]: _done, ...ringing } = state.ringing
+        return { calls, ringing }
+      }
+      return { ...state, calls }
+    }
     case 'call.ended': {
       const known = state.calls[wire.conversation_id]?.id === wire.call_id
       if (!known && !state.ringing[wire.call_id]) return state

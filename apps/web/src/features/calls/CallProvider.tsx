@@ -3,7 +3,7 @@ import { apiClient } from '@/api/client'
 import { useConnectionStatus } from '@/features/chat/api/liveStore'
 import { createCallApi } from '@orbit/calls/api'
 import { useCallPrefs } from './prefs'
-import { attachWorkspace, callActions, currentCall, handleReconnect, useCallStore } from './store'
+import { attachWorkspace, callActions, callStore, currentCall, handleReconnect, useCallStore } from './store'
 import { CallAudio } from './components/MediaVideo'
 import { CallView } from './components/CallView'
 import { RingCard } from './components/RingCard'
@@ -24,7 +24,7 @@ export function CallProvider({ workspaceId }: { workspaceId: string }) {
   useEffect(() => {
     const connected = status === 'connected'
     if (connected && wasConnected.current === false) {
-      void attachWorkspace(workspaceId, api, () => api.list())
+      void callStore.refresh()
       handleReconnect()
     }
     wasConnected.current = connected

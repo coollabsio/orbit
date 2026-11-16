@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Tip } from '@/components/common/Tip'
 import { Button } from '@/components/ui/button'
 import type { Conversation } from '@/features/chat/api/types'
+import { errorText } from '@orbit/calls/errors'
 import { joinCall, useCallStore } from '../store'
 import { LiveWave } from './LiveWave'
 
@@ -19,7 +20,7 @@ export function CallButtons({ conversation }: { conversation: Conversation }) {
   const start = (video: boolean) => {
     setBusy(true)
     joinCall(conversation.id, { video })
-      .catch((error: unknown) => toast.error(error instanceof Error && error.message ? error.message : 'The call could not start.'))
+      .catch((error: unknown) => toast.error(errorText(error, 'The call could not start.')))
       .finally(() => setBusy(false))
   }
   if (here) return null

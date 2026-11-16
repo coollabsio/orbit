@@ -1,6 +1,8 @@
 import { router } from 'expo-router'
 import { Alert, Pressable } from 'react-native'
 
+import { errorText } from '@orbit/calls/errors'
+
 import type { ConversationRecord } from '../data/orbit'
 import { useTheme } from '../theme'
 import { IconButton, Text } from '../ui'
@@ -16,7 +18,7 @@ export function CallButtons({ conversation }: { conversation: ConversationRecord
     callStore
       .joinCall(conversation.id, { video })
       .then(() => router.push('/call'))
-      .catch((error: unknown) => Alert.alert('The call could not start', error instanceof Error ? error.message : undefined))
+      .catch((error: unknown) => Alert.alert('The call could not start', errorText(error, 'Try again.')))
   }
   if (call && call.participants.length > 0) {
     return (

@@ -101,6 +101,8 @@ export class CallSession {
   private cursor: string | undefined
   private fetching: Promise<void> | null = null
   private fetchAgain = false
+  private cameraBusy = false
+  private screenBusy = false
   private levels: Record<string, SignalLevel> = {}
   private stats: Record<string, Sample> = {}
   private speakingUntil: Record<string, number> = {}
@@ -224,7 +226,17 @@ export class CallSession {
   }
 
   async setCamera(on: boolean): Promise<void> {
-    if (on === this.local.camera) return
+    // A second click while the camera opens or closes does nothing: no second capture.
+    if (on === this.local.camera || this.cameraBusy) return
+    this.cameraBusy = true
+    try {
+      await this.switchCamera(on)
+    } finally {
+      this.cameraBusy = false
+    }
+  }
+
+  private async switchCamera(on: boolean): Promise<void> {
     if (on) {
       this.camera = await this.platform.getCamera(this.limits)
       for (const peer of this.peers.values()) this.addCamera(peer)
@@ -242,8 +254,14 @@ export class CallSession {
   }
 
   async startScreen({ smooth }: { smooth: boolean }): Promise<void> {
-    if (this.local.screen || !this.platform.getScreen) return
-    const screen = await this.platform.getScreen(this.limits, smooth)
+    if (this.local.screen || this.screenBusy || !this.platform.getScreen) return
+    this.screenBusy = true
+    let screen: MediaStream
+    try {
+      screen = await this.platform.getScreen(this.limits, smooth)
+    } finally {
+      this.screenBusy = false
+    }
     for (const track of screen.getVideoTracks()) {
       track.contentHint = smooth ? 'motion' : 'detail'
       track.addEventListener?.('ended', () => void this.stopScreen())

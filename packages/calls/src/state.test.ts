@@ -82,3 +82,19 @@ describe('callRowText', () => {
     expect(callRowText({ ...base, ended_at: 10_000, participant_count: 1 }).text).toBe('Call · 1 min · 1 person')
   })
 })
+
+describe('rings and call updates', () => {
+  test('a call update where nobody rings any more ends the ring', () => {
+    let state = reduceCalls(emptyCalls, { type: 'call.ring', workspace_id: 'w', call: call('c1', 'dm'), from: 'u1' })
+    const answered = { ...call('c1', 'dm', ['u1', 'u2']), invites: [{ user_id: 'u2', state: 'joined' as const }] }
+    state = reduceCalls(state, { type: 'call.updated', call: answered })
+    expect(state.ringing.c1).toBeUndefined()
+  })
+
+  test('a call update while someone still rings keeps the ring', () => {
+    let state = reduceCalls(emptyCalls, { type: 'call.ring', workspace_id: 'w', call: call('c1', 'dm'), from: 'u1' })
+    const ringing = { ...call('c1', 'dm', ['u1']), invites: [{ user_id: 'u2', state: 'ringing' as const }] }
+    state = reduceCalls(state, { type: 'call.updated', call: ringing })
+    expect(state.ringing.c1).toBeDefined()
+  })
+})

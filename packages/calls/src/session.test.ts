@@ -192,3 +192,19 @@ describe('CallSession edge cases', () => {
     expect(calls.some((call) => call.method === 'signals')).toBe(true)
   })
 })
+
+describe('CallSession double clicks', () => {
+  test('two quick camera clicks open the camera once', async () => {
+    let cameras = 0
+    const { session } = harness([], {})
+    const platform = (session as unknown as { platform: { getCamera: () => Promise<MediaStream> } }).platform
+    const original = platform.getCamera
+    platform.getCamera = async () => {
+      cameras += 1
+      return original()
+    }
+    await session.join('conv', { video: false })
+    await Promise.all([session.setCamera(true), session.setCamera(true)])
+    expect(cameras).toBe(1)
+  })
+})

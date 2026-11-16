@@ -62,8 +62,11 @@ export function useLiveUpdates() {
         const frame = parseLiveFrame(raw)
         if (!frame) return
         cursor.read(frame)
-        // A new connection: a call reads the signals it missed while the socket was away.
-        if (frame.type === 'hello') callStore.handleReconnect()
+        // A new connection: the open calls are read again, and a call reads the signals it missed.
+        if (frame.type === 'hello') {
+          void callStore.refresh()
+          callStore.handleReconnect()
+        }
         if (frame.type === 'resync') invalidate(chatResyncKeys(workspaceId))
         const call = callWire(frame)
         if (call) callStore.handleWire(workspaceId, call)

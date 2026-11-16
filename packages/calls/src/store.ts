@@ -28,6 +28,8 @@ export type CallStoreOptions = {
   onRinging?: (ringing: boolean) => void
   /** Heartbeats and stats; off in tests. */
   timers?: boolean
+  /** A ring ends by itself after this, if its stop never comes (the server rings for 30 s). Default 35 s. */
+  ringMs?: number
 }
 
 export type CallStore = ReturnType<typeof createCallStore>
@@ -37,6 +39,7 @@ export function createCallStore(options: CallStoreOptions) {
   const listeners = new Set<() => void>()
   let stopSession: (() => void) | null = null
   let ringing = false
+  let lastList: (() => Promise<CallView[]>) | null = null
 
   function set(change: Partial<CallStoreState>) {
     state = { ...state, ...change }
@@ -78,6 +81,15 @@ export function createCallStore(options: CallStoreOptions) {
     }
   }
 
+  async function readCalls(workspaceId: string, list: () => Promise<CallView[]>) {
+    try {
+      const calls = await list()
+      if (state.workspaceId === workspaceId) set({ calls: { ...seedCalls(calls), ringing: state.calls.ringing } })
+    } catch (error) {
+      console.warn('[calls] open calls not read', error)
+    }
+  }
+
   return {
     get: () => state,
     subscribe(listener: () => void) {
@@ -91,12 +103,13 @@ export function createCallStore(options: CallStoreOptions) {
     async attachWorkspace(workspaceId: string, api: CallApi, list: () => Promise<CallView[]>) {
       if (state.workspaceId !== workspaceId) set({ workspaceId, api, calls: emptyCalls })
       else set({ api })
-      try {
-        const calls = await list()
-        if (state.workspaceId === workspaceId) set({ calls: { ...seedCalls(calls), ringing: state.calls.ringing } })
-      } catch (error) {
-        console.warn('[calls] open calls not read', error)
-      }
+      lastList = list
+      await readCalls(workspaceId, list)
+    },
+
+    /** Reads the open calls again (the live socket reconnected or missed events). */
+    async refresh() {
+      if (state.workspaceId && lastList) await readCalls(state.workspaceId, lastList)
     },
 
     /** A frame of the live socket of `workspaceId`: a chat call event or a `call` signal. */
@@ -106,6 +119,14 @@ export function createCallStore(options: CallStoreOptions) {
       if (workspaceId !== state.workspaceId) return
       const calls = reduceCalls(state.calls, wire)
       if (calls !== state.calls) set({ calls })
+      if (wire.type === 'call.ring') {
+        const callId = wire.call.id
+        setTimeout(() => {
+          if (!state.calls.ringing[callId]) return
+          const { [callId]: _expired, ...rest } = state.calls.ringing
+          set({ calls: { ...state.calls, ringing: rest } })
+        }, options.ringMs ?? 35_000)
+      }
       state.session?.onWire(wire)
     },
 

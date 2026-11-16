@@ -37,7 +37,7 @@ function harness() {
     getCamera: async () => new FakeStream([new FakeTrack('video')]) as unknown as MediaStream,
   }
   const rings: boolean[] = []
-  const store = createCallStore({ platform, deviceId: () => 'tab', noise: () => 'standard', onRinging: (on) => rings.push(on), timers: false })
+  const store = createCallStore({ platform, deviceId: () => 'tab', noise: () => 'standard', onRinging: (on) => rings.push(on), timers: false, ringMs: 50 })
   return { store, api, left, rings }
 }
 
@@ -86,6 +86,26 @@ describe('createCallStore', () => {
     await store.attachWorkspace('w1', api, async () => [view('c1', 'a', ['x'])])
     expect(Object.keys(store.get().calls.calls)).toEqual(['a'])
     await store.attachWorkspace('w2', api, async () => [])
+    expect(store.get().calls.calls).toEqual({})
+  })
+})
+
+describe('store upkeep', () => {
+  test('a ring that never hears its stop ends by itself', async () => {
+    const { store, api } = harness()
+    await store.attachWorkspace('w1', api, async () => [])
+    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c1', 'dm', ['x']), from: 'u2' })
+    expect(Object.keys(store.get().calls.ringing)).toEqual(['c1'])
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(store.get().calls.ringing).toEqual({})
+  })
+
+  test('refresh reads the open calls again', async () => {
+    const { store, api } = harness()
+    let open = [view('c1', 'a', ['x'])]
+    await store.attachWorkspace('w1', api, async () => open)
+    open = []
+    await store.refresh()
     expect(store.get().calls.calls).toEqual({})
   })
 })
