@@ -88,6 +88,10 @@ The variables of one group are set together. For example, `ORBIT_SMTP_HOST` need
 | `ORBIT_CALLS_TURN_PORT` | `3478` | The UDP port of the built-in TURN server. |
 | `ORBIT_CALLS_TURN_RELAY_PORTS` | `49160-49359` | The UDP ports of TURN relays. |
 | `ORBIT_CALLS_TURN_ALLOW_PRIVATE` | `false` | `true` lets TURN relay to private, loopback and link-local addresses: only for an instance on a LAN. |
+| `ORBIT_CALLS_ROUTE` | saved value (`p2p`) | `p2p` or `relay`: every call through Orbit's SFU. See [Calls](#calls). |
+| `ORBIT_CALLS_MAX_PEOPLE` | saved value (25) | 2 to 100: the devices in a call through the SFU. |
+| `ORBIT_CALLS_SFU` | `true` | `false` runs no SFU: calls stay peer to peer, up to `ORBIT_CALLS_P2P_LIMIT`. |
+| `ORBIT_CALLS_SFU_PORT` | `3479` | The UDP port of the SFU. |
 
 Orbit does not test the `ORBIT_S3_*` bucket at startup, as Admin does when it saves one. An unreachable bucket shows up as a move error on **Admin → Storage** and as failed backups. Orbit refuses to start when a workspace's own bucket overlaps the `ORBIT_S3_*` bucket.
 
@@ -460,7 +464,7 @@ Workspace owners and admins can connect their own bucket in **Settings → File 
 - When a workspace is deleted for good, its files in its own bucket stay there.
 ## Calls
 
-Orbit has voice and video calls with screen sharing in DMs, group DMs and channels. The devices of a call send their media to each other (peer to peer, up to `ORBIT_CALLS_P2P_LIMIT` devices). When two devices cannot reach each other directly (a strict NAT or firewall), the media goes through a TURN server. The root user sets calls in **Admin → Calls**; the variables in [Instance settings from environment variables](#instance-settings-from-environment-variables) replace those settings.
+Orbit has voice and video calls with screen sharing in DMs, group DMs and channels. In P2P mode (the default) the devices of a call send their media to each other, up to `ORBIT_CALLS_P2P_LIMIT` devices; a larger call moves to Orbit's SFU. In Relay mode every call goes through the SFU. When a device cannot reach the others or the SFU directly (a strict NAT or firewall), the media goes through a TURN server. The root user sets calls in **Admin → Calls**; the variables in [Instance settings from environment variables](#instance-settings-from-environment-variables) replace those settings.
 
 ### The built-in TURN server
 
@@ -482,9 +486,18 @@ Orbit runs its own TURN server when calls are on and TURN is `builtin`. It needs
 
 Networks that block UDP need TURN over TCP or TLS on port 443, which the built-in server does not offer. Run coturn (or another TURN server with a shared secret) and set **Admin → Calls → TURN** to External, or set `ORBIT_CALLS_TURN=external`, `ORBIT_CALLS_TURN_URLS` and `ORBIT_CALLS_TURN_SECRET`. In coturn, use `use-auth-secret` and `static-auth-secret` with the same secret.
 
+### The SFU (Relay mode and large calls)
+
+The SFU runs inside Orbit on one UDP port (`ORBIT_CALLS_SFU_PORT`, 3479). Each device sends its audio and video to it once, and it forwards them to the others. Cameras send three layers; the SFU sends each person the layer that their connection and the size of the tile carry, and no video for a tile that is not shown.
+
+- **Port and address:** open UDP 3479 to the internet. Devices reach the SFU at `ORBIT_CALLS_PUBLIC_IP` (as for TURN). Without an address, or when the port is in use, Orbit logs a warning and calls stay peer to peer. `ORBIT_CALLS_SFU=false` turns it off on purpose.
+- **Strict networks:** a device that cannot reach UDP 3479 goes through TURN, which may relay to the SFU port of its own address (and to no other port of it).
+- **Cluster:** a call runs on the SFU of one server. Other servers keep its devices' signals for that server. When that server stops, the next device that joins moves the call to its own server, and the devices reconnect.
+- **Encryption:** media is encrypted between each device and the SFU (DTLS-SRTP, in pure Rust). The SFU itself can read the media; end-to-end encryption is planned.
+
 ### Privacy
 
-In a peer-to-peer call, each device sees the IP addresses of the other devices. A later version adds a relay mode that sends all media through Orbit.
+In a peer-to-peer call, each device sees the IP addresses of the other devices. In Relay mode, devices only see the address of the Orbit server.
 
 ## Mail
 

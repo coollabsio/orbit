@@ -767,8 +767,10 @@ session, negotiation, quality, store, API), server `repositories/chat/calls.rs`,
 - Voice, video and screen share in DMs, group DMs and channels. DMs ring for 30 seconds (decline or no answer ends a
   1:1 call as "Missed call"); channels are drop-in with a live mark in the sidebar. One call per conversation, one
   device per user: a new device takes over.
-- Peer-to-peer mesh (up to the admin's limit, 2–6), with Orbit's built-in TURN server (UDP) or an external one.
-  Relay through an SFU is the next sub-project.
+- Peer-to-peer mesh (up to the admin's limit, 2–6), with Orbit's built-in TURN server (UDP) or an external one. A
+  larger call moves to Orbit's own SFU (`calls/sfu`, str0m with the pure-RustCrypto `crates/rtc-crypto`); Relay mode
+  sends every call there. Cameras send three simulcast layers; the SFU picks one per receiver from its bandwidth
+  estimate and the tile size (`packages/calls/src/wishes.ts`).
 - The web call lives in a panel at the bottom of the sidebar; it grows to show a screen share or the speaker's camera,
   with Pop out (Document Picture-in-Picture) and Expand (full-window view). The chat row of a call shows "started a
   call · Join", then "Call · n min · n people" or "Missed call".
