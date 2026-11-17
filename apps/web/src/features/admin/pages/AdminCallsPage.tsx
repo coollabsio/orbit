@@ -103,6 +103,11 @@ function CallSettings({ view }: { view: CallSettingsView }) {
                 <InfoTip text="Peer-to-peer: each device sends its audio and video to the others directly (through TURN when a direct path fails), and sees their IP addresses; a call larger than the peer-to-peer limit moves to Orbit's SFU. Relay: every call goes through Orbit's SFU, which hides IP addresses and needs one UDP port open." />
               </span>
               {lockNote('route')}
+              {view.enabled && !view.sfu_running ? (
+                <span role="alert" className="text-xs text-amber-600 dark:text-amber-400">
+                  The SFU does not run on this server, so every call stays peer to peer. It needs a public address and UDP port {view.sfu_port}; see the server log.
+                </span>
+              ) : null}
             </div>
             <Select items={ROUTES} value={view.route} disabled={locked('route') || save.isPending} onValueChange={(value) => change({ route: value as CallRoute }, value === 'relay' ? 'Calls go through the SFU' : 'Calls go peer to peer')}>
               <SelectTrigger aria-label="Media route" className="w-40"><SelectValue /></SelectTrigger>

@@ -8,7 +8,7 @@
 pub mod layers;
 mod peer;
 
-pub use self::peer::stream_id;
+pub use self::peer::{layer_goal, stream_id};
 
 /// The longest signal between a device and the SFU: the SFU's offers grow with the people in the call.
 pub const MAX_SFU_SIGNAL_BYTES: usize = 524_288;
@@ -16,6 +16,8 @@ pub const MAX_SFU_SIGNAL_BYTES: usize = 524_288;
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+
+use futures_util::FutureExt;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -91,15 +93,23 @@ impl Sfu {
             .unwrap_or_else(PoisonError::into_inner) = sfu;
     }
 
-    /// Binds `bind` and runs until `token` is cancelled. Devices reach it at `public`; `cap_kbps` is the camera
-    /// limit the clients' top layer uses. Messages for devices arrive on the returned receiver.
+    /// Binds `public` when this host has that address, else `bind` (behind NAT or in Docker), and runs until `token`
+    /// is cancelled. Bound to one address, replies leave from the address devices sent to, also on a host with more
+    /// than one. `cap_kbps` is the camera limit the clients' top layer uses. Messages for devices arrive on the
+    /// returned receiver.
     pub async fn start(
         bind: SocketAddr,
         public: SocketAddr,
         cap_kbps: u64,
         token: CancellationToken,
     ) -> std::io::Result<(Arc<Sfu>, mpsc::UnboundedReceiver<SfuOut>)> {
-        let socket = UdpSocket::bind(bind).await?;
+        let socket = match UdpSocket::bind(public).await {
+            Ok(socket) => socket,
+            Err(error) if error.kind() == std::io::ErrorKind::AddrNotAvailable => {
+                UdpSocket::bind(bind).await?
+            }
+            Err(error) => return Err(error),
+        };
         let certificate = orbit_rtc_crypto::certificate()
             .map_err(|error| std::io::Error::other(format!("SFU certificate: {error}")))?;
         let (commands, receiver) = mpsc::unbounded_channel();
@@ -170,6 +180,8 @@ const IDLE: Duration = Duration::from_millis(100);
 const BATCH: usize = 64;
 
 impl Engine {
+    /// Runs until `token` is cancelled or the `Sfu` is dropped. A panic in a step drops every connection (their
+    /// state may be broken) and the loop goes on: the devices see their link fail and connect again.
     async fn run(
         mut self,
         mut commands: mpsc::UnboundedReceiver<Command>,
@@ -178,44 +190,66 @@ impl Engine {
         let mut buf = vec![0u8; 2000];
         let mut wake = Instant::now() + IDLE;
         loop {
-            let sleep = tokio::time::sleep_until(wake.into());
-            let mut touched: HashSet<Id> = HashSet::new();
-            let mut all = false;
-            tokio::select! {
-                () = token.cancelled() => return,
-                command = commands.recv() => match command {
-                    Some(command) => {
-                        if let Some(call) = self.command(command) {
-                            touched.insert(call);
-                        } else {
-                            all = true;
-                        }
-                    }
-                    None => return,
-                },
-                received = self.socket.recv_from(&mut buf) => {
-                    if let Ok((size, source)) = received {
-                        touched.extend(self.receive(source, &buf[..size]));
-                        // More packets that wait: read them before the connections run.
-                        for _ in 0..BATCH {
-                            match self.socket.try_recv_from(&mut buf) {
-                                Ok((size, source)) => touched.extend(self.receive(source, &buf[..size])),
-                                Err(_) => break,
-                            }
-                        }
-                    }
-                }
-                () = sleep => all = true,
-            }
-            let now = Instant::now();
-            if all || now >= wake {
-                wake = self.pump(None, now);
-            } else {
-                for call in touched {
-                    wake = wake.min(self.pump(Some(call), now));
+            let step = AssertUnwindSafe(self.step(&mut commands, &token, &mut buf, wake));
+            match step.catch_unwind().await {
+                Ok(Some(next)) => wake = next,
+                Ok(None) => return,
+                Err(_) => {
+                    tracing::error!("the call SFU failed; its calls connect again");
+                    self.rooms.clear();
+                    wake = Instant::now() + IDLE;
                 }
             }
         }
+    }
+
+    /// Waits for a command, packets or the timer, and runs the connections they touch. Returns when to wake next;
+    /// `None` stops the SFU.
+    async fn step(
+        &mut self,
+        commands: &mut mpsc::UnboundedReceiver<Command>,
+        token: &CancellationToken,
+        buf: &mut [u8],
+        wake: Instant,
+    ) -> Option<Instant> {
+        let sleep = tokio::time::sleep_until(wake.into());
+        let mut touched: HashSet<Id> = HashSet::new();
+        let mut all = false;
+        tokio::select! {
+            () = token.cancelled() => return None,
+            command = commands.recv() => match command {
+                Some(command) => {
+                    if let Some(call) = self.command(command) {
+                        touched.insert(call);
+                    } else {
+                        all = true;
+                    }
+                }
+                None => return None,
+            },
+            received = self.socket.recv_from(buf) => {
+                if let Ok((size, source)) = received {
+                    touched.extend(self.receive(source, &buf[..size]));
+                    // More packets that wait: read them before the connections run.
+                    for _ in 0..BATCH {
+                        match self.socket.try_recv_from(buf) {
+                            Ok((size, source)) => touched.extend(self.receive(source, &buf[..size])),
+                            Err(_) => break,
+                        }
+                    }
+                }
+            }
+            () = sleep => all = true,
+        }
+        let now = Instant::now();
+        if all || now >= wake {
+            return Some(self.pump(None, now));
+        }
+        let mut next = wake;
+        for call in touched {
+            next = next.min(self.pump(Some(call), now));
+        }
+        Some(next)
     }
 
     /// Runs a command; returns the call it touched (`None`: look at every call).

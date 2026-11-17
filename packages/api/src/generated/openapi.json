@@ -69383,6 +69383,7 @@
           "route",
           "max_people",
           "sfu_port",
+          "sfu_running",
           "turn_mode",
           "turn_urls",
           "turn_secret_set",
@@ -69470,6 +69471,10 @@
             "format": "int32",
             "description": "The UDP port of the SFU (`ORBIT_CALLS_SFU_PORT`).",
             "minimum": 0
+          },
+          "sfu_running": {
+            "type": "boolean",
+            "description": "Orbit's SFU runs on this server. Without it every call stays peer to peer, whatever the route."
           },
           "turn_mode": {
             "$ref": "#/components/schemas/TurnMode"

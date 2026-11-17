@@ -70,6 +70,9 @@ function harness(stored: CallSignalView[] = [], options: { cameraFails?: boolean
       if (options.cameraFails) throw new Error('NotAllowedError')
       return new FakeStream([new FakeTrack('video')]) as unknown as MediaStream
     },
+    async getScreen() {
+      return new FakeStream([new FakeTrack('video')]) as unknown as MediaStream
+    },
   }
   const session = new CallSession(platform, api, { deviceId: 'tab-1', noise: 'standard', timers: false })
   return { session, calls, peers, mic }
@@ -288,6 +291,18 @@ describe('CallSession on the SFU', () => {
     ]
     await (session as unknown as { sample(): Promise<void> }).sample()
     expect(session.snapshot().speaking).toEqual(['p-zed'])
+  })
+
+  test('a smooth screen share stays smooth when the call moves to the SFU', async () => {
+    const { session, peers } = harness()
+    await session.join('conv', { video: false })
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed']) })
+    await settle()
+    await session.startScreen({ smooth: true })
+    session.onWire({ type: 'call.updated', call: view(['p-me', 'p-zed', 'p-amy'], 'sfu', 1) })
+    await settle(40)
+    const screen = peers[1]!.senders.find((sender) => sender.track?.kind === 'video')
+    expect(screen?.parameters.degradationPreference).toBe('maintain-framerate')
   })
 
   test('a new SFU epoch reconnects', async () => {

@@ -30,6 +30,8 @@ pub(crate) struct CallSettingsView {
     max_people: u8,
     /// The UDP port of the SFU (`ORBIT_CALLS_SFU_PORT`).
     sfu_port: u16,
+    /// Orbit's SFU runs on this server. Without it every call stays peer to peer, whatever the route.
+    sfu_running: bool,
     turn_mode: TurnMode,
     turn_urls: Vec<String>,
     /// An external TURN secret is saved; it is never sent back.
@@ -234,6 +236,7 @@ async fn view(
         route: calls.route,
         max_people: calls.max_people,
         sfu_port: calls.sfu_port,
+        sfu_running: crate::calls::sfu::Sfu::of(database).is_some(),
         turn_mode: calls.turn_mode,
         turn_urls: calls.turn_urls.clone(),
         turn_secret_set: calls.turn_secret.is_some(),

@@ -281,7 +281,7 @@ export class CallSession {
     }
     for (const track of screen.getAudioTracks()) track.contentHint = 'music'
     this.screen = screen
-    for (const peer of this.peers.values()) this.addScreen(peer, smooth)
+    for (const peer of this.peers.values()) this.addScreen(peer)
     this.local.screen = true
     this.emit()
     await this.patch({ screen: true })
@@ -424,7 +424,7 @@ export class CallSession {
       this.prefer(pc, sender, 'audio', ['audio/red', 'audio/opus'])
     }
     if (this.camera) this.addCamera(peer)
-    if (this.screen) this.addScreen(peer, false)
+    if (this.screen) this.addScreen(peer)
     return peer
   }
 
@@ -448,9 +448,11 @@ export class CallSession {
     peer.camera = peer.pc.addTrack(track, this.mic ?? this.camera!)
   }
 
-  private addScreen(peer: Peer, smooth: boolean) {
+  private addScreen(peer: Peer) {
     const screen = this.screen
     if (!screen) return
+    // The share's choice (smooth motion or sharp text) lives on its track, so a new connection (the SFU) keeps it.
+    const smooth = screen.getVideoTracks()[0]?.contentHint === 'motion'
     for (const track of screen.getTracks()) {
       const sender = peer.pc.addTrack(track, screen)
       peer.screen.push(sender)

@@ -388,3 +388,119 @@ async fn when_both_offer_at_once_the_sfu_keeps_its_offer_and_the_device_gives_wa
     );
     assert!(ok, "after the glare the first device hears the second");
 }
+
+#[test]
+fn a_receiver_gets_the_best_lower_layer_while_the_wanted_one_does_not_come() {
+    use orbit_server::calls::sfu::layer_goal;
+    use str0m::media::Rid;
+    let now = Instant::now();
+    let fresh = Some(now - Duration::from_millis(100));
+    let stale = Some(now - Duration::from_secs(5));
+    // High comes: high.
+    assert_eq!(
+        layer_goal(&[fresh, fresh, fresh], Rid::from("h"), now),
+        Rid::from("h")
+    );
+    // The sender stopped high (short of bandwidth): medium.
+    assert_eq!(
+        layer_goal(&[fresh, fresh, stale], Rid::from("h"), now),
+        Rid::from("m")
+    );
+    assert_eq!(
+        layer_goal(&[fresh, None, None], Rid::from("h"), now),
+        Rid::from("l")
+    );
+    // Never a higher layer than wished.
+    assert_eq!(
+        layer_goal(&[stale, fresh, fresh], Rid::from("l"), now),
+        Rid::from("l")
+    );
+    // Nothing comes yet: wait for the wish.
+    assert_eq!(
+        layer_goal(&[None, None, None], Rid::from("m"), now),
+        Rid::from("m")
+    );
+}
+
+#[tokio::test]
+async fn the_sfu_binds_its_public_address_when_the_host_has_it() {
+    let port = free_port();
+    let token = CancellationToken::new();
+    let any: SocketAddr = format!("0.0.0.0:{port}").parse().unwrap();
+    let public: SocketAddr = format!("127.0.0.1:{port}").parse().unwrap();
+    let _sfu = Sfu::start(any, public, 2500, token.clone()).await.unwrap();
+    // Bound to 127.0.0.1 alone, another loopback address keeps the port free.
+    assert!(UdpSocket::bind(format!("127.0.0.2:{port}")).is_ok());
+    token.cancel();
+    // An address this host does not have (behind NAT): it binds every address instead.
+    let port = free_port();
+    let token = CancellationToken::new();
+    let any: SocketAddr = format!("0.0.0.0:{port}").parse().unwrap();
+    let outside: SocketAddr = format!("192.0.2.1:{port}").parse().unwrap();
+    let _sfu = Sfu::start(any, outside, 2500, token.clone()).await.unwrap();
+    assert!(UdpSocket::bind(format!("127.0.0.2:{port}")).is_err());
+    token.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_device_sends_at_most_two_tracks_of_a_kind() {
+    let address: SocketAddr = format!("127.0.0.1:{}", free_port()).parse().unwrap();
+    let token = CancellationToken::new();
+    let (sfu, mut out) = Sfu::start(address, address, 2500, token.clone())
+        .await
+        .unwrap();
+    let call = Id::new_v7();
+    let mut clients = HashMap::new();
+    // The sender's offer has its microphone and three more audio tracks.
+    let (mut sender, _) = Client::new();
+    let mut change = sender.rtc.sdp_api();
+    for _ in 0..4 {
+        change.add_media(MediaKind::Audio, Direction::SendOnly, None, None, None);
+    }
+    let (offer, pending) = change.apply().unwrap();
+    sender.pending = Some(pending);
+    let sender_id = sender.id;
+    sfu.signal(
+        call,
+        sender_id,
+        "description",
+        serde_json::json!({ "type": "offer", "sdp": offer.to_sdp_string() }).to_string(),
+    );
+    clients.insert(sender_id, sender);
+    let (viewer, offer) = Client::new();
+    let viewer_id = viewer.id;
+    sfu.signal(call, viewer_id, "description", offer);
+    clients.insert(viewer_id, viewer);
+    let mut seen = Vec::new();
+    let stream = format!("a=msid:{sender_id} ");
+    let offered = |seen: &[(Id, String)]| {
+        seen.iter()
+            .filter(|(to, payload)| *to == viewer_id && payload.contains("\"type\":\"offer\""))
+            .map(|(_, payload)| payload.matches(&stream).count())
+            .max()
+            .unwrap_or(0)
+    };
+    run_until(
+        &sfu,
+        &mut out,
+        call,
+        &mut clients,
+        &mut seen,
+        |_| {},
+        |_, seen| offered(seen) >= 2,
+    )
+    .await;
+    // Time for any more track to be offered.
+    run_until(
+        &sfu,
+        &mut out,
+        call,
+        &mut clients,
+        &mut seen,
+        |_| {},
+        |_, _| false,
+    )
+    .await;
+    token.cancel();
+    assert_eq!(offered(&seen), 2, "{seen:?}");
+}

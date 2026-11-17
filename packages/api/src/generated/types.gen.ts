@@ -934,6 +934,10 @@ export type CallSettingsView = {
      * The UDP port of the SFU (`ORBIT_CALLS_SFU_PORT`).
      */
     sfu_port: number;
+    /**
+     * Orbit's SFU runs on this server. Without it every call stays peer to peer, whatever the route.
+     */
+    sfu_running: boolean;
     turn_mode: TurnMode;
     turn_port: number;
     /**

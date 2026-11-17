@@ -12,8 +12,10 @@ use str0m::{Event, IceConnectionState, Output, Rtc};
 
 use super::layers::{self, Layer};
 
-/// A device's tracks are at most this many (microphone, camera, screen video and audio, with room to spare).
-const MAX_TRACKS_IN: usize = 8;
+/// A device sends at most this many tracks of each kind: microphone and screen audio, camera and screen video.
+const MAX_TRACKS_PER_KIND: usize = 2;
+/// A camera layer with no packets for this long counts as gone: the receiver gets the best lower layer that comes.
+const LAYER_GONE_AFTER: Duration = Duration::from_millis(1500);
 /// A connection that never connects, or stays disconnected this long, closes.
 const DEAD_AFTER: Duration = Duration::from_secs(30);
 /// At most one keyframe request a second for each layer of a track.
@@ -52,6 +54,8 @@ pub(super) struct TrackOut {
     /// Added to the RTP time after a layer switch, so the receiver sees one timeline.
     offset: i64,
     last_time: Option<MediaTime>,
+    /// When a packet of each layer (low, medium, high) last came.
+    seen: [Option<Instant>; 3],
 }
 
 impl TrackOut {
@@ -88,6 +92,8 @@ pub(super) struct Peer {
     /// The stream id of the device's screen share (its descriptions say which).
     screen_stream: Option<String>,
     pub tracks_in: Vec<TrackIn>,
+    /// Tracks the device stopped sending; one may send again on the same transceiver.
+    paused: Vec<TrackIn>,
     pub tracks_out: Vec<TrackOut>,
     /// The layer it wants of each other device's camera; Low until it says.
     wants: HashMap<Id, Layer>,
@@ -116,6 +122,23 @@ struct Wishes {
     want: HashMap<Id, Layer>,
 }
 
+/// The camera layers' rids, lowest first.
+const LAYERS: [&str; 3] = ["l", "m", "h"];
+
+fn layer_index(rid: Rid) -> Option<usize> {
+    LAYERS.iter().position(|layer| Rid::from(*layer) == rid)
+}
+
+/// The layer to forward for the wish `target`: it, or the best lower one that comes (a sender short of bandwidth
+/// stops its top layers). When none comes, `target` (wait for it).
+pub fn layer_goal(seen: &[Option<Instant>; 3], target: Rid, now: Instant) -> Rid {
+    let wanted = layer_index(target).unwrap_or(0);
+    (0..=wanted)
+        .rev()
+        .find(|index| seen[*index].is_some_and(|at| now.duration_since(at) < LAYER_GONE_AFTER))
+        .map_or(target, |index| Rid::from(LAYERS[index]))
+}
+
 /// The stream a receiver sees another device's track in: the device's id, with `.screen` for its screen share. (A
 /// `:` would not survive: SDP stream ids are tokens.)
 #[must_use]
@@ -135,6 +158,7 @@ impl Peer {
             pending: None,
             screen_stream: None,
             tracks_in: Vec::new(),
+            paused: Vec::new(),
             tracks_out: Vec::new(),
             wants: HashMap::new(),
             estimate_kbps: 300,
@@ -238,28 +262,27 @@ impl Peer {
                         (state == IceConnectionState::Disconnected).then(Instant::now);
                 }
                 Event::MediaAdded(added) if added.direction.is_receiving() => {
-                    if self.tracks_in.len() >= MAX_TRACKS_IN {
-                        continue;
-                    }
-                    let screen = self.screen_stream.as_deref().is_some_and(|screen| {
-                        self.rtc
-                            .media(added.mid)
-                            .is_some_and(|media| media.stream_id() == screen)
-                    });
-                    let track = TrackIn {
-                        mid: added.mid,
-                        kind: added.kind,
-                        screen,
-                        simulcast: added.simulcast.is_some(),
-                    };
-                    self.tracks_in.push(track.clone());
-                    propagate.push(Propagate::TrackOpen(track));
+                    self.track_in(added.mid, added.kind, added.simulcast.is_some(), propagate);
                 }
-                Event::MediaChanged(changed) if !changed.direction.is_receiving() => {
+                Event::MediaChanged(changed) if changed.direction.is_receiving() => {
+                    // A stopped track sends again on its old transceiver.
+                    if let Some(index) = self
+                        .paused
+                        .iter()
+                        .position(|track| track.mid == changed.mid)
+                    {
+                        let track = self.paused.swap_remove(index);
+                        self.track_in(track.mid, track.kind, track.simulcast, propagate);
+                    }
+                }
+                Event::MediaChanged(changed) => {
                     // The device stopped sending this track (camera off, share ended): the others stop it too.
-                    let before = self.tracks_in.len();
-                    self.tracks_in.retain(|track| track.mid != changed.mid);
-                    if self.tracks_in.len() != before {
+                    if let Some(index) = self
+                        .tracks_in
+                        .iter()
+                        .position(|track| track.mid == changed.mid)
+                    {
+                        self.paused.push(self.tracks_in.remove(index));
                         propagate.push(Propagate::TrackClose(changed.mid));
                     }
                 }
@@ -278,7 +301,7 @@ impl Peer {
                         propagate.push(Propagate::Keyframe {
                             origin: track.origin,
                             mid: track.origin_mid,
-                            rid: track.target.or(track.current),
+                            rid: track.current.or(track.target),
                             kind: request.kind,
                         });
                     }
@@ -303,6 +326,37 @@ impl Peer {
                 _ => {}
             }
         }
+    }
+
+    /// A track the device sends: the others get it, unless the device already sends as many of its kind.
+    fn track_in(
+        &mut self,
+        mid: Mid,
+        kind: MediaKind,
+        simulcast: bool,
+        propagate: &mut Vec<Propagate>,
+    ) {
+        let same_kind = self
+            .tracks_in
+            .iter()
+            .filter(|track| track.kind == kind)
+            .count();
+        if same_kind >= MAX_TRACKS_PER_KIND || self.tracks_in.iter().any(|track| track.mid == mid) {
+            return;
+        }
+        let screen = self.screen_stream.as_deref().is_some_and(|screen| {
+            self.rtc
+                .media(mid)
+                .is_some_and(|media| media.stream_id() == screen)
+        });
+        let track = TrackIn {
+            mid,
+            kind,
+            screen,
+            simulcast,
+        };
+        self.tracks_in.push(track.clone());
+        propagate.push(Propagate::TrackOpen(track));
     }
 
     /// Asks this device for a keyframe of its track `mid` (layer `rid`), at most once a second for each layer.
@@ -339,6 +393,7 @@ impl Peer {
             target: first,
             offset: 0,
             last_time: None,
+            seen: [None; 3],
         });
         if track.kind == MediaKind::Video {
             propagate.push(Propagate::Keyframe {
@@ -443,20 +498,22 @@ impl Peer {
         }
         let mut time = data.time;
         if track.simulcast {
-            track.target?;
+            let target = track.target?;
+            let now = Instant::now();
+            if let Some(index) = data.rid.and_then(layer_index) {
+                track.seen[index] = Some(now);
+            }
+            let goal = Some(layer_goal(&track.seen, target, now));
             // A layer switch waits for a keyframe of the new layer; until then the old one goes on.
-            if data.rid == track.target && track.current != track.target {
+            if data.rid == goal && track.current != goal {
                 if !data.is_keyframe() {
-                    return track
-                        .current
-                        .is_none()
-                        .then_some((track.origin_mid, track.target));
+                    return Some((track.origin_mid, goal));
                 }
                 if let Some(last) = track.last_time {
                     let next = last.numer() as i64 + 3000;
                     track.offset = next - data.time.numer() as i64;
                 }
-                track.current = track.target;
+                track.current = goal;
             }
             if track.current.is_none() || data.rid != track.current {
                 return None;
