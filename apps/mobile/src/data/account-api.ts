@@ -237,6 +237,11 @@ export async function registerVoipDevice(client: OrbitClient, body: { token: str
   return (await client.post<{ 200: ApnsDevice }, unknown, true>({ url: '/api/v1/push/voip', body, headers: { 'Content-Type': 'application/json' }, throwOnError: true })).data
 }
 
+/** Removes this iPhone's VoIP token (sign-out): calls stop ringing it. */
+export async function removeVoipDevice(client: OrbitClient, id: string): Promise<void> {
+  await client.delete({ url: '/api/v1/push/voip/{id}', path: { id }, throwOnError: true })
+}
+
 /** The user's iOS devices. A server without the route has none. */
 export async function apnsDevices(client: OrbitClient): Promise<ApnsDevice[]> {
   try {

@@ -7,7 +7,7 @@ import { useOrbit } from '../orbit-context'
 import { CallBar } from './CallBar'
 import { RingOverlay } from './RingOverlay'
 import { callKitControl, callStore, useCallStore } from './store'
-import { registerVoipDevice } from '../data/account-api'
+import { registerVoipDevice, removeVoipDevice } from '../data/account-api'
 import { apnsEnvironment, deviceLabel } from '../push'
 
 /** The calls of the open workspace: the call bar over every screen and the ring of an incoming call. */
@@ -27,13 +27,13 @@ export function CallLayer({ children }: { children: ReactNode }) {
       decline: (workspace, callId) => createCallApi(client, workspace).decline(callId),
       registerToken: async (token) => {
         try {
-          await registerVoipDevice(client, { token, environment: await apnsEnvironment(), label: deviceLabel() })
-          return true
+          return (await registerVoipDevice(client, { token, environment: await apnsEnvironment(), label: deviceLabel() })).id
         } catch (error) {
           console.warn('[callkit] VoIP token not registered', error)
-          return false
+          return null
         }
       },
+      removeDevice: (id) => removeVoipDevice(client, id),
     })
   }, [client, workspaceId])
   useEffect(() => () => callKitControl?.setContext(null), [client])

@@ -169,6 +169,11 @@ export function createCallStore(options: CallStoreOptions) {
       await decline(callId).catch((error) => console.warn('[calls] decline failed', error))
     },
 
+    /** Whether a ring rings here may have changed (an iPhone's system call screen rang, or did not): look again. */
+    recheckRings() {
+      set({ calls: { ...state.calls, ringing: { ...state.calls.ringing } } })
+    },
+
     setExpanded(expanded: boolean) {
       set({ expanded })
     },

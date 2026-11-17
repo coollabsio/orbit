@@ -4,6 +4,7 @@ import { createCallStore, type CallStoreState } from '@orbit/calls/store'
 import { callKit } from '../../modules/orbit-callkit'
 import { nativePlatform } from './adapter'
 import { createCallKit, type CallKitControl } from './callkit'
+import { beforeSignOut } from '../sign-out'
 
 /** One id for this run of the app: the server treats it as one device, and a new run takes over its call. */
 const deviceId = `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -22,9 +23,12 @@ export const callStore = createCallStore({
 /** CallKit and VoIP pushes, on an iPhone build that has them. */
 export const callKitControl: CallKitControl | null = callKit ? createCallKit(callKit, callStore) : null
 
+// Before sign-out the server forgets this phone's VoIP token.
+if (callKitControl) beforeSignOut(() => callKitControl.signOut())
+
 /** A ring shows in the app unless the system call screen rings for it on this iPhone. */
-export function ringsInApp(ring: { system: boolean }): boolean {
-  return !(ring.system && callKitControl?.registered())
+export function ringsInApp(ring: { system: boolean; call: { id: string } }): boolean {
+  return callKitControl?.ringsInApp(ring) ?? true
 }
 
 // The phone's call audio route (earpiece, speaker, Bluetooth) and the proximity sensor follow the call. With CallKit,

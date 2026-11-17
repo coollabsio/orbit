@@ -51,13 +51,14 @@ function harness({ open = [] as CallView[], joinFails = false } = {}) {
     getCamera: async () => new FakeStream([new FakeTrack('video')]) as unknown as MediaStream,
   }
   const store = createCallStore({ platform, deviceId: () => 'app', noise: () => 'standard', timers: false })
-  const control = createCallKit(native, store)
+  const control = createCallKit(native, store, { ringGraceMs: 30 })
   const selected: string[] = []
   const context: CallKitContext = {
     workspaceId: 'w1',
     selectWorkspace: (id) => void selected.push(id),
     decline: async (workspaceId, callId) => void calls.push(`decline ${workspaceId} ${callId}`),
-    registerToken: async () => true,
+    registerToken: async () => 'device-1',
+    removeDevice: async (id) => void calls.push(`remove ${id}`),
   }
   return { store, control, calls, selected, context, emit: (event: CallKitEvent) => listener(event), attach: () => store.attachWorkspace('w1', api, async () => open) }
 }
@@ -161,9 +162,37 @@ describe('CallKit', () => {
     const tokens: string[] = []
     emit({ type: 'token', token: 'ab12' })
     expect(control.registered()).toBe(false)
-    control.setContext({ ...context, registerToken: async (token) => tokens.push(token) > 0 })
+    control.setContext({ ...context, registerToken: async (token) => (tokens.push(token) > 0 ? 'device-1' : null) })
     await settle()
     expect(tokens).toEqual(['ab12'])
     expect(control.registered()).toBe(true)
+  })
+
+  test('a pushed ring stays quiet in the app while the call screen rings, and rings in the app if it never comes', async () => {
+    const { control, context, emit } = harness()
+    control.setContext(context)
+    emit({ type: 'token', token: 'ab12' })
+    await settle()
+    const shown = { system: true, call: { id: 'c1' } }
+    const missing = { system: true, call: { id: 'c2' } }
+    emit({ type: 'ring', callId: 'c1' })
+    expect(control.ringsInApp(shown)).toBe(false)
+    expect(control.ringsInApp(missing)).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(control.ringsInApp(shown)).toBe(false)
+    // Apple never showed it here (it refused this phone's push): the app rings.
+    expect(control.ringsInApp(missing)).toBe(true)
+    // A ring the server did not push rings in the app at once.
+    expect(control.ringsInApp({ system: false, call: { id: 'c3' } })).toBe(true)
+  })
+
+  test('sign-out removes the VoIP device from the server', async () => {
+    const { control, calls, context, emit } = harness()
+    control.setContext(context)
+    emit({ type: 'token', token: 'ab12' })
+    await settle()
+    await control.signOut()
+    expect(calls).toContain('remove device-1')
+    expect(control.registered()).toBe(false)
   })
 })

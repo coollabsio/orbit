@@ -11,16 +11,25 @@ export type CallKitContext = {
   /** Shows another workspace (a call rang in it). */
   selectWorkspace(workspaceId: string): void
   decline(workspaceId: string, callId: string): Promise<void>
-  /** Registers the VoIP token with the server; false when it cannot ring this phone (no APNs key). */
-  registerToken(token: string): Promise<boolean>
+  /** Registers the VoIP token with the server: its device id, or null when it cannot ring this phone (no APNs key). */
+  registerToken(token: string): Promise<string | null>
+  /** Removes that device from the server. */
+  removeDevice(id: string): Promise<void>
 }
 
-type Store = Pick<CallStore, 'get' | 'subscribe' | 'answerCall' | 'declineRing' | 'leaveCall' | 'toggleMute'>
+type Store = Pick<CallStore, 'get' | 'subscribe' | 'answerCall' | 'declineRing' | 'leaveCall' | 'toggleMute' | 'recheckRings'>
 
 export type CallKitControl = {
-  /** Calls ring this iPhone through CallKit: the in-app ring stays quiet for rings the server says it pushed. */
+  /** Calls ring this iPhone through CallKit. */
   registered(): boolean
+  /**
+   * Whether the app rings for `ring` itself. Not while the system call screen rings for it here; and when the server
+   * pushed it but no call screen came within a few seconds (Apple refused this phone's push), the app rings after all.
+   */
+  ringsInApp(ring: { system: boolean; call: { id: string } }): boolean
   setContext(context: CallKitContext | null): void
+  /** Before sign-out: the server forgets this phone's VoIP token, so calls of that account stop ringing it. */
+  signOut(): Promise<void>
   stop(): void
 }
 
@@ -28,9 +37,14 @@ export type CallKitControl = {
  * Keeps CallKit and the call store the same. CallKit's actions (answer, hang up, mute, hold) become store actions, and
  * every call the store joins becomes a CallKit call, so its audio goes on in the background and a phone call holds it.
  */
-export function createCallKit(native: CallKitNative, store: Store): CallKitControl {
+/** How long the app waits for the system call screen of a ring the server pushed before it rings itself. */
+const RING_GRACE_MS = 4_000
+
+export function createCallKit(native: CallKitNative, store: Store, { ringGraceMs = RING_GRACE_MS } = {}): CallKitControl {
   let context: CallKitContext | null = null
   let registered = false
+  /** This phone's VoIP device on the server. */
+  let deviceId: string | null = null
   let token: string | null = null
   /** Events that need a signed-in app, kept until there is one. */
   let waiting: CallKitEvent[] = []
@@ -50,10 +64,14 @@ export function createCallKit(native: CallKitNative, store: Store): CallKitContr
   const endedThere = new Set<string>()
   /** The microphone was muted for a hold, and comes back after it. */
   let mutedForHold = false
+  /** Rings the system call screen showed here, and when the app first heard of the others. */
+  const rangHere = new Set<string>()
+  const heard = new Map<string, number>()
 
   const register = async () => {
     if (!context || !token) return
-    registered = await context.registerToken(token).catch(() => false)
+    deviceId = await context.registerToken(token).catch(() => null)
+    registered = deviceId !== null
   }
 
   const answer = () => {
@@ -104,6 +122,10 @@ export function createCallKit(native: CallKitNative, store: Store): CallKitContr
     if (event.type === 'token') {
       token = event.token
       void register()
+      return
+    }
+    if (event.type === 'ring') {
+      rangHere.add(event.callId)
       return
     }
     if (event.type === 'audio') return
@@ -178,6 +200,19 @@ export function createCallKit(native: CallKitNative, store: Store): CallKitContr
 
   return {
     registered: () => registered,
+    ringsInApp(ring) {
+      if (!ring.system || !registered) return true
+      const id = ring.call.id
+      if (rangHere.has(id)) return false
+      const now = Date.now()
+      const since = heard.get(id)
+      if (since === undefined) {
+        heard.set(id, now)
+        setTimeout(() => store.recheckRings(), ringGraceMs + 10)
+        return false
+      }
+      return now - since >= ringGraceMs
+    },
     setContext(next) {
       const signedIn = context !== null
       context = next
@@ -190,6 +225,12 @@ export function createCallKit(native: CallKitNative, store: Store): CallKitContr
       waiting = []
       for (const event of events) handle(event)
       answer()
+    },
+    async signOut() {
+      const id = deviceId
+      deviceId = null
+      registered = false
+      if (id && context) await context.removeDevice(id)
     },
     stop() {
       stopListening()

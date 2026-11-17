@@ -12,6 +12,7 @@ export type RingPayload = {
 
 export type CallKitEvent =
   | { type: 'token'; token: string }
+  | { type: 'ring'; callId: string }
   | { type: 'answer'; callId: string; payload: RingPayload }
   | { type: 'end'; callId: string; payload?: RingPayload }
   | { type: 'mute'; callId: string; muted: boolean }
@@ -39,7 +40,7 @@ type Native = {
   endCall(callId: string): Promise<void>
 }
 
-const NAMES = ['token', 'answer', 'end', 'mute', 'hold', 'audio', 'reset'] as const
+const NAMES = ['token', 'ring', 'answer', 'end', 'mute', 'hold', 'audio', 'reset'] as const
 
 function wrap(native: Native): CallKitNative {
   const quiet = (promise: Promise<void>) => void promise.catch((error: unknown) => console.warn('[callkit]', error))

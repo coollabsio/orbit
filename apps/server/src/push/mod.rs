@@ -221,6 +221,21 @@ pub struct CallPush {
     pub video: bool,
     /// When the ring stops by itself (milliseconds).
     pub ring_until: i64,
+    /// Why an end stopped the ring (the phone's Recents show it); absent on a ring.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<RingEnd>,
+}
+
+/// Why a ring stopped for a user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RingEnd {
+    /// They joined on another device.
+    Answered,
+    /// They declined on another device.
+    Declined,
+    /// The caller left, or the call ended.
+    Ended,
 }
 
 /// A ring to one user, decided ([`PushService::plan_ring`]) and not sent yet.
@@ -1009,7 +1024,7 @@ impl PushService {
     ) -> Result<(), sqlx::Error> {
         let Some(row) = sqlx::query(
             "SELECT calls.conversation_id, calls.started_at, COALESCE(invites.voip_rang, 0) AS voip_rang, \
-             COALESCE(invites.web_rang, 0) AS web_rang FROM calls \
+             COALESCE(invites.web_rang, 0) AS web_rang, invites.state FROM calls \
              LEFT JOIN call_invites AS invites ON invites.call_id = calls.id AND invites.user_id = $2 \
              WHERE calls.id = $1",
         )
@@ -1032,6 +1047,11 @@ impl PushService {
         } else {
             Vec::new()
         };
+        let reason = match row.get::<Option<String>, _>("state").as_deref() {
+            Some("joined") => RingEnd::Answered,
+            Some("declined") => RingEnd::Declined,
+            _ => RingEnd::Ended,
+        };
         let push = CallPush {
             kind: CallPushKind::End,
             call_id,
@@ -1041,6 +1061,7 @@ impl PushService {
             title: String::new(),
             video: false,
             ring_until,
+            reason: Some(reason),
         };
         self.send_call(user_id, phones, &push, row.get::<i64, _>("web_rang") == 1)
             .await
@@ -1142,6 +1163,7 @@ impl PushService {
                         title: short(&title, TITLE_CHARS),
                         video,
                         ring_until,
+                        reason: None,
                     },
                 )
             })

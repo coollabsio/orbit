@@ -1876,6 +1876,30 @@ async fn a_dm_call_rings_the_invitees_iphone_and_its_stop_ends_it_there() {
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert_eq!(sent[0].1["orbit"]["kind"], "end");
     assert_eq!(sent[0].1["orbit"]["call_id"], call_id.as_str());
+    assert_eq!(sent[0].1["orbit"]["reason"], "ended");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_ring_answered_on_another_device_ends_on_the_iphone_as_answered_elsewhere() {
+    let (server, owner) = Server::start().await;
+    let apns = std::sync::Arc::new(FakeApns::default());
+    orbit_server::push::PushService::of(&server.database).set_apns_sender(apns.clone());
+    let bea = server.user("bea", true).await;
+    server.register_voip(&bea, &"ab".repeat(32)).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    server.join(&owner, &dm, "a").await;
+    let ring = apns.sent().await;
+    assert_eq!(ring.len(), 1);
+    assert!(
+        ring[0].1["orbit"].get("reason").is_none(),
+        "a ring has no reason"
+    );
+    // Bea answers in a browser.
+    server.join(&bea, &dm, "browser").await;
+    let sent = apns.sent().await;
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].1["orbit"]["reason"], "answered");
     server.stop().await;
 }
 

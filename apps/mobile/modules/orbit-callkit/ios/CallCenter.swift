@@ -155,7 +155,7 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
       provider.reportNewIncomingCall(with: uuid, update: CXCallUpdate()) { [weak self] _ in
         DispatchQueue.main.async {
           if kind == "end", known.state == .ringing {
-            self?.provider.reportCall(with: uuid, endedAt: nil, reason: .remoteEnded)
+            self?.provider.reportCall(with: uuid, endedAt: nil, reason: Self.endReason(orbit["reason"] as? String))
             self?.calls[uuid]?.state = .ended
           }
           completion()
@@ -196,7 +196,12 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
     calls[uuid] = Known(payload: orbit, state: .ringing)
     provider.reportNewIncomingCall(with: uuid, update: update) { [weak self] error in
       DispatchQueue.main.async {
-        if error != nil { self?.calls[uuid] = nil }
+        if error != nil {
+          self?.calls[uuid] = nil
+        } else {
+          // The app keeps its own ring quiet for this call.
+          self?.send("ring", ["callId": uuid.uuidString.lowercased()])
+        }
         completion()
       }
     }
@@ -206,6 +211,15 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
       guard let self, self.calls[uuid]?.state == .ringing else { return }
       self.provider.reportCall(with: uuid, endedAt: nil, reason: .unanswered)
       self.calls[uuid]?.state = .ended
+    }
+  }
+
+  /// What Recents shows for a ring that stopped: answered or declined on another device, or the caller gave up.
+  private static func endReason(_ reason: String?) -> CXCallEndedReason {
+    switch reason {
+    case "answered": return .answeredElsewhere
+    case "declined": return .declinedElsewhere
+    default: return .remoteEnded
     }
   }
 

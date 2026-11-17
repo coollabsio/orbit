@@ -403,6 +403,7 @@ mod tests {
             title: "Dana, Ali and 2 more".to_owned(),
             video: true,
             ring_until: 1_763_380_000_123,
+            reason: None,
         };
         let message = call_message(&push);
         assert_eq!(message.push_type, PushType::Voip);

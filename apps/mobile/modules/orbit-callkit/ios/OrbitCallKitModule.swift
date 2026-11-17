@@ -6,7 +6,7 @@ public class OrbitCallKitModule: Module {
   public func definition() -> ModuleDefinition {
     Name("OrbitCallKit")
 
-    Events("token", "answer", "end", "mute", "hold", "audio", "reset")
+    Events("token", "ring", "answer", "end", "mute", "hold", "audio", "reset")
 
     OnCreate {
       DispatchQueue.main.async { CallCenter.shared.registerPushes() }
