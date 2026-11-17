@@ -214,6 +214,8 @@ The Orbit app in the App Store accepts pushes only from coollabs' APNs key, so f
 
 One key sends to both APNs hosts: the app tells the server whether its device token is for `production` (App Store and TestFlight) or `sandbox` (development builds). Without a key, the app's registration (`POST /api/v1/push/apns`) answers `503 push_not_configured`, and Web Push works as before.
 
+**Calls ring the iPhone** with the same key: the app registers a second token for VoIP pushes (`POST /api/v1/push/voip`, no notification permission needed), and a DM call sends it a VoIP push (topic `<ORBIT_APNS_TOPIC>.voip`), which shows the system call screen also when the app is closed or the phone is locked. The ring's end goes the same way. The App ID needs the Push Notifications capability (as for alerts); VoIP pushes need nothing else with a token-based `.p8` key. People turn ringing off with the **Calls** switch in their notification settings; Do not disturb stops it too. Apple does not allow CallKit in China: leave mainland China out of the app's App Store regions.
+
 A phone gets pushes like a browser: only while the session that registered it is valid, and not while the person is active in an open tab or in the app (its live connection). Revoking or deleting the session stops them. APNs answers for a token that is no longer valid (`410`, `BadDeviceToken`, `DeviceTokenNotForTopic`) remove the phone; the app registers it again when it starts. Other refusals (for example `403 InvalidProviderToken` for a wrong key ID or team ID) are logged as `APNs push not sent` and keep the phone.
 
 ## Sign in with Google and GitHub

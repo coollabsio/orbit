@@ -780,6 +780,15 @@ session, negotiation, quality, store, API), server `repositories/chat/calls.rs`,
   the OS voice processing. Mobile watches screen shares but does not share, and needs a development build.
 - Admin → Calls: on/off, people in a call, TURN mode, address and ports, a TURN test from the browser, video limits,
   and the open calls. `ORBIT_CALLS_*` variables lock the matching settings.
+- System ringing: a DM ring is also a VoIP push to every iPhone of the invitee (table `apns_voip_devices`, same APNs
+  key, topic `<topic>.voip`) and a Web Push with Answer/Decline to browsers of a user not active in the call's
+  workspace (`sw.js`, `?call=<id>&answer=1`); its stop ends them (`call_invites.web_rang` keeps browser ends to
+  browsers that rang). Do not disturb and the "Calls" notification switch (`notification_prefs.calls`) stop these;
+  the app still rings. On iOS the local Expo module `apps/mobile/modules/orbit-callkit` (Swift: PushKit, CallKit,
+  WebRTC audio hand-off) reports every VoIP push to CallKit, and every call the app is in is a CallKit call;
+  `src/calls/callkit.ts` maps CallKit actions to the store. `call.ring.system` hides the in-app ring on a phone
+  CallKit rings. Keychain items are "after first unlock, this device only" so a lock-screen answer reads the session.
+  Android has no system ringing yet (no push channel).
 
 ## Notifications, profile, and settings
 
