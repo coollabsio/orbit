@@ -15,3 +15,7 @@ CREATE INDEX apns_voip_devices_session ON apns_voip_devices (session_id);
 
 -- Calls ring the user's browsers and iPhones when Orbit is not open (on by default).
 ALTER TABLE notification_prefs ADD COLUMN calls BIGINT NOT NULL DEFAULT 1;
+
+-- A ring went to the user's browsers (Web Push): only then does its end go to them too, so a browser never gets a
+-- push it would show nothing for.
+ALTER TABLE call_invites ADD COLUMN web_rang BIGINT NOT NULL DEFAULT 0 CHECK (web_rang IN (0, 1));

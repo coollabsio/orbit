@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { useLocation, useNavigate } from 'react-router'
+import { toast } from 'sonner'
+import { errorText } from '@orbit/calls/errors'
 import { apiClient } from '@/api/client'
 import { useConnectionStatus } from '@/features/chat/api/liveStore'
 import { createCallApi } from '@orbit/calls/api'
@@ -6,6 +9,7 @@ import { useCallPrefs } from './prefs'
 import { layerWishes } from '@orbit/calls/wishes'
 import { attachWorkspace, callActions, callStore, currentCall, handleReconnect, useCallStore } from './store'
 import { pickPreview } from './preview'
+import { callToAnswer, withoutCallLink } from './callLink'
 import { CallAudio } from './components/MediaVideo'
 import { CallView } from './components/CallView'
 import { RingCard } from './components/RingCard'
@@ -53,6 +57,16 @@ export function CallProvider({ workspaceId }: { workspaceId: string }) {
   useEffect(() => {
     if (session && wishes) session.setWants(JSON.parse(wishes))
   }, [session, wishes])
+  // A ring notification was answered: join that call once the workspace's calls are read, then drop the link.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const attached = useCallStore((store) => store.workspaceId === workspaceId)
+  useEffect(() => {
+    const answer = callToAnswer(location.pathname, location.search)
+    if (!answer || !attached) return
+    navigate({ pathname: location.pathname, search: withoutCallLink(location.search) }, { replace: true })
+    void callStore.answerCall(answer.callId, answer.conversationId, { video: false }).catch((error: unknown) => toast.error(errorText(error, 'The call could not start.')))
+  }, [location.pathname, location.search, attached, navigate])
   useCommand('call.mute', callActions.toggleMute)
   useCommand('call.deafen', callActions.toggleDeafen)
   const active = useCallStore((store) => store.active)

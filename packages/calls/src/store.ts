@@ -146,6 +146,21 @@ export function createCallStore(options: CallStoreOptions) {
       await joinCall(ring.call.conversation_id, { video })
     },
 
+    /**
+     * Answers a ring that came from outside the app (a notification, the system call screen): the ring may not be
+     * here. Joins only while that call is open, so an old notification never starts a new call.
+     */
+    async answerCall(callId: string, conversationId: string, { video }: { video: boolean }) {
+      if (state.calls.ringing[callId]) {
+        const { [callId]: _answered, ...rest } = state.calls.ringing
+        set({ calls: { ...state.calls, ringing: rest } })
+      }
+      const open = () => state.calls.calls[conversationId]?.id === callId
+      if (!open() && state.workspaceId && lastList) await readCalls(state.workspaceId, lastList)
+      if (!open()) throw new Error('The call ended.')
+      await joinCall(conversationId, { video })
+    },
+
     async declineRing(callId: string, decline: (callId: string) => Promise<void>) {
       const { [callId]: _declined, ...rest } = state.calls.ringing
       set({ calls: { ...state.calls, ringing: rest } })

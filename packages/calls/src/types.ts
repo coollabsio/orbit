@@ -68,7 +68,7 @@ export type CallChatEvent =
 
 /** Unkept signals (topic `call`). */
 export type CallSignalWire =
-  | { type: 'call.ring'; workspace_id: string; call: CallView; from: string }
+  | { type: 'call.ring'; workspace_id: string; call: CallView; from: string; /** The user's iPhones ring through CallKit (VoIP push). */ system?: boolean }
   | { type: 'call.ring.stop'; call_id: string }
   | { type: 'call.signal'; call_id: string; to: string; signal: CallSignalView }
   | { type: 'call.replaced'; call_id: string; participant_id: string }

@@ -102,6 +102,23 @@ describe('store upkeep', () => {
     expect(store.get().calls.ringing).toEqual({})
   })
 
+  test('answering from outside the app joins an open call even without its ring', async () => {
+    const { store, api } = harness()
+    let open: CallView[] = []
+    await store.attachWorkspace('w1', api, async () => open)
+    // The call started after the list was read: answering reads it again.
+    open = [view('c1', 'dm', ['x'])]
+    await store.answerCall('c1', 'dm', { video: false })
+    expect(store.get().active?.conversationId).toBe('dm')
+  })
+
+  test('answering a call that ended starts no new call', async () => {
+    const { store, api } = harness()
+    await store.attachWorkspace('w1', api, async () => [view('c2', 'dm', ['x'])])
+    await expect(store.answerCall('c1', 'dm', { video: false })).rejects.toThrow('The call ended.')
+    expect(store.get().active).toBeNull()
+  })
+
   test('refresh reads the open calls again', async () => {
     const { store, api } = harness()
     let open = [view('c1', 'a', ['x'])]

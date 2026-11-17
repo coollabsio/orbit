@@ -923,7 +923,7 @@ impl PushService {
     }
 
     /// The ring of `user_id` stopped (answered, declined, the caller left, timed out): their iPhones end the call
-    /// screen, and their browsers close the notification.
+    /// screen, and their browsers close the notification (only when the ring went to them).
     pub async fn call_ring_stop(
         &self,
         user_id: Id,
@@ -933,15 +933,22 @@ impl PushService {
         if !self.wanted(user_id, PushKind::Calls).await? {
             return Ok(());
         }
-        let Some(conversation_id) =
-            sqlx::query_scalar::<_, String>("SELECT conversation_id FROM calls WHERE id = $1")
-                .bind(call_id.to_string())
-                .fetch_optional(self.database.pool())
-                .await?
-                .and_then(|id| id.parse().ok())
+        let Some(row) = sqlx::query(
+            "SELECT calls.conversation_id, COALESCE(invites.web_rang, 0) AS web_rang FROM calls \
+             LEFT JOIN call_invites AS invites ON invites.call_id = calls.id AND invites.user_id = $2 \
+             WHERE calls.id = $1",
+        )
+        .bind(call_id.to_string())
+        .bind(user_id.to_string())
+        .fetch_optional(self.database.pool())
+        .await?
         else {
             return Ok(());
         };
+        let Ok(conversation_id) = row.get::<String, _>("conversation_id").parse() else {
+            return Ok(());
+        };
+        let web = row.get::<i64, _>("web_rang") == 1;
         let push = CallPush {
             kind: CallPushKind::End,
             call_id,
@@ -953,7 +960,7 @@ impl PushService {
             ring_until: 0,
         };
         let phones = self.phones("apns_voip_devices", user_id).await?;
-        self.send_call(user_id, phones, &push, true).await
+        self.send_call(user_id, phones, &push, web).await
     }
 
     async fn send_call(
@@ -970,8 +977,19 @@ impl PushService {
                 return Ok(0);
             }
             let payload = web_call_payload(push);
-            self.deliver_web_payload(user_id, serde_json::to_vec(&payload).unwrap_or_default())
-                .await
+            let sent = self
+                .deliver_web_payload(user_id, serde_json::to_vec(&payload).unwrap_or_default())
+                .await?;
+            if sent > 0 && push.kind == CallPushKind::Ring {
+                sqlx::query(
+                    "UPDATE call_invites SET web_rang = 1 WHERE call_id = $1 AND user_id = $2",
+                )
+                .bind(push.call_id.to_string())
+                .bind(user_id.to_string())
+                .execute(self.database.pool())
+                .await?;
+            }
+            Ok(sent)
         };
         let (phones, browsers) = tokio::join!(phones, browsers);
         phones.and(browsers).map(|_| ())

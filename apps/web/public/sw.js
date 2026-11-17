@@ -22,6 +22,35 @@ function noticeIcon(icon) {
   return typeof icon === 'string' && icon.startsWith('/api/v1/users/') ? icon : '/icon-192.png'
 }
 
+/** A call rings: a notification that stays until it is answered, declined or the ring stops. */
+function showRing(notice) {
+  return self.registration.showNotification(typeof notice.title === 'string' ? notice.title : 'Orbit call', {
+    body: typeof notice.body === 'string' ? notice.body : '',
+    tag: notice.tag,
+    renotify: true,
+    requireInteraction: true,
+    data: { url: appPath(notice.url), callId: notice.call_id, workspaceId: notice.workspace_id },
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    actions: [
+      { action: 'answer', title: 'Answer' },
+      { action: 'decline', title: 'Decline' },
+    ],
+  })
+}
+
+/**
+ * The ring stopped: its notification goes. With no Orbit window in front, a quiet one takes its place, because a
+ * push that shows nothing makes the browser show a notice of its own.
+ */
+async function endRing(notice) {
+  const open = await self.registration.getNotifications({ tag: notice.tag })
+  for (const notification of open) notification.close()
+  const windows = await self.clients.matchAll({ type: 'window' })
+  if (windows.some((client) => client.visibilityState === 'visible')) return
+  await self.registration.showNotification('Call stopped ringing', { tag: notice.tag, silent: true, data: { url: appPath(notice.url) }, icon: '/icon-192.png', badge: '/icon-192.png' })
+}
+
 self.addEventListener('push', (event) => {
   let notice = {}
   try {
@@ -29,6 +58,8 @@ self.addEventListener('push', (event) => {
   } catch {
     // A push that is not JSON still shows a notification: browsers take the permission away after silent pushes.
   }
+  if (notice.kind === 'call' && typeof notice.tag === 'string') return event.waitUntil(showRing(notice))
+  if (notice.kind === 'call.end' && typeof notice.tag === 'string') return event.waitUntil(endRing(notice))
   const title = typeof notice.title === 'string' && notice.title ? notice.title : 'Orbit'
   event.waitUntil(
     // A visible Orbit window got the same notice and plays Orbit's sound: the system's sound would be a second one.
@@ -48,9 +79,20 @@ self.addEventListener('push', (event) => {
 
 const OUTSIDE_APP = /^\/(login|setup|recovery|accept-invitation|oauth)(\/|$)/
 
+/** Decline from the notification: the session cookie goes with the request, as from a tab. */
+function declineRing(data) {
+  if (typeof data.callId !== 'string' || typeof data.workspaceId !== 'string') return Promise.resolve()
+  const path = `/api/v1/workspaces/${encodeURIComponent(data.workspaceId)}/chat/calls/${encodeURIComponent(data.callId)}/decline`
+  return fetch(path, { method: 'POST', credentials: 'same-origin' }).catch(() => {})
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  const url = appPath(event.notification.data && event.notification.data.url)
+  const data = event.notification.data || {}
+  if (event.action === 'decline') return event.waitUntil(declineRing(data))
+  // Answer, or a click on a ring: the app opens the call and joins it.
+  const answer = typeof data.callId === 'string' ? `${data.url.includes('?') ? '&' : '?'}answer=1` : ''
+  const url = appPath(event.notification.data && event.notification.data.url) + answer
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {
       // A window on a page outside the app (sign-in, setup, an invitation) has nobody who takes the message.
