@@ -119,6 +119,25 @@ describe('store upkeep', () => {
     expect(store.get().active).toBeNull()
   })
 
+  test('a ring the system call screen rings for plays no ring in the app', async () => {
+    const { api } = harness()
+    const rings: boolean[] = []
+    const store = createCallStore({
+      platform: { createPeerConnection: () => new FakePeerConnection('pc') as unknown as RTCPeerConnection, getMic: async () => new FakeStream([]) as unknown as MediaStream, getCamera: async () => new FakeStream([]) as unknown as MediaStream },
+      deviceId: () => 'app',
+      noise: () => 'standard',
+      onRinging: (on) => rings.push(on),
+      ringsHere: (ring) => !ring.system,
+      timers: false,
+    })
+    await store.attachWorkspace('w1', api, async () => [])
+    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c1', 'dm', ['x']), from: 'u2', system: true })
+    expect(Object.keys(store.get().calls.ringing)).toEqual(['c1'])
+    expect(rings).toEqual([])
+    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c2', 'dm2', ['x']), from: 'u3', system: false })
+    expect(rings).toEqual([true])
+  })
+
   test('refresh reads the open calls again', async () => {
     const { store, api } = harness()
     let open = [view('c1', 'a', ['x'])]

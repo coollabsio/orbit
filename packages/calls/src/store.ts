@@ -26,6 +26,8 @@ export type CallStoreOptions = {
   noise: () => NoiseMode
   /** A call rings (and this client is in no call): play or stop the ring. */
   onRinging?: (ringing: boolean) => void
+  /** Whether this client rings for a ring (an iPhone whose system call screen rings for it does not). Default: all. */
+  ringsHere?: (ring: CallsState['ringing'][string]) => boolean
   /** Heartbeats and stats; off in tests. */
   timers?: boolean
   /** A ring ends by itself after this, if its stop never comes (the server rings for 30 s). Default 35 s. */
@@ -43,7 +45,7 @@ export function createCallStore(options: CallStoreOptions) {
 
   function set(change: Partial<CallStoreState>) {
     state = { ...state, ...change }
-    const ring = Object.keys(state.calls.ringing).length > 0 && !state.session
+    const ring = Object.values(state.calls.ringing).some((entry) => options.ringsHere?.(entry) ?? true) && !state.session
     if (ring !== ringing) {
       ringing = ring
       options.onRinging?.(ring)

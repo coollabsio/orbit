@@ -232,6 +232,11 @@ export async function registerApnsDevice(client: OrbitClient, body: { token: str
   return (await client.post<{ 200: ApnsDevice }, unknown, true>({ url: '/api/v1/push/apns', body, headers: { 'Content-Type': 'application/json' }, throwOnError: true })).data
 }
 
+/** Registers this iPhone's VoIP token: DM calls ring it through the system call screen. */
+export async function registerVoipDevice(client: OrbitClient, body: { token: string; environment: ApnsEnvironment; label: string }): Promise<ApnsDevice> {
+  return (await client.post<{ 200: ApnsDevice }, unknown, true>({ url: '/api/v1/push/voip', body, headers: { 'Content-Type': 'application/json' }, throwOnError: true })).data
+}
+
 /** The user's iOS devices. A server without the route has none. */
 export async function apnsDevices(client: OrbitClient): Promise<ApnsDevice[]> {
   try {

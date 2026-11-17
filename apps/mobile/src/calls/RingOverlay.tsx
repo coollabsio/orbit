@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native'
 import { Avatar, Icon, Text } from '../ui'
 import { useTheme } from '../theme'
 import { usePerson } from './people'
-import { callStore, useCallStore } from './store'
+import { callStore, ringsInApp, useCallStore } from './store'
 
 /** An incoming DM call: the caller, Decline, Video and Audio. The ringtone (with vibration) plays from the store. */
 export function RingOverlay({ decline }: { decline: (callId: string) => Promise<void> }) {
@@ -12,7 +12,8 @@ export function RingOverlay({ decline }: { decline: (callId: string) => Promise<
   const person = usePerson()
   const router = useRouter()
   const { colors } = useTheme()
-  const first = Object.values(ringing)[0]
+  // The system call screen rings for the others.
+  const first = Object.values(ringing).find(ringsInApp)
   if (!first) return null
   const caller = person(first.from)
   const answer = (video: boolean) => {

@@ -83,7 +83,8 @@
       },
       "infoPlist": {
         "UIBackgroundModes": [
-          "audio"
+          "audio",
+          "voip"
         ]
       }
     },

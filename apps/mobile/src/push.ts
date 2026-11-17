@@ -52,10 +52,10 @@ if (!unsupported()) {
 }
 
 /** `iPhone 16 Pro · iOS 26.1`, as the Devices list names it. */
-const deviceLabel = () => `${Device.modelName ?? (Device.deviceType === Device.DeviceType.TABLET ? 'iPad' : 'iPhone')} · iOS ${Device.osVersion ?? Platform.Version}`
+export const deviceLabel = () => `${Device.modelName ?? (Device.deviceType === Device.DeviceType.TABLET ? 'iPad' : 'iPhone')} · iOS ${Device.osVersion ?? Platform.Version}`
 
 /** The APNs environment of this build's provisioning profile: development for a dev build, production for TestFlight. */
-async function environment(): Promise<account.ApnsEnvironment> {
+export async function apnsEnvironment(): Promise<account.ApnsEnvironment> {
   const fromProfile = await Application.getIosPushNotificationServiceEnvironmentAsync().catch(() => null)
   if (fromProfile) return fromProfile === 'production' ? 'production' : 'sandbox'
   return __DEV__ ? 'sandbox' : 'production'
@@ -64,7 +64,7 @@ async function environment(): Promise<account.ApnsEnvironment> {
 async function register(client: OrbitClient): Promise<ThisDevice> {
   try {
     const { data: token } = await Notifications.getDevicePushTokenAsync()
-    const device = await account.registerApnsDevice(client, { token: String(token), environment: await environment(), label: deviceLabel() })
+    const device = await account.registerApnsDevice(client, { token: String(token), environment: await apnsEnvironment(), label: deviceLabel() })
     return { state: 'on', deviceId: device.id }
   } catch (error) {
     if (account.pushNotConfigured(error)) return { state: 'not_configured' }

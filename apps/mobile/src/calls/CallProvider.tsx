@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { createCallApi } from '@orbit/calls/api'
 import { layerWishes } from '@orbit/calls/wishes'
@@ -6,15 +6,37 @@ import { layerWishes } from '@orbit/calls/wishes'
 import { useOrbit } from '../orbit-context'
 import { CallBar } from './CallBar'
 import { RingOverlay } from './RingOverlay'
-import { callStore, useCallStore } from './store'
+import { callKitControl, callStore, useCallStore } from './store'
+import { registerVoipDevice } from '../data/account-api'
+import { apnsEnvironment, deviceLabel } from '../push'
 
 /** The calls of the open workspace: the call bar over every screen and the ring of an incoming call. */
 export function CallLayer({ children }: { children: ReactNode }) {
-  const { client, workspaceId } = useOrbit()
+  const { client, workspaceId, selectWorkspace } = useOrbit()
   const api = useMemo(() => createCallApi(client, workspaceId), [client, workspaceId])
   useEffect(() => {
     void callStore.attachWorkspace(workspaceId, api, () => api.list())
   }, [workspaceId, api])
+  // The system call screen: answers and hang-ups there act in this signed-in app.
+  const select = useRef(selectWorkspace)
+  select.current = selectWorkspace
+  useEffect(() => {
+    callKitControl?.setContext({
+      workspaceId,
+      selectWorkspace: (id) => select.current(id),
+      decline: (workspace, callId) => createCallApi(client, workspace).decline(callId),
+      registerToken: async (token) => {
+        try {
+          await registerVoipDevice(client, { token, environment: await apnsEnvironment(), label: deviceLabel() })
+          return true
+        } catch (error) {
+          console.warn('[callkit] VoIP token not registered', error)
+          return false
+        }
+      },
+    })
+  }, [client, workspaceId])
+  useEffect(() => () => callKitControl?.setContext(null), [client])
   // Through the SFU: video only while the call screen shows it (the call bar has none).
   const session = useCallStore((state) => state.session)
   const open = useCallStore((state) => state.expanded)

@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import InCallManager from 'react-native-incall-manager'
 import { createCallStore, type CallStoreState } from '@orbit/calls/store'
+import { callKit } from '../../modules/orbit-callkit'
 import { nativePlatform } from './adapter'
+import { createCallKit, type CallKitControl } from './callkit'
 
 /** One id for this run of the app: the server treats it as one device, and a new run takes over its call. */
 const deviceId = `app-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -14,11 +16,21 @@ export const callStore = createCallStore({
     if (ringing) InCallManager.startRingtone('_DEFAULT_', [0, 600, 400], 'playback', 30)
     else InCallManager.stopRingtone()
   },
+  ringsHere: (ring) => ringsInApp(ring),
 })
 
-// The phone's call audio route (earpiece, speaker, Bluetooth) and the proximity sensor follow the call.
+/** CallKit and VoIP pushes, on an iPhone build that has them. */
+export const callKitControl: CallKitControl | null = callKit ? createCallKit(callKit, callStore) : null
+
+/** A ring shows in the app unless the system call screen rings for it on this iPhone. */
+export function ringsInApp(ring: { system: boolean }): boolean {
+  return !(ring.system && callKitControl?.registered())
+}
+
+// The phone's call audio route (earpiece, speaker, Bluetooth) and the proximity sensor follow the call. With CallKit,
+// CallKit owns the audio session and the proximity sensor; the speaker switch still works.
 let audioOn = false
-callStore.subscribe(() => {
+if (!callKitControl) callStore.subscribe(() => {
   const active = callStore.get().active
   const inCall = active !== null && active.state !== 'ended'
   if (inCall && !audioOn) {

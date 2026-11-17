@@ -3,7 +3,8 @@ import type { CallSummary, CallView, CallWire } from './types'
 /** The open calls a client knows, by conversation, and the calls that ring for it. */
 export type CallsState = {
   calls: Record<string, CallView>
-  ringing: Record<string, { call: CallView; from: string; workspaceId: string }>
+  /** `system`: the user's iPhones ring for it through CallKit (VoIP push). */
+  ringing: Record<string, { call: CallView; from: string; workspaceId: string; system: boolean }>
 }
 
 export const emptyCalls: CallsState = { calls: {}, ringing: {} }
@@ -36,7 +37,7 @@ export function reduceCalls(state: CallsState, wire: CallWire): CallsState {
     case 'call.ring':
       return {
         ...state,
-        ringing: { ...state.ringing, [wire.call.id]: { call: wire.call, from: wire.from, workspaceId: wire.workspace_id } },
+        ringing: { ...state.ringing, [wire.call.id]: { call: wire.call, from: wire.from, workspaceId: wire.workspace_id, system: wire.system ?? false } },
       }
     case 'call.ring.stop': {
       if (!state.ringing[wire.call_id]) return state
