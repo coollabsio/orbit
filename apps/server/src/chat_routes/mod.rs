@@ -467,6 +467,8 @@ type RequestIdExtension = Option<Extension<RequestId>>;
 struct Call<'a> {
     workspace_id: Id,
     actor_id: Id,
+    /// The caller's session (a decline does not ring back the phone it came from).
+    session_id: Id,
     instance: String,
     request_id: Option<&'a Extension<RequestId>>,
 }
@@ -495,6 +497,7 @@ impl<'a> Call<'a> {
         Ok(Self {
             workspace_id,
             actor_id: session.user.id,
+            session_id: session.id,
             instance,
             request_id,
         })

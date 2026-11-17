@@ -35,10 +35,6 @@ public class OrbitCallKitModule: Module {
       CallCenter.shared.reportConnected(callId)
     }.runOnQueue(.main)
 
-    AsyncFunction("fulfilAnswer") { (callId: String, ok: Bool) in
-      CallCenter.shared.fulfilAnswer(callId, ok: ok)
-    }.runOnQueue(.main)
-
     AsyncFunction("setMuted") { (callId: String, muted: Bool) in
       CallCenter.shared.setMuted(callId, muted: muted)
     }.runOnQueue(.main)

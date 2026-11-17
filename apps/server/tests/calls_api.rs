@@ -232,16 +232,29 @@ impl Server {
             HeaderValue::from_str(&format!("{COOKIE}={}", user.token)).unwrap(),
         );
         let (mut socket, _) = tokio_tungstenite::connect_async(request).await.unwrap();
-        assert_eq!(next(&mut socket).await.unwrap()["type"], "hello");
-        assert_eq!(next(&mut socket).await.unwrap()["type"], "resync");
+        // The first frames wait longer: a busy test machine is slow to open the socket.
+        let first = Duration::from_secs(5);
+        assert_eq!(
+            next_within(&mut socket, first).await.unwrap()["type"],
+            "hello"
+        );
+        assert_eq!(
+            next_within(&mut socket, first).await.unwrap()["type"],
+            "resync"
+        );
         socket
     }
 }
 
 /// The next JSON frame, or `None` when nothing comes for a moment.
 async fn next(socket: &mut Socket) -> Option<Value> {
+    next_within(socket, Duration::from_millis(400)).await
+}
+
+/// The next frame that is not a ping, if one comes within `wait`.
+async fn next_within(socket: &mut Socket, wait: Duration) -> Option<Value> {
     loop {
-        let message = tokio::time::timeout(Duration::from_millis(400), socket.next())
+        let message = tokio::time::timeout(wait, socket.next())
             .await
             .ok()??
             .ok()?;
@@ -1799,9 +1812,15 @@ impl orbit_server::push::apns::ApnsSender for FakeApns {
 }
 
 impl FakeApns {
-    /// The pushes sent until now, after waiting for the ones on their way.
+    /// The pushes sent until now: waits up to 2 s for the first one on its way, then a moment for the others.
     async fn sent(&self) -> Vec<(String, Value)> {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        for _ in 0..40 {
+            if !self.sent.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
         std::mem::take(&mut self.sent.lock().unwrap())
     }
 }
@@ -1851,12 +1870,46 @@ async fn a_dm_call_rings_the_invitees_iphone_and_its_stop_ends_it_there() {
     assert_eq!(orbit["caller"], "Owner");
     assert_eq!(orbit["title"], "Owner");
     assert_eq!(orbit["video"], false);
-    // Bea declines on another device: her iPhone ends the call screen.
-    server.decline(&bea, &call_id).await;
+    // The caller hangs up: Bea's iPhone ends the call screen.
+    server.leave(&owner, &started).await;
     let sent = apns.sent().await;
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert_eq!(sent[0].1["orbit"]["kind"], "end");
     assert_eq!(sent[0].1["orbit"]["call_id"], call_id.as_str());
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn the_phone_that_declined_gets_no_end_and_a_phone_that_never_rang_none_either() {
+    let (server, owner) = Server::start().await;
+    let apns = std::sync::Arc::new(FakeApns::default());
+    orbit_server::push::PushService::of(&server.database).set_apns_sender(apns.clone());
+    let bea = server.user("bea", true).await;
+    server.register_voip(&bea, &"ab".repeat(32)).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    let started = server.join(&owner, &dm, "a").await;
+    let call_id = started["call"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(apns.sent().await.len(), 1);
+    // Bea declines on the call screen of that iPhone (its session): it ended the call itself.
+    server.decline(&bea, &call_id).await;
+    assert!(apns.sent().await.is_empty());
+    // Calls off: a ring sends nothing, and so does its end.
+    let response = server
+        .http
+        .put(format!("{}/api/v1/notification-preferences", server.base))
+        .header("origin", &server.base)
+        .header("cookie", format!("{COOKIE}={}", bea.token))
+        .json(
+            &json!({ "direct_messages": true, "chat_mentions": true, "thread_replies": true,
+            "channel_messages": true, "task_assigned": true, "mentions": true, "calls": false }),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 200);
+    let started = server.join(&owner, &dm, "a").await;
+    server.leave(&owner, &started).await;
+    assert!(apns.sent().await.is_empty());
     server.stop().await;
 }
 

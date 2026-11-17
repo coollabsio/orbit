@@ -25,7 +25,6 @@ export interface CallKitNative {
   voipToken(): Promise<string | null>
   startCall(callId: string, title: string, video: boolean): void
   reportConnected(callId: string): void
-  fulfilAnswer(callId: string, ok: boolean): void
   setMuted(callId: string, muted: boolean): void
   endCall(callId: string): void
 }
@@ -36,7 +35,6 @@ type Native = {
   voipToken(): Promise<string | null>
   startCall(callId: string, title: string, video: boolean): Promise<void>
   reportConnected(callId: string): Promise<void>
-  fulfilAnswer(callId: string, ok: boolean): Promise<void>
   setMuted(callId: string, muted: boolean): Promise<void>
   endCall(callId: string): Promise<void>
 }
@@ -53,7 +51,6 @@ function wrap(native: Native): CallKitNative {
     voipToken: () => native.voipToken(),
     startCall: (callId, title, video) => quiet(native.startCall(callId, title, video)),
     reportConnected: (callId) => quiet(native.reportConnected(callId)),
-    fulfilAnswer: (callId, ok) => quiet(native.fulfilAnswer(callId, ok)),
     setMuted: (callId, muted) => quiet(native.setMuted(callId, muted)),
     endCall: (callId) => quiet(native.endCall(callId)),
   }

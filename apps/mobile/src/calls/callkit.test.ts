@@ -28,7 +28,6 @@ function harness({ open = [] as CallView[], joinFails = false } = {}) {
     voipToken: async () => null,
     startCall: (callId) => void calls.push(`start ${callId}`),
     reportConnected: (callId) => void calls.push(`connected ${callId}`),
-    fulfilAnswer: (callId, ok) => void calls.push(`fulfil ${callId} ${ok}`),
     setMuted: (callId, muted) => void calls.push(`muted ${callId} ${muted}`),
     endCall: (callId) => void calls.push(`end ${callId}`),
   }
@@ -71,18 +70,28 @@ describe('CallKit', () => {
     emit({ type: 'answer', callId: 'c1', payload: ring('c1') })
     await settle()
     expect(store.get().active?.conversationId).toBe('dm-c1')
-    expect(calls).toContain('fulfil c1 true')
     // CallKit has the call already: the app does not start it there again.
     expect(calls.filter((call) => call.startsWith('start'))).toEqual([])
   })
 
-  test('an answer that cannot join fails on the call screen', async () => {
+  test('an answer that cannot join ends the call screen', async () => {
     const { control, calls, context, emit, attach } = harness({ open: [] })
     await attach()
     control.setContext(context)
     emit({ type: 'answer', callId: 'c1', payload: ring('c1') })
     await settle()
-    expect(calls).toContain('fulfil c1 false')
+    expect(calls).toContain('end c1')
+  })
+
+  test('hanging up while the answer joins leaves the call once it is in', async () => {
+    const { store, control, calls, context, emit, attach } = harness({ open: [view('c1', 'dm-c1')] })
+    await attach()
+    control.setContext(context)
+    emit({ type: 'answer', callId: 'c1', payload: ring('c1') })
+    emit({ type: 'end', callId: 'c1', payload: ring('c1') })
+    await settle()
+    expect(store.get().active).toBeNull()
+    expect(calls).not.toContain('decline w1 c1')
   })
 
   test('an answer before sign-in waits, and one of another workspace shows that workspace first', async () => {

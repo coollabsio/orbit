@@ -152,11 +152,17 @@ fn web_call_payload(push: &CallPush) -> serde_json::Value {
     serde_json::json!({
         "kind": kind,
         "title": format!("{} is calling", push.title),
+        "caller": push.title,
         "body": if push.video { "Video call · Orbit" } else { "Voice call · Orbit" },
         "tag": format!("call:{}", push.call_id),
-        "url": format!("/chat/{}?call={}", push.conversation_id, push.call_id),
+        // The call's workspace: the browser may show another one.
+        "url": format!(
+            "/chat/{}?call={}&workspace={}",
+            push.conversation_id, push.call_id, push.workspace_id
+        ),
         "call_id": push.call_id,
         "workspace_id": push.workspace_id,
+        "ring_until": push.ring_until,
     })
 }
 
@@ -216,6 +222,25 @@ pub struct CallPush {
     /// When the ring stops by itself (milliseconds).
     pub ring_until: i64,
 }
+
+/// A ring to one user, decided ([`PushService::plan_ring`]) and not sent yet.
+pub struct RingPlan {
+    user_id: Id,
+    push: CallPush,
+    phones: Vec<ApnsDevice>,
+    web: bool,
+}
+
+impl RingPlan {
+    /// The user's iPhones ring through CallKit: their in-app ring stays quiet.
+    #[must_use]
+    pub fn system(&self) -> bool {
+        !self.phones.is_empty()
+    }
+}
+
+/// How long before the ring's end the phones count as having ended it themselves.
+const RING_SLACK_MILLIS: i64 = 1_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -293,7 +318,23 @@ pub trait PushSender: Send + Sync {
         vapid: Vapid,
         subscription: Subscription,
         payload: Vec<u8>,
+        delivery: Delivery,
     ) -> BoxFuture<'static, Result<(), SendError>>;
+}
+
+/// How long the push service keeps a push for a browser it cannot reach, and whether it wakes the device at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Delivery {
+    pub ttl_seconds: u32,
+    pub urgent: bool,
+}
+
+impl Delivery {
+    /// A notification: kept a day.
+    pub const NOTICE: Self = Self {
+        ttl_seconds: TTL_SECONDS,
+        urgent: false,
+    };
 }
 
 /// Whether a subscription's endpoint is at a push service of a browser vendor.
@@ -336,6 +377,7 @@ impl PushSender for WebPushSender {
         vapid: Vapid,
         subscription: Subscription,
         payload: Vec<u8>,
+        delivery: Delivery,
     ) -> BoxFuture<'static, Result<(), SendError>> {
         let client = self.client.clone();
         Box::pin(async move {
@@ -356,9 +398,12 @@ impl PushSender for WebPushSender {
                 .ok_or(SendError::Gone)?;
             let expires = TimestampMillis::now().as_millis() / 1000 + 12 * 60 * 60;
             let audience = url.origin().ascii_serialization();
-            let response = client
-                .post(url)
-                .header("TTL", TTL_SECONDS)
+            let mut request = client.post(url);
+            if delivery.urgent {
+                request = request.header("Urgency", "high");
+            }
+            let response = request
+                .header("TTL", delivery.ttl_seconds)
                 .header("Content-Encoding", "aes128gcm")
                 .header("Content-Type", "application/octet-stream")
                 .header(
@@ -657,7 +702,7 @@ impl PushService {
         label: &str,
         now: TimestampMillis,
     ) -> Result<ApnsDeviceRecord, sqlx::Error> {
-        let mut tx = self.database.pool().begin().await?;
+        let mut tx = self.database.immediate_transaction().await?;
         let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO {table} (id, user_id, session_id, token, environment, label, created_at) \
              VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (token) DO UPDATE SET \
@@ -821,7 +866,7 @@ impl PushService {
             );
             return Ok(0);
         }
-        let phones = self.phones("apns_devices", user_id).await?;
+        let phones = self.phones("apns_devices", user_id, None).await?;
         self.send_to_phones("apns_devices", phones, &message).await
     }
 
@@ -830,6 +875,7 @@ impl PushService {
         &self,
         table: &'static str,
         user_id: Id,
+        except_session: Option<Id>,
     ) -> Result<Vec<ApnsDevice>, sqlx::Error> {
         if self.inner.apns.get().is_none() {
             return Ok(Vec::new());
@@ -839,11 +885,13 @@ impl PushService {
             "SELECT devices.id, devices.token, devices.environment FROM {table} AS devices \
              JOIN sessions ON sessions.id = devices.session_id \
              WHERE devices.user_id = $1 AND sessions.revoked_at IS NULL \
-             AND sessions.idle_expires_at > $2 AND sessions.absolute_expires_at > $3"
+             AND sessions.idle_expires_at > $2 AND sessions.absolute_expires_at > $3 \
+             AND devices.session_id IS DISTINCT FROM $4"
         )))
         .bind(user_id.to_string())
         .bind(now)
         .bind(now)
+        .bind(except_session.map(|id| id.to_string()))
         .fetch_all(self.database.pool())
         .await?;
         Ok(rows
@@ -902,39 +950,66 @@ impl PushService {
         Ok(sent)
     }
 
-    /// A DM call rings `user_id`: a VoIP push to each of their iPhones (always: every device rings), and a Web Push
-    /// to their browsers when they are not active in the call's workspace. Nothing when they turned calls off or set
-    /// "do not disturb". Returns whether iPhones ring (the in-app ring of those phones then stays quiet); the pushes
-    /// go out after it returns.
-    pub async fn call_ring(&self, user_id: Id, push: &CallPush) -> Result<bool, sqlx::Error> {
+    /// What a ring sends to `user_id`, decided at once (the in-app ring needs [`RingPlan::system`]); `None` when they
+    /// turned calls off or set "do not disturb". iPhones always ring (every device rings); browsers only when the
+    /// user is not active in the call's workspace. What goes out is noted on the invite first, so the ring's end goes
+    /// to the same places even while the ring is still on its way.
+    pub async fn plan_ring(
+        &self,
+        user_id: Id,
+        push: &CallPush,
+    ) -> Result<Option<RingPlan>, sqlx::Error> {
         if !self.wanted(user_id, PushKind::Calls).await? {
-            return Ok(false);
+            return Ok(None);
         }
-        let phones = self.phones("apns_voip_devices", user_id).await?;
-        let system = !phones.is_empty();
+        let phones = self.phones("apns_voip_devices", user_id, None).await?;
         let web = !self.hub.user_active_in(push.workspace_id, user_id);
-        let (this, push) = (self.clone(), push.clone());
-        tokio::spawn(async move {
-            if let Err(error) = this.send_call(user_id, phones, &push, web).await {
-                tracing::warn!(error = %error, "call ring push");
-            }
-        });
+        sqlx::query(
+            "UPDATE call_invites SET voip_rang = $1, web_rang = $2 WHERE call_id = $3 AND user_id = $4",
+        )
+        .bind(i64::from(!phones.is_empty()))
+        .bind(i64::from(web))
+        .bind(push.call_id.to_string())
+        .bind(user_id.to_string())
+        .execute(self.database.pool())
+        .await?;
+        Ok(Some(RingPlan {
+            user_id,
+            push: push.clone(),
+            phones,
+            web,
+        }))
+    }
+
+    /// Sends a ring that [`Self::plan_ring`] decided.
+    pub async fn send_ring(&self, plan: RingPlan) -> Result<(), sqlx::Error> {
+        self.send_call(plan.user_id, plan.phones, &plan.push, plan.web)
+            .await
+    }
+
+    /// [`Self::plan_ring`] and [`Self::send_ring`]: returns whether iPhones ring.
+    pub async fn call_ring(&self, user_id: Id, push: &CallPush) -> Result<bool, sqlx::Error> {
+        let Some(plan) = self.plan_ring(user_id, push).await? else {
+            return Ok(false);
+        };
+        let system = plan.system();
+        self.send_ring(plan).await?;
         Ok(system)
     }
 
-    /// The ring of `user_id` stopped (answered, declined, the caller left, timed out): their iPhones end the call
-    /// screen, and their browsers close the notification (only when the ring went to them).
+    /// The ring of `user_id` stopped (answered, declined, the caller left): the iPhones and browsers it went to end
+    /// it. Not the phone of `except_session`, which declined it, and no phone once the ring's time is over: each
+    /// ended its call screen itself, and an end for a call a phone no longer shows would flash a new one.
     pub async fn call_ring_stop(
         &self,
         user_id: Id,
         workspace_id: Id,
         call_id: Id,
+        except_session: Option<Id>,
     ) -> Result<(), sqlx::Error> {
-        if !self.wanted(user_id, PushKind::Calls).await? {
-            return Ok(());
-        }
         let Some(row) = sqlx::query(
-            "SELECT calls.conversation_id, COALESCE(invites.web_rang, 0) AS web_rang FROM calls \
+            "SELECT calls.conversation_id, calls.started_at, COALESCE(invites.voip_rang, 0) AS voip_rang, \
+             COALESCE(invites.web_rang, 0) AS web_rang FROM calls \
              LEFT JOIN call_invites AS invites ON invites.call_id = calls.id AND invites.user_id = $2 \
              WHERE calls.id = $1",
         )
@@ -948,7 +1023,15 @@ impl PushService {
         let Ok(conversation_id) = row.get::<String, _>("conversation_id").parse() else {
             return Ok(());
         };
-        let web = row.get::<i64, _>("web_rang") == 1;
+        let ring_until = row.get::<i64, _>("started_at") + RING_MILLIS;
+        // The phones' own timers end the ring a moment before the server's sweep sees it.
+        let ringing = TimestampMillis::now().as_millis() < ring_until - RING_SLACK_MILLIS;
+        let phones = if row.get::<i64, _>("voip_rang") == 1 && ringing {
+            self.phones("apns_voip_devices", user_id, except_session)
+                .await?
+        } else {
+            Vec::new()
+        };
         let push = CallPush {
             kind: CallPushKind::End,
             call_id,
@@ -957,10 +1040,10 @@ impl PushService {
             caller: String::new(),
             title: String::new(),
             video: false,
-            ring_until: 0,
+            ring_until,
         };
-        let phones = self.phones("apns_voip_devices", user_id).await?;
-        self.send_call(user_id, phones, &push, web).await
+        self.send_call(user_id, phones, &push, row.get::<i64, _>("web_rang") == 1)
+            .await
     }
 
     async fn send_call(
@@ -976,20 +1059,22 @@ impl PushService {
             if !web {
                 return Ok(0);
             }
-            let payload = web_call_payload(push);
-            let sent = self
-                .deliver_web_payload(user_id, serde_json::to_vec(&payload).unwrap_or_default())
-                .await?;
-            if sent > 0 && push.kind == CallPushKind::Ring {
-                sqlx::query(
-                    "UPDATE call_invites SET web_rang = 1 WHERE call_id = $1 AND user_id = $2",
-                )
-                .bind(push.call_id.to_string())
-                .bind(user_id.to_string())
-                .execute(self.database.pool())
-                .await?;
-            }
-            Ok(sent)
+            // A ring is kept only while it rings; its end a moment.
+            let left = (push.ring_until - TimestampMillis::now().as_millis()) / 1000;
+            let ttl_seconds = match push.kind {
+                CallPushKind::Ring => u32::try_from(left.max(1)).unwrap_or(1),
+                CallPushKind::End => 30,
+            };
+            let payload = serde_json::to_vec(&web_call_payload(push)).unwrap_or_default();
+            self.deliver_web_payload(
+                user_id,
+                payload,
+                Delivery {
+                    ttl_seconds,
+                    urgent: true,
+                },
+            )
+            .await
         };
         let (phones, browsers) = tokio::join!(phones, browsers);
         phones.and(browsers).map(|_| ())
@@ -1064,14 +1149,19 @@ impl PushService {
     }
 
     async fn deliver_web(&self, user_id: Id, notice: &Notice) -> Result<usize, sqlx::Error> {
-        self.deliver_web_payload(user_id, serde_json::to_vec(notice).unwrap_or_default())
-            .await
+        self.deliver_web_payload(
+            user_id,
+            serde_json::to_vec(notice).unwrap_or_default(),
+            Delivery::NOTICE,
+        )
+        .await
     }
 
     async fn deliver_web_payload(
         &self,
         user_id: Id,
         payload: Vec<u8>,
+        delivery: Delivery,
     ) -> Result<usize, sqlx::Error> {
         let now = TimestampMillis::now().as_millis();
         let rows = sqlx::query(
@@ -1109,12 +1199,17 @@ impl PushService {
             let sender = Arc::clone(&self.inner.sender);
             let (vapid, payload) = (vapid.clone(), payload.clone());
             Some(async move {
-                let first = sender.send(vapid.clone(), subscription.clone(), payload.clone());
+                let first = sender.send(
+                    vapid.clone(),
+                    subscription.clone(),
+                    payload.clone(),
+                    delivery,
+                );
                 let mut result = first.await;
                 // A busy push service gets the push once more.
                 if matches!(result, Err(SendError::Busy(_))) {
                     tokio::time::sleep(RETRY_AFTER).await;
-                    result = sender.send(vapid, subscription, payload).await;
+                    result = sender.send(vapid, subscription, payload, delivery).await;
                 }
                 (id, result)
             })

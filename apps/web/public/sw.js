@@ -22,14 +22,24 @@ function noticeIcon(icon) {
   return typeof icon === 'string' && icon.startsWith('/api/v1/users/') ? icon : '/icon-192.png'
 }
 
-/** A call rings: a notification that stays until it is answered, declined or the ring stops. */
+/** Whether a ring is over by its time (a browser that woke up late). */
+const ringOver = (ringUntil) => typeof ringUntil === 'number' && Date.now() > ringUntil
+
+/**
+ * A call rings: a notification that stays until it is answered, declined or the ring stops. A ring that arrives after
+ * its time shows as missed (every push must show something).
+ */
 function showRing(notice) {
+  if (ringOver(notice.ring_until)) {
+    const caller = typeof notice.caller === 'string' && notice.caller ? notice.caller : 'someone'
+    return self.registration.showNotification(`Missed call from ${caller}`, { tag: notice.tag, silent: true, data: { url: appPath(notice.url) }, icon: '/icon-192.png', badge: '/icon-192.png' })
+  }
   return self.registration.showNotification(typeof notice.title === 'string' ? notice.title : 'Orbit call', {
     body: typeof notice.body === 'string' ? notice.body : '',
     tag: notice.tag,
     renotify: true,
     requireInteraction: true,
-    data: { url: appPath(notice.url), callId: notice.call_id, workspaceId: notice.workspace_id },
+    data: { url: appPath(notice.url), callId: notice.call_id, workspaceId: notice.workspace_id, ringUntil: notice.ring_until },
     icon: '/icon-192.png',
     badge: '/icon-192.png',
     actions: [
@@ -90,8 +100,8 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const data = event.notification.data || {}
   if (event.action === 'decline') return event.waitUntil(declineRing(data))
-  // Answer, or a click on a ring: the app opens the call and joins it.
-  const answer = typeof data.callId === 'string' ? `${data.url.includes('?') ? '&' : '?'}answer=1` : ''
+  // Answer, or a click on a ring: the app opens the call and joins it. A ring that is over only opens the chat.
+  const answer = typeof data.callId === 'string' && !ringOver(data.ringUntil) ? `${data.url.includes('?') ? '&' : '?'}answer=1` : ''
   const url = appPath(event.notification.data && event.notification.data.url) + answer
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windows) => {

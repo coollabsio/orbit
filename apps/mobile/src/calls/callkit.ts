@@ -1,6 +1,9 @@
 import type { CallStore } from '@orbit/calls/store'
 import type { CallKitEvent, CallKitNative, RingPayload } from '../../modules/orbit-callkit'
 
+/** How long an answer on the call screen waits for the app to show its workspace before the call ends there. */
+const ANSWER_WAIT_MS = 30_000
+
 /** What the controller needs of the signed-in app; `null` while nobody is signed in. */
 export type CallKitContext = {
   /** The workspace the app shows. */
@@ -31,8 +34,10 @@ export function createCallKit(native: CallKitNative, store: Store): CallKitContr
   let token: string | null = null
   /** Events that need a signed-in app, kept until there is one. */
   let waiting: CallKitEvent[] = []
-  /** A call answered on the call screen, joined once its workspace shows. */
-  let answering: RingPayload | null = null
+  /** A call answered on the call screen, joined once its workspace shows (`at`: when it was answered). */
+  let answering: (RingPayload & { at: number }) | null = null
+  /** Answered calls hung up while their join was on its way: left as soon as it is. */
+  const cancelled = new Set<string>()
   /** The workspace asked for, for that answer. */
   let selecting: string | null = null
   /** The call CallKit has now, and what it was last told of it. */
@@ -54,6 +59,12 @@ export function createCallKit(native: CallKitNative, store: Store): CallKitContr
   const answer = () => {
     const ring = answering
     if (!ring || !context) return
+    // The app took too long to show the call's workspace (signed out, no network): the call screen ends.
+    if (Date.now() - ring.at > ANSWER_WAIT_MS) {
+      answering = null
+      native.endCall(ring.call_id)
+      return
+    }
     if (context.workspaceId !== ring.workspace_id) {
       if (selecting !== ring.workspace_id) context.selectWorkspace(ring.workspace_id)
       selecting = ring.workspace_id
@@ -65,11 +76,14 @@ export function createCallKit(native: CallKitNative, store: Store): CallKitContr
     answering = null
     known.add(ring.call_id)
     store.answerCall(ring.call_id, ring.conversation_id, { video: false }).then(
-      () => native.fulfilAnswer(ring.call_id, true),
+      () => {
+        if (cancelled.delete(ring.call_id)) void store.leaveCall()
+      },
       (error: unknown) => {
         console.warn('[callkit] answer failed', error)
+        cancelled.delete(ring.call_id)
+        native.endCall(ring.call_id)
         known.delete(ring.call_id)
-        native.fulfilAnswer(ring.call_id, false)
       },
     )
   }
@@ -80,6 +94,8 @@ export function createCallKit(native: CallKitNative, store: Store): CallKitContr
     const state = store.get()
     const ring = state.calls.ringing[callId]
     if (state.active?.callId === callId && state.active.state !== 'ended') void store.leaveCall()
+    // Answered, and the join is on its way: leave once it is in.
+    else if (known.has(callId)) cancelled.add(callId)
     else if (ring) void store.declineRing(callId, (id) => context?.decline(ring.workspaceId, id) ?? Promise.resolve())
     else if (payload && context) void context.decline(payload.workspace_id, callId).catch(() => {})
   }
@@ -98,7 +114,7 @@ export function createCallKit(native: CallKitNative, store: Store): CallKitContr
     const active = store.get().active
     switch (event.type) {
       case 'answer':
-        answering = event.payload
+        answering = { ...event.payload, at: Date.now() }
         answer()
         return
       case 'end':

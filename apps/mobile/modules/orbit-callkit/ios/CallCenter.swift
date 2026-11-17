@@ -15,7 +15,6 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
 
   private enum State {
     case ringing
-    case answering
     case active
     case ended
   }
@@ -25,15 +24,16 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
     var state: State
   }
 
-  /// How long JavaScript has to join an answered call before the answer fails.
-  private static let answerTimeout: TimeInterval = 10
-
   private let provider: CXProvider
   private let controller = CXCallController()
   private var registry: PKPushRegistry?
   private(set) var token: String?
   private var calls: [UUID: Known] = [:]
-  private var answers: [UUID: CXAnswerCallAction] = [:]
+  /// Ends that came for a call this phone did not know: a ring for it that comes later is late.
+  private var endedUnknown: Set<UUID> = []
+  /// Calls the app started whose start action ran, and the ones to report connected once it has.
+  private var started: Set<UUID> = []
+  private var connectWhenStarted: Set<UUID> = []
   /// Calls the app ended itself: their end action tells JavaScript nothing.
   private var endedByApp: Set<UUID> = []
   private var emit: ((String, [String: Any]) -> Void)?
@@ -49,6 +49,8 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
     provider = CXProvider(configuration: configuration)
     super.init()
     provider.setDelegate(self, queue: nil)
+    // CallKit turns the audio session on and off; WebRTC plays and records only while it is on.
+    setWebRTC("useManualAudio", true)
   }
 
   // MARK: JavaScript
@@ -84,7 +86,9 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
       DispatchQueue.main.async {
         guard let self else { return }
         if error != nil {
+          // No CallKit call (another call app holds the line): WebRTC runs the audio session itself.
           self.calls[uuid] = nil
+          self.setWebRTC("isAudioEnabled", true)
           return
         }
         let update = CXCallUpdate()
@@ -95,21 +99,13 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
     }
   }
 
+  /// The app's call is up. CallKit takes this only after its start action ran, so it may wait for it.
   func reportConnected(_ callId: String) {
     guard let uuid = UUID(uuidString: callId), calls[uuid]?.payload.isEmpty == true else { return }
-    provider.reportOutgoingCall(with: uuid, connectedAt: nil)
-  }
-
-  /// JavaScript joined the answered call (`ok`) or could not.
-  func fulfilAnswer(_ callId: String, ok: Bool) {
-    guard let uuid = UUID(uuidString: callId), let action = answers.removeValue(forKey: uuid) else { return }
-    if ok {
-      calls[uuid]?.state = .active
-      action.fulfill()
+    if started.contains(uuid) {
+      provider.reportOutgoingCall(with: uuid, connectedAt: nil)
     } else {
-      calls[uuid]?.state = .ended
-      action.fail()
-      provider.reportCall(with: uuid, endedAt: nil, reason: .failed)
+      connectWhenStarted.insert(uuid)
     }
   }
 
@@ -169,12 +165,15 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
     }
 
     let ringUntil = (orbit["ring_until"] as? NSNumber)?.doubleValue ?? 0
-    if kind == "ring", let uuid, calls[uuid] == nil, ringUntil > Date().timeIntervalSince1970 * 1000 {
+    if kind == "ring", let uuid, calls[uuid] == nil, !endedUnknown.contains(uuid),
+      ringUntil > Date().timeIntervalSince1970 * 1000
+    {
       ring(uuid, orbit, until: ringUntil, completion: completion)
       return
     }
 
     // Nothing to show (the end of a ring this phone never had, a late or repeated ring): a call that ends at once.
+    if kind == "end", let uuid, calls[uuid] == nil { endedUnknown.insert(uuid) }
     let nothing = UUID()
     provider.reportNewIncomingCall(with: nothing, update: CXCallUpdate()) { [weak self] _ in
       DispatchQueue.main.async {
@@ -214,38 +213,37 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
 
   func providerDidReset(_ provider: CXProvider) {
     for uuid in calls.keys { calls[uuid]?.state = .ended }
-    for action in answers.values { action.fail() }
-    answers = [:]
     send("reset", [:])
   }
 
+  /// Answered: CallKit gets the answer at once, so it turns the audio session on while the app joins (on a locked
+  /// phone, nothing else may). JavaScript ends the call if the join fails.
   func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
     guard let known = calls[action.callUUID], known.state == .ringing else {
       action.fail()
       return
     }
-    configureAudio()
-    calls[action.callUUID]?.state = .answering
-    answers[action.callUUID] = action
+    configureAudio(video: known.payload["video"] as? Bool ?? false)
+    calls[action.callUUID]?.state = .active
+    action.fulfill()
     send("answer", ["callId": action.callUUID.uuidString.lowercased(), "payload": known.payload])
-    let uuid = action.callUUID
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.answerTimeout) { [weak self] in
-      self?.fulfilAnswer(uuid.uuidString, ok: false)
-    }
   }
 
   func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
-    configureAudio()
-    provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: nil)
+    let uuid = action.callUUID
+    configureAudio(video: action.isVideo)
+    provider.reportOutgoingCall(with: uuid, startedConnectingAt: nil)
     action.fulfill()
+    started.insert(uuid)
+    if connectWhenStarted.remove(uuid) != nil {
+      provider.reportOutgoingCall(with: uuid, connectedAt: nil)
+    }
   }
 
   func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
     let uuid = action.callUUID
     let known = calls[uuid]
     calls[uuid]?.state = .ended
-    // Hung up while the answer was still joining: the answer fails, and JavaScript leaves (below).
-    answers.removeValue(forKey: uuid)?.fail()
     if endedByApp.remove(uuid) != nil {
       action.fulfill()
       return
@@ -268,30 +266,45 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
 
   func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
     webRTCAudio("audioSessionDidActivate:", audioSession)
+    setWebRTC("isAudioEnabled", true)
     send("audio", ["active": true])
   }
 
   func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
     webRTCAudio("audioSessionDidDeactivate:", audioSession)
+    setWebRTC("isAudioEnabled", false)
     send("audio", ["active": false])
   }
 
   // MARK: Audio
 
-  /// CallKit activates the session it is given; it must be set for a voice call first.
-  private func configureAudio() {
+  /// CallKit activates the session it is given; it must be set for the call first. A video call plays on the
+  /// speaker, a voice call on the earpiece.
+  private func configureAudio(video: Bool) {
     let session = AVAudioSession.sharedInstance()
-    try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth, .allowBluetoothA2DP])
+    try? session.setCategory(
+      .playAndRecord,
+      mode: video ? .videoChat : .voiceChat,
+      options: [.allowBluetooth, .allowBluetoothA2DP]
+    )
   }
 
-  /// Tells react-native-webrtc's `RTCAudioSession` that CallKit turned the audio session on or off. It is looked up
-  /// at run time, so this module needs no link to the WebRTC framework.
+  /// react-native-webrtc's `RTCAudioSession`, looked up at run time, so this module needs no link to the WebRTC
+  /// framework.
+  private var webRTCSession: NSObject? {
+    guard let type = NSClassFromString("RTCAudioSession") else { return nil }
+    return (type as AnyObject).perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
+  }
+
+  /// Tells WebRTC that CallKit turned the audio session on or off.
   private func webRTCAudio(_ selector: String, _ session: AVAudioSession) {
-    guard
-      let type = NSClassFromString("RTCAudioSession"),
-      let shared = (type as AnyObject).perform(NSSelectorFromString("sharedInstance"))?.takeUnretainedValue() as? NSObject
-    else { return }
+    guard let shared = webRTCSession else { return }
     let selector = NSSelectorFromString(selector)
     if shared.responds(to: selector) { shared.perform(selector, with: session) }
+  }
+
+  private func setWebRTC(_ key: String, _ value: Bool) {
+    guard let shared = webRTCSession, shared.responds(to: NSSelectorFromString(key)) else { return }
+    shared.setValue(value, forKey: key)
   }
 }
