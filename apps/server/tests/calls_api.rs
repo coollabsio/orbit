@@ -1778,3 +1778,127 @@ async fn calls_of_a_stopped_sfu_move_here_and_devices_reconnect() {
     assert_ne!(node.as_deref(), Some("a-stopped-server"));
     server.stop().await;
 }
+
+/// Records the pushes to iPhones.
+#[derive(Default)]
+struct FakeApns {
+    sent: std::sync::Mutex<Vec<(String, Value)>>,
+}
+
+impl orbit_server::push::apns::ApnsSender for FakeApns {
+    fn send(
+        &self,
+        device: orbit_server::push::apns::ApnsDevice,
+        message: orbit_server::push::apns::ApnsMessage,
+    ) -> futures_util::future::BoxFuture<'static, Result<(), orbit_server::push::SendError>> {
+        assert_eq!(message.push_type, orbit_server::push::apns::PushType::Voip);
+        let payload = serde_json::from_slice(&message.payload).unwrap();
+        self.sent.lock().unwrap().push((device.token, payload));
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl FakeApns {
+    /// The pushes sent until now, after waiting for the ones on their way.
+    async fn sent(&self) -> Vec<(String, Value)> {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        std::mem::take(&mut self.sent.lock().unwrap())
+    }
+}
+
+impl Server {
+    /// Registers an iPhone's VoIP token for `user`.
+    async fn register_voip(&self, user: &User, token: &str) {
+        let response = self
+            .http
+            .post(format!("{}/api/v1/push/voip", self.base))
+            .header("origin", &self.base)
+            .header("cookie", format!("{COOKIE}={}", user.token))
+            .json(&json!({ "token": token, "environment": "sandbox", "label": "iPhone" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), 200);
+    }
+}
+
+#[tokio::test]
+async fn a_dm_call_rings_the_invitees_iphone_and_its_stop_ends_it_there() {
+    let (server, owner) = Server::start().await;
+    let apns = std::sync::Arc::new(FakeApns::default());
+    orbit_server::push::PushService::of(&server.database).set_apns_sender(apns.clone());
+    let bea = server.user("bea", true).await;
+    server.register_voip(&bea, &"ab".repeat(32)).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    let mut bea_socket = server.client(&bea).await;
+    let started = server.join(&owner, &dm, "a").await;
+    let call_id = started["call"]["id"].as_str().unwrap().to_owned();
+    let signals = call_frames(&mut bea_socket).await;
+    let ring = signals
+        .iter()
+        .find(|signal| signal["type"] == "call.ring")
+        .expect("a ring");
+    assert_eq!(
+        ring["system"], true,
+        "bea's iPhone rings: her app keeps its in-app ring quiet"
+    );
+    let sent = apns.sent().await;
+    assert_eq!(sent.len(), 1);
+    let orbit = &sent[0].1["orbit"];
+    assert_eq!(orbit["kind"], "ring");
+    assert_eq!(orbit["call_id"], call_id.as_str());
+    assert_eq!(orbit["conversation_id"], dm.as_str());
+    assert_eq!(orbit["caller"], "Owner");
+    assert_eq!(orbit["title"], "Owner");
+    assert_eq!(orbit["video"], false);
+    // Bea declines on another device: her iPhone ends the call screen.
+    server.decline(&bea, &call_id).await;
+    let sent = apns.sent().await;
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].1["orbit"]["kind"], "end");
+    assert_eq!(sent[0].1["orbit"]["call_id"], call_id.as_str());
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn without_a_voip_phone_or_with_calls_off_the_in_app_ring_stays() {
+    let (server, owner) = Server::start().await;
+    let apns = std::sync::Arc::new(FakeApns::default());
+    orbit_server::push::PushService::of(&server.database).set_apns_sender(apns.clone());
+    let bea = server.user("bea", true).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    let mut bea_socket = server.client(&bea).await;
+    let started = server.join(&owner, &dm, "a").await;
+    let signals = call_frames(&mut bea_socket).await;
+    let ring = signals
+        .iter()
+        .find(|signal| signal["type"] == "call.ring")
+        .expect("a ring");
+    assert_eq!(ring["system"], false);
+    server.leave(&owner, &started).await;
+    let _ = call_frames(&mut bea_socket).await;
+    // A phone, but calls turned off.
+    server.register_voip(&bea, &"cd".repeat(32)).await;
+    let response = server
+        .http
+        .put(format!("{}/api/v1/notification-preferences", server.base))
+        .header("origin", &server.base)
+        .header("cookie", format!("{COOKIE}={}", bea.token))
+        .json(
+            &json!({ "direct_messages": true, "chat_mentions": true, "thread_replies": true,
+            "channel_messages": true, "task_assigned": true, "mentions": true, "calls": false }),
+        )
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 200);
+    server.join(&owner, &dm, "a").await;
+    let signals = call_frames(&mut bea_socket).await;
+    let ring = signals
+        .iter()
+        .find(|signal| signal["type"] == "call.ring")
+        .expect("a ring");
+    assert_eq!(ring["system"], false);
+    assert!(apns.sent().await.is_empty());
+    server.stop().await;
+}

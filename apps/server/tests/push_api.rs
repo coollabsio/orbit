@@ -8,7 +8,8 @@ use orbit_server::auth_routes::{AuthState, CookieMode, auth_router};
 use orbit_server::live::LiveHub;
 use orbit_server::push::apns::{ApnsDevice, ApnsMessage, ApnsSender};
 use orbit_server::push::{
-    Notice, PushKind, PushSender, PushService, SendError, Subscription, Vapid,
+    CallPush, CallPushKind, Notice, PushKind, PushSender, PushService, SendError, Subscription,
+    Vapid,
 };
 use orbit_server::repositories::identity::{
     IdentityRepository, Presence, SetupRequest, UserStatus,
@@ -855,4 +856,136 @@ async fn the_calls_preference_is_on_until_turned_off_and_old_clients_do_not_chan
         stored["calls"], false,
         "a change without `calls` keeps the stored value"
     );
+}
+
+/// Waits for the pushes that `call_ring` sends after it returns.
+async fn settle() {
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+}
+
+#[tokio::test]
+async fn a_ring_reaches_the_iphones_always_and_the_browsers_when_not_active_in_its_workspace() {
+    let fixture = Fixture::new().await;
+    let (ada, ada_cookie) = fixture.member("ada").await;
+    let apns = Arc::new(FakeApns::default());
+    fixture.push.set_apns_sender(apns.clone());
+    fixture
+        .subscribe(&ada_cookie, "https://fcm.googleapis.com/fcm/send/ada")
+        .await;
+    let ring = CallPush {
+        kind: CallPushKind::Ring,
+        call_id: Id::new_v7(),
+        workspace_id: fixture.workspace_id,
+        conversation_id: Id::new_v7(),
+        caller: "Owner".to_owned(),
+        title: "Owner".to_owned(),
+        video: false,
+        ring_until: TimestampMillis::now().as_millis() + 30_000,
+    };
+    // No iPhone yet: only the browser rings.
+    assert!(!fixture.push.call_ring(ada, &ring).await.unwrap());
+    settle().await;
+    let sent = fixture.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1["kind"], "call");
+    assert_eq!(sent[0].1["title"], "Owner is calling");
+    assert_eq!(sent[0].1["tag"], format!("call:{}", ring.call_id));
+    assert_eq!(
+        sent[0].1["url"],
+        format!("/chat/{}?call={}", ring.conversation_id, ring.call_id)
+    );
+    // An alert token does not ring; a VoIP token does.
+    fixture
+        .send(
+            "POST",
+            "/api/v1/push/voip",
+            &ada_cookie,
+            Some(json!({ "token": "ef".repeat(32), "environment": "sandbox", "label": "x" })),
+        )
+        .await;
+    assert!(fixture.push.call_ring(ada, &ring).await.unwrap());
+    settle().await;
+    let phones = apns.sent();
+    assert_eq!(phones.len(), 1);
+    assert_eq!(
+        phones[0].1.push_type,
+        orbit_server::push::apns::PushType::Voip
+    );
+    assert_eq!(fixture.sent().len(), 1);
+    // Active in the call's workspace: the phone rings, the browser does not (the open tab rings).
+    let hub = LiveHub::of(&fixture.database);
+    let tab = hub.connect(fixture.workspace_id, ada, false, UserStatus::default());
+    assert!(fixture.push.call_ring(ada, &ring).await.unwrap());
+    settle().await;
+    assert_eq!(apns.sent().len(), 1);
+    assert!(fixture.sent().is_empty());
+    hub.disconnect(fixture.workspace_id, tab.id, ada);
+    // Active in another workspace only: the browser rings too (that tab shows only its own workspace's rings).
+    let other = Id::new_v7();
+    let tab = hub.connect(other, ada, false, UserStatus::default());
+    fixture.push.call_ring(ada, &ring).await.unwrap();
+    settle().await;
+    assert_eq!(fixture.sent().len(), 1);
+    apns.sent();
+    hub.disconnect(other, tab.id, ada);
+}
+
+#[tokio::test]
+async fn do_not_disturb_and_the_calls_switch_stop_the_ring_pushes() {
+    let fixture = Fixture::new().await;
+    let (ada, ada_cookie) = fixture.member("ada").await;
+    let apns = Arc::new(FakeApns::default());
+    fixture.push.set_apns_sender(apns.clone());
+    fixture
+        .subscribe(&ada_cookie, "https://fcm.googleapis.com/fcm/send/ada")
+        .await;
+    fixture
+        .send(
+            "POST",
+            "/api/v1/push/voip",
+            &ada_cookie,
+            Some(json!({ "token": "ef".repeat(32), "environment": "sandbox", "label": "x" })),
+        )
+        .await;
+    let ring = CallPush {
+        kind: CallPushKind::Ring,
+        call_id: Id::new_v7(),
+        workspace_id: fixture.workspace_id,
+        conversation_id: Id::new_v7(),
+        caller: "Owner".to_owned(),
+        title: "Owner".to_owned(),
+        video: false,
+        ring_until: TimestampMillis::now().as_millis() + 30_000,
+    };
+    let dnd = UserStatus {
+        presence: Presence::Dnd,
+        ..UserStatus::default()
+    };
+    fixture
+        .identity
+        .set_status(ada, &dnd, TimestampMillis::now())
+        .await
+        .unwrap();
+    assert!(!fixture.push.call_ring(ada, &ring).await.unwrap());
+    fixture
+        .identity
+        .set_status(ada, &UserStatus::default(), TimestampMillis::now())
+        .await
+        .unwrap();
+    let (_, mut prefs) = fixture
+        .send("GET", "/api/v1/notification-preferences", &ada_cookie, None)
+        .await;
+    prefs["calls"] = json!(false);
+    fixture
+        .send(
+            "PUT",
+            "/api/v1/notification-preferences",
+            &ada_cookie,
+            Some(prefs),
+        )
+        .await;
+    assert!(!fixture.push.call_ring(ada, &ring).await.unwrap());
+    settle().await;
+    assert!(apns.sent().is_empty());
+    assert!(fixture.sent().is_empty());
 }

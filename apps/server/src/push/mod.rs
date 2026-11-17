@@ -32,9 +32,9 @@ use utoipa::ToSchema;
 
 use crate::auth_routes::avatar_url;
 use crate::live::LiveHub;
-use crate::repositories::chat::MessageRecord;
+use crate::repositories::chat::{CallRecord, MessageRecord, RING_MILLIS};
 use crate::repositories::project_access::user_sees_project_sql;
-use apns::{ApnsDevice, ApnsEnvironment, ApnsSender};
+use apns::{ApnsDevice, ApnsEnvironment, ApnsMessage, ApnsSender};
 
 /// The hosts of the push services of the browser vendors. A subscription names the URL the
 /// server sends to, so it must not be able to name any other host. A host that starts with a
@@ -142,6 +142,24 @@ impl Notice {
 }
 
 /// `text` in at most `chars` characters; a longer one is cut and ends with `…`.
+/// The Web Push of a ring (`call`) or of its end (`call.end`): the service worker shows a notification with Answer
+/// and Decline, or closes it (same tag).
+fn web_call_payload(push: &CallPush) -> serde_json::Value {
+    let kind = match push.kind {
+        CallPushKind::Ring => "call",
+        CallPushKind::End => "call.end",
+    };
+    serde_json::json!({
+        "kind": kind,
+        "title": format!("{} is calling", push.title),
+        "body": if push.video { "Video call · Orbit" } else { "Voice call · Orbit" },
+        "tag": format!("call:{}", push.call_id),
+        "url": format!("/chat/{}?call={}", push.conversation_id, push.call_id),
+        "call_id": push.call_id,
+        "workspace_id": push.workspace_id,
+    })
+}
+
 fn short(text: &str, chars: usize) -> String {
     if text.chars().count() <= chars {
         return text.to_owned();
@@ -180,6 +198,30 @@ pub struct ApnsDeviceRecord {
     pub environment: ApnsEnvironment,
     #[schema(value_type = String, format = DateTime)]
     pub created_at: TimestampMillis,
+}
+
+/// A ring of a DM call, or its end, as a VoIP push and a Web Push carry it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct CallPush {
+    pub kind: CallPushKind,
+    pub call_id: Id,
+    pub workspace_id: Id,
+    pub conversation_id: Id,
+    /// Who calls.
+    pub caller: String,
+    /// What the call screen shows: the caller in a DM, the others in a group DM ("Dana, Ali and 2 more").
+    pub title: String,
+    /// The caller has the camera on.
+    pub video: bool,
+    /// When the ring stops by itself (milliseconds).
+    pub ring_until: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CallPushKind {
+    Ring,
+    End,
 }
 
 /// Which events notify the user. They are all on until the user turns one off.
@@ -771,24 +813,6 @@ impl PushService {
     }
 
     async fn deliver_apns(&self, user_id: Id, notice: &Notice) -> Result<usize, sqlx::Error> {
-        let Some(sender) = self.inner.apns.get() else {
-            return Ok(0);
-        };
-        let now = TimestampMillis::now().as_millis();
-        let rows = sqlx::query(
-            "SELECT devices.id, devices.token, devices.environment FROM apns_devices AS devices \
-             JOIN sessions ON sessions.id = devices.session_id \
-             WHERE devices.user_id = $1 AND sessions.revoked_at IS NULL \
-             AND sessions.idle_expires_at > $2 AND sessions.absolute_expires_at > $3",
-        )
-        .bind(user_id.to_string())
-        .bind(now)
-        .bind(now)
-        .fetch_all(self.database.pool())
-        .await?;
-        if rows.is_empty() {
-            return Ok(0);
-        }
         let message = apns::message(notice);
         if message.payload.len() > apns::MAX_PAYLOAD_BYTES {
             tracing::warn!(
@@ -797,14 +821,56 @@ impl PushService {
             );
             return Ok(0);
         }
-        let sends = rows.into_iter().filter_map(|row| {
-            let device = ApnsDevice {
-                id: row.get::<String, _>("id").parse().ok()?,
-                token: row.get("token"),
-                environment: ApnsEnvironment::parse(&row.get::<String, _>("environment"))?,
-            };
+        let phones = self.phones("apns_devices", user_id).await?;
+        self.send_to_phones("apns_devices", phones, &message).await
+    }
+
+    /// The phones of the user in `table` whose session is still good.
+    async fn phones(
+        &self,
+        table: &'static str,
+        user_id: Id,
+    ) -> Result<Vec<ApnsDevice>, sqlx::Error> {
+        if self.inner.apns.get().is_none() {
+            return Ok(Vec::new());
+        }
+        let now = TimestampMillis::now().as_millis();
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT devices.id, devices.token, devices.environment FROM {table} AS devices \
+             JOIN sessions ON sessions.id = devices.session_id \
+             WHERE devices.user_id = $1 AND sessions.revoked_at IS NULL \
+             AND sessions.idle_expires_at > $2 AND sessions.absolute_expires_at > $3"
+        )))
+        .bind(user_id.to_string())
+        .bind(now)
+        .bind(now)
+        .fetch_all(self.database.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                Some(ApnsDevice {
+                    id: row.get::<String, _>("id").parse().ok()?,
+                    token: row.get("token"),
+                    environment: ApnsEnvironment::parse(&row.get::<String, _>("environment"))?,
+                })
+            })
+            .collect())
+    }
+
+    /// Sends `message` to each phone (a busy APNs gets it once more); a token APNs no longer takes leaves `table`.
+    async fn send_to_phones(
+        &self,
+        table: &'static str,
+        phones: Vec<ApnsDevice>,
+        message: &ApnsMessage,
+    ) -> Result<usize, sqlx::Error> {
+        let Some(sender) = self.inner.apns.get() else {
+            return Ok(0);
+        };
+        let sends = phones.into_iter().map(|device| {
             let (sender, message) = (Arc::clone(sender), message.clone());
-            Some(async move {
+            async move {
                 let id = device.id;
                 let mut result = sender.send(device.clone(), message.clone()).await;
                 // A busy APNs (or an expired provider token) gets the push once more.
@@ -813,17 +879,19 @@ impl PushService {
                     result = sender.send(device, message).await;
                 }
                 (id, result)
-            })
+            }
         });
         let mut sent = 0;
         for (id, result) in futures_util::future::join_all(sends).await {
             match result {
                 Ok(()) => sent += 1,
                 Err(SendError::Gone) => {
-                    sqlx::query("DELETE FROM apns_devices WHERE id = $1")
-                        .bind(id.to_string())
-                        .execute(self.database.pool())
-                        .await?;
+                    sqlx::query(sqlx::AssertSqlSafe(format!(
+                        "DELETE FROM {table} WHERE id = $1"
+                    )))
+                    .bind(id.to_string())
+                    .execute(self.database.pool())
+                    .await?;
                 }
                 // A refusal here is mostly the server's (its key, its topic): the phone stays.
                 Err(SendError::Failed(reason) | SendError::Busy(reason)) => {
@@ -834,7 +902,159 @@ impl PushService {
         Ok(sent)
     }
 
+    /// A DM call rings `user_id`: a VoIP push to each of their iPhones (always: every device rings), and a Web Push
+    /// to their browsers when they are not active in the call's workspace. Nothing when they turned calls off or set
+    /// "do not disturb". Returns whether iPhones ring (the in-app ring of those phones then stays quiet); the pushes
+    /// go out after it returns.
+    pub async fn call_ring(&self, user_id: Id, push: &CallPush) -> Result<bool, sqlx::Error> {
+        if !self.wanted(user_id, PushKind::Calls).await? {
+            return Ok(false);
+        }
+        let phones = self.phones("apns_voip_devices", user_id).await?;
+        let system = !phones.is_empty();
+        let web = !self.hub.user_active_in(push.workspace_id, user_id);
+        let (this, push) = (self.clone(), push.clone());
+        tokio::spawn(async move {
+            if let Err(error) = this.send_call(user_id, phones, &push, web).await {
+                tracing::warn!(error = %error, "call ring push");
+            }
+        });
+        Ok(system)
+    }
+
+    /// The ring of `user_id` stopped (answered, declined, the caller left, timed out): their iPhones end the call
+    /// screen, and their browsers close the notification.
+    pub async fn call_ring_stop(
+        &self,
+        user_id: Id,
+        workspace_id: Id,
+        call_id: Id,
+    ) -> Result<(), sqlx::Error> {
+        if !self.wanted(user_id, PushKind::Calls).await? {
+            return Ok(());
+        }
+        let Some(conversation_id) =
+            sqlx::query_scalar::<_, String>("SELECT conversation_id FROM calls WHERE id = $1")
+                .bind(call_id.to_string())
+                .fetch_optional(self.database.pool())
+                .await?
+                .and_then(|id| id.parse().ok())
+        else {
+            return Ok(());
+        };
+        let push = CallPush {
+            kind: CallPushKind::End,
+            call_id,
+            workspace_id,
+            conversation_id,
+            caller: String::new(),
+            title: String::new(),
+            video: false,
+            ring_until: 0,
+        };
+        let phones = self.phones("apns_voip_devices", user_id).await?;
+        self.send_call(user_id, phones, &push, true).await
+    }
+
+    async fn send_call(
+        &self,
+        user_id: Id,
+        phones: Vec<ApnsDevice>,
+        push: &CallPush,
+        web: bool,
+    ) -> Result<(), sqlx::Error> {
+        let message = apns::call_message(push);
+        let phones = self.send_to_phones("apns_voip_devices", phones, &message);
+        let browsers = async {
+            if !web {
+                return Ok(0);
+            }
+            let payload = web_call_payload(push);
+            self.deliver_web_payload(user_id, serde_json::to_vec(&payload).unwrap_or_default())
+                .await
+        };
+        let (phones, browsers) = tokio::join!(phones, browsers);
+        phones.and(browsers).map(|_| ())
+    }
+
+    /// The ring push of a call for each of `users`, from the database: the caller's name, the title each invitee
+    /// sees (the other members of the DM), and whether the caller has the camera on.
+    pub async fn call_pushes(
+        &self,
+        workspace_id: Id,
+        call: &CallRecord,
+        users: &[Id],
+    ) -> Result<Vec<(Id, CallPush)>, sqlx::Error> {
+        let members = sqlx::query(
+            "SELECT users.id, users.display_name FROM chat_members AS members \
+             JOIN users ON users.id = members.user_id WHERE members.conversation_id = $1 \
+             ORDER BY users.display_name, users.id",
+        )
+        .bind(call.conversation_id.to_string())
+        .fetch_all(self.database.pool())
+        .await?;
+        let names: Vec<(String, String)> = members
+            .into_iter()
+            .map(|row| (row.get("id"), row.get("display_name")))
+            .collect();
+        let starter = call.started_by.to_string();
+        let caller = names
+            .iter()
+            .find(|(id, _)| *id == starter)
+            .map_or_else(|| "Someone".to_owned(), |(_, name)| name.clone());
+        let video = call
+            .participants
+            .iter()
+            .any(|participant| participant.user_id == call.started_by && participant.camera);
+        let ring_until = call.started_at + RING_MILLIS;
+        Ok(users
+            .iter()
+            .map(|user| {
+                let user_text = user.to_string();
+                // The caller first, then the others in name order.
+                let mut others: Vec<&str> = std::iter::once(caller.as_str())
+                    .chain(
+                        names
+                            .iter()
+                            .filter(|(id, _)| *id != user_text && *id != starter)
+                            .map(|(_, name)| name.as_str()),
+                    )
+                    .collect();
+                let title = match others.len() {
+                    0 | 1 => caller.clone(),
+                    2 => others.join(" and "),
+                    count => {
+                        others.truncate(2);
+                        format!("{} and {} more", others.join(", "), count - 2)
+                    }
+                };
+                (
+                    *user,
+                    CallPush {
+                        kind: CallPushKind::Ring,
+                        call_id: call.id,
+                        workspace_id,
+                        conversation_id: call.conversation_id,
+                        caller: caller.clone(),
+                        title: short(&title, TITLE_CHARS),
+                        video,
+                        ring_until,
+                    },
+                )
+            })
+            .collect())
+    }
+
     async fn deliver_web(&self, user_id: Id, notice: &Notice) -> Result<usize, sqlx::Error> {
+        self.deliver_web_payload(user_id, serde_json::to_vec(notice).unwrap_or_default())
+            .await
+    }
+
+    async fn deliver_web_payload(
+        &self,
+        user_id: Id,
+        payload: Vec<u8>,
+    ) -> Result<usize, sqlx::Error> {
         let now = TimestampMillis::now().as_millis();
         let rows = sqlx::query(
             "SELECT push.id, push.endpoint, push.p256dh, push.auth FROM push_subscriptions AS push \
@@ -851,7 +1071,6 @@ impl PushService {
             return Ok(0);
         }
         let vapid = self.vapid().await?;
-        let payload = serde_json::to_vec(notice).unwrap_or_default();
         if payload.len() > webpush::MAX_PAYLOAD_BYTES {
             // A push service would refuse it. The title and the body are clamped, so this is
             // a URL or a tag that is far too long.

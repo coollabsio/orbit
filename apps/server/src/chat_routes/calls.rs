@@ -15,6 +15,7 @@ use crate::calls::settings::{self, CallRoute};
 use crate::calls::sfu::{Sfu, SfuOut};
 use crate::calls::{CallLimitsView, IceServerView, ice_servers};
 use crate::cluster::Cluster;
+use crate::push::PushService;
 use crate::repositories::chat::{
     CallFlags, CallRecord, CallSignalRecord, CallSignals, ChatError, INLINE_SIGNAL_BYTES,
     JoinPolicy,
@@ -251,17 +252,41 @@ pub(crate) async fn chat_call_heartbeat(
 }
 
 /// Sends the rings, ring stops and replaced devices of a call write to every device of each user.
+/// Rings also go to the invitees' iPhones (VoIP push) and closed browsers (Web Push); each `call.ring` says whether
+/// the user's iPhones ring (`system`), so those phones keep their in-app ring quiet.
 pub(crate) fn send_signals(state: &ChatState, workspace_id: Id, signals: &CallSignals) {
+    let push = PushService::of(state.identity.database());
     if let Some((users, call)) = &signals.ring {
-        let ring = json!({
-            "type": "call.ring",
-            "workspace_id": workspace_id,
-            "call": call,
-            "from": call.started_by,
+        let (hub, push, users, call) =
+            (state.hub.clone(), push.clone(), users.clone(), call.clone());
+        tokio::spawn(async move {
+            let pushes = push
+                .call_pushes(workspace_id, &call, &users)
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::warn!(error = %error, "call ring pushes");
+                    Vec::new()
+                });
+            for user_id in users {
+                let system = match pushes.iter().find(|(user, _)| *user == user_id) {
+                    Some((_, ring)) => {
+                        push.call_ring(user_id, ring).await.unwrap_or_else(|error| {
+                            tracing::warn!(error = %error, "call ring push");
+                            false
+                        })
+                    }
+                    None => false,
+                };
+                let ring = json!({
+                    "type": "call.ring",
+                    "workspace_id": workspace_id,
+                    "call": call,
+                    "from": call.started_by,
+                    "system": system,
+                });
+                hub.signal_user(user_id, false, CALL_TOPIC, &ring);
+            }
         });
-        for user_id in users {
-            state.hub.signal_user(*user_id, false, CALL_TOPIC, &ring);
-        }
     }
     for (user_id, call_id) in &signals.ring_stop {
         state.hub.signal_user(
@@ -270,6 +295,12 @@ pub(crate) fn send_signals(state: &ChatState, workspace_id: Id, signals: &CallSi
             CALL_TOPIC,
             &json!({ "type": "call.ring.stop", "call_id": call_id }),
         );
+        let (push, user_id, call_id) = (push.clone(), *user_id, *call_id);
+        tokio::spawn(async move {
+            if let Err(error) = push.call_ring_stop(user_id, workspace_id, call_id).await {
+                tracing::warn!(error = %error, "call ring stop push");
+            }
+        });
     }
     for (user_id, call_id, participant_id) in &signals.replaced {
         state.hub.signal_user(
