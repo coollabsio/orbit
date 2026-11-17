@@ -71,6 +71,8 @@ const CHANNEL_LOOKUPS: usize = 10;
 /// An event a user can turn off; the name of its column in `notification_prefs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PushKind {
+    /// A call rings (DMs and group DMs).
+    Calls,
     DirectMessages,
     ChatMentions,
     ThreadReplies,
@@ -80,7 +82,8 @@ pub enum PushKind {
 }
 
 impl PushKind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
+        Self::Calls,
         Self::DirectMessages,
         Self::ChatMentions,
         Self::ThreadReplies,
@@ -92,6 +95,7 @@ impl PushKind {
     #[must_use]
     pub const fn column(self) -> &'static str {
         match self {
+            Self::Calls => "calls",
             Self::DirectMessages => "direct_messages",
             Self::ChatMentions => "chat_mentions",
             Self::ThreadReplies => "thread_replies",
@@ -190,6 +194,38 @@ pub struct NotificationPrefs {
     pub task_assigned: bool,
     /// Mentions in task comments, pages and page comments.
     pub mentions: bool,
+    /// Calls ring the browsers and iPhones (Orbit's own tabs ring anyway).
+    pub calls: bool,
+}
+
+/// A change of [`NotificationPrefs`]. `calls` is new: a client that does not send it keeps the stored value.
+#[derive(Clone, Copy, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationPrefsInput {
+    pub direct_messages: bool,
+    pub chat_mentions: bool,
+    pub thread_replies: bool,
+    pub channel_messages: bool,
+    pub task_assigned: bool,
+    pub mentions: bool,
+    #[serde(default)]
+    pub calls: Option<bool>,
+}
+
+impl NotificationPrefsInput {
+    /// The preferences this change makes of the stored ones.
+    #[must_use]
+    pub fn applied_to(self, stored: NotificationPrefs) -> NotificationPrefs {
+        NotificationPrefs {
+            direct_messages: self.direct_messages,
+            chat_mentions: self.chat_mentions,
+            thread_replies: self.thread_replies,
+            channel_messages: self.channel_messages,
+            task_assigned: self.task_assigned,
+            mentions: self.mentions,
+            calls: self.calls.unwrap_or(stored.calls),
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -524,13 +560,68 @@ impl PushService {
         label: &str,
         now: TimestampMillis,
     ) -> Result<ApnsDeviceRecord, sqlx::Error> {
+        self.register_phone(
+            "apns_devices",
+            user_id,
+            session_id,
+            token,
+            environment,
+            label,
+            now,
+        )
+        .await
+    }
+
+    /// [`Self::register_apns`] for the phone's VoIP token (calls ring through PushKit and CallKit).
+    pub async fn register_voip(
+        &self,
+        user_id: Id,
+        session_id: Id,
+        token: &str,
+        environment: ApnsEnvironment,
+        label: &str,
+        now: TimestampMillis,
+    ) -> Result<ApnsDeviceRecord, sqlx::Error> {
+        self.register_phone(
+            "apns_voip_devices",
+            user_id,
+            session_id,
+            token,
+            environment,
+            label,
+            now,
+        )
+        .await
+    }
+
+    /// Removes one of the user's VoIP tokens; nothing happens when it is not theirs.
+    pub async fn unregister_voip(&self, user_id: Id, id: &str) -> Result<(), sqlx::Error> {
+        sqlx::query("DELETE FROM apns_voip_devices WHERE id = $1 AND user_id = $2")
+            .bind(id)
+            .bind(user_id.to_string())
+            .execute(self.database.pool())
+            .await?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn register_phone(
+        &self,
+        table: &'static str,
+        user_id: Id,
+        session_id: Id,
+        token: &str,
+        environment: ApnsEnvironment,
+        label: &str,
+        now: TimestampMillis,
+    ) -> Result<ApnsDeviceRecord, sqlx::Error> {
         let mut tx = self.database.pool().begin().await?;
-        let row = sqlx::query(
-            "INSERT INTO apns_devices (id, user_id, session_id, token, environment, label, created_at) \
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO {table} (id, user_id, session_id, token, environment, label, created_at) \
              VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (token) DO UPDATE SET \
              user_id = excluded.user_id, session_id = excluded.session_id, \
              environment = excluded.environment, label = excluded.label RETURNING id, created_at",
-        )
+        )))
         .bind(Id::new_v7().to_string())
         .bind(user_id.to_string())
         .bind(session_id.to_string())
@@ -542,11 +633,11 @@ impl PushService {
         .await?;
         let id: String = row.get("id");
         // The oldest ones above the limit go; never the one that registered now.
-        sqlx::query(
-            "DELETE FROM apns_devices WHERE user_id = $1 AND id NOT IN ( \
-             SELECT id FROM apns_devices WHERE user_id = $1 \
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE user_id = $1 AND id NOT IN ( \
+             SELECT id FROM {table} WHERE user_id = $1 \
              ORDER BY id = $2 DESC, created_at DESC, id DESC LIMIT $3)",
-        )
+        )))
         .bind(user_id.to_string())
         .bind(&id)
         .bind(MAX_SUBSCRIPTIONS)
@@ -574,7 +665,7 @@ impl PushService {
     pub async fn prefs(&self, user_id: Id) -> Result<NotificationPrefs, sqlx::Error> {
         let row = sqlx::query(
             "SELECT direct_messages, chat_mentions, thread_replies, channel_messages, task_assigned, \
-             mentions FROM notification_prefs WHERE user_id = $1",
+             mentions, calls FROM notification_prefs WHERE user_id = $1",
         )
         .bind(user_id.to_string())
         .fetch_optional(self.database.pool())
@@ -590,6 +681,7 @@ impl PushService {
             channel_messages: on("channel_messages"),
             task_assigned: on("task_assigned"),
             mentions: on("mentions"),
+            calls: on("calls"),
         })
     }
 
@@ -601,11 +693,12 @@ impl PushService {
     ) -> Result<(), sqlx::Error> {
         sqlx::query(
             "INSERT INTO notification_prefs (user_id, direct_messages, chat_mentions, thread_replies, \
-             channel_messages, task_assigned, mentions, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
+             channel_messages, task_assigned, mentions, calls, updated_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
              ON CONFLICT (user_id) DO UPDATE SET direct_messages = excluded.direct_messages, \
              chat_mentions = excluded.chat_mentions, thread_replies = excluded.thread_replies, \
              channel_messages = excluded.channel_messages, task_assigned = excluded.task_assigned, \
-             mentions = excluded.mentions, updated_at = excluded.updated_at",
+             mentions = excluded.mentions, calls = excluded.calls, updated_at = excluded.updated_at",
         )
         .bind(user_id.to_string())
         .bind(i64::from(prefs.direct_messages))
@@ -614,6 +707,7 @@ impl PushService {
         .bind(i64::from(prefs.channel_messages))
         .bind(i64::from(prefs.task_assigned))
         .bind(i64::from(prefs.mentions))
+        .bind(i64::from(prefs.calls))
         .bind(now.as_millis())
         .execute(self.database.pool())
         .await?;

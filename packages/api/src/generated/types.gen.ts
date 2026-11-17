@@ -4790,6 +4790,10 @@ export type NewTaskRelationType = 'blocks' | 'blocked_by' | 'related';
  */
 export type NotificationPrefs = {
     /**
+     * Calls ring the browsers and iPhones (Orbit's own tabs ring anyway).
+     */
+    calls: boolean;
+    /**
      * Every message of a channel whose notify level is "all".
      */
     channel_messages: boolean;
@@ -4798,6 +4802,19 @@ export type NotificationPrefs = {
     /**
      * Mentions in task comments, pages and page comments.
      */
+    mentions: boolean;
+    task_assigned: boolean;
+    thread_replies: boolean;
+};
+
+/**
+ * A change of [`NotificationPrefs`]. `calls` is new: a client that does not send it keeps the stored value.
+ */
+export type NotificationPrefsInput = {
+    calls?: boolean | null;
+    channel_messages: boolean;
+    chat_mentions: boolean;
+    direct_messages: boolean;
     mentions: boolean;
     task_assigned: boolean;
     thread_replies: boolean;
@@ -18768,7 +18785,7 @@ export type GetNotificationPreferencesResponses = {
 export type GetNotificationPreferencesResponse = GetNotificationPreferencesResponses[keyof GetNotificationPreferencesResponses];
 
 export type PutNotificationPreferencesData = {
-    body: NotificationPrefs;
+    body: NotificationPrefsInput;
     headers?: {
         /**
          * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
@@ -19238,6 +19255,120 @@ export type SendTestPushResponses = {
 };
 
 export type SendTestPushResponse = SendTestPushResponses[keyof SendTestPushResponses];
+
+export type CreateVoipDeviceData = {
+    body: ApnsDeviceBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/push/voip';
+};
+
+export type CreateVoipDeviceErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * invalid_token
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * push_not_configured
+     */
+    503: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type CreateVoipDeviceError = CreateVoipDeviceErrors[keyof CreateVoipDeviceErrors];
+
+export type CreateVoipDeviceResponses = {
+    200: ApnsDeviceRecord;
+};
+
+export type CreateVoipDeviceResponse = CreateVoipDeviceResponses[keyof CreateVoipDeviceResponses];
+
+export type DeleteVoipDeviceData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/push/voip/{id}';
+};
+
+export type DeleteVoipDeviceErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeleteVoipDeviceError = DeleteVoipDeviceErrors[keyof DeleteVoipDeviceErrors];
+
+export type DeleteVoipDeviceResponses = {
+    204: void;
+};
+
+export type DeleteVoipDeviceResponse = DeleteVoipDeviceResponses[keyof DeleteVoipDeviceResponses];
 
 export type SetupCompleteData = {
     body: SetupBody;

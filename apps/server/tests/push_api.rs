@@ -370,7 +370,7 @@ async fn a_notice_goes_to_the_active_tab_or_else_to_every_browser_and_respects_t
 
     // A kind the user turned off, and "do not disturb".
     let prefs = json!({ "direct_messages": false, "chat_mentions": true, "thread_replies": true,
-        "channel_messages": true, "task_assigned": true, "mentions": true });
+        "channel_messages": true, "task_assigned": true, "mentions": true, "calls": true });
     let (status, _) = fixture
         .send(
             "PUT",
@@ -756,4 +756,103 @@ async fn phones_register_with_apns_get_pushes_and_go_with_their_token_or_session
         .await
         .unwrap();
     assert_eq!(left, 0);
+}
+
+#[tokio::test]
+async fn voip_tokens_register_move_to_the_last_user_and_are_removed_by_their_owner_only() {
+    let fixture = Fixture::new().await;
+    let (ada, ada_cookie) = fixture.member("ada").await;
+    let owner = &fixture.owner_cookie;
+    let token = "cd".repeat(32);
+    let body = json!({ "token": token, "environment": "sandbox", "label": "iPhone · iOS 26.1" });
+    // A server without an APNs key says so.
+    let (status, problem) = fixture
+        .send("POST", "/api/v1/push/voip", owner, Some(body.clone()))
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(problem["code"], "push_not_configured");
+    fixture.push.set_apns_sender(Arc::new(FakeApns::default()));
+    let bad = json!({ "token": "nope", "environment": "sandbox", "label": "x" });
+    let (status, problem) = fixture
+        .send("POST", "/api/v1/push/voip", owner, Some(bad))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(problem["code"], "invalid_token");
+    let (status, record) = fixture
+        .send("POST", "/api/v1/push/voip", owner, Some(body.clone()))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let owners = || async {
+        sqlx::query_scalar::<_, String>("SELECT user_id FROM apns_voip_devices")
+            .fetch_all(fixture.database.pool())
+            .await
+            .unwrap()
+    };
+    assert_eq!(owners().await, vec![fixture.owner_id.to_string()]);
+    // The VoIP token is not an alert token: the phone list stays empty.
+    let (_, list) = fixture.send("GET", "/api/v1/push/apns", owner, None).await;
+    assert!(list.as_array().unwrap().is_empty());
+    // Somebody else cannot remove it.
+    let uri = format!("/api/v1/push/voip/{}", record["id"].as_str().unwrap());
+    let (status, _) = fixture.send("DELETE", &uri, &ada_cookie, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(owners().await.len(), 1);
+    // The phone signs in to Ada: the token moves to her.
+    fixture
+        .send("POST", "/api/v1/push/voip", &ada_cookie, Some(body))
+        .await;
+    assert_eq!(owners().await, vec![ada.to_string()]);
+    // Her session ends: the token goes with it.
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+        .bind(ada.to_string())
+        .execute(fixture.database.pool())
+        .await
+        .unwrap();
+    assert!(owners().await.is_empty());
+    // Its owner removes it.
+    let (_, record) = fixture
+        .send(
+            "POST",
+            "/api/v1/push/voip",
+            owner,
+            Some(json!({ "token": token, "environment": "production", "label": "x" })),
+        )
+        .await;
+    let uri = format!("/api/v1/push/voip/{}", record["id"].as_str().unwrap());
+    let (status, _) = fixture.send("DELETE", &uri, owner, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(owners().await.is_empty());
+}
+
+#[tokio::test]
+async fn the_calls_preference_is_on_until_turned_off_and_old_clients_do_not_change_it() {
+    let fixture = Fixture::new().await;
+    let owner = &fixture.owner_cookie;
+    let (_, prefs) = fixture
+        .send("GET", "/api/v1/notification-preferences", owner, None)
+        .await;
+    assert_eq!(prefs["calls"], true);
+    let mut off = prefs.clone();
+    off["calls"] = json!(false);
+    fixture
+        .send("PUT", "/api/v1/notification-preferences", owner, Some(off))
+        .await;
+    let (_, stored) = fixture
+        .send("GET", "/api/v1/notification-preferences", owner, None)
+        .await;
+    assert_eq!(stored["calls"], false);
+    // A client that does not know the field yet.
+    let old = json!({ "direct_messages": true, "chat_mentions": true, "thread_replies": true,
+        "channel_messages": true, "task_assigned": true, "mentions": true });
+    let (status, _) = fixture
+        .send("PUT", "/api/v1/notification-preferences", owner, Some(old))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, stored) = fixture
+        .send("GET", "/api/v1/notification-preferences", owner, None)
+        .await;
+    assert_eq!(
+        stored["calls"], false,
+        "a change without `calls` keeps the stored value"
+    );
 }
