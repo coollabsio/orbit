@@ -17,7 +17,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
-use super::{MAX_SUBSCRIPTIONS, Notice, PushService, SendError, decode_id, send_twice};
+use super::{
+    CallPush, CallPushKind, MAX_SUBSCRIPTIONS, Notice, PushService, SendError, decode_id,
+    send_twice,
+};
 
 /// The largest message FCM takes.
 pub const MAX_PAYLOAD_BYTES: usize = 4096;
@@ -100,6 +103,23 @@ pub fn message(notice: &Notice) -> FcmMessage {
                 "ttl": TTL,
                 "notification": { "channel_id": CHANNEL_ID, "tag": notice.tag, "sound": "default" },
             },
+        }),
+    }
+}
+
+/// The data message of a ring or of its end. The app's own FCM service reads `orbit_call` before any JavaScript runs
+/// and shows the system call screen; a ring is kept only while it rings, an end a moment.
+#[must_use]
+pub fn call_message(push: &CallPush) -> FcmMessage {
+    let left = (push.ring_until - TimestampMillis::now().as_millis()) / 1000;
+    let ttl = match push.kind {
+        CallPushKind::Ring => left.max(1),
+        CallPushKind::End => 30,
+    };
+    FcmMessage {
+        message: json!({
+            "data": { "orbit_call": serde_json::to_string(push).unwrap_or_default() },
+            "android": { "priority": "high", "ttl": format!("{ttl}s") },
         }),
     }
 }
@@ -423,19 +443,23 @@ impl PushService {
     /// Stores a phone's registration token for the user and the session. A phone has one token:
     /// its row moves to whoever registers it last. A user keeps the newest [`MAX_SUBSCRIPTIONS`]
     /// phones only. Callers check the token first ([`parse_token`]).
+    /// `rings`: the app rings for calls (`None` keeps what is stored; a new phone does not ring).
+    #[allow(clippy::too_many_arguments)]
     pub async fn register_fcm(
         &self,
         user_id: Id,
         session_id: Id,
         token: &str,
         label: &str,
+        rings: Option<bool>,
         now: TimestampMillis,
     ) -> Result<FcmDeviceRecord, sqlx::Error> {
-        let mut tx = self.database.pool().begin().await?;
+        let mut tx = self.database.immediate_transaction().await?;
         let row = sqlx::query(
-            "INSERT INTO fcm_devices (id, user_id, session_id, token, label, created_at) \
-             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (token) DO UPDATE SET \
-             user_id = excluded.user_id, session_id = excluded.session_id, label = excluded.label \
+            "INSERT INTO fcm_devices (id, user_id, session_id, token, label, created_at, rings) \
+             VALUES ($1, $2, $3, $4, $5, $6, COALESCE(CAST($7 AS BIGINT), 0)) ON CONFLICT (token) DO UPDATE SET \
+             user_id = excluded.user_id, session_id = excluded.session_id, label = excluded.label, \
+             rings = COALESCE(CAST($7 AS BIGINT), fcm_devices.rings) \
              RETURNING id, created_at",
         )
         .bind(Id::new_v7().to_string())
@@ -444,6 +468,7 @@ impl PushService {
         .bind(token)
         .bind(label)
         .bind(now.as_millis())
+        .bind(rings.map(i64::from))
         .fetch_one(&mut *tx)
         .await?;
         let id: String = row.get("id");
@@ -481,9 +506,9 @@ impl PushService {
         user_id: Id,
         notice: &Notice,
     ) -> Result<usize, sqlx::Error> {
-        let Some(sender) = self.inner.fcm.get() else {
+        if self.inner.fcm.get().is_none() {
             return Ok(0);
-        };
+        }
         let now = TimestampMillis::now().as_millis();
         let rows = sqlx::query(
             "SELECT devices.id, devices.token FROM fcm_devices AS devices \
@@ -500,21 +525,75 @@ impl PushService {
             return Ok(0);
         }
         let message = message(notice);
-        if message.message.to_string().len() > MAX_PAYLOAD_BYTES {
-            tracing::warn!("FCM push not sent: the notice is too large");
+        let devices = rows
+            .into_iter()
+            .filter_map(|row| {
+                Some(FcmDevice {
+                    id: row.get::<String, _>("id").parse().ok()?,
+                    token: row.get("token"),
+                })
+            })
+            .collect();
+        self.send_fcm(devices, message).await
+    }
+
+    /// The user's Android phones that ring for calls, with a good session; not the phone of `except_session`.
+    pub(super) async fn ringing_androids(
+        &self,
+        user_id: Id,
+        except_session: Option<Id>,
+    ) -> Result<Vec<FcmDevice>, sqlx::Error> {
+        if self.inner.fcm.get().is_none() {
+            return Ok(Vec::new());
+        }
+        let now = TimestampMillis::now().as_millis();
+        let rows = sqlx::query(
+            "SELECT devices.id, devices.token FROM fcm_devices AS devices \
+             JOIN sessions ON sessions.id = devices.session_id \
+             WHERE devices.user_id = $1 AND devices.rings = 1 AND sessions.revoked_at IS NULL \
+             AND sessions.idle_expires_at > $2 AND sessions.absolute_expires_at > $3 \
+             AND devices.session_id IS DISTINCT FROM $4",
+        )
+        .bind(user_id.to_string())
+        .bind(now)
+        .bind(now)
+        .bind(except_session.map(|id| id.to_string()))
+        .fetch_all(self.database.pool())
+        .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                Some(FcmDevice {
+                    id: row.get::<String, _>("id").parse().ok()?,
+                    token: row.get("token"),
+                })
+            })
+            .collect())
+    }
+
+    /// Sends `message` to each phone (a busy FCM gets it once more); a token FCM no longer takes goes.
+    pub(super) async fn send_fcm(
+        &self,
+        devices: Vec<FcmDevice>,
+        message: FcmMessage,
+    ) -> Result<usize, sqlx::Error> {
+        let Some(sender) = self.inner.fcm.get() else {
+            return Ok(0);
+        };
+        if devices.is_empty() {
             return Ok(0);
         }
-        let sends = rows.into_iter().filter_map(|row| {
-            let device = FcmDevice {
-                id: row.get::<String, _>("id").parse().ok()?,
-                token: row.get("token"),
-            };
+        if message.message.to_string().len() > MAX_PAYLOAD_BYTES {
+            tracing::warn!("FCM push not sent: the message is too large");
+            return Ok(0);
+        }
+        let sends = devices.into_iter().map(|device| {
             let (sender, message) = (Arc::clone(sender), message.clone());
-            Some(async move {
+            async move {
                 let id = device.id;
                 let result = send_twice(|| sender.send(device.clone(), message.clone())).await;
                 (id, result)
-            })
+            }
         });
         let mut sent = 0;
         for (id, result) in futures_util::future::join_all(sends).await {

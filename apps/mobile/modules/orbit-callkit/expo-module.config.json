@@ -1,7 +1,10 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "modules": ["OrbitCallKitModule"],
     "appDelegateSubscribers": ["OrbitCallKitAppDelegate"]
+  },
+  "android": {
+    "modules": ["io.coollabs.orbit.callkit.OrbitCallKitModule"]
   }
 }

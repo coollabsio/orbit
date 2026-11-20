@@ -20,7 +20,11 @@ export type CallKitEvent =
   | { type: 'audio'; active: boolean }
   | { type: 'reset' }
 
-/** The system call screen (CallKit) and VoIP pushes; `null` where they do not exist (Android, Expo Go). */
+/**
+ * The system call screen and call pushes: CallKit and VoIP pushes on iOS, Core-Telecom and FCM data messages on
+ * Android. `null` where the module does not exist (Expo Go, the web preview). `voipToken` gives the FCM token on
+ * Android; `mute` and `audio` events and `setMuted` are iOS only.
+ */
 export interface CallKitNative {
   listen(listener: (event: CallKitEvent) => void): () => void
   voipToken(): Promise<string | null>

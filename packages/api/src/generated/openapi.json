@@ -20317,6 +20317,134 @@
         ]
       }
     },
+    "/api/v1/call-rings/{call_id}/decline": {
+      "post": {
+        "tags": [
+          "crate::chat_routes::calls"
+        ],
+        "summary": "An Android phone declines a ring from its call screen while the app does not run, so without a session: the ring\npush gave it a token for that user and call. 204 also when the ring was already over.",
+        "operationId": "decline_call_ring",
+        "parameters": [
+          {
+            "name": "call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RingDeclineBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "origin_forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/chat/blocks": {
       "get": {
         "tags": [
@@ -88298,6 +88426,13 @@
             "type": "string",
             "description": "What the list of devices shows, e.g. \"Pixel 9 · Android 16\"."
           },
+          "rings": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "The app rings for calls with the system call screen. Absent: as stored (a new phone: no)."
+          },
           "token": {
             "type": "string",
             "description": "The FCM registration token of the app."
@@ -102543,6 +102678,24 @@
           }
         ],
         "description": "An item of a rich text list: one section."
+      },
+      "RingDeclineBody": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The `decline_token` of the ring push."
+          },
+          "user_id": {
+            "type": "string",
+            "description": "Whose ring the token declines."
+          }
+        },
+        "additionalProperties": false
       },
       "RoleBody": {
         "type": "string",

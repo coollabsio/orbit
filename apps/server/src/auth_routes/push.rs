@@ -225,6 +225,9 @@ pub(super) struct FcmDeviceBody {
     token: String,
     /// What the list of devices shows, e.g. "Pixel 9 · Android 16".
     label: String,
+    /// The app rings for calls with the system call screen. Absent: as stored (a new phone: no).
+    #[serde(default)]
+    rings: Option<bool>,
 }
 
 #[utoipa::path(post, path = "/api/v1/push/fcm", request_body = FcmDeviceBody, responses((status = 200, body = FcmDeviceRecord), (status = 401, description = "authentication_required", body = ProblemBody, content_type = "application/problem+json"), (status = 422, description = "invalid_token", body = ProblemBody, content_type = "application/problem+json"), (status = 503, description = "push_not_configured", body = ProblemBody, content_type = "application/problem+json")))]
@@ -263,6 +266,7 @@ pub(super) async fn create_fcm_device(
         session.id,
         &token,
         &label,
+        body.rings,
         TimestampMillis::now(),
     )
     .await

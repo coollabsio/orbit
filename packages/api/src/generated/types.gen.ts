@@ -2996,6 +2996,10 @@ export type FcmDeviceBody = {
      */
     label: string;
     /**
+     * The app rings for calls with the system call screen. Absent: as stored (a new phone: no).
+     */
+    rings?: boolean | null;
+    /**
      * The FCM registration token of the app.
      */
     token: string;
@@ -8896,6 +8900,17 @@ export type RichInline = {
 export type RichListItem = {
     elements: Array<RichInline>;
     type: 'rich_text_section';
+};
+
+export type RingDeclineBody = {
+    /**
+     * The `decline_token` of the ring push.
+     */
+    token: string;
+    /**
+     * Whose ring the token declines.
+     */
+    user_id: string;
 };
 
 export type RoleBody = 'owner' | 'admin' | 'member' | 'guest';
@@ -20280,6 +20295,64 @@ export type GetAccountTrialResponses = {
 };
 
 export type GetAccountTrialResponse = GetAccountTrialResponses[keyof GetAccountTrialResponses];
+
+export type DeclineCallRingData = {
+    body: RingDeclineBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/v1/call-rings/{call_id}/decline';
+};
+
+export type DeclineCallRingErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeclineCallRingError = DeclineCallRingErrors[keyof DeclineCallRingErrors];
+
+export type DeclineCallRingResponses = {
+    204: void;
+};
+
+export type DeclineCallRingResponse = DeclineCallRingResponses[keyof DeclineCallRingResponses];
 
 export type ListChatBlocksData = {
     body?: never;

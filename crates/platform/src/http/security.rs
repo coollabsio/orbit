@@ -95,6 +95,11 @@ impl OriginPolicy {
             // Machine-to-machine: the secret in the path is the credential, and no cookie is read.
             return true;
         }
+        if uri.path().starts_with("/api/v1/call-rings/") {
+            // An Android phone declines a ring from its call screen while the app is not running: the token in the
+            // body is the credential, and no cookie is read.
+            return true;
+        }
         if uri.path().starts_with("/api/v1/mail/inbound/") {
             // webhooks from servers: no Origin, and the handler checks their signature
             return true;
@@ -385,6 +390,12 @@ mod tests {
     }
 
     const TASKS: &str = "/api/v1/workspaces/w/tasks";
+
+    #[test]
+    fn a_phone_declines_a_ring_without_origin_or_session() {
+        assert!(permits(Method::POST, "/api/v1/call-rings/c1/decline", &[]));
+        assert!(!permits(Method::POST, TASKS, &[]));
+    }
 
     #[test]
     fn bearer_without_origin_or_cookie_is_allowed() {

@@ -223,6 +223,10 @@ fn json_router(state: ChatState) -> Router {
             post(calls::decline_chat_call),
         )
         .route(
+            "/api/v1/call-rings/{call_id}/decline",
+            post(calls::decline_call_ring),
+        )
+        .route(
             "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/leave",
             post(calls::leave_chat_call),
         )

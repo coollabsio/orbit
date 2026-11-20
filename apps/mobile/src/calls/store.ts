@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { Platform } from 'react-native'
 import InCallManager from 'react-native-incall-manager'
 import { createCallStore, type CallStoreState } from '@orbit/calls/store'
 import { callKit } from '../../modules/orbit-callkit'
@@ -31,10 +32,11 @@ export function ringsInApp(ring: { system: boolean; call: { id: string } }): boo
   return callKitControl?.ringsInApp(ring) ?? true
 }
 
-// The phone's call audio route (earpiece, speaker, Bluetooth) and the proximity sensor follow the call. With CallKit,
-// CallKit owns the audio session and the proximity sensor; the speaker switch still works.
+// The phone's call audio route (earpiece, speaker, Bluetooth) and the proximity sensor follow the call. On an iPhone
+// CallKit owns the audio session and the proximity sensor (the speaker switch still works); Android's telecom service
+// leaves them to the app.
 let audioOn = false
-if (!callKitControl) callStore.subscribe(() => {
+if (!callKitControl || Platform.OS === 'android') callStore.subscribe(() => {
   const active = callStore.get().active
   const inCall = active !== null && active.state !== 'ended'
   if (inCall && !audioOn) {

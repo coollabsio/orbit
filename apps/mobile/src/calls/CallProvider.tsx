@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
-import { View } from 'react-native'
+import * as Notifications from 'expo-notifications'
+import { Platform, View } from 'react-native'
 import { createCallApi } from '@orbit/calls/api'
 import { layerWishes } from '@orbit/calls/wishes'
 
@@ -7,7 +8,8 @@ import { useOrbit } from '../orbit-context'
 import { CallBar } from './CallBar'
 import { RingOverlay } from './RingOverlay'
 import { callKitControl, callStore, useCallStore } from './store'
-import { registerVoipDevice, removeVoipDevice } from '../data/account-api'
+import { registerFcmDevice, registerVoipDevice, removeFcmDevice, removeVoipDevice } from '../data/account-api'
+import { registerRingDevice } from './ringDevice'
 import { apnsEnvironment, deviceLabel } from '../push'
 
 /** The calls of the open workspace: the call bar over every screen and the ring of an incoming call. */
@@ -25,15 +27,17 @@ export function CallLayer({ children }: { children: ReactNode }) {
       workspaceId,
       selectWorkspace: (id) => select.current(id),
       decline: (workspace, callId) => createCallApi(client, workspace).decline(callId),
-      registerToken: async (token) => {
-        try {
-          return (await registerVoipDevice(client, { token, environment: await apnsEnvironment(), label: deviceLabel() })).id
-        } catch (error) {
-          console.warn('[callkit] VoIP token not registered', error)
-          return null
-        }
-      },
-      removeDevice: (id) => removeVoipDevice(client, id),
+      registerToken: (token) =>
+        registerRingDevice(
+          {
+            os: Platform.OS,
+            notificationsAllowed: async () => (await Notifications.getPermissionsAsync()).granted,
+            registerVoip: async (voip) => registerVoipDevice(client, { token: voip, environment: await apnsEnvironment(), label: deviceLabel() }),
+            registerFcm: (fcm) => registerFcmDevice(client, { token: fcm, label: deviceLabel(), rings: true }),
+          },
+          token,
+        ),
+      removeDevice: (id) => (Platform.OS === 'android' ? removeFcmDevice(client, id) : removeVoipDevice(client, id)),
     })
   }, [client, workspaceId])
   useEffect(() => () => callKitControl?.setContext(null), [client])

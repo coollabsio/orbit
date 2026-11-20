@@ -822,7 +822,10 @@ session, negotiation, quality, store, API), server `repositories/chat/calls.rs`,
   WebRTC audio hand-off) reports every VoIP push to CallKit, and every call the app is in is a CallKit call;
   `src/calls/callkit.ts` maps CallKit actions to the store. `call.ring.system` hides the in-app ring on a phone
   CallKit rings. Keychain items are "after first unlock, this device only" so a lock-screen answer reads the session.
-  Android has no system ringing yet (no push channel).
+  Android rings the same way through FCM data messages to ring-capable devices (`fcm_devices.rings`) and the Kotlin
+  side of the same module (`CallCenter.kt`: Core-Telecom call, CallStyle notification with a full-screen
+  `IncomingCallActivity`, foreground `OrbitCallService`); a decline while the app does not run posts the ring's HMAC
+  token to `POST /api/v1/call-rings/{call_id}/decline`.
 
 ## Notifications, profile, and settings
 

@@ -1979,3 +1979,137 @@ async fn without_a_voip_phone_or_with_calls_off_the_in_app_ring_stays() {
     assert!(apns.sent().await.is_empty());
     server.stop().await;
 }
+
+/// Records the pushes to Android phones.
+#[derive(Default)]
+struct FakeFcm {
+    sent: std::sync::Mutex<Vec<(String, Value)>>,
+}
+
+impl orbit_server::push::fcm::FcmSender for FakeFcm {
+    fn send(
+        &self,
+        device: orbit_server::push::fcm::FcmDevice,
+        message: orbit_server::push::fcm::FcmMessage,
+    ) -> futures_util::future::BoxFuture<'static, Result<(), orbit_server::push::SendError>> {
+        self.sent.lock().unwrap().push((
+            device.token.clone(),
+            message.body(&device.token)["message"].clone(),
+        ));
+        Box::pin(async { Ok(()) })
+    }
+}
+
+impl FakeFcm {
+    /// The pushes sent until now: waits up to 2 s for the first one on its way, then a moment for the others.
+    async fn sent(&self) -> Vec<(String, Value)> {
+        for _ in 0..40 {
+            if !self.sent.lock().unwrap().is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        std::mem::take(&mut self.sent.lock().unwrap())
+    }
+}
+
+impl Server {
+    /// Registers an Android phone's FCM token for `user`; `rings`: its app rings for calls.
+    async fn register_fcm(&self, user: &User, token: &str, rings: Option<bool>) {
+        let mut body = json!({ "token": token, "label": "Pixel" });
+        if let Some(rings) = rings {
+            body["rings"] = json!(rings);
+        }
+        let response = self
+            .http
+            .post(format!("{}/api/v1/push/fcm", self.base))
+            .header("origin", &self.base)
+            .header("cookie", format!("{COOKIE}={}", user.token))
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), 200);
+    }
+}
+
+#[tokio::test]
+async fn a_dm_call_rings_an_android_phone_that_rings_and_not_an_older_app() {
+    let (server, owner) = Server::start().await;
+    let fcm = std::sync::Arc::new(FakeFcm::default());
+    orbit_server::push::PushService::of(&server.database).set_fcm_sender(fcm.clone());
+    let bea = server.user("bea", true).await;
+    let old = format!("old:APA91b{}", "a".repeat(140));
+    let new = format!("new:APA91b{}", "b".repeat(140));
+    server.register_fcm(&bea, &old, None).await;
+    server.register_fcm(&bea, &new, Some(true)).await;
+    // The app registers again without the field (alerts): the phone still rings.
+    server.register_fcm(&bea, &new, None).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    let mut bea_socket = server.client(&bea).await;
+    let started = server.join(&owner, &dm, "a").await;
+    let call_id = started["call"]["id"].as_str().unwrap().to_owned();
+    let ring = call_frames(&mut bea_socket)
+        .await
+        .into_iter()
+        .find(|frame| frame["type"] == "call.ring")
+        .expect("a ring");
+    assert_eq!(ring["system"], true, "bea's Android phone rings");
+    let sent = fcm.sent().await;
+    assert_eq!(sent.len(), 1, "only the phone whose app rings: {sent:?}");
+    let (token, message) = &sent[0];
+    assert_eq!(token, &new);
+    assert!(message.get("notification").is_none(), "a data message");
+    assert_eq!(message["android"]["priority"], "high");
+    let ttl: i64 = message["android"]["ttl"]
+        .as_str()
+        .unwrap()
+        .trim_end_matches('s')
+        .parse()
+        .unwrap();
+    assert!((1..=30).contains(&ttl), "kept only while it rings: {ttl}");
+    let orbit: Value =
+        serde_json::from_str(message["data"]["orbit_call"].as_str().unwrap()).unwrap();
+    assert_eq!(orbit["kind"], "ring");
+    assert_eq!(orbit["call_id"], call_id.as_str());
+    assert_eq!(orbit["title"], "Owner");
+    let decline_url = orbit["decline_url"].as_str().unwrap().to_owned();
+    assert!(decline_url.ends_with(&format!("/api/v1/call-rings/{call_id}/decline")));
+    let token = orbit["decline_token"].as_str().unwrap().to_owned();
+    assert_eq!(orbit["decline_user"], bea.id.to_string());
+
+    // The phone declines from its call screen without the app: a wrong token, or Bea's token for another user, fails.
+    let decline = |user: String, token: String| {
+        let http = server.http.clone();
+        let url = format!("{}/api/v1/call-rings/{call_id}/decline", server.base);
+        async move {
+            http.post(url)
+                .json(&json!({ "user_id": user, "token": token }))
+                .send()
+                .await
+                .unwrap()
+                .status()
+                .as_u16()
+        }
+    };
+    assert_eq!(decline(bea.id.to_string(), "x".repeat(43)).await, 403);
+    assert_eq!(decline(owner.id.to_string(), token.clone()).await, 403);
+    assert_eq!(decline(bea.id.to_string(), token.clone()).await, 204);
+    // A 1:1 call that its one invitee declined ends as missed; the phones get its end.
+    let calls = server.calls(&owner).await;
+    assert!(
+        calls.iter().all(|call| call["id"] != call_id.as_str()),
+        "{calls:?}"
+    );
+    let ends = fcm.sent().await;
+    assert_eq!(ends.len(), 1, "{ends:?}");
+    let orbit: Value =
+        serde_json::from_str(ends[0].1["data"]["orbit_call"].as_str().unwrap()).unwrap();
+    assert_eq!(orbit["kind"], "end");
+    assert_eq!(orbit["reason"], "declined");
+    assert!(orbit.get("decline_token").is_none());
+    // Again, now that the ring is over: nothing to do.
+    assert_eq!(decline(bea.id.to_string(), token).await, 204);
+    server.stop().await;
+}

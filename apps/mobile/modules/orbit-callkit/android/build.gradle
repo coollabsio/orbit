@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'io.coollabs.orbit'
+version = '1.0.0'
+
+android {
+  namespace "io.coollabs.orbit.callkit"
+}
+
+dependencies {
+  // The system call (Jetpack Telecom): hold on a phone call, Bluetooth and watch answer, audio in the background.
+  implementation 'androidx.core:core-telecom:1.1.0'
+  implementation 'androidx.core:core-ktx:1.13.1'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+  // Our FCM service extends expo-notifications' one, which brings firebase-messaging.
+  implementation project(':expo-notifications')
+  implementation 'com.google.firebase:firebase-messaging:25.0.1'
+}

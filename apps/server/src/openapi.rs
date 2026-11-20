@@ -422,6 +422,7 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::chat_routes::calls::list_chat_calls,
         crate::chat_routes::calls::leave_chat_call,
         crate::chat_routes::calls::decline_chat_call,
+        crate::chat_routes::calls::decline_call_ring,
         crate::chat_routes::calls::send_chat_call_signal,
         crate::chat_routes::calls::list_chat_call_signals,
         crate::chat_routes::calls::send_chat_call_sfu_signal,

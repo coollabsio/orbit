@@ -11,7 +11,7 @@ export type CallKitContext = {
   /** Shows another workspace (a call rang in it). */
   selectWorkspace(workspaceId: string): void
   decline(workspaceId: string, callId: string): Promise<void>
-  /** Registers the VoIP token with the server: its device id, or null when it cannot ring this phone (no APNs key). */
+  /** Registers the ring token (VoIP on iOS, FCM on Android): its device id, or null when it cannot ring this phone. */
   registerToken(token: string): Promise<string | null>
   /** Removes that device from the server. */
   removeDevice(id: string): Promise<void>
@@ -20,15 +20,15 @@ export type CallKitContext = {
 type Store = Pick<CallStore, 'get' | 'subscribe' | 'answerCall' | 'declineRing' | 'leaveCall' | 'toggleMute' | 'recheckRings'>
 
 export type CallKitControl = {
-  /** Calls ring this iPhone through CallKit. */
+  /** Calls ring this phone with the system call screen (CallKit, Core-Telecom). */
   registered(): boolean
   /**
    * Whether the app rings for `ring` itself. Not while the system call screen rings for it here; and when the server
-   * pushed it but no call screen came within a few seconds (Apple refused this phone's push), the app rings after all.
+   * pushed it but no call screen came within a few seconds (the push service refused this phone), the app rings after all.
    */
   ringsInApp(ring: { system: boolean; call: { id: string } }): boolean
   setContext(context: CallKitContext | null): void
-  /** Before sign-out: the server forgets this phone's VoIP token, so calls of that account stop ringing it. */
+  /** Before sign-out: the server forgets this phone's ring token, so calls of that account stop ringing it. */
   signOut(): Promise<void>
   stop(): void
 }

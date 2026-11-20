@@ -228,6 +228,8 @@ The Android app gets notifications through Firebase Cloud Messaging (FCM HTTP v1
 
 The app and the server must use the same Firebase project: the app gets its token from the project in its `google-services.json` (see "Android push (FCM)" in `apps/mobile/README.md`). On a self-hosted server with the Orbit app from Google Play, native push does not work for the same reason as on iOS. Android users can still turn on notifications in Orbit in Chrome (Web Push).
 
+**Calls ring Android phones** with the same service account: a DM call sends the phone a high-priority FCM data message, and the app shows the system call screen (Jetpack Core-Telecom) also when it is closed or the phone is locked. Only app builds that ring register for it (`rings` on `POST /api/v1/push/fcm`), and only when notifications are allowed. Declining on a phone whose app does not run posts a one-call token to `POST /api/v1/call-rings/{call_id}/decline` (no session; the token is an HMAC under `ORBIT_APP_KEY`), so `ORBIT_PUBLIC_ORIGIN` must be the address phones reach. The **Calls** switch and Do not disturb stop these rings as on iOS.
+
 1. In the [Firebase console](https://console.firebase.google.com/), open the project, then **Project settings → Service accounts**. Click **Generate new private key** and download the JSON file. Keep it secret: it gives access to the project.
 2. Set `ORBIT_FCM_SERVICE_ACCOUNT_FILE` to the path of that file (or `ORBIT_FCM_SERVICE_ACCOUNT` to its text). The server reads the project ID from the file.
 3. Restart Orbit. `orbit config show` shows `ORBIT_FCM_SERVICE_ACCOUNT=[REDACTED]`. Orbit does not start when the file is not a service account key (it needs `project_id`, `client_email` and an RSA `private_key`). The error message does not show the key.

@@ -369,6 +369,81 @@ pub(crate) async fn decline_chat_call(
     }))
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RingDeclineBody {
+    /// Whose ring the token declines.
+    user_id: String,
+    /// The `decline_token` of the ring push.
+    token: String,
+}
+
+/// An Android phone declines a ring from its call screen while the app does not run, so without a session: the ring
+/// push gave it a token for that user and call. 204 also when the ring was already over.
+#[utoipa::path(post, path = "/api/v1/call-rings/{call_id}/decline", params(("call_id" = String, Path)), request_body = RingDeclineBody, responses((status = 204), (status = 403, description = "invalid_token", body = crate::task_routes::ProblemBody, content_type = "application/problem+json"), (status = 404, description = "not_found", body = crate::task_routes::ProblemBody, content_type = "application/problem+json")))]
+pub(crate) async fn decline_call_ring(
+    State(state): State<ChatState>,
+    Path(call_id): Path<String>,
+    uri: Uri,
+    request_id: RequestIdExtension,
+    ApiJson(body): ApiJson<RingDeclineBody>,
+) -> Result<StatusCode, ApiError> {
+    let instance = uri.path().to_owned();
+    let request_id = request_id.as_ref();
+    let refused = || {
+        ApiError::new(
+            StatusCode::FORBIDDEN,
+            "invalid_token",
+            "Invalid token",
+            "This token does not decline this ring.",
+            &instance,
+            request_id,
+        )
+    };
+    let (Ok(call_id), Ok(user_id)) = (call_id.parse::<Id>(), body.user_id.parse::<Id>()) else {
+        return Err(refused());
+    };
+    let database = state.identity.database();
+    if !PushService::of(database).check_decline_token(call_id, user_id, &body.token) {
+        return Err(refused());
+    }
+    let internal =
+        |error: sqlx::Error| super::call_admin::internal(&instance, request_id).cause(error);
+    let Some(workspace_id) =
+        sqlx::query_scalar::<_, String>("SELECT workspace_id FROM calls WHERE id = $1")
+            .bind(call_id.to_string())
+            .fetch_optional(database.pool())
+            .await
+            .map_err(internal)?
+            .and_then(|id| id.parse::<Id>().ok())
+    else {
+        return Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "Not found",
+            "The call does not exist.",
+            &instance,
+            request_id,
+        ));
+    };
+    match state
+        .publish(
+            workspace_id,
+            user_id,
+            state
+                .chat
+                .decline_call(workspace_id, user_id, call_id, TimestampMillis::now()),
+        )
+        .await
+    {
+        Ok((written, _)) => send_signals(&state, workspace_id, &written.value),
+        // The call ended, or the user left the conversation meanwhile: nothing rings any more.
+        Err(ChatError::NotFound | ChatError::Forbidden(_)) => {}
+        Err(error) => return Err(super::call_admin::internal(&instance, request_id).cause(error)),
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// How often the sweeper looks for rings that timed out and devices that dropped out.
 const SWEEP_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
 

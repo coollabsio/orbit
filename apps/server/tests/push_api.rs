@@ -1115,6 +1115,9 @@ async fn a_ring_reaches_the_iphones_always_and_the_browsers_when_not_active_in_i
         video: false,
         ring_until: TimestampMillis::now().as_millis() + 30_000,
         reason: None,
+        decline_url: None,
+        decline_token: None,
+        decline_user: None,
     };
     // No iPhone yet: only the browser rings.
     assert!(!fixture.push.call_ring(ada, &ring).await.unwrap());
@@ -1195,6 +1198,9 @@ async fn do_not_disturb_and_the_calls_switch_stop_the_ring_pushes() {
         video: false,
         ring_until: TimestampMillis::now().as_millis() + 30_000,
         reason: None,
+        decline_url: None,
+        decline_token: None,
+        decline_user: None,
     };
     let dnd = UserStatus {
         presence: Presence::Dnd,
@@ -1252,6 +1258,9 @@ async fn a_voip_token_apns_no_longer_takes_goes_and_a_revoked_session_does_not_r
         video: false,
         ring_until: TimestampMillis::now().as_millis() + 30_000,
         reason: None,
+        decline_url: None,
+        decline_token: None,
+        decline_user: None,
     };
     assert!(fixture.push.call_ring(ada, &ring).await.unwrap());
     assert_eq!(apns.sent().len(), 1);

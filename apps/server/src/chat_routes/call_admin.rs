@@ -302,7 +302,7 @@ fn variable(field: &str) -> &'static str {
     }
 }
 
-fn internal(instance: &str, request_id: Option<&Extension<RequestId>>) -> ApiError {
+pub(crate) fn internal(instance: &str, request_id: Option<&Extension<RequestId>>) -> ApiError {
     ApiError::new(
         StatusCode::INTERNAL_SERVER_ERROR,
         "internal_error",

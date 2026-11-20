@@ -283,7 +283,8 @@ export async function removeApnsDevice(client: OrbitClient, id: string): Promise
 export type FcmDevice = FcmDeviceRecord
 
 /** Adds this phone, or updates it when the server knows the token. It stops with the session. */
-export async function registerFcmDevice(client: OrbitClient, body: { token: string; label: string }): Promise<FcmDevice> {
+/** `rings`: this app build rings for calls with the system call screen (absent: the server keeps what it has). */
+export async function registerFcmDevice(client: OrbitClient, body: { token: string; label: string; rings?: boolean }): Promise<FcmDevice> {
   return (await createFcmDevice({ client, body, throwOnError: true })).data
 }
 

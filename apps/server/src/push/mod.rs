@@ -231,6 +231,15 @@ pub struct CallPush {
     /// Why an end stopped the ring (the phone's Recents show it); absent on a ring.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<RingEnd>,
+    /// Where an Android phone declines the ring without the app's session (its app may not be running), and the
+    /// token that allows it ([`PushService::decline_token`]); absent on an end and without an app key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decline_url: Option<String>,
+    /// Whose ring the token declines (the user the push goes to).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decline_user: Option<Id>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decline_token: Option<String>,
 }
 
 /// Why a ring stopped for a user.
@@ -250,15 +259,22 @@ pub struct RingPlan {
     user_id: Id,
     push: CallPush,
     phones: Vec<ApnsDevice>,
+    androids: Vec<fcm::FcmDevice>,
     web: bool,
 }
 
 impl RingPlan {
-    /// The user's iPhones ring through CallKit: their in-app ring stays quiet.
+    /// The user's phones ring with the system call screen (CallKit, Core-Telecom): their in-app ring stays quiet.
     #[must_use]
     pub fn system(&self) -> bool {
-        !self.phones.is_empty()
+        !self.phones.is_empty() || !self.androids.is_empty()
     }
+}
+
+/// What an Android ring needs to be declined without a session: the public origin and the key of the tokens.
+struct CallDecline {
+    origin: String,
+    key: [u8; 32],
 }
 
 /// How long before the ring's end the phones count as having ended it themselves.
@@ -459,6 +475,7 @@ struct Inner {
     sender: Arc<dyn PushSender>,
     key: OnceCell<SecretKey>,
     subject: OnceLock<String>,
+    call_decline: OnceLock<CallDecline>,
     /// Set when the server has an APNs key (or a test set a fake one).
     apns: OnceLock<Arc<dyn ApnsSender>>,
     /// Set when the server has an FCM service account (or a test set a fake one).
@@ -491,6 +508,7 @@ impl PushService {
             sender: sender(),
             key: OnceCell::new(),
             subject: OnceLock::new(),
+            call_decline: OnceLock::new(),
             apns: OnceLock::new(),
             fcm: OnceLock::new(),
         });
@@ -506,6 +524,34 @@ impl PushService {
         if origin.starts_with("https://") {
             let _ = self.inner.subject.set(origin.to_owned());
         }
+    }
+
+    /// Lets Android rings carry a decline URL on `origin` and a token made with `app_key`; the first one set stays.
+    pub fn set_call_decline(&self, origin: &str, app_key: [u8; 32]) {
+        let _ = self.inner.call_decline.set(CallDecline {
+            origin: origin.trim_end_matches('/').to_owned(),
+            key: app_key,
+        });
+    }
+
+    /// The token that declines `user_id`'s ring of `call_id` without a session (base64url HMAC-SHA256 under the app
+    /// key); `None` without an app key.
+    #[must_use]
+    pub fn decline_token(&self, call_id: Id, user_id: Id) -> Option<String> {
+        use base64::Engine as _;
+        use hmac::Mac as _;
+        let decline = self.inner.call_decline.get()?;
+        let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(&decline.key).ok()?;
+        mac.update(format!("call-decline\0{call_id}\0{user_id}").as_bytes());
+        Some(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
+    }
+
+    /// Whether `token` declines `user_id`'s ring of `call_id` (compared in constant time).
+    #[must_use]
+    pub fn check_decline_token(&self, call_id: Id, user_id: Id, token: &str) -> bool {
+        use subtle::ConstantTimeEq as _;
+        self.decline_token(call_id, user_id)
+            .is_some_and(|expected| bool::from(expected.as_bytes().ct_eq(token.as_bytes())))
     }
 
     /// Sends native iOS pushes through this sender from now on; the first one set stays.
@@ -994,11 +1040,12 @@ impl PushService {
             return Ok(None);
         }
         let phones = self.phones("apns_voip_devices", user_id, None).await?;
+        let androids = self.ringing_androids(user_id, None).await?;
         let web = !self.hub.user_active_in(push.workspace_id, user_id);
         sqlx::query(
             "UPDATE call_invites SET voip_rang = $1, web_rang = $2 WHERE call_id = $3 AND user_id = $4",
         )
-        .bind(i64::from(!phones.is_empty()))
+        .bind(i64::from(!phones.is_empty() || !androids.is_empty()))
         .bind(i64::from(web))
         .bind(push.call_id.to_string())
         .bind(user_id.to_string())
@@ -1008,14 +1055,21 @@ impl PushService {
             user_id,
             push: push.clone(),
             phones,
+            androids,
             web,
         }))
     }
 
     /// Sends a ring that [`Self::plan_ring`] decided.
     pub async fn send_ring(&self, plan: RingPlan) -> Result<(), sqlx::Error> {
-        self.send_call(plan.user_id, plan.phones, &plan.push, plan.web)
-            .await
+        self.send_call(
+            plan.user_id,
+            plan.phones,
+            plan.androids,
+            &plan.push,
+            plan.web,
+        )
+        .await
     }
 
     /// [`Self::plan_ring`] and [`Self::send_ring`]: returns whether iPhones ring.
@@ -1057,11 +1111,14 @@ impl PushService {
         let ring_until = row.get::<i64, _>("started_at") + RING_MILLIS;
         // The phones' own timers end the ring a moment before the server's sweep sees it.
         let ringing = TimestampMillis::now().as_millis() < ring_until - RING_SLACK_MILLIS;
-        let phones = if row.get::<i64, _>("voip_rang") == 1 && ringing {
-            self.phones("apns_voip_devices", user_id, except_session)
-                .await?
+        let (phones, androids) = if row.get::<i64, _>("voip_rang") == 1 && ringing {
+            (
+                self.phones("apns_voip_devices", user_id, except_session)
+                    .await?,
+                self.ringing_androids(user_id, except_session).await?,
+            )
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
         let reason = match row.get::<Option<String>, _>("state").as_deref() {
             Some("joined") => RingEnd::Answered,
@@ -1078,20 +1135,25 @@ impl PushService {
             video: false,
             ring_until,
             reason: Some(reason),
+            decline_url: None,
+            decline_token: None,
+            decline_user: None,
         };
-        self.send_call(user_id, phones, &push, row.get::<i64, _>("web_rang") == 1)
-            .await
+        let web = row.get::<i64, _>("web_rang") == 1;
+        self.send_call(user_id, phones, androids, &push, web).await
     }
 
     async fn send_call(
         &self,
         user_id: Id,
         phones: Vec<ApnsDevice>,
+        androids: Vec<fcm::FcmDevice>,
         push: &CallPush,
         web: bool,
     ) -> Result<(), sqlx::Error> {
         let message = apns::call_message(push);
         let phones = self.send_to_phones("apns_voip_devices", phones, &message);
+        let androids = self.send_fcm(androids, fcm::call_message(push));
         let browsers = async {
             if !web {
                 return Ok(0);
@@ -1113,8 +1175,8 @@ impl PushService {
             )
             .await
         };
-        let (phones, browsers) = tokio::join!(phones, browsers);
-        phones.and(browsers).map(|_| ())
+        let (phones, androids, browsers) = tokio::join!(phones, androids, browsers);
+        phones.and(androids).and(browsers).map(|_| ())
     }
 
     /// The ring push of a call for each of `users`, from the database: the caller's name, the title each invitee
@@ -1180,6 +1242,11 @@ impl PushService {
                         video,
                         ring_until,
                         reason: None,
+                        decline_url: self.inner.call_decline.get().map(|decline| {
+                            format!("{}/api/v1/call-rings/{}/decline", decline.origin, call.id)
+                        }),
+                        decline_token: self.decline_token(call.id, *user),
+                        decline_user: Some(*user),
                     },
                 )
             })
