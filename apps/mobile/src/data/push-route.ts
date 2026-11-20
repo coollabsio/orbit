@@ -1,7 +1,9 @@
 /**
- * Where a tapped push notification leads. The server sends the web app's path (`url` beside `aps`); the app opens the
- * screen that shows the same thing. No React.
+ * Where a tapped push notification leads. The server sends the web app's path (`url` beside `aps` on iOS, in the FCM
+ * `data` on Android); the app opens the screen that shows the same thing. No React.
  */
+
+import { pullRoute } from './pull-route'
 
 /** The `/profile/*` pages the app has, under Settings. */
 const ACCOUNT_PAGES = new Set(['notifications', 'security', 'sessions', 'appearance', 'agentic'])
@@ -27,8 +29,18 @@ export function pushRoute(url: string): string | null {
       const thread = second === 'thread' && third ? third : threadParam && decodeURIComponent(threadParam)
       return thread ? `/chat/thread/${thread}` : `/chat/${first}`
     }
-    case 'tasks':
-      return first && first !== 'projects' ? `/tasks/${first}` : '/tasks'
+    case 'tasks': {
+      // `/tasks/pulls/<owner>/<repo>/<number>[?comment=<id>]`: a pull request (from a review notification), which the
+      // app opens over the current tab
+      if (first === 'pulls') {
+        const fourth = parts[4]
+        if (!second || !third || !fourth || !/^\d+$/.test(fourth)) return '/tasks'
+        const comment = /(?:^|&)comment=(\d+)/.exec(match?.[2] ?? '')?.[1]
+        return pullRoute({ owner: second, repo: third, number: Number(fourth) }, comment ? Number(comment) : undefined)
+      }
+      if (first === 'projects') return second && third === 'pulls' ? `/tasks/project/${encodeURIComponent(second)}/pulls` : '/tasks'
+      return first ? `/tasks/${first}` : '/tasks'
+    }
     case 'views':
       return second ? `/tasks/${second}` : '/tasks'
     case 'docs':
@@ -38,6 +50,8 @@ export function pushRoute(url: string): string | null {
       return '/activity'
     case 'profile':
     case 'settings':
+      // the account GitHub page; `/settings/github` is the workspace's GitHub App
+      if (section === 'profile' && first === 'github') return '/settings/github-account'
       if (first && ACCOUNT_PAGES.has(first)) return `/settings/${first}`
       return section === 'profile' && (!first || first === 'general') ? '/settings/profile' : '/settings'
     default:
@@ -47,7 +61,7 @@ export function pushRoute(url: string): string | null {
 
 /**
  * The web path a notification carries. On iOS the remote payload is in `trigger.payload` (expo-notifications puts only
- * an Expo-style `body` key in `content.data`); `content.data.url` covers a notification shaped the other way.
+ * an Expo-style `body` key in `content.data`). On Android expo-notifications puts the FCM `data` in `content.data`.
  */
 export function pushUrl(request: { content: { data?: Record<string, unknown> | null }; trigger?: unknown }): string | null {
   const payload = (request.trigger as { payload?: Record<string, unknown> } | null | undefined)?.payload

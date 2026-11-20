@@ -1,5 +1,5 @@
 import { useContext, type ComponentType } from 'react'
-import { ArchiveBox, Brush, Card, Chart, ClipboardText, CloudConnection, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, Call, Microphone2 } from 'reicon-react'
+import { ArchiveBox, Flag, UserBlock, Brush, Card, Chart, ClipboardText, CloudConnection, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, Send2, ShieldCross, UserTag, Call, Microphone2 } from 'reicon-react'
 import type { Permission } from '@orbit/api/generated/types.gen'
 import { RobotIcon } from '@/components/common/icons/RobotIcon'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
@@ -44,6 +44,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         items: [
           { to: '/settings', label: 'General', icon: Settings, end: true },
           { to: '/settings/members', label: 'Members', icon: Users },
+          { to: '/settings/roles', label: 'Roles', icon: UserTag, permission: 'roles.manage' },
           { to: '/settings/billing', label: 'Billing', icon: Card, cloud: true },
         ],
       },
@@ -52,6 +53,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         items: [
           { to: '/settings/emoji', label: 'Emoji', icon: SmileCircle, permission: 'chat.manage' },
           { to: '/settings/stickers', label: 'Stickers', icon: Sticker, permission: 'chat.manage' },
+          { to: '/settings/reports', label: 'Reports', icon: Flag, permission: 'chat.manage' },
         ],
       },
       {
@@ -61,7 +63,11 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
           { to: '/settings/mail/providers', label: 'Providers', icon: Routing, permission: 'mail.manage', mail: true },
           { to: '/settings/mail/mailboxes', label: 'Mailboxes', icon: DirectInbox, permission: 'mail.manage', mail: true },
           { to: '/settings/mail/labels', label: 'Mail labels', icon: Tag, permission: 'mail.manage', mail: true },
+          { to: '/settings/mail/sending', label: 'Sending', icon: Send2, permission: 'mail.manage', mail: true },
+          { to: '/settings/mail/suppressions', label: 'Suppressions', icon: ShieldCross, permission: 'mail.manage', mail: true },
           { to: '/settings/mail/failed', label: 'Failed messages', icon: SmsTracking, permission: 'mail.manage', mail: true },
+          // every member's own: signatures, undo send, snippets, vacation reply
+          { to: '/settings/mail/me', label: 'My mail', icon: Mail, mail: true },
         ],
       },
       {
@@ -96,6 +102,8 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
           { to: '/profile', label: 'Profile', icon: User, end: true },
           { to: '/profile/security', label: 'Security', icon: Lock },
           { to: '/profile/sessions', label: 'Sessions', icon: ShieldCheck },
+          { to: '/profile/github', label: 'GitHub', icon: Link2 },
+          { to: '/profile/blocked', label: 'Blocked people', icon: UserBlock },
         ],
       },
       {
@@ -127,7 +135,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
           { to: '/admin', label: 'General', icon: Settings, end: true },
           { to: '/admin/users', label: 'Users', icon: Users },
           { to: '/admin/email', label: 'Email', icon: Mail },
-          { to: '/admin/mail', label: 'Inbound mail', icon: DirectInbox },
+          { to: '/admin/mail', label: 'Mail', icon: DirectInbox },
           { to: '/admin/sign-in-providers', label: 'Sign-in providers', icon: Login },
           { to: '/admin/limits', label: 'Limits', icon: Chart },
         ],

@@ -3,6 +3,8 @@
 //!
 //! - [`webpush`]: the encryption and the VAPID header.
 //! - [`apns`]: native iOS pushes through Apple's push service, when the server has a key.
+//! - [`fcm`]: native Android pushes through Firebase Cloud Messaging, when the server has a
+//!   service account.
 //! - [`PushService`]: who is notified (their preferences, "do not disturb"), and where.
 //!
 //! Chat messages are notified when they are sent ([`PushService::chat_message`]). Inbox
@@ -14,6 +16,7 @@
 //! the Inbox show what was missed, so pushes are not kept in the job queue.
 
 pub mod apns;
+pub mod fcm;
 pub mod webpush;
 
 use std::collections::HashMap;
@@ -79,10 +82,12 @@ pub enum PushKind {
     ChannelMessages,
     TaskAssigned,
     Mentions,
+    /// Pull request notices: review requested, a review on your pull request, your pull request merged.
+    Github,
 }
 
 impl PushKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Calls,
         Self::DirectMessages,
         Self::ChatMentions,
@@ -90,6 +95,7 @@ impl PushKind {
         Self::ChannelMessages,
         Self::TaskAssigned,
         Self::Mentions,
+        Self::Github,
     ];
 
     #[must_use]
@@ -102,6 +108,7 @@ impl PushKind {
             Self::ChannelMessages => "channel_messages",
             Self::TaskAssigned => "task_assigned",
             Self::Mentions => "mentions",
+            Self::Github => "github",
         }
     }
 
@@ -276,11 +283,14 @@ pub struct NotificationPrefs {
     pub task_assigned: bool,
     /// Mentions in task comments, pages and page comments.
     pub mentions: bool,
+    /// GitHub pull request notices.
+    pub github: bool,
     /// Calls ring the browsers and iPhones (Orbit's own tabs ring anyway).
     pub calls: bool,
 }
 
-/// A change of [`NotificationPrefs`]. `calls` is new: a client that does not send it keeps the stored value.
+/// A change of [`NotificationPrefs`]. `github` and `calls` are newer than some apps: an app that does not send one
+/// keeps the stored value.
 #[derive(Clone, Copy, Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct NotificationPrefsInput {
@@ -290,6 +300,8 @@ pub struct NotificationPrefsInput {
     pub channel_messages: bool,
     pub task_assigned: bool,
     pub mentions: bool,
+    #[serde(default)]
+    pub github: Option<bool>,
     #[serde(default)]
     pub calls: Option<bool>,
 }
@@ -305,6 +317,7 @@ impl NotificationPrefsInput {
             channel_messages: self.channel_messages,
             task_assigned: self.task_assigned,
             mentions: self.mentions,
+            github: self.github.unwrap_or(stored.github),
             calls: self.calls.unwrap_or(stored.calls),
         }
     }
@@ -448,6 +461,8 @@ struct Inner {
     subject: OnceLock<String>,
     /// Set when the server has an APNs key (or a test set a fake one).
     apns: OnceLock<Arc<dyn ApnsSender>>,
+    /// Set when the server has an FCM service account (or a test set a fake one).
+    fcm: OnceLock<Arc<dyn fcm::FcmSender>>,
 }
 
 #[derive(Clone)]
@@ -477,6 +492,7 @@ impl PushService {
             key: OnceCell::new(),
             subject: OnceLock::new(),
             apns: OnceLock::new(),
+            fcm: OnceLock::new(),
         });
         Self {
             database: database.clone(),
@@ -767,7 +783,7 @@ impl PushService {
     pub async fn prefs(&self, user_id: Id) -> Result<NotificationPrefs, sqlx::Error> {
         let row = sqlx::query(
             "SELECT direct_messages, chat_mentions, thread_replies, channel_messages, task_assigned, \
-             mentions, calls FROM notification_prefs WHERE user_id = $1",
+             mentions, github, calls FROM notification_prefs WHERE user_id = $1",
         )
         .bind(user_id.to_string())
         .fetch_optional(self.database.pool())
@@ -783,6 +799,7 @@ impl PushService {
             channel_messages: on("channel_messages"),
             task_assigned: on("task_assigned"),
             mentions: on("mentions"),
+            github: on("github"),
             calls: on("calls"),
         })
     }
@@ -795,12 +812,13 @@ impl PushService {
     ) -> Result<(), sqlx::Error> {
         sqlx::query(
             "INSERT INTO notification_prefs (user_id, direct_messages, chat_mentions, thread_replies, \
-             channel_messages, task_assigned, mentions, calls, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
+             channel_messages, task_assigned, mentions, calls, updated_at, github) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
              ON CONFLICT (user_id) DO UPDATE SET direct_messages = excluded.direct_messages, \
              chat_mentions = excluded.chat_mentions, thread_replies = excluded.thread_replies, \
              channel_messages = excluded.channel_messages, task_assigned = excluded.task_assigned, \
-             mentions = excluded.mentions, calls = excluded.calls, updated_at = excluded.updated_at",
+             mentions = excluded.mentions, calls = excluded.calls, updated_at = excluded.updated_at, \
+             github = excluded.github",
         )
         .bind(user_id.to_string())
         .bind(i64::from(prefs.direct_messages))
@@ -811,6 +829,7 @@ impl PushService {
         .bind(i64::from(prefs.mentions))
         .bind(i64::from(prefs.calls))
         .bind(now.as_millis())
+        .bind(i64::from(prefs.github))
         .execute(self.database.pool())
         .await?;
         Ok(())
@@ -856,8 +875,8 @@ impl PushService {
     }
 
     /// Pushes to every browser and phone of the user whose session is still good; returns how
-    /// many took it. A subscription that the browser ended, or a phone token APNs no longer
-    /// takes, is removed.
+    /// many took it. A subscription that the browser ended, or a phone token APNs or FCM no
+    /// longer takes, is removed.
     pub async fn push(&self, user_id: Id, notice: &Notice) -> Result<usize, sqlx::Error> {
         self.deliver(user_id, &notice.clamped()).await
     }
@@ -865,11 +884,12 @@ impl PushService {
     /// [`Self::push`] of a notice that was clamped. The browsers and the phones get it at the
     /// same time: a user has [`MAX_SUBSCRIPTIONS`] of each at most.
     async fn deliver(&self, user_id: Id, notice: &Notice) -> Result<usize, sqlx::Error> {
-        let (browsers, phones) = tokio::join!(
+        let (browsers, iphones, androids) = tokio::join!(
             self.deliver_web(user_id, notice),
-            self.deliver_apns(user_id, notice)
+            self.deliver_apns(user_id, notice),
+            self.deliver_fcm(user_id, notice)
         );
-        Ok(browsers? + phones?)
+        Ok(browsers? + iphones? + androids?)
     }
 
     async fn deliver_apns(&self, user_id: Id, notice: &Notice) -> Result<usize, sqlx::Error> {
@@ -935,12 +955,8 @@ impl PushService {
             let (sender, message) = (Arc::clone(sender), message.clone());
             async move {
                 let id = device.id;
-                let mut result = sender.send(device.clone(), message.clone()).await;
                 // A busy APNs (or an expired provider token) gets the push once more.
-                if matches!(result, Err(SendError::Busy(_))) {
-                    tokio::time::sleep(RETRY_AFTER).await;
-                    result = sender.send(device, message).await;
-                }
+                let result = send_twice(|| sender.send(device.clone(), message.clone())).await;
                 (id, result)
             }
         });
@@ -1496,6 +1512,8 @@ impl PushService {
             "SELECT notifications.id, notifications.recipient_user_id, notifications.kind, \
              notifications.actor_user_id, user_avatars.updated_at AS avatar_updated_at, \
              users.display_name AS actor, tasks.title AS task_title, pages.title AS page_title, \
+             notifications.github_repository, notifications.github_pull_number, notifications.github_actor_login, \
+             notifications.github_review_state, \
              CASE WHEN notifications.task_id IS NULL OR {} THEN 1 ELSE 0 END AS visible \
              FROM notifications JOIN users ON users.id = notifications.actor_user_id \
              LEFT JOIN user_avatars ON user_avatars.user_id = users.id \
@@ -1553,7 +1571,37 @@ impl PushService {
                     format!("{actor} mentioned you in a page"),
                     subject("page_title"),
                 ),
+                "github_review_requested" | "github_review" | "github_merged" => {
+                    let who: String = row
+                        .get::<Option<String>, _>("github_actor_login")
+                        .unwrap_or_default();
+                    let title = match (
+                        row.get::<String, _>("kind").as_str(),
+                        row.get::<Option<String>, _>("github_review_state")
+                            .as_deref(),
+                    ) {
+                        ("github_review_requested", _) => format!("{who} asked for your review"),
+                        ("github_merged", _) => format!("{who} merged your pull request"),
+                        (_, Some("approved")) => format!("{who} approved your pull request"),
+                        (_, Some("changes_requested")) => format!("{who} requested changes"),
+                        _ => format!("{who} commented on your pull request"),
+                    };
+                    let repository: String = row
+                        .get::<Option<String>, _>("github_repository")
+                        .unwrap_or_default();
+                    let number: i64 = row
+                        .get::<Option<i64>, _>("github_pull_number")
+                        .unwrap_or_default();
+                    (PushKind::Github, title, format!("{repository}#{number}"))
+                }
                 _ => continue,
+            };
+            let url = match (
+                row.get::<Option<String>, _>("github_repository"),
+                row.get::<Option<i64>, _>("github_pull_number"),
+            ) {
+                (Some(repository), Some(number)) => format!("/tasks/pulls/{repository}/{number}"),
+                _ => "/activity".to_owned(),
             };
             let Ok(user_id) = row.get::<String, _>("recipient_user_id").parse::<Id>() else {
                 continue;
@@ -1561,13 +1609,13 @@ impl PushService {
             let notice = Notice {
                 title,
                 body,
-                url: "/activity".to_owned(),
+                url,
                 tag: format!("inbox:{id}"),
                 sound: kind.sound(),
-                icon: row
-                    .get::<String, _>("actor_user_id")
-                    .parse()
-                    .ok()
+                // A GitHub notice whose actor has no Orbit account stores the recipient as the actor: no picture then.
+                icon: Some(row.get::<String, _>("actor_user_id"))
+                    .filter(|actor| *actor != row.get::<String, _>("recipient_user_id"))
+                    .and_then(|actor| actor.parse().ok())
                     .and_then(|actor_id| avatar_url(actor_id, row.get("avatar_updated_at"))),
             };
             self.notify(user_id, kind, &notice).await?;
@@ -1590,6 +1638,18 @@ impl PushService {
             }
         }
     }
+}
+
+/// Sends, and once more after [`RETRY_AFTER`] when the push service was busy.
+async fn send_twice(
+    send: impl Fn() -> BoxFuture<'static, Result<(), SendError>>,
+) -> Result<(), SendError> {
+    let result = send().await;
+    if matches!(result, Err(SendError::Busy(_))) {
+        tokio::time::sleep(RETRY_AFTER).await;
+        return send().await;
+    }
+    result
 }
 
 /// What a chat message is to one member of its conversation.

@@ -1,7 +1,7 @@
 {
   "name": "web",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -27,6 +27,7 @@
     "@orbit/calls": "workspace:*",
     "@orbit/database": "workspace:*",
     "@orbit/editor": "workspace:*",
+    "@pierre/diffs": "1.6.4",
     "@sapphi-red/web-noise-suppressor": "0.4.1",
     "@tailwindcss/vite": "^4.3.3",
     "@tanstack/react-hotkeys": "0.11.0",

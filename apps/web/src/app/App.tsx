@@ -9,6 +9,8 @@ import { AppShell } from '@/app/shell/AppShell'
 import { chatEnabled } from '@/app/shell/productNavigation'
 import { ChatPage } from '@/features/chat/pages/ChatPage'
 import { ProjectSettingsPage } from '@/features/tasks/pages/ProjectSettingsPage'
+import { PullListPage } from '@/features/pulls/pages/PullListPage'
+import { PullRedirect } from '@/features/pulls/PullOverlay'
 import { TasksPage } from '@/features/tasks/pages/TasksPage'
 import { HomePage } from '@/features/home/pages/HomePage'
 import { TaskTrashPage } from '@/features/tasks/pages/TaskTrashPage'
@@ -39,11 +41,15 @@ import { ImportPage } from '@/features/settings/pages/ImportPage'
 import { OrbitImportPage } from '@/features/settings/pages/OrbitImportPage'
 import { BillingPage } from '@/features/settings/pages/BillingPage'
 import { MembersPage } from '@/features/settings/pages/MembersPage'
+import { RolesPage } from '@/features/settings/pages/RolesPage'
 import { SecurityPage } from '@/features/settings/pages/SecurityPage'
+import { GithubAccountPage } from '@/features/settings/pages/GithubAccountPage'
 import { SessionsPage } from '@/features/settings/pages/SessionsPage'
 import { AgenticPage } from '@/features/settings/pages/AgenticPage'
 import { ShortcutsPage } from '@/features/settings/pages/ShortcutsPage'
 import { StickersPage } from '@/features/settings/pages/StickersPage'
+import { BlockedPeoplePage } from '@/features/settings/pages/BlockedPeoplePage'
+import { ReportsPage } from '@/features/settings/pages/ReportsPage'
 import { StoragePage } from '@/features/settings/pages/StoragePage'
 import { NotificationsPage } from '@/features/settings/pages/NotificationsPage'
 import { ApiTokensPage } from '@/features/settings/pages/ApiTokensPage'
@@ -52,6 +58,9 @@ import { MailProvidersPage } from '@/features/settings/pages/mail/MailProvidersP
 import { MailMailboxesPage } from '@/features/settings/pages/mail/MailMailboxesPage'
 import { MailLabelsPage } from '@/features/settings/pages/mail/MailLabelsPage'
 import { FailedMailPage } from '@/features/settings/pages/mail/FailedMailPage'
+import { MailSendingPage } from '@/features/settings/pages/mail/MailSendingPage'
+import { MailSuppressionsPage } from '@/features/settings/pages/mail/MailSuppressionsPage'
+import { MyMailPage } from '@/features/settings/pages/mail/MyMailPage'
 import { MailPage } from '@/features/mail/pages/MailPage'
 import { WebhooksPage } from '@/features/settings/pages/WebhooksPage'
 import { MailGate } from '@/features/mail/MailGate'
@@ -62,6 +71,7 @@ import { InboxPage } from '@/features/inbox/pages/InboxPage'
 import { AuthGate, GuestGate } from '@/features/auth/AuthGate'
 import { AcceptInvitationPage } from '@/features/auth/pages/AcceptInvitationPage'
 import { OAuthConsentPage } from '@/features/auth/pages/OAuthConsentPage'
+import { AppSignInPage } from '@/features/auth/pages/AppSignInPage'
 import { ProviderCallbackPage } from '@/features/auth/pages/ProviderCallbackPage'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { RecoveryPage } from '@/features/auth/pages/RecoveryPage'
@@ -106,6 +116,8 @@ export default function App() {
         <Route path="oauth/consent" element={<OAuthConsentPage />} />
         {/* outside GuestGate: connect and confirm come back here signed in */}
         <Route path="login/callback" element={<ProviderCallbackPage />} />
+        {/* outside GuestGate: the Orbit app's passkey sign-in asks for the passkey whether or not this browser is signed in */}
+        <Route path="login/app" element={<AppSignInPage />} />
         <Route path="accept-invitation" element={<AcceptInvitationPage />} />
         <Route path="confirm-email" element={<ConfirmEmailPage />} />
         <Route element={<AuthGate />}>
@@ -116,6 +128,8 @@ export default function App() {
                 <Route index element={<HomePage />} />
                 <Route path="tasks" element={<TasksPage />} />
                 <Route path="tasks/projects/:projectId/settings/:section?" element={<ProjectSettingsPage />} />
+                <Route path="tasks/projects/:projectId/pulls" element={<PullListPage />} />
+                <Route path="tasks/pulls/:owner/:repo/:number" element={<PullRedirect />} />
                 <Route path="tasks/:taskId" element={<TasksPage />} />
                 <Route path="tasks-trash" element={<TaskTrashPage />} />
                 <Route path="tasks-trash/task/:taskId" element={<TrashedTaskPage />} />
@@ -155,7 +169,9 @@ export default function App() {
                   <Route path="notifications" element={<NotificationsPage />} />
                   <Route path="voice-video" element={<VoiceVideoPage />} />
                   <Route path="security" element={<SecurityPage />} />
+                  <Route path="github" element={<GithubAccountPage />} />
                   <Route path="sessions" element={<SessionsPage />} />
+                  <Route path="blocked" element={<BlockedPeoplePage />} />
                   <Route path="agentic" element={<AgenticPage />} />
                   <Route path="shortcuts" element={<ShortcutsPage />} />
                   <Route path="storage" element={<StoragePage />} />
@@ -181,6 +197,7 @@ export default function App() {
                   <Route path="labels" element={<Navigate to="/tasks" replace />} />
                   <Route path="emoji" element={<EmojiPage />} />
                   <Route path="stickers" element={<StickersPage />} />
+                  <Route path="reports" element={<ReportsPage />} />
                   <Route path="github" element={<GithubPage />} />
                   <Route path="agentic" element={<AgenticPage />} />
                   <Route path="billing" element={<BillingPage />} />
@@ -189,6 +206,7 @@ export default function App() {
                   <Route path="export" element={<ExportPage />} />
                   <Route path="danger-zone" element={<DangerZonePage />} />
                   <Route path="members" element={<MembersPage />} />
+                  <Route path="roles" element={<RolesPage />} />
                   <Route path="invitations" element={<Navigate to="/settings/members" replace />} />
                   {/* these moved to the account settings; old links and bookmarks still work */}
                   <Route path="sessions" element={<MovedTo path="/profile/sessions" />} />
@@ -202,6 +220,9 @@ export default function App() {
                     <Route path="mail/mailboxes" element={<MailMailboxesPage />} />
                     <Route path="mail/labels" element={<MailLabelsPage />} />
                     <Route path="mail/failed" element={<FailedMailPage />} />
+                    <Route path="mail/sending" element={<MailSendingPage />} />
+                    <Route path="mail/suppressions" element={<MailSuppressionsPage />} />
+                    <Route path="mail/me" element={<MyMailPage />} />
                   </Route>
                   <Route path="webhooks" element={<WebhooksPage />} />
                   <Route path="file-storage" element={<FileStoragePage />} />

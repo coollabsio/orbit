@@ -370,7 +370,9 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn rate_limit_ip(ip: IpAddr) -> IpAddr {
+/// The address a rate limit counts for `ip`: IPv4 as is, IPv6 by its /64 network.
+#[must_use]
+pub fn rate_limit_ip(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V4(_) => ip,
         IpAddr::V6(ip) => IpAddr::V6(Ipv6Addr::from(u128::from(ip) & (u128::MAX << 64))),
@@ -431,7 +433,7 @@ pub(super) fn endpoint_class(method: &Method, path: &str) -> Option<EndpointClas
         Some(EndpointClass::Upload)
     } else if path.ends_with("/login")
         || path.starts_with("/api/v1/auth/login/")
-        || path.starts_with("/api/v1/auth/passkey/login/")
+        || path.starts_with("/api/v1/auth/passkey/")
         || path == "/api/v1/auth/password"
         || path.contains("/session")
         || path.contains("/setup")
@@ -530,6 +532,8 @@ mod tests {
             "/api/v1/auth/login/two-factor",
             "/api/v1/auth/passkey/login/start",
             "/api/v1/auth/passkey/login/finish",
+            "/api/v1/auth/passkey/app/start",
+            "/api/v1/auth/passkey/app/finish",
             "/api/v1/auth/password",
         ] {
             assert_eq!(

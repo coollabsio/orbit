@@ -14,6 +14,7 @@ import { CallPanel } from '@/features/calls/components/CallPanel'
 import { emitMailEvent, resyncMail } from '@/features/mail/api/events'
 import { useMailInboxUnread } from '@/features/mail/api/queries'
 import { useMailEnabled } from '@/features/mail/enabled'
+import { ComposerDock, ComposerDockError } from '@/features/mail/compose/ComposerDock'
 import { useChatBadges } from '@/features/chat/api/queries'
 import { useHasUnreadNotifications } from '@/features/inbox/api'
 import { startPushWorker } from '@/features/realtime/push'
@@ -46,6 +47,7 @@ import { setOpenPage, useAppSidebarTheme } from '@/lib/customTheme'
 import { MenuSurfaceContext } from '@/components/ui/menuSurface'
 import { useSidebarMenuSurface } from './sidebarMenu'
 import { hostsPageList, SidebarSlotContext } from './sidebarSlot'
+import { PullOverlay } from '@/features/pulls/PullOverlay'
 
 const desktopQuery = '(min-width: 900px)'
 const subscribeDesktop = (onChange: () => void) => {
@@ -253,8 +255,16 @@ function Shell() {
       {paletteOpen && !guest ? <CommandPalette onClose={() => setPaletteOpen(false)} /> : null}
       {helpOpen ? <ShortcutHelpDialog onClose={() => setHelpOpen(false)} mailEnabled={mailEnabled} /> : null}
       <NavigationCommands />
+      {/* a pull request opens over any page (`?pr=owner/repo/n`) */}
+      {!guest ? <PullOverlay /> : null}
       <SequenceHint />
       {chatEnabled ? <CallProvider workspaceId={workspace.id} /> : null}
+      {/* the floating mail composers stay open on every page (Mail on; a guest has no mailbox) */}
+      {mailEnabled && !guest ? (
+        <ErrorBoundary resetKey={workspace.id} fallback={<ComposerDockError />}>
+          <ComposerDock key={workspace.id} />
+        </ErrorBoundary>
+      ) : null}
     </div>
     </SidebarSlotContext>
     </NewTaskProvider>

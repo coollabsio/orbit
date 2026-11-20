@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { AppState, Platform } from 'react-native'
 
 import { keys } from './data/keys'
-import { callWire, chatResyncKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './data/live'
+import { callWire, chatResyncKeys, githubPullKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './data/live'
 import { callStore } from './calls/store'
 import { reconnectingSocket, type SocketLike } from './data/socket'
 import { applyChatEvents } from './chat-cache'
@@ -47,6 +47,8 @@ export function useLiveUpdates() {
         if (!event) return
         after = event.sequence
         invalidate(workspaceEventKeys(event, workspaceId))
+        // best effort: GitHub may refuse (no connection, an outage); the workspace refresh never waits for it
+        for (const queryKey of githubPullKeys(event, workspaceId)) void queryClient.invalidateQueries({ queryKey, exact: true }).catch(() => {})
       },
     })
 

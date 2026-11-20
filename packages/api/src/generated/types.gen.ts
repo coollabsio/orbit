@@ -712,6 +712,13 @@ export type BlockText = {
     type: TextKind;
 };
 
+export type BlockedUserRecord = {
+    avatar_url?: string | null;
+    created_at: string;
+    display_name: string;
+    user_id: string;
+};
+
 /**
  * The integration that posted a message. `author_id` of such a message is the member who set the
  * integration up; show this name and icon instead.
@@ -1280,6 +1287,41 @@ export type ChatPlaceBody = {
     category_id?: string | null;
 };
 
+export type ChatReportBody = {
+    /**
+     * At most 500 characters.
+     */
+    note?: string;
+    reason: ChatReportReason;
+};
+
+export type ChatReportReason = 'spam' | 'harassment' | 'inappropriate' | 'other';
+
+export type ChatReportRecord = {
+    author_id: string;
+    author_name: string;
+    /**
+     * The message body when it was reported.
+     */
+    body: string;
+    conversation_id: string;
+    created_at: string;
+    id: string;
+    /**
+     * The message was deleted after the report.
+     */
+    message_deleted: boolean;
+    /**
+     * Null once the message is gone for good.
+     */
+    message_id: string | null;
+    note: string;
+    reason: ChatReportReason;
+    reporter_id: string;
+    reporter_name: string;
+    workspace_id: string;
+};
+
 /**
  * The read cursors to put back: the `states` and `threads` that `read-all` returned.
  */
@@ -1710,6 +1752,8 @@ export type ConnectedAccount = {
     provider: Provider;
 };
 
+export type ContactKind = 'member' | 'contact' | 'seen';
+
 export type ContextElement = {
     text: string;
     type: 'plain_text';
@@ -1937,6 +1981,32 @@ export type CreateMailDomainBody = {
     provider_id?: string | null;
 };
 
+export type CreateMailDraftBody = {
+    bcc?: Array<string> | null;
+    /**
+     * Sanitized on save.
+     */
+    body_html?: string | null;
+    cc?: Array<string> | null;
+    /**
+     * Must be an address the caller can send as. A reply defaults to the address that received
+     * the message.
+     */
+    from_address_id?: string | null;
+    /**
+     * `new` (needs `from_address_id`), or `reply`, `reply_all`, `forward`, `forward_attached`
+     * (need `thread_id`).
+     */
+    mode: string;
+    /**
+     * The message answered; the newest of the thread when absent.
+     */
+    parent_message_id?: string | null;
+    subject?: string | null;
+    thread_id?: string | null;
+    to?: Array<string> | null;
+};
+
 export type CreateMailLabelBody = {
     /**
      * `#rrggbb`.
@@ -1953,6 +2023,33 @@ export type CreateMailProviderBody = {
     name: string;
     secrets?: null | MailProviderSecretsBody;
     settings?: null | MailProviderSettings;
+};
+
+export type CreateMailSendRouteBody = {
+    kind: string;
+    name: string;
+    /**
+     * The kind's secrets by name: `smtp` username and password (both or neither),
+     * `mailgun` api_key and webhook_signing_key, `ses` access_key_id and secret_access_key,
+     * `cloudflare` api_token and event_secret, `postmark` server_token, webhook_user and
+     * webhook_password, `resend` api_key and webhook_secret, `postshiba` smtp_username,
+     * smtp_password and webhook_secret. `direct` has none.
+     */
+    secrets?: {
+        [key: string]: string;
+    };
+    settings?: RouteSettings;
+};
+
+export type CreateMailSnippetBody = {
+    /**
+     * Sanitized on save; up to 100,000 bytes.
+     */
+    body_html?: string;
+    /**
+     * 1 to 80 characters.
+     */
+    name: string;
 };
 
 export type CreateMailTestBody = {
@@ -2058,6 +2155,23 @@ export type CreatePersonalMailboxesBody = {
     pattern: MailNamePattern;
 };
 
+/**
+ * **Also send through this provider**: only what the provider lacks.
+ */
+export type CreateProviderSendRouteBody = {
+    /**
+     * The provider's name when absent.
+     */
+    name?: string | null;
+    /**
+     * For example the SMTP credentials; names as for a new route.
+     */
+    secrets?: {
+        [key: string]: string;
+    };
+    settings?: null | RouteSettings;
+};
+
 export type CreateTaskBody = {
     assignee_ids?: Array<string>;
     /**
@@ -2137,6 +2251,22 @@ export type CustomEmojiRecord = {
      * Same-origin image path. The image of an id never changes.
      */
     url: string;
+};
+
+export type CustomRoleBody = {
+    expected_version: number;
+    /**
+     * The custom role to give, or `null` to take the member's custom role away.
+     */
+    role_id?: string | null;
+};
+
+/**
+ * A custom role, as a member's row names it.
+ */
+export type CustomRoleRef = {
+    id: string;
+    name: string;
 };
 
 export type CustomStickerRecord = {
@@ -2860,6 +2990,26 @@ export type ExchangeProviderBody = {
  */
 export type ExportMode = 'full' | 'personal';
 
+export type FcmDeviceBody = {
+    /**
+     * What the list of devices shows, e.g. "Pixel 9 · Android 16".
+     */
+    label: string;
+    /**
+     * The FCM registration token of the app.
+     */
+    token: string;
+};
+
+/**
+ * A phone the user gets pushes on through FCM.
+ */
+export type FcmDeviceRecord = {
+    created_at: string;
+    id: string;
+    label: string;
+};
+
 export type FilterField = 'status' | 'status_category' | 'assignee' | 'creator' | 'label' | 'priority' | 'project' | 'due_date' | 'created_at' | 'updated_at' | 'text' | 'parent' | 'sub_issues' | 'milestone' | 'cycle' | 'estimate';
 
 /**
@@ -2876,6 +3026,30 @@ export type FilterGroup = {
 export type FilterNode = FilterGroup | Condition;
 
 export type FilterOperator = 'is' | 'is_not' | 'is_empty' | 'is_not_empty' | 'includes_any' | 'includes_all' | 'excludes' | 'before' | 'after' | 'between' | 'contains';
+
+export type FinishAppPasskeyBody = {
+    /**
+     * From `/api/v1/auth/passkey/login/start`.
+     */
+    challenge_token: string;
+    /**
+     * The browser's `PublicKeyCredential.toJSON()`.
+     */
+    credential: {
+        [key: string]: unknown;
+    };
+    /**
+     * The `flow` of the page's URL fragment.
+     */
+    flow: string;
+};
+
+export type FinishAppPasskeyResponse = {
+    /**
+     * The app's redirect with the handoff code: `{redirect}?handoff=…`. Send the browser there.
+     */
+    redirect_url: string;
+};
 
 export type FinishPasskeyLoginBody = {
     challenge_token: string;
@@ -2926,6 +3100,72 @@ export type ForwardedRecord = {
     message_id: string;
 };
 
+export type GithubActor = {
+    avatar_url: string;
+    login: string;
+};
+
+export type GithubCheckRun = {
+    name: string;
+    /**
+     * `success`, `failure`, `pending` or `neutral`.
+     */
+    state: string;
+    url?: string | null;
+};
+
+export type GithubChecksSummary = {
+    runs: Array<GithubCheckRun>;
+    /**
+     * `success`, `failure`, `pending` or `none`.
+     */
+    state: string;
+};
+
+export type GithubCommentBody = {
+    /**
+     * Markdown.
+     */
+    body: string;
+};
+
+export type GithubConnectFinish = {
+    /**
+     * The `token` GitHub's callback put in the return URL.
+     */
+    token: string;
+};
+
+export type GithubConnectStart = {
+    /**
+     * `web` or `mobile`.
+     */
+    client: string;
+    /**
+     * Mobile only: where the browser returns (the app's sign-in redirect URI).
+     */
+    return_url?: string | null;
+};
+
+export type GithubConnectUrl = {
+    authorize_url: string;
+};
+
+export type GithubConnection = {
+    login?: string | null;
+    /**
+     * `connected`, `disconnected`, `broken` (connect again), `unavailable` (no app) or `needs_recreate`.
+     */
+    status: string;
+};
+
+export type GithubFileContents = {
+    /**
+     * `null` for binary files and files over 1 MiB.
+     */
+    text?: string | null;
+};
+
 export type GithubLink = {
     kind: string;
     source: boolean;
@@ -2943,6 +3183,78 @@ export type GithubManifestStart = {
     manifest: unknown;
 };
 
+export type GithubMergeBase = {
+    /**
+     * The commit GitHub diffs the pull request against (the old side of every file).
+     */
+    sha: string;
+};
+
+export type GithubMergeInfo = {
+    /**
+     * Why merging is not possible now, for the person.
+     */
+    blocked_reason?: string | null;
+    default_method?: string | null;
+    /**
+     * `mergeable`, `conflicting` or `unknown` (GitHub still computes it).
+     */
+    mergeable: string;
+    /**
+     * The merge methods the repository allows: `merge`, `squash`, `rebase`.
+     */
+    methods: Array<string>;
+};
+
+export type GithubMergePull = {
+    commit_message?: string | null;
+    commit_title?: string | null;
+    /**
+     * The head commit the member saw; GitHub refuses the merge when new commits came in.
+     */
+    expected_head_sha: string;
+    /**
+     * `merge`, `squash` or `rebase`.
+     */
+    method: string;
+};
+
+export type GithubMergeResult = {
+    /**
+     * The merge commit.
+     */
+    sha: string;
+};
+
+export type GithubNewReviewComment = {
+    /**
+     * Markdown.
+     */
+    body: string;
+    /**
+     * The head commit of the diff the member commented on. When the pull request has moved on, the comment is
+     * refused (409) instead of landing on another line.
+     */
+    head_sha?: string | null;
+    line: number;
+    /**
+     * `pending` (in the member's review, seen when it is submitted) or `single` (posted now).
+     */
+    mode: string;
+    path: string;
+    /**
+     * `LEFT` (old file) or `RIGHT` (new file).
+     */
+    side: string;
+    start_line?: number | null;
+    start_side?: string | null;
+};
+
+export type GithubPendingReview = {
+    comment_count: number;
+    id: string;
+};
+
 export type GithubProjectConnectionBody = {
     installation_id: number;
     label: string;
@@ -2955,8 +3267,121 @@ export type GithubProjectSettings = {
     install_url?: string | null;
     key_configured: boolean;
     label?: string | null;
+    /**
+     * The app is from before PR review (no OAuth client): an admin must re-create it.
+     */
+    needs_recreate: boolean;
     repositories: Array<GithubRepositoryOption>;
     repository?: string | null;
+};
+
+export type GithubPullDetail = {
+    additions: number;
+    author: GithubActor;
+    base_ref: string;
+    base_sha: string;
+    /**
+     * Markdown.
+     */
+    body: string;
+    changed_files: number;
+    checks: GithubChecksSummary;
+    deletions: number;
+    head_ref: string;
+    head_sha: string;
+    html_url: string;
+    merge: GithubMergeInfo;
+    /**
+     * GitHub's node id of the pull request.
+     */
+    node_id: string;
+    number: number;
+    repository: string;
+    /**
+     * `open`, `draft`, `merged` or `closed`.
+     */
+    state: string;
+    /**
+     * Orbit tasks linked to this pull request that the member can see.
+     */
+    tasks: Array<GithubPullTaskRef>;
+    title: string;
+    viewer: GithubPullViewer;
+};
+
+export type GithubPullFile = {
+    additions: number;
+    deletions: number;
+    /**
+     * The unified diff hunks; `null` when GitHub does not send them (binary or very large files).
+     */
+    patch?: string | null;
+    path: string;
+    previous_path?: string | null;
+    /**
+     * GitHub's status: `added`, `removed`, `modified`, `renamed`, `copied`, `changed` or `unchanged`.
+     */
+    status: string;
+    viewed: boolean;
+};
+
+export type GithubPullList = {
+    items: Array<GithubPullSummary>;
+    /**
+     * Pass back as `cursor` for the next page; `null` on the last page.
+     */
+    next_cursor?: string | null;
+};
+
+export type GithubPullSummary = {
+    author: GithubActor;
+    comments: number;
+    number: number;
+    repository: string;
+    /**
+     * `open`, `draft`, `merged` or `closed`.
+     */
+    state: string;
+    title: string;
+    /**
+     * Unix milliseconds.
+     */
+    updated_at: number;
+};
+
+export type GithubPullTaskRef = {
+    task_id: string;
+    title: string;
+};
+
+export type GithubPullThreads = {
+    pending_review?: null | GithubPendingReview;
+    threads: Array<GithubReviewThread>;
+};
+
+export type GithubPullTimelineItem = {
+    author: GithubActor;
+    body: string;
+    created_at: number;
+    /**
+     * `comment` or `review`.
+     */
+    kind: string;
+    /**
+     * For reviews: `approved`, `changes_requested` or `commented`.
+     */
+    review_state?: string | null;
+};
+
+export type GithubPullViewer = {
+    can_comment: boolean;
+    can_merge: boolean;
+    can_review: boolean;
+    is_author: boolean;
+    /**
+     * The member's GitHub login.
+     */
+    login: string;
 };
 
 export type GithubRepositoryOption = {
@@ -2964,11 +3389,79 @@ export type GithubRepositoryOption = {
     repository: string;
 };
 
+export type GithubReviewComment = {
+    author: GithubActor;
+    /**
+     * Markdown.
+     */
+    body: string;
+    can_edit: boolean;
+    /**
+     * Unix milliseconds.
+     */
+    created_at: number;
+    database_id: number;
+    /**
+     * GitHub's node id.
+     */
+    id: string;
+    /**
+     * In the member's pending review (not visible to others yet).
+     */
+    pending: boolean;
+};
+
+export type GithubReviewThread = {
+    can_reply: boolean;
+    can_resolve: boolean;
+    comments: Array<GithubReviewComment>;
+    /**
+     * GitHub's node id.
+     */
+    id: string;
+    is_outdated: boolean;
+    is_resolved: boolean;
+    /**
+     * `null` when the thread is outdated and no longer on a line.
+     */
+    line?: number | null;
+    path: string;
+    /**
+     * `LEFT` (the old file) or `RIGHT` (the new file).
+     */
+    side: string;
+    start_line?: number | null;
+    start_side?: string | null;
+};
+
+export type GithubSubmitReview = {
+    /**
+     * The review summary (markdown); may be empty for an approval.
+     */
+    body: string;
+    /**
+     * `COMMENT`, `APPROVE` or `REQUEST_CHANGES`.
+     */
+    event: string;
+};
+
+export type GithubViewedFile = {
+    path: string;
+};
+
 export type GithubWorkspaceSettings = {
     app_slug?: string | null;
     can_manage: boolean;
+    /**
+     * The projects with a connected repository that the member sees (for their pull request lists).
+     */
+    connected_projects: Array<string>;
     install_url?: string | null;
     key_configured: boolean;
+    /**
+     * The app is from before PR review (no OAuth client): an admin must re-create it.
+     */
+    needs_recreate: boolean;
     repositories: Array<GithubRepositoryOption>;
 };
 
@@ -3258,6 +3751,17 @@ export type LabelUpdateBody = {
 };
 
 export type Layout = 'list' | 'board' | 'timeline';
+
+/**
+ * The numbers of one tier.
+ */
+export type Limits = {
+    max_recipients: number;
+    per_user_day: number;
+    per_user_hour: number;
+    per_ws_day: number;
+    per_ws_hour: number;
+};
 
 /**
  * Limits for a shared installation. `null` is unlimited.
@@ -3871,11 +4375,28 @@ export type MailCertView = {
     names: Array<string>;
 };
 
+export type MailContact = {
+    address: string;
+    /**
+     * `member`, `contact` or `seen`.
+     */
+    kind: ContactKind;
+    name?: string | null;
+};
+
 export type MailCounts = {
     /**
      * The mailboxes the caller reads, by name.
      */
     mailboxes: Array<MailboxUnread>;
+};
+
+/**
+ * How an outgoing message of a thread went, per recipient.
+ */
+export type MailDelivery = {
+    outbound_id: string;
+    recipients: Array<MailOutboundRecipient>;
 };
 
 export type MailDnsRecord = {
@@ -3928,9 +4449,19 @@ export type MailDomain = {
     checked_at?: string | null;
     created_at: string;
     /**
+     * A new DKIM key waits for its DNS record while another one is active.
+     */
+    dkim_rotating: boolean;
+    /**
      * The `p=` of the domain's DMARC record at the last check.
      */
     dmarc_policy?: string | null;
+    /**
+     * The DNS zone that holds the domain at the last check (`example.com` for
+     * `mail.example.com`): DNS panels want record names relative to it. `null` before the first
+     * check or when its NS lookup found nothing.
+     */
+    dns_zone?: string | null;
     /**
      * Suspended domains only: mail is refused after this.
      */
@@ -3941,11 +4472,21 @@ export type MailDomain = {
      * Normalized: lower case, IDNA A-labels (`xn--…`), no trailing dot.
      */
     name: string;
+    /**
+     * The NS hosts of `dns_zone` (the setup page names the DNS host from them); empty before the
+     * first check or when none were found.
+     */
+    nameservers: Array<string>;
+    /**
+     * The domain's own send route; `null`: it follows the instance default.
+     */
+    own_send_route_id?: string | null;
     provider?: null | MailDomainRoute;
     /**
      * The records to publish, each with its status at the last check.
      */
     records: Array<MailDnsRecord>;
+    send_route?: null | MailDomainSendRoute;
     status: MailDomainStatus;
     /**
      * When the TXT record of a verified domain was found missing.
@@ -3988,7 +4529,75 @@ export type MailDomainRouteBody = {
     provider_id?: string | null;
 };
 
+/**
+ * The route a domain sends through.
+ */
+export type MailDomainSendRoute = {
+    id: string;
+    kind: string;
+};
+
+export type MailDomainSendRouteBody = {
+    /**
+     * An instance send route or one of the workspace; `null`: the instance default.
+     */
+    route_id?: string | null;
+};
+
 export type MailDomainStatus = 'pending' | 'verified' | 'suspended' | 'disabled';
+
+export type MailDraft = {
+    bcc: Array<string>;
+    body_html: string;
+    cc: Array<string>;
+    created_at: string;
+    files: Array<MailDraftFile>;
+    from_address_id: string;
+    id: string;
+    mailbox_id: string;
+    /**
+     * `new`, `reply`, `reply_all`, `forward` or `forward_attached`.
+     */
+    mode: string;
+    parent_message_id?: string | null;
+    subject: string;
+    thread_id?: string | null;
+    to: Array<string>;
+    updated_at: string;
+    /**
+     * Send it back in the next change.
+     */
+    version: number;
+};
+
+export type MailDraftCheck = {
+    /**
+     * The recipients of this draft that are on the workspace's suppression list.
+     */
+    suppressed: Array<MailSuppressedRecipient>;
+};
+
+export type MailDraftFile = {
+    /**
+     * Sent as a download link instead of an attachment.
+     */
+    as_link: boolean;
+    content_id?: string | null;
+    content_type: string;
+    filename: string;
+    id: string;
+    size: number;
+    /**
+     * The received attachment a forward copied this file from.
+     */
+    source_attachment_id?: string | null;
+};
+
+export type MailDraftFileBytes = Array<number>;
+
+export type MailDraftFileUpload = {
+    file: Blob | File;
+};
 
 /**
  * A received message that did not reach its mailboxes. The raw message is kept.
@@ -4025,7 +4634,44 @@ export type MailFailedReceipts = {
     rejected: Array<MailRejectedDelivery>;
 };
 
+/**
+ * A link as the sender of the message sees it.
+ */
+export type MailFileLinkView = {
+    downloads: number;
+    expires_at: string;
+    filename: string;
+    id: string;
+    revoked: boolean;
+    size: number;
+};
+
 export type MailFolder = 'inbox' | 'archive' | 'spam' | 'trash';
+
+export type MailFromAddress = {
+    address: string;
+    address_id: string;
+    /**
+     * The mailbox name (shared) or the member's name (personal).
+     */
+    display_name: string;
+    mailbox_id: string;
+    /**
+     * The largest message, in bytes as sent, the route of this address's domain takes; `null`
+     * without a route.
+     */
+    max_message_bytes?: number | null;
+    /**
+     * Why it is `not_ready`: `domain_unverified`, `inbound_not_live`, `dkim_inactive`,
+     * `no_route` or `mailbox_suspended`.
+     */
+    not_ready_reason?: string | null;
+    /**
+     * `ready` or `not_ready`.
+     */
+    ready: string;
+    signature_html?: string | null;
+};
 
 export type MailLabel = {
     /**
@@ -4120,6 +4766,13 @@ export type MailMeMailbox = {
     unread: number;
 };
 
+export type MailMemberSettings = {
+    /**
+     * 0, 5, 10, 20 or 30; default 10.
+     */
+    undo_send_seconds: number;
+};
+
 /**
  * A message of a thread.
  */
@@ -4128,10 +4781,15 @@ export type MailMessageView = {
     auth: MailAuthSummary;
     body_text: string;
     cc: Array<MailPerson>;
+    delivery?: null | MailDelivery;
     /**
      * Came from outside the workspace into a thread that started inside it.
      */
     external: boolean;
+    /**
+     * The files this message sends as links: only for the member who sent it.
+     */
+    file_links: Array<MailFileLinkView>;
     from?: null | MailPerson;
     /**
      * The sender's domain is not a domain of the workspace: the **External** banner.
@@ -4173,6 +4831,61 @@ export type MailMessageView = {
  * How **Create a mailbox for each member** names the addresses.
  */
 export type MailNamePattern = 'first' | 'first_dot_last' | 'flast';
+
+export type MailOutbound = {
+    /**
+     * Why a held message waits beyond its time: `rate_limit`.
+     */
+    hold_reason?: string | null;
+    id: string;
+    /**
+     * When the message goes (the end of the undo time, or the scheduled time).
+     */
+    release_at: string;
+    scheduled: boolean;
+    /**
+     * `held`, `cancelled`, `released` or `done`.
+     */
+    status: string;
+};
+
+export type MailOutboundItem = MailOutbound & {
+    draft_id?: string | null;
+    mailbox_id: string;
+    subject: string;
+    to: Array<string>;
+};
+
+/**
+ * The delivery status of each recipient of one sent message.
+ */
+export type MailOutboundRecipient = {
+    address: string;
+    attempts: number;
+    /**
+     * Why a bounced recipient bounced: `hard`, `rejected`, `gave_up`, `route` or `unreadable`.
+     */
+    bounce_kind?: string | null;
+    /**
+     * Deferred for more than 4 hours.
+     */
+    delayed: boolean;
+    id: string;
+    /**
+     * `to`, `cc` or `bcc`.
+     */
+    kind: string;
+    last_response?: string | null;
+    next_attempt_at?: string | null;
+    /**
+     * **Retry** is possible. False once the recipient row is purged (after 90 days).
+     */
+    retryable: boolean;
+    /**
+     * `queued`, `sending`, `delivered`, `deferred`, `bounced`, `suppressed` or `cancelled`.
+     */
+    status: string;
+};
 
 /**
  * A name and an address from a mail header.
@@ -4316,6 +5029,117 @@ export type MailRejectedDelivery = {
     recipient: string;
 };
 
+/**
+ * A workspace's send policy (spec §5.8).
+ */
+export type MailSendPolicy = {
+    /**
+     * Percent of them that complained.
+     */
+    complaint_rate_7d: number;
+    first_release_at?: string | null;
+    /**
+     * Percent of them that bounced hard.
+     */
+    hard_bounce_rate_7d: number;
+    /**
+     * The numbers that apply now (the tier's, or the custom ones).
+     */
+    limits: Limits;
+    pause_reason?: string | null;
+    /**
+     * Set while sending is paused.
+     */
+    paused_at?: string | null;
+    /**
+     * Recipients released in the last 7 days.
+     */
+    recipients_7d: number;
+    tier: SendTier;
+    use_day: number;
+    /**
+     * Recipients the workspace released in the last hour and day.
+     */
+    use_hour: number;
+    workspace_id: string;
+    workspace_name: string;
+};
+
+export type MailSendPolicyList = {
+    items: Array<MailSendPolicy>;
+};
+
+export type MailSendRouteList = {
+    default_route_id?: string | null;
+    /**
+     * `ORBIT_MAIL_HOSTNAME` is set, so the `direct` kind can be created.
+     */
+    direct_available: boolean;
+    routes: Array<MailSendRouteView>;
+    /**
+     * Whether workspaces may add their own routes (the instance switch).
+     */
+    workspace_providers_enabled: boolean;
+};
+
+export type MailSendRouteScope = 'instance' | 'workspace';
+
+export type MailSendRouteTest = {
+    /**
+     * The result of each step.
+     */
+    steps: Array<RouteStep>;
+};
+
+export type MailSendRouteView = {
+    created_at: string;
+    /**
+     * Domains that use it as their own route.
+     */
+    domain_count: number;
+    /**
+     * A Cloudflare route made from a provider signs events with the provider's signing secret
+     * (`ORBIT_SIGNING_SECRET` in the Worker); it takes no event secret of its own.
+     */
+    event_secret_from_provider: boolean;
+    /**
+     * Where the provider posts bounce, complaint and delivery events; `null` for kinds without
+     * events (`direct`, `smtp`) and for an instance route listed to a workspace.
+     */
+    events_url?: string | null;
+    /**
+     * Secrets Orbit made for this route, shown once (in the answer that created it).
+     */
+    generated?: {
+        [key: string]: string;
+    } | null;
+    id: string;
+    /**
+     * Domains without a route of their own use this route.
+     */
+    is_default: boolean;
+    /**
+     * `direct`, `smtp`, `postshiba`, `postmark`, `resend`, `mailgun`, `ses` or `cloudflare`.
+     */
+    kind: string;
+    /**
+     * The last failed send, cleared by the next good one.
+     */
+    last_error?: string | null;
+    last_sent_at?: string | null;
+    name: string;
+    /**
+     * The receiving provider this route was made from.
+     */
+    provider_id?: string | null;
+    scope: MailSendRouteScope;
+    /**
+     * The names of the secrets that are set (never their values).
+     */
+    secrets_set: Array<string>;
+    settings?: null | RouteSettings;
+};
+
 export type MailSenderPref = {
     /**
      * Lower case.
@@ -4333,6 +5157,59 @@ export type MailSenderPrefBody = {
      * Load remote images of this sender's mail without asking (only while DMARC passes).
      */
     load_images: boolean;
+};
+
+export type MailSignature = {
+    address_id: string;
+    /**
+     * `null` when there is no signature.
+     */
+    body_html?: string | null;
+};
+
+export type MailSnippet = {
+    body_html: string;
+    created_at: string;
+    id: string;
+    name: string;
+    updated_at: string;
+};
+
+export type MailSuppressedRecipient = {
+    address: string;
+    /**
+     * `hard_bounce`, `complaint` or `manual`.
+     */
+    reason: string;
+    since: string;
+};
+
+export type MailSuppression = {
+    /**
+     * Lower case.
+     */
+    address: string;
+    created_at: string;
+    /**
+     * The bounce's response or the complaint.
+     */
+    detail?: string | null;
+    /**
+     * `hard_bounce`, `complaint` or `manual`.
+     */
+    reason: string;
+    /**
+     * The sent recipient that bounced.
+     */
+    recipient_id?: string | null;
+};
+
+export type MailSuppressionPage = {
+    /**
+     * Pass as `cursor` for the next page; null on the last one.
+     */
+    cursor?: string | null;
+    items: Array<MailSuppression>;
 };
 
 /**
@@ -4422,8 +5299,20 @@ export type MailThreadSummary = {
      */
     labels: Array<string>;
     last_message_at: string;
+    /**
+     * The last message sent from the mailbox; null when it sent none (Sent is ordered by it).
+     */
+    last_sent_at?: string | null;
     mailbox_id: string;
     message_count: number;
+    /**
+     * Sent view: the To and Cc addresses of the newest message sent (at most 5).
+     */
+    sent_to: Array<string>;
+    /**
+     * Sent view: how many more recipients `sent_to` leaves out.
+     */
+    sent_to_more: number;
     snippet: string;
     starred: boolean;
     subject: string;
@@ -4439,6 +5328,31 @@ export type MailTlsView = {
      * `TLSv1.2` or `TLSv1.3`.
      */
     version: string;
+};
+
+export type MailVacation = {
+    body_html: string;
+    /**
+     * Reply only to people the mailbox's members wrote to.
+     */
+    contacts_only: boolean;
+    enabled: boolean;
+    /**
+     * The first moment no reply is sent (exclusive); `null` is open.
+     */
+    ends_at?: string | null;
+    /**
+     * The first moment a reply is sent (inclusive); `null` is open.
+     */
+    starts_at?: string | null;
+    /**
+     * Empty: `Re:` and the subject of the message.
+     */
+    subject: string;
+    /**
+     * The time zone that dates without an offset are read in.
+     */
+    timezone: string;
 };
 
 /**
@@ -4553,6 +5467,18 @@ export type MemberProfile = {
     user_id: string;
 };
 
+/**
+ * A project permission that one member holds in one project, apart from any role. A project's
+ * creator holds `projects.manage` this way until an owner or admin revokes it.
+ */
+export type MemberProjectGrant = {
+    display_name: string;
+    permissions: Array<Permission>;
+    project_id: string;
+    project_name: string;
+    user_id: string;
+};
+
 export type MemberRecord = {
     /**
      * The member's profile picture; absent while they have none.
@@ -4571,6 +5497,7 @@ export type MemberRecord = {
      */
     can_transfer_ownership: boolean;
     created_at: string;
+    custom_role?: null | CustomRoleRef;
     display_name: string;
     email: string;
     id: string;
@@ -4800,6 +5727,10 @@ export type NotificationPrefs = {
     chat_mentions: boolean;
     direct_messages: boolean;
     /**
+     * GitHub pull request notices.
+     */
+    github: boolean;
+    /**
      * Mentions in task comments, pages and page comments.
      */
     mentions: boolean;
@@ -4808,13 +5739,15 @@ export type NotificationPrefs = {
 };
 
 /**
- * A change of [`NotificationPrefs`]. `calls` is new: a client that does not send it keeps the stored value.
+ * A change of [`NotificationPrefs`]. `github` and `calls` are newer than some apps: an app that does not send one
+ * keeps the stored value.
  */
 export type NotificationPrefsInput = {
     calls?: boolean | null;
     channel_messages: boolean;
     chat_mentions: boolean;
     direct_messages: boolean;
+    github?: boolean | null;
     mentions: boolean;
     task_assigned: boolean;
     thread_replies: boolean;
@@ -4828,10 +5761,28 @@ export type NotificationRecord = {
     chat_conversation_id?: string | null;
     chat_message_id?: string | null;
     /**
+     * The report of a `chat_reported` notification (a member reported a chat message).
+     */
+    chat_report_id?: string | null;
+    /**
      * The task comment of a `comment_mentioned` notification.
      */
     comment_id?: string | null;
     created_at: string;
+    /**
+     * Who acted on GitHub (their GitHub login; they may have no Orbit account).
+     */
+    github_actor_login?: string | null;
+    github_pull_number?: number | null;
+    /**
+     * GitHub notices (`github_review_requested`, `github_review`, `github_merged`): the repository (`owner/repo`)
+     * and the pull request number.
+     */
+    github_repository?: string | null;
+    /**
+     * A `github_review`'s result: `approved`, `changes_requested` or `commented`.
+     */
+    github_review_state?: string | null;
     id: string;
     /**
      * The import of an `import_finished` notification.
@@ -4849,7 +5800,9 @@ export type NotificationRecord = {
     /**
      * `task_assigned`, `comment_mentioned` (task comment), `description_mentioned` (task
      * description), `page_comment_mentioned`, `page_mentioned` (an @mention in a page body) or
-     * `chat_mentioned` (a chat message) or `import_finished` (a long import ended).
+     * `chat_mentioned` (a chat message), `import_finished` (a long import ended), `chat_reported` (a member
+     * reported a chat message), or a GitHub pull request notice: `github_review_requested`, `github_review`,
+     * `github_merged`.
      */
     kind: string;
     /**
@@ -5950,6 +6903,7 @@ export type PageMemberRecord = {
          */
         can_transfer_ownership: boolean;
         created_at: string;
+        custom_role?: null | CustomRoleRef;
         display_name: string;
         email: string;
         id: string;
@@ -5973,10 +6927,28 @@ export type PageNotificationRecord = {
         chat_conversation_id?: string | null;
         chat_message_id?: string | null;
         /**
+         * The report of a `chat_reported` notification (a member reported a chat message).
+         */
+        chat_report_id?: string | null;
+        /**
          * The task comment of a `comment_mentioned` notification.
          */
         comment_id?: string | null;
         created_at: string;
+        /**
+         * Who acted on GitHub (their GitHub login; they may have no Orbit account).
+         */
+        github_actor_login?: string | null;
+        github_pull_number?: number | null;
+        /**
+         * GitHub notices (`github_review_requested`, `github_review`, `github_merged`): the repository (`owner/repo`)
+         * and the pull request number.
+         */
+        github_repository?: string | null;
+        /**
+         * A `github_review`'s result: `approved`, `changes_requested` or `commented`.
+         */
+        github_review_state?: string | null;
         id: string;
         /**
          * The import of an `import_finished` notification.
@@ -5994,7 +6966,9 @@ export type PageNotificationRecord = {
         /**
          * `task_assigned`, `comment_mentioned` (task comment), `description_mentioned` (task
          * description), `page_comment_mentioned`, `page_mentioned` (an @mention in a page body) or
-         * `chat_mentioned` (a chat message) or `import_finished` (a long import ended).
+         * `chat_mentioned` (a chat message), `import_finished` (a long import ended), `chat_reported` (a member
+         * reported a chat message), or a GitHub pull request notice: `github_review_requested`, `github_review`,
+         * `github_merged`.
          */
         kind: string;
         /**
@@ -6277,7 +7251,7 @@ export type PasswordConfirmationBody = {
  * A workspace capability that depends on the member's role. Actions open to
  * every member (tasks, projects, attachments, docs) are not listed here.
  */
-export type Permission = 'workspace.update' | 'workspace.delete' | 'workspace.transfer' | 'members.manage' | 'audit.view' | 'api_tokens.manage' | 'integrations.manage' | 'teamspaces.delete' | 'pages.purge' | 'views.manage_shared' | 'comments.moderate' | 'chat.manage' | 'mail.manage' | 'billing.manage' | 'storage.manage' | 'workspace.export' | 'workspace.export_personal';
+export type Permission = 'workspace.update' | 'workspace.delete' | 'workspace.transfer' | 'members.manage' | 'audit.view' | 'api_tokens.manage' | 'integrations.manage' | 'teamspaces.delete' | 'pages.purge' | 'views.manage_shared' | 'comments.moderate' | 'chat.manage' | 'mail.manage' | 'billing.manage' | 'storage.manage' | 'workspace.export' | 'workspace.export_personal' | 'roles.manage' | 'projects.view_private' | 'tasks.purge' | 'projects.manage';
 
 export type PersonalMailboxOverride = {
     local_part: string;
@@ -6391,6 +7365,15 @@ export type ProjectBody = {
     private?: boolean;
 };
 
+export type ProjectGrantBody = {
+    /**
+     * Replaces what the member holds directly in the project. Only project-scoped permissions.
+     */
+    permissions: Array<Permission>;
+    project_id: string;
+    user_id: string;
+};
+
 export type ProjectMemberBody = {
     /**
      * An active workspace member who is not a guest.
@@ -6412,6 +7395,14 @@ export type ProjectOrder = {
      * Live projects in the caller's order. Projects not listed follow them, by name.
      */
     project_ids: Array<string>;
+};
+
+/**
+ * The project-scoped permissions a member holds in one project.
+ */
+export type ProjectPermissions = {
+    permissions: Array<Permission>;
+    project_id: string;
 };
 
 export type ProjectRecord = {
@@ -7570,6 +8561,11 @@ export type PublicWorkspaceGrant = {
     scopes: Array<ApiTokenScope>;
 };
 
+/**
+ * The search filters of the project PR list.
+ */
+export type PullFilter = 'open' | 'review' | 'mine' | 'merged' | 'closed';
+
 export type PushKey = {
     /**
      * The `applicationServerKey` a browser subscribes with.
@@ -7607,6 +8603,42 @@ export type PushSubscriptionRecord = {
     endpoint: string;
     id: string;
     label: string;
+};
+
+export type PutMailSettingsBody = {
+    /**
+     * 0, 5, 10, 20 or 30.
+     */
+    undo_send_seconds: number;
+};
+
+export type PutMailSignatureBody = {
+    /**
+     * Sanitized on save; up to 20,000 bytes.
+     */
+    body_html: string;
+};
+
+export type PutMailVacationBody = {
+    /**
+     * Sanitized on save; up to 20,000 bytes; required when `enabled`.
+     */
+    body_html?: string;
+    contacts_only?: boolean;
+    enabled: boolean;
+    /**
+     * As `starts_at`. Exclusive, and after `starts_at`. Empty: no end.
+     */
+    ends_at?: string | null;
+    /**
+     * An RFC 3339 time, a date (`2026-11-20`) or a date and time without an offset
+     * (`2026-11-20T09:00`) in the owner's time zone. Inclusive. Empty: no start.
+     */
+    starts_at?: string | null;
+    /**
+     * Up to 200 characters. Empty: `Re:` and the subject of the message.
+     */
+    subject?: string;
 };
 
 export type ReactionRecord = {
@@ -7873,6 +8905,114 @@ export type RoleChangeBody = {
     role: RoleBody;
 };
 
+export type RoleCreateBody = {
+    /**
+     * 1–40 characters after trimming; not Owner, Admin, Member or Guest.
+     */
+    name: string;
+    /**
+     * What a member with this role may do beyond an ordinary member. Only grantable permissions.
+     */
+    permissions: Array<Permission>;
+    /**
+     * What the role also grants in single projects.
+     */
+    project_grants?: Array<RoleProjectGrant>;
+};
+
+/**
+ * Project-scoped permissions that a role holds in one project.
+ */
+export type RoleProjectGrant = {
+    /**
+     * Only project-scoped permissions (`Permission::is_project_scoped`).
+     */
+    permissions: Array<Permission>;
+    project_id: string;
+    /**
+     * The project's name; ignored in requests.
+     */
+    project_name?: string;
+};
+
+export type RoleUpdateBody = {
+    expected_version: number;
+    name?: string | null;
+    permissions?: Array<Permission> | null;
+    /**
+     * Replaces the role's project grants; absent: unchanged.
+     */
+    project_grants?: Array<RoleProjectGrant> | null;
+};
+
+export type RolesResponse = {
+    /**
+     * The permissions a custom role may carry, in display order.
+     */
+    grantable_permissions: Array<Permission>;
+    items: Array<WorkspaceRoleRecord>;
+    /**
+     * The grantable permissions that a role may also hold for single projects.
+     */
+    project_permissions: Array<Permission>;
+};
+
+/**
+ * How to reach the route. Every field is optional on input; the repository fills the defaults.
+ */
+export type RouteSettings = {
+    /**
+     * Cloudflare: the account ID (required).
+     */
+    account_id?: string | null;
+    /**
+     * Mailgun, instance routes only: another API base URL.
+     */
+    base_url?: string | null;
+    /**
+     * SMTP relay and PostShiba: the server to connect to.
+     */
+    host?: string | null;
+    /**
+     * The size limit of a sent message in bytes; `0` or absent: the default of the kind.
+     */
+    max_message_bytes?: number;
+    port?: number | null;
+    /**
+     * Mailgun: `us` (default), `eu` or `au`. SES: the AWS region (required).
+     */
+    region?: string | null;
+    /**
+     * SMTP relay: how the connection is secured (default `starttls`).
+     */
+    security?: SmtpSecurity;
+    /**
+     * The SPF include (`include:…`, or a whole `v=spf1 …` record) the domain's SPF record shows.
+     */
+    spf?: string | null;
+    /**
+     * Postmark: the message stream (default `outbound`).
+     */
+    stream?: string | null;
+    /**
+     * SES: the SNS topic (`arn:aws:sns:…`, or the `aws-cn`/`aws-us-gov` partition) the configuration set publishes bounces, complaints
+     * and deliveries to. Orbit takes events of this topic only (SNS signs every topic's
+     * messages); without it, SES events are refused.
+     */
+    topic_arn?: string | null;
+};
+
+/**
+ * One step of **Send test**.
+ */
+export type RouteStep = {
+    detail?: string | null;
+    name: string;
+    status: RouteStepStatus;
+};
+
+export type RouteStepStatus = 'ok' | 'failed' | 'skipped';
+
 export type S3Body = {
     access_key_id: string;
     bucket: string;
@@ -7976,6 +9116,18 @@ export type SecondFactorBody = {
     two_factor_token: string;
 };
 
+export type SendMailDraftBody = {
+    /**
+     * Send at this time instead of after the undo time. Must be in the future.
+     */
+    scheduled_at?: string | null;
+};
+
+/**
+ * A send tier (spec §5.8).
+ */
+export type SendTier = 'new' | 'standard' | 'custom';
+
 export type SessionRecord = {
     absolute_expires_at: string;
     created_at: string;
@@ -7995,6 +9147,18 @@ export type SetMailAdminBody = {
      * Absent: unchanged. Off stops new workspace providers; existing ones keep receiving.
      */
     workspace_providers_enabled?: boolean | null;
+};
+
+export type SetMailSendDefaultBody = {
+    /**
+     * An instance route; `null` clears the default.
+     */
+    route_id?: string | null;
+};
+
+export type SetMailSendPolicyBody = {
+    custom_limits?: null | Limits;
+    tier: SendTier;
 };
 
 export type SetupBody = {
@@ -8107,6 +9271,26 @@ export type SocketTicketResponse = {
      * without a cookie.
      */
     ticket: string;
+};
+
+export type StartAppPasskeyBody = {
+    /**
+     * `base64url(sha256(code_verifier))` of a random verifier the app keeps (43 characters). The same verifier goes
+     * to `/api/v1/auth/providers/exchange`.
+     */
+    code_challenge: string;
+    /**
+     * The app's redirect URI: `orbit://auth/callback` (development servers can allow more with
+     * `ORBIT_DEV_NATIVE_REDIRECTS`).
+     */
+    redirect: string;
+};
+
+export type StartAppPasskeyResponse = {
+    /**
+     * Orbit's own sign-in page for this flow. Open it in the system browser's auth session.
+     */
+    authorize_url: string;
 };
 
 export type StartAsanaImportBody = {
@@ -8462,11 +9646,27 @@ export type TaskProblem = {
     formula?: null | DatabaseFormulaProblem;
     instance: string;
     /**
+     * The size limit, for `message_too_large`.
+     */
+    limit_bytes?: number | null;
+    /**
+     * The message that is being sent, for `draft_sending`.
+     */
+    outbound_id?: string | null;
+    /**
      * JSON path of the first invalid filter node, e.g. `filter.children[2].value`. Only set
      * for `invalid_filter`.
      */
     path?: string | null;
+    /**
+     * A machine-readable reason, such as why a domain cannot send (`send_not_ready`).
+     */
+    reason?: string | null;
     request_id: string;
+    /**
+     * The size of the message, for `message_too_large`.
+     */
+    size_bytes?: number | null;
     status: number;
     title: string;
     type: string;
@@ -8753,6 +9953,13 @@ export type TeamspaceUpdateBody = {
     project_id?: string | null;
 };
 
+export type TestMailSendRouteBody = {
+    /**
+     * The address the admin types.
+     */
+    to: string;
+};
+
 export type TestPushResult = {
     /**
      * How many of the user's browsers and phones took the push.
@@ -8802,6 +10009,14 @@ export type ThreadStateRecord = {
     mention_count: number;
     root_id: string;
     unread_replies: number;
+};
+
+/**
+ * The instance's numbers of the `new` and `standard` tiers.
+ */
+export type TierLimits = {
+    new: Limits;
+    standard: Limits;
 };
 
 export type TotpSetup = {
@@ -9153,6 +10368,30 @@ export type UpdateImportPersonBody = {
     user_id?: string | null;
 };
 
+export type UpdateMailDraftBody = {
+    bcc?: Array<string> | null;
+    /**
+     * Sanitized on save.
+     */
+    body_html?: string | null;
+    cc?: Array<string> | null;
+    from_address_id?: string | null;
+    /**
+     * Between `reply`, `reply_all`, `forward` and `forward_attached` of a thread draft.
+     */
+    mode?: string | null;
+    subject?: string | null;
+    to?: Array<string> | null;
+    /**
+     * The version the change was made from.
+     */
+    version: number;
+};
+
+export type UpdateMailDraftFileBody = {
+    as_link: boolean;
+};
+
 export type UpdateMailLabelBody = {
     color?: string | null;
     name?: string | null;
@@ -9167,6 +10406,26 @@ export type UpdateMailProviderBody = {
     regenerate_secrets?: boolean;
     secrets?: null | MailProviderSecretsBody;
     settings?: null | MailProviderSettings;
+};
+
+export type UpdateMailSendRouteBody = {
+    /**
+     * Removes the username and password of an `smtp` route (a relay without login).
+     */
+    clear_login?: boolean;
+    name?: string | null;
+    /**
+     * Changes the named secrets; the ones left out keep their values.
+     */
+    secrets?: {
+        [key: string]: string;
+    } | null;
+    settings?: null | RouteSettings;
+};
+
+export type UpdateMailSnippetBody = {
+    body_html?: string | null;
+    name?: string | null;
 };
 
 /**
@@ -9538,11 +10797,35 @@ export type WorkspaceRecord = {
      * What the caller's role may do in this workspace.
      */
     permissions: Array<Permission>;
+    /**
+     * What the caller's custom role grants in single projects, beyond `permissions`.
+     */
+    project_permissions: Array<ProjectPermissions>;
     role: WorkspaceRole;
     version: number;
 };
 
 export type WorkspaceRole = 'owner' | 'admin' | 'member' | 'guest';
+
+export type WorkspaceRoleRecord = {
+    created_at: string;
+    id: string;
+    /**
+     * How many members hold the role.
+     */
+    member_count: number;
+    name: string;
+    /**
+     * What a member with this role may do beyond an ordinary member.
+     */
+    permissions: Array<Permission>;
+    /**
+     * What the role grants in single projects, beyond its workspace-wide permissions.
+     */
+    project_grants: Array<RoleProjectGrant>;
+    updated_at: string;
+    version: number;
+};
 
 /**
  * How many bytes of files a workspace stores, and its quota.
@@ -14683,6 +15966,728 @@ export type UpdateInstanceMailProviderResponses = {
 
 export type UpdateInstanceMailProviderResponse = UpdateInstanceMailProviderResponses[keyof UpdateInstanceMailProviderResponses];
 
+export type CreateInstanceMailProviderSendRouteData = {
+    body: CreateProviderSendRouteBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        provider_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/mail/providers/{provider_id}/send-route';
+};
+
+export type CreateInstanceMailProviderSendRouteErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type CreateInstanceMailProviderSendRouteError = CreateInstanceMailProviderSendRouteErrors[keyof CreateInstanceMailProviderSendRouteErrors];
+
+export type CreateInstanceMailProviderSendRouteResponses = {
+    201: MailSendRouteView;
+};
+
+export type CreateInstanceMailProviderSendRouteResponse = CreateInstanceMailProviderSendRouteResponses[keyof CreateInstanceMailProviderSendRouteResponses];
+
+export type SetMailSendDefaultData = {
+    body: SetMailSendDefaultBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/mail/send-default';
+};
+
+export type SetMailSendDefaultErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SetMailSendDefaultError = SetMailSendDefaultErrors[keyof SetMailSendDefaultErrors];
+
+export type SetMailSendDefaultResponses = {
+    200: MailSendRouteList;
+};
+
+export type SetMailSendDefaultResponse = SetMailSendDefaultResponses[keyof SetMailSendDefaultResponses];
+
+export type ListMailSendPoliciesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/mail/send-policies';
+};
+
+export type ListMailSendPoliciesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListMailSendPoliciesError = ListMailSendPoliciesErrors[keyof ListMailSendPoliciesErrors];
+
+export type ListMailSendPoliciesResponses = {
+    200: MailSendPolicyList;
+};
+
+export type ListMailSendPoliciesResponse = ListMailSendPoliciesResponses[keyof ListMailSendPoliciesResponses];
+
+export type GetMailSendPolicyAdminData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/mail/send-policies/{workspace_id}';
+};
+
+export type GetMailSendPolicyAdminErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type GetMailSendPolicyAdminError = GetMailSendPolicyAdminErrors[keyof GetMailSendPolicyAdminErrors];
+
+export type GetMailSendPolicyAdminResponses = {
+    200: MailSendPolicy;
+};
+
+export type GetMailSendPolicyAdminResponse = GetMailSendPolicyAdminResponses[keyof GetMailSendPolicyAdminResponses];
+
+export type SetMailSendPolicyData = {
+    body: SetMailSendPolicyBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/mail/send-policies/{workspace_id}';
+};
+
+export type SetMailSendPolicyErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SetMailSendPolicyError = SetMailSendPolicyErrors[keyof SetMailSendPolicyErrors];
+
+export type SetMailSendPolicyResponses = {
+    200: MailSendPolicy;
+};
+
+export type SetMailSendPolicyResponse = SetMailSendPolicyResponses[keyof SetMailSendPolicyResponses];
+
+export type ResumeMailSendingData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/mail/send-policies/{workspace_id}/resume';
+};
+
+export type ResumeMailSendingErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ResumeMailSendingError = ResumeMailSendingErrors[keyof ResumeMailSendingErrors];
+
+export type ResumeMailSendingResponses = {
+    200: MailSendPolicy;
+};
+
+export type ResumeMailSendingResponse = ResumeMailSendingResponses[keyof ResumeMailSendingResponses];
+
+export type ListInstanceMailSendRoutesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/mail/send-routes';
+};
+
+export type ListInstanceMailSendRoutesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * installation_admin_required
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListInstanceMailSendRoutesError = ListInstanceMailSendRoutesErrors[keyof ListInstanceMailSendRoutesErrors];
+
+export type ListInstanceMailSendRoutesResponses = {
+    200: MailSendRouteList;
+};
+
+export type ListInstanceMailSendRoutesResponse = ListInstanceMailSendRoutesResponses[keyof ListInstanceMailSendRoutesResponses];
+
+export type CreateInstanceMailSendRouteData = {
+    body: CreateMailSendRouteBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/mail/send-routes';
+};
+
+export type CreateInstanceMailSendRouteErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type CreateInstanceMailSendRouteError = CreateInstanceMailSendRouteErrors[keyof CreateInstanceMailSendRouteErrors];
+
+export type CreateInstanceMailSendRouteResponses = {
+    201: MailSendRouteView;
+};
+
+export type CreateInstanceMailSendRouteResponse = CreateInstanceMailSendRouteResponses[keyof CreateInstanceMailSendRouteResponses];
+
+export type DeleteInstanceMailSendRouteData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        route_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/mail/send-routes/{route_id}';
+};
+
+export type DeleteInstanceMailSendRouteErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch, route_in_use, route_is_default
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type DeleteInstanceMailSendRouteError = DeleteInstanceMailSendRouteErrors[keyof DeleteInstanceMailSendRouteErrors];
+
+export type DeleteInstanceMailSendRouteResponses = {
+    204: void;
+};
+
+export type DeleteInstanceMailSendRouteResponse = DeleteInstanceMailSendRouteResponses[keyof DeleteInstanceMailSendRouteResponses];
+
+export type UpdateInstanceMailSendRouteData = {
+    body: UpdateMailSendRouteBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        route_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/mail/send-routes/{route_id}';
+};
+
+export type UpdateInstanceMailSendRouteErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type UpdateInstanceMailSendRouteError = UpdateInstanceMailSendRouteErrors[keyof UpdateInstanceMailSendRouteErrors];
+
+export type UpdateInstanceMailSendRouteResponses = {
+    200: MailSendRouteView;
+};
+
+export type UpdateInstanceMailSendRouteResponse = UpdateInstanceMailSendRouteResponses[keyof UpdateInstanceMailSendRouteResponses];
+
+export type TestInstanceMailSendRouteData = {
+    body: TestMailSendRouteBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        route_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/mail/send-routes/{route_id}/test';
+};
+
+export type TestInstanceMailSendRouteErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type TestInstanceMailSendRouteError = TestInstanceMailSendRouteErrors[keyof TestInstanceMailSendRouteErrors];
+
+export type TestInstanceMailSendRouteResponses = {
+    200: MailSendRouteTest;
+};
+
+export type TestInstanceMailSendRouteResponse = TestInstanceMailSendRouteResponses[keyof TestInstanceMailSendRouteResponses];
+
+export type GetMailSendTiersData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/mail/send-tiers';
+};
+
+export type GetMailSendTiersErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type GetMailSendTiersError = GetMailSendTiersErrors[keyof GetMailSendTiersErrors];
+
+export type GetMailSendTiersResponses = {
+    200: TierLimits;
+};
+
+export type GetMailSendTiersResponse = GetMailSendTiersResponses[keyof GetMailSendTiersResponses];
+
+export type SetMailSendTiersData = {
+    body: TierLimits;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/mail/send-tiers';
+};
+
+export type SetMailSendTiersErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SetMailSendTiersError = SetMailSendTiersErrors[keyof SetMailSendTiersErrors];
+
+export type SetMailSendTiersResponses = {
+    200: TierLimits;
+};
+
+export type SetMailSendTiersResponse = SetMailSendTiersResponses[keyof SetMailSendTiersResponses];
+
 export type CreateMailTestAddressData = {
     body: CreateMailTestBody;
     headers?: {
@@ -16624,6 +18629,122 @@ export type AuthOptionsResponses = {
 
 export type AuthOptionsResponse = AuthOptionsResponses[keyof AuthOptionsResponses];
 
+export type FinishAppPasskeySignInData = {
+    body: FinishAppPasskeyBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/passkey/app/finish';
+};
+
+export type FinishAppPasskeySignInErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: AuthProblem;
+    /**
+     * authentication_required
+     */
+    401: AuthProblem;
+    /**
+     * origin_forbidden
+     */
+    403: AuthProblem;
+    /**
+     * contract_mismatch
+     */
+    409: AuthProblem;
+    /**
+     * request_too_large
+     */
+    413: AuthProblem;
+    /**
+     * internal_error
+     */
+    500: AuthProblem;
+    /**
+     * authentication_busy
+     */
+    503: AuthProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: AuthProblem;
+};
+
+export type FinishAppPasskeySignInError = FinishAppPasskeySignInErrors[keyof FinishAppPasskeySignInErrors];
+
+export type FinishAppPasskeySignInResponses = {
+    200: FinishAppPasskeyResponse;
+};
+
+export type FinishAppPasskeySignInResponse = FinishAppPasskeySignInResponses[keyof FinishAppPasskeySignInResponses];
+
+export type StartAppPasskeySignInData = {
+    body: StartAppPasskeyBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/passkey/app/start';
+};
+
+export type StartAppPasskeySignInErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: AuthProblem;
+    /**
+     * authentication_required
+     */
+    401: AuthProblem;
+    /**
+     * origin_forbidden
+     */
+    403: AuthProblem;
+    /**
+     * contract_mismatch
+     */
+    409: AuthProblem;
+    /**
+     * request_too_large
+     */
+    413: AuthProblem;
+    /**
+     * invalid_code_challenge or invalid_redirect
+     */
+    422: AuthProblem;
+    /**
+     * internal_error
+     */
+    500: AuthProblem;
+    /**
+     * authentication_busy
+     */
+    503: AuthProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: AuthProblem;
+};
+
+export type StartAppPasskeySignInError = StartAppPasskeySignInErrors[keyof StartAppPasskeySignInErrors];
+
+export type StartAppPasskeySignInResponses = {
+    200: StartAppPasskeyResponse;
+};
+
+export type StartAppPasskeySignInResponse = StartAppPasskeySignInResponses[keyof StartAppPasskeySignInResponses];
+
 export type FinishPasskeyLoginData = {
     body: FinishPasskeyLoginBody;
     headers?: {
@@ -18160,6 +20281,182 @@ export type GetAccountTrialResponses = {
 
 export type GetAccountTrialResponse = GetAccountTrialResponses[keyof GetAccountTrialResponses];
 
+export type ListChatBlocksData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/chat/blocks';
+};
+
+export type ListChatBlocksErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListChatBlocksError = ListChatBlocksErrors[keyof ListChatBlocksErrors];
+
+export type ListChatBlocksResponses = {
+    200: Array<BlockedUserRecord>;
+};
+
+export type ListChatBlocksResponse = ListChatBlocksResponses[keyof ListChatBlocksResponses];
+
+export type UnblockChatUserData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/chat/blocks/{user_id}';
+};
+
+export type UnblockChatUserErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, chat_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type UnblockChatUserError = UnblockChatUserErrors[keyof UnblockChatUserErrors];
+
+export type UnblockChatUserResponses = {
+    204: void;
+};
+
+export type UnblockChatUserResponse = UnblockChatUserResponses[keyof UnblockChatUserResponses];
+
+export type BlockChatUserData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/chat/blocks/{user_id}';
+};
+
+export type BlockChatUserErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, chat_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type BlockChatUserError = BlockChatUserErrors[keyof BlockChatUserErrors];
+
+export type BlockChatUserResponses = {
+    204: void;
+};
+
+export type BlockChatUserResponse = BlockChatUserResponses[keyof BlockChatUserResponses];
+
 export type ReadHookMessagesData = {
     body?: never;
     headers?: {
@@ -18445,6 +20742,60 @@ export type GithubManifestCallbackResponses = {
 
 export type GithubManifestCallbackResponse = GithubManifestCallbackResponses[keyof GithubManifestCallbackResponses];
 
+export type GithubConnectionCallbackData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: {
+        code?: string;
+        state?: string;
+    };
+    url: '/api/v1/integrations/github/user/callback';
+};
+
+export type GithubConnectionCallbackErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GithubConnectionCallbackError = GithubConnectionCallbackErrors[keyof GithubConnectionCallbackErrors];
+
+export type GithubConnectionCallbackResponses = {
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GithubConnectionCallbackResponse = GithubConnectionCallbackResponses[keyof GithubConnectionCallbackResponses];
+
 export type GithubWebhookData = {
     body: unknown;
     headers: {
@@ -18562,6 +20913,64 @@ export type GetMailContentResponses = {
 };
 
 export type GetMailContentResponse = GetMailContentResponses[keyof GetMailContentResponses];
+
+export type PostMailEventsData = {
+    /**
+     * The provider's own event payload
+     */
+    body: string;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * postshiba, mailgun, resend, postmark, ses or cloudflare
+         */
+        kind: string;
+        route_id: string;
+    };
+    query?: never;
+    url: '/api/v1/mail/events/{kind}/{route_id}';
+};
+
+export type PostMailEventsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    401: unknown;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    404: unknown;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    503: unknown;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type PostMailEventsError = PostMailEventsErrors[keyof PostMailEventsErrors];
+
+export type PostMailEventsResponses = {
+    200: unknown;
+};
 
 export type GetMailImageData = {
     body?: never;
@@ -18997,6 +21406,168 @@ export type DeleteApnsDeviceResponses = {
 };
 
 export type DeleteApnsDeviceResponse = DeleteApnsDeviceResponses[keyof DeleteApnsDeviceResponses];
+
+export type ListFcmDevicesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/push/fcm';
+};
+
+export type ListFcmDevicesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListFcmDevicesError = ListFcmDevicesErrors[keyof ListFcmDevicesErrors];
+
+export type ListFcmDevicesResponses = {
+    200: Array<FcmDeviceRecord>;
+};
+
+export type ListFcmDevicesResponse = ListFcmDevicesResponses[keyof ListFcmDevicesResponses];
+
+export type CreateFcmDeviceData = {
+    body: FcmDeviceBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/push/fcm';
+};
+
+export type CreateFcmDeviceErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * invalid_token
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * push_not_configured
+     */
+    503: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type CreateFcmDeviceError = CreateFcmDeviceErrors[keyof CreateFcmDeviceErrors];
+
+export type CreateFcmDeviceResponses = {
+    200: FcmDeviceRecord;
+};
+
+export type CreateFcmDeviceResponse = CreateFcmDeviceResponses[keyof CreateFcmDeviceResponses];
+
+export type DeleteFcmDeviceData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/push/fcm/{id}';
+};
+
+export type DeleteFcmDeviceErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeleteFcmDeviceError = DeleteFcmDeviceErrors[keyof DeleteFcmDeviceErrors];
+
+export type DeleteFcmDeviceResponses = {
+    204: void;
+};
+
+export type DeleteFcmDeviceResponse = DeleteFcmDeviceResponses[keyof DeleteFcmDeviceResponses];
 
 export type GetPushKeyData = {
     body?: never;
@@ -23687,6 +26258,69 @@ export type AddChatReactionResponses = {
 
 export type AddChatReactionResponse = AddChatReactionResponses[keyof AddChatReactionResponses];
 
+export type ReportChatMessageData = {
+    body: ChatReportBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        message_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/messages/{message_id}/report';
+};
+
+export type ReportChatMessageErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, chat_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ReportChatMessageError = ReportChatMessageErrors[keyof ReportChatMessageErrors];
+
+export type ReportChatMessageResponses = {
+    200: ChatReportRecord;
+};
+
+export type ReportChatMessageResponse = ReportChatMessageResponses[keyof ReportChatMessageResponses];
+
 export type MarkChatMessageUnreadData = {
     body?: never;
     headers?: {
@@ -23935,6 +26569,123 @@ export type RestoreChatReadResponses = {
 };
 
 export type RestoreChatReadResponse = RestoreChatReadResponses[keyof RestoreChatReadResponses];
+
+export type ListChatReportsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/reports';
+};
+
+export type ListChatReportsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListChatReportsError = ListChatReportsErrors[keyof ListChatReportsErrors];
+
+export type ListChatReportsResponses = {
+    200: Array<ChatReportRecord>;
+};
+
+export type ListChatReportsResponse = ListChatReportsResponses[keyof ListChatReportsResponses];
+
+export type DeleteReportedChatMessageData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        report_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/reports/{report_id}/message';
+};
+
+export type DeleteReportedChatMessageErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, chat_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type DeleteReportedChatMessageError = DeleteReportedChatMessageErrors[keyof DeleteReportedChatMessageErrors];
+
+export type DeleteReportedChatMessageResponses = {
+    200: ChatEvents;
+};
+
+export type DeleteReportedChatMessageResponse = DeleteReportedChatMessageResponses[keyof DeleteReportedChatMessageResponses];
 
 export type ListChatSearchData = {
     body?: never;
@@ -26324,6 +29075,1597 @@ export type StartGithubManifestResponses = {
 
 export type StartGithubManifestResponse = StartGithubManifestResponses[keyof StartGithubManifestResponses];
 
+export type DeleteGithubConnectionData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/me';
+};
+
+export type DeleteGithubConnectionErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeleteGithubConnectionError = DeleteGithubConnectionErrors[keyof DeleteGithubConnectionErrors];
+
+export type DeleteGithubConnectionResponses = {
+    /**
+     * Disconnected
+     */
+    204: void;
+};
+
+export type DeleteGithubConnectionResponse = DeleteGithubConnectionResponses[keyof DeleteGithubConnectionResponses];
+
+export type GithubConnectionData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/me';
+};
+
+export type GithubConnectionErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GithubConnectionError = GithubConnectionErrors[keyof GithubConnectionErrors];
+
+export type GithubConnectionResponses = {
+    200: GithubConnection;
+};
+
+export type GithubConnectionResponse = GithubConnectionResponses[keyof GithubConnectionResponses];
+
+export type StartGithubConnectionData = {
+    body: GithubConnectStart;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/me';
+};
+
+export type StartGithubConnectionErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * invalid_redirect
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * app_key_missing
+     */
+    503: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type StartGithubConnectionError = StartGithubConnectionErrors[keyof StartGithubConnectionErrors];
+
+export type StartGithubConnectionResponses = {
+    200: GithubConnectUrl;
+};
+
+export type StartGithubConnectionResponse = StartGithubConnectionResponses[keyof StartGithubConnectionResponses];
+
+export type FinishGithubConnectionData = {
+    body: GithubConnectFinish;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/me/finish';
+};
+
+export type FinishGithubConnectionErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_connect_mismatch
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_account_taken
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_connect_failed
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * app_key_missing
+     */
+    503: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type FinishGithubConnectionError = FinishGithubConnectionErrors[keyof FinishGithubConnectionErrors];
+
+export type FinishGithubConnectionResponses = {
+    200: GithubConnection;
+};
+
+export type FinishGithubConnectionResponse = FinishGithubConnectionResponses[keyof FinishGithubConnectionResponses];
+
+export type GetGithubPullData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}';
+};
+
+export type GetGithubPullErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GetGithubPullError = GetGithubPullErrors[keyof GetGithubPullErrors];
+
+export type GetGithubPullResponses = {
+    200: GithubPullDetail;
+};
+
+export type GetGithubPullResponse = GetGithubPullResponses[keyof GetGithubPullResponses];
+
+export type DeleteGithubPullBranchData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/branch';
+};
+
+export type DeleteGithubPullBranchErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused, branch_not_deletable
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeleteGithubPullBranchError = DeleteGithubPullBranchErrors[keyof DeleteGithubPullBranchErrors];
+
+export type DeleteGithubPullBranchResponses = {
+    /**
+     * Head branch deleted
+     */
+    204: void;
+};
+
+export type DeleteGithubPullBranchResponse = DeleteGithubPullBranchResponses[keyof DeleteGithubPullBranchResponses];
+
+export type CreateGithubReviewCommentData = {
+    body: GithubNewReviewComment;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/comments';
+};
+
+export type CreateGithubReviewCommentErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate, pull_head_changed
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused, invalid_review_comment
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type CreateGithubReviewCommentError = CreateGithubReviewCommentErrors[keyof CreateGithubReviewCommentErrors];
+
+export type CreateGithubReviewCommentResponses = {
+    200: GithubReviewThread;
+};
+
+export type CreateGithubReviewCommentResponse = CreateGithubReviewCommentResponses[keyof CreateGithubReviewCommentResponses];
+
+export type DeleteGithubReviewCommentData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+        comment_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/comments/{comment_id}';
+};
+
+export type DeleteGithubReviewCommentErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeleteGithubReviewCommentError = DeleteGithubReviewCommentErrors[keyof DeleteGithubReviewCommentErrors];
+
+export type DeleteGithubReviewCommentResponses = {
+    /**
+     * Deleted on GitHub
+     */
+    204: void;
+};
+
+export type DeleteGithubReviewCommentResponse = DeleteGithubReviewCommentResponses[keyof DeleteGithubReviewCommentResponses];
+
+export type UpdateGithubReviewCommentData = {
+    body: GithubCommentBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+        comment_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/comments/{comment_id}';
+};
+
+export type UpdateGithubReviewCommentErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused, invalid_review_comment
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type UpdateGithubReviewCommentError = UpdateGithubReviewCommentErrors[keyof UpdateGithubReviewCommentErrors];
+
+export type UpdateGithubReviewCommentResponses = {
+    200: GithubReviewComment;
+};
+
+export type UpdateGithubReviewCommentResponse = UpdateGithubReviewCommentResponses[keyof UpdateGithubReviewCommentResponses];
+
+export type GetGithubPullContentsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query: {
+        path: string;
+        ref: string;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/contents';
+};
+
+export type GetGithubPullContentsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GetGithubPullContentsError = GetGithubPullContentsErrors[keyof GetGithubPullContentsErrors];
+
+export type GetGithubPullContentsResponses = {
+    200: GithubFileContents;
+};
+
+export type GetGithubPullContentsResponse = GetGithubPullContentsResponses[keyof GetGithubPullContentsResponses];
+
+export type ListGithubPullConversationData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/conversation';
+};
+
+export type ListGithubPullConversationErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListGithubPullConversationError = ListGithubPullConversationErrors[keyof ListGithubPullConversationErrors];
+
+export type ListGithubPullConversationResponses = {
+    200: Array<GithubPullTimelineItem>;
+};
+
+export type ListGithubPullConversationResponse = ListGithubPullConversationResponses[keyof ListGithubPullConversationResponses];
+
+export type ListGithubPullFilesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/files';
+};
+
+export type ListGithubPullFilesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListGithubPullFilesError = ListGithubPullFilesErrors[keyof ListGithubPullFilesErrors];
+
+export type ListGithubPullFilesResponses = {
+    200: Array<GithubPullFile>;
+};
+
+export type ListGithubPullFilesResponse = ListGithubPullFilesResponses[keyof ListGithubPullFilesResponses];
+
+export type MergeGithubPullData = {
+    body: GithubMergePull;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/merge';
+};
+
+export type MergeGithubPullErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate, pull_head_changed
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused, invalid_merge, merge_blocked
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type MergeGithubPullError = MergeGithubPullErrors[keyof MergeGithubPullErrors];
+
+export type MergeGithubPullResponses = {
+    200: GithubMergeResult;
+};
+
+export type MergeGithubPullResponse = MergeGithubPullResponses[keyof MergeGithubPullResponses];
+
+export type GetGithubPullMergeBaseData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/merge-base';
+};
+
+export type GetGithubPullMergeBaseErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GetGithubPullMergeBaseError = GetGithubPullMergeBaseErrors[keyof GetGithubPullMergeBaseErrors];
+
+export type GetGithubPullMergeBaseResponses = {
+    200: GithubMergeBase;
+};
+
+export type GetGithubPullMergeBaseResponse = GetGithubPullMergeBaseResponses[keyof GetGithubPullMergeBaseResponses];
+
+export type DiscardGithubReviewData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/review';
+};
+
+export type DiscardGithubReviewErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found, no_pending_review
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DiscardGithubReviewError = DiscardGithubReviewErrors[keyof DiscardGithubReviewErrors];
+
+export type DiscardGithubReviewResponses = {
+    /**
+     * Pending review discarded
+     */
+    204: void;
+};
+
+export type DiscardGithubReviewResponse = DiscardGithubReviewResponses[keyof DiscardGithubReviewResponses];
+
+export type SubmitGithubReviewData = {
+    body: GithubSubmitReview;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/review';
+};
+
+export type SubmitGithubReviewErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused, invalid_review, cannot_review_own_pull, review_empty
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type SubmitGithubReviewError = SubmitGithubReviewErrors[keyof SubmitGithubReviewErrors];
+
+export type SubmitGithubReviewResponses = {
+    /**
+     * Review submitted on GitHub
+     */
+    204: void;
+};
+
+export type SubmitGithubReviewResponse = SubmitGithubReviewResponses[keyof SubmitGithubReviewResponses];
+
+export type ListGithubPullThreadsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/threads';
+};
+
+export type ListGithubPullThreadsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListGithubPullThreadsError = ListGithubPullThreadsErrors[keyof ListGithubPullThreadsErrors];
+
+export type ListGithubPullThreadsResponses = {
+    200: GithubPullThreads;
+};
+
+export type ListGithubPullThreadsResponse = ListGithubPullThreadsResponses[keyof ListGithubPullThreadsResponses];
+
+export type ReplyGithubReviewThreadData = {
+    body: GithubCommentBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+        thread_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/threads/{thread_id}/replies';
+};
+
+export type ReplyGithubReviewThreadErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused, invalid_review_comment
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ReplyGithubReviewThreadError = ReplyGithubReviewThreadErrors[keyof ReplyGithubReviewThreadErrors];
+
+export type ReplyGithubReviewThreadResponses = {
+    200: GithubReviewComment;
+};
+
+export type ReplyGithubReviewThreadResponse = ReplyGithubReviewThreadResponses[keyof ReplyGithubReviewThreadResponses];
+
+export type UnresolveGithubReviewThreadData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+        thread_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/threads/{thread_id}/resolved';
+};
+
+export type UnresolveGithubReviewThreadErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type UnresolveGithubReviewThreadError = UnresolveGithubReviewThreadErrors[keyof UnresolveGithubReviewThreadErrors];
+
+export type UnresolveGithubReviewThreadResponses = {
+    200: GithubReviewThread;
+};
+
+export type UnresolveGithubReviewThreadResponse = UnresolveGithubReviewThreadResponses[keyof UnresolveGithubReviewThreadResponses];
+
+export type ResolveGithubReviewThreadData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+        thread_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/threads/{thread_id}/resolved';
+};
+
+export type ResolveGithubReviewThreadErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ResolveGithubReviewThreadError = ResolveGithubReviewThreadErrors[keyof ResolveGithubReviewThreadErrors];
+
+export type ResolveGithubReviewThreadResponses = {
+    200: GithubReviewThread;
+};
+
+export type ResolveGithubReviewThreadResponse = ResolveGithubReviewThreadResponses[keyof ResolveGithubReviewThreadResponses];
+
+export type UnmarkGithubFileViewedData = {
+    body: GithubViewedFile;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/viewed';
+};
+
+export type UnmarkGithubFileViewedErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type UnmarkGithubFileViewedError = UnmarkGithubFileViewedErrors[keyof UnmarkGithubFileViewedErrors];
+
+export type UnmarkGithubFileViewedResponses = {
+    /**
+     * Marked as not viewed on GitHub
+     */
+    204: void;
+};
+
+export type UnmarkGithubFileViewedResponse = UnmarkGithubFileViewedResponses[keyof UnmarkGithubFileViewedResponses];
+
+export type MarkGithubFileViewedData = {
+    body: GithubViewedFile;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        owner: string;
+        repo: string;
+        number: number;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/github/pulls/{owner}/{repo}/{number}/viewed';
+};
+
+export type MarkGithubFileViewedErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, github_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * github_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * github_rate_limited
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * github_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type MarkGithubFileViewedError = MarkGithubFileViewedErrors[keyof MarkGithubFileViewedErrors];
+
+export type MarkGithubFileViewedResponses = {
+    /**
+     * Marked as viewed on GitHub
+     */
+    204: void;
+};
+
+export type MarkGithubFileViewedResponse = MarkGithubFileViewedResponses[keyof MarkGithubFileViewedResponses];
+
 export type ListImportPeopleData = {
     body?: never;
     headers?: {
@@ -28631,6 +32973,120 @@ export type DownloadMailAttachmentResponses = {
 
 export type DownloadMailAttachmentResponse = DownloadMailAttachmentResponses[keyof DownloadMailAttachmentResponses];
 
+export type SearchMailContactsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * Part of a name or an address, any case. Empty: the members.
+         */
+        q?: string;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/mail/contacts';
+};
+
+export type SearchMailContactsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SearchMailContactsError = SearchMailContactsErrors[keyof SearchMailContactsErrors];
+
+export type SearchMailContactsResponses = {
+    200: Array<MailContact>;
+};
+
+export type SearchMailContactsResponse = SearchMailContactsResponses[keyof SearchMailContactsResponses];
+
+export type DeleteMailContactData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        address: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/contacts/{address}';
+};
+
+export type DeleteMailContactErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type DeleteMailContactError = DeleteMailContactErrors[keyof DeleteMailContactErrors];
+
+export type DeleteMailContactResponses = {
+    204: void;
+};
+
+export type DeleteMailContactResponse = DeleteMailContactResponses[keyof DeleteMailContactResponses];
+
 export type GetMailCountsData = {
     body?: never;
     headers?: {
@@ -29047,6 +33503,65 @@ export type CheckMailDomainResponses = {
     202: unknown;
 };
 
+export type RotateMailDomainDkimData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        domain_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/domains/{domain_id}/dkim/rotate';
+};
+
+export type RotateMailDomainDkimErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type RotateMailDomainDkimError = RotateMailDomainDkimErrors[keyof RotateMailDomainDkimErrors];
+
+export type RotateMailDomainDkimResponses = {
+    200: MailDomain;
+};
+
+export type RotateMailDomainDkimResponse = RotateMailDomainDkimResponses[keyof RotateMailDomainDkimResponses];
+
 export type SetMailDomainEnabledData = {
     body: MailDomainEnabledBody;
     headers?: {
@@ -29168,6 +33683,818 @@ export type SetMailDomainRouteResponses = {
 };
 
 export type SetMailDomainRouteResponse = SetMailDomainRouteResponses[keyof SetMailDomainRouteResponses];
+
+export type SetMailDomainSendRouteData = {
+    body: MailDomainSendRouteBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        domain_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/domains/{domain_id}/send-route';
+};
+
+export type SetMailDomainSendRouteErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SetMailDomainSendRouteError = SetMailDomainSendRouteErrors[keyof SetMailDomainSendRouteErrors];
+
+export type SetMailDomainSendRouteResponses = {
+    200: MailDomain;
+};
+
+export type SetMailDomainSendRouteResponse = SetMailDomainSendRouteResponses[keyof SetMailDomainSendRouteResponses];
+
+export type ListMailDraftsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * Only the drafts of this mailbox.
+         */
+        mailbox_id?: string;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/mail/drafts';
+};
+
+export type ListMailDraftsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListMailDraftsError = ListMailDraftsErrors[keyof ListMailDraftsErrors];
+
+export type ListMailDraftsResponses = {
+    200: Array<MailDraft>;
+};
+
+export type ListMailDraftsResponse = ListMailDraftsResponses[keyof ListMailDraftsResponses];
+
+export type CreateMailDraftData = {
+    body: CreateMailDraftBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/drafts';
+};
+
+export type CreateMailDraftErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch, draft_conflict
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type CreateMailDraftError = CreateMailDraftErrors[keyof CreateMailDraftErrors];
+
+export type CreateMailDraftResponses = {
+    200: MailDraft;
+    201: MailDraft;
+};
+
+export type CreateMailDraftResponse = CreateMailDraftResponses[keyof CreateMailDraftResponses];
+
+export type DeleteMailDraftData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/drafts/{draft_id}';
+};
+
+export type DeleteMailDraftErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type DeleteMailDraftError = DeleteMailDraftErrors[keyof DeleteMailDraftErrors];
+
+export type DeleteMailDraftResponses = {
+    204: void;
+};
+
+export type DeleteMailDraftResponse = DeleteMailDraftResponses[keyof DeleteMailDraftResponses];
+
+export type GetMailDraftData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/drafts/{draft_id}';
+};
+
+export type GetMailDraftErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type GetMailDraftError = GetMailDraftErrors[keyof GetMailDraftErrors];
+
+export type GetMailDraftResponses = {
+    200: MailDraft;
+};
+
+export type GetMailDraftResponse = GetMailDraftResponses[keyof GetMailDraftResponses];
+
+export type UpdateMailDraftData = {
+    body: UpdateMailDraftBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/drafts/{draft_id}';
+};
+
+export type UpdateMailDraftErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch, draft_conflict
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type UpdateMailDraftError = UpdateMailDraftErrors[keyof UpdateMailDraftErrors];
+
+export type UpdateMailDraftResponses = {
+    200: MailDraft;
+};
+
+export type UpdateMailDraftResponse = UpdateMailDraftResponses[keyof UpdateMailDraftResponses];
+
+export type CheckMailDraftData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/drafts/{draft_id}/check';
+};
+
+export type CheckMailDraftErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type CheckMailDraftError = CheckMailDraftErrors[keyof CheckMailDraftErrors];
+
+export type CheckMailDraftResponses = {
+    200: MailDraftCheck;
+};
+
+export type CheckMailDraftResponse = CheckMailDraftResponses[keyof CheckMailDraftResponses];
+
+export type UploadMailDraftFileData = {
+    body: MailDraftFileUpload;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        draft_id: string;
+    };
+    query?: {
+        /**
+         * Put the image in the message body: the file gets a `content_id` to use as
+         * `<img src="cid:...">`. Only a PNG, JPEG, GIF or WebP image (by its bytes) can.
+         */
+        inline?: boolean;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/mail/drafts/{draft_id}/files';
+};
+
+export type UploadMailDraftFileErrors = {
+    /**
+     * invalid_proxy_headers, invalid_multipart
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large, upload_too_large, storage_quota_exceeded
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed, draft_files_limit, inline_not_image
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type UploadMailDraftFileError = UploadMailDraftFileErrors[keyof UploadMailDraftFileErrors];
+
+export type UploadMailDraftFileResponses = {
+    201: MailDraftFile;
+};
+
+export type UploadMailDraftFileResponse = UploadMailDraftFileResponses[keyof UploadMailDraftFileResponses];
+
+export type DeleteMailDraftFileData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        draft_id: string;
+        file_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/drafts/{draft_id}/files/{file_id}';
+};
+
+export type DeleteMailDraftFileErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type DeleteMailDraftFileError = DeleteMailDraftFileErrors[keyof DeleteMailDraftFileErrors];
+
+export type DeleteMailDraftFileResponses = {
+    204: void;
+};
+
+export type DeleteMailDraftFileResponse = DeleteMailDraftFileResponses[keyof DeleteMailDraftFileResponses];
+
+export type GetMailDraftFileData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        draft_id: string;
+        file_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/drafts/{draft_id}/files/{file_id}';
+};
+
+export type GetMailDraftFileErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type GetMailDraftFileError = GetMailDraftFileErrors[keyof GetMailDraftFileErrors];
+
+export type GetMailDraftFileResponses = {
+    200: MailDraftFileBytes;
+};
+
+export type GetMailDraftFileResponse = GetMailDraftFileResponses[keyof GetMailDraftFileResponses];
+
+export type UpdateMailDraftFileData = {
+    body: UpdateMailDraftFileBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        draft_id: string;
+        file_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/drafts/{draft_id}/files/{file_id}';
+};
+
+export type UpdateMailDraftFileErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type UpdateMailDraftFileError = UpdateMailDraftFileErrors[keyof UpdateMailDraftFileErrors];
+
+export type UpdateMailDraftFileResponses = {
+    200: MailDraftFile;
+};
+
+export type UpdateMailDraftFileResponse = UpdateMailDraftFileResponses[keyof UpdateMailDraftFileResponses];
+
+export type SendMailDraftData = {
+    body: SendMailDraftBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        draft_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/drafts/{draft_id}/send';
+};
+
+export type SendMailDraftErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SendMailDraftError = SendMailDraftErrors[keyof SendMailDraftErrors];
+
+export type SendMailDraftResponses = {
+    200: MailOutbound;
+};
+
+export type SendMailDraftResponse = SendMailDraftResponses[keyof SendMailDraftResponses];
+
+export type ListFromAddressesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * A reply or a forward: only the addresses of this thread's mailbox.
+         */
+        thread_id?: string;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/mail/from-addresses';
+};
+
+export type ListFromAddressesErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListFromAddressesError = ListFromAddressesErrors[keyof ListFromAddressesErrors];
+
+export type ListFromAddressesResponses = {
+    200: Array<MailFromAddress>;
+};
+
+export type ListFromAddressesResponse = ListFromAddressesResponses[keyof ListFromAddressesResponses];
 
 export type ListMailLabelsData = {
     body?: never;
@@ -30145,6 +35472,132 @@ export type SetMailboxStatusResponses = {
 
 export type SetMailboxStatusResponse = SetMailboxStatusResponses[keyof SetMailboxStatusResponses];
 
+export type GetMailboxVacationData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        mailbox_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/mailboxes/{mailbox_id}/vacation';
+};
+
+export type GetMailboxVacationErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * mail_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type GetMailboxVacationError = GetMailboxVacationErrors[keyof GetMailboxVacationErrors];
+
+export type GetMailboxVacationResponses = {
+    200: MailVacation;
+};
+
+export type GetMailboxVacationResponse = GetMailboxVacationResponses[keyof GetMailboxVacationResponses];
+
+export type PutMailboxVacationData = {
+    body: PutMailVacationBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        mailbox_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/mailboxes/{mailbox_id}/vacation';
+};
+
+export type PutMailboxVacationErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type PutMailboxVacationError = PutMailboxVacationErrors[keyof PutMailboxVacationErrors];
+
+export type PutMailboxVacationResponses = {
+    200: MailVacation;
+};
+
+export type PutMailboxVacationResponse = PutMailboxVacationResponses[keyof PutMailboxVacationResponses];
+
 export type GetMailMeData = {
     body?: never;
     headers?: {
@@ -30324,6 +35777,176 @@ export type CreateMailViewUrlResponses = {
 };
 
 export type CreateMailViewUrlResponse = CreateMailViewUrlResponses[keyof CreateMailViewUrlResponses];
+
+export type ListMailOutboundData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query: {
+        /**
+         * `scheduled` or `outbox`.
+         */
+        view: string;
+        /**
+         * Only the messages sent from this mailbox.
+         */
+        mailbox_id?: string;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/mail/outbound';
+};
+
+export type ListMailOutboundErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListMailOutboundError = ListMailOutboundErrors[keyof ListMailOutboundErrors];
+
+export type ListMailOutboundResponses = {
+    200: Array<MailOutboundItem>;
+};
+
+export type ListMailOutboundResponse = ListMailOutboundResponses[keyof ListMailOutboundResponses];
+
+export type CancelMailOutboundData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        outbound_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/outbound/{outbound_id}/cancel';
+};
+
+export type CancelMailOutboundErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type CancelMailOutboundError = CancelMailOutboundErrors[keyof CancelMailOutboundErrors];
+
+export type CancelMailOutboundResponses = {
+    200: MailDraft;
+};
+
+export type CancelMailOutboundResponse = CancelMailOutboundResponses[keyof CancelMailOutboundResponses];
+
+export type RetryMailRecipientData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        outbound_id: string;
+        recipient_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/outbound/{outbound_id}/recipients/{recipient_id}/retry';
+};
+
+export type RetryMailRecipientErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type RetryMailRecipientError = RetryMailRecipientErrors[keyof RetryMailRecipientErrors];
+
+export type RetryMailRecipientResponses = {
+    200: MailOutboundRecipient;
+};
+
+export type RetryMailRecipientResponse = RetryMailRecipientResponses[keyof RetryMailRecipientResponses];
 
 export type ListWorkspaceMailProvidersData = {
     body?: never;
@@ -30567,6 +36190,69 @@ export type UpdateWorkspaceMailProviderResponses = {
 
 export type UpdateWorkspaceMailProviderResponse = UpdateWorkspaceMailProviderResponses[keyof UpdateWorkspaceMailProviderResponses];
 
+export type CreateWorkspaceMailProviderSendRouteData = {
+    body: CreateProviderSendRouteBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        provider_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/providers/{provider_id}/send-route';
+};
+
+export type CreateWorkspaceMailProviderSendRouteErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_forbidden, workspace_providers_disabled, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type CreateWorkspaceMailProviderSendRouteError = CreateWorkspaceMailProviderSendRouteErrors[keyof CreateWorkspaceMailProviderSendRouteErrors];
+
+export type CreateWorkspaceMailProviderSendRouteResponses = {
+    201: MailSendRouteView;
+};
+
+export type CreateWorkspaceMailProviderSendRouteResponse = CreateWorkspaceMailProviderSendRouteResponses[keyof CreateWorkspaceMailProviderSendRouteResponses];
+
 export type ListFailedMailReceiptsData = {
     body?: never;
     headers?: {
@@ -30753,6 +36439,361 @@ export type SearchMailResponses = {
 
 export type SearchMailResponse = SearchMailResponses[keyof SearchMailResponses];
 
+export type GetMailSendPolicyData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/send-policy';
+};
+
+export type GetMailSendPolicyErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type GetMailSendPolicyError = GetMailSendPolicyErrors[keyof GetMailSendPolicyErrors];
+
+export type GetMailSendPolicyResponses = {
+    200: MailSendPolicy;
+};
+
+export type GetMailSendPolicyResponse = GetMailSendPolicyResponses[keyof GetMailSendPolicyResponses];
+
+export type ListWorkspaceMailSendRoutesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/send-routes';
+};
+
+export type ListWorkspaceMailSendRoutesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * mail_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListWorkspaceMailSendRoutesError = ListWorkspaceMailSendRoutesErrors[keyof ListWorkspaceMailSendRoutesErrors];
+
+export type ListWorkspaceMailSendRoutesResponses = {
+    200: MailSendRouteList;
+};
+
+export type ListWorkspaceMailSendRoutesResponse = ListWorkspaceMailSendRoutesResponses[keyof ListWorkspaceMailSendRoutesResponses];
+
+export type CreateWorkspaceMailSendRouteData = {
+    body: CreateMailSendRouteBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/send-routes';
+};
+
+export type CreateWorkspaceMailSendRouteErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_forbidden, workspace_providers_disabled, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type CreateWorkspaceMailSendRouteError = CreateWorkspaceMailSendRouteErrors[keyof CreateWorkspaceMailSendRouteErrors];
+
+export type CreateWorkspaceMailSendRouteResponses = {
+    201: MailSendRouteView;
+};
+
+export type CreateWorkspaceMailSendRouteResponse = CreateWorkspaceMailSendRouteResponses[keyof CreateWorkspaceMailSendRouteResponses];
+
+export type DeleteWorkspaceMailSendRouteData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        route_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/send-routes/{route_id}';
+};
+
+export type DeleteWorkspaceMailSendRouteErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch, route_in_use, route_is_default
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type DeleteWorkspaceMailSendRouteError = DeleteWorkspaceMailSendRouteErrors[keyof DeleteWorkspaceMailSendRouteErrors];
+
+export type DeleteWorkspaceMailSendRouteResponses = {
+    204: void;
+};
+
+export type DeleteWorkspaceMailSendRouteResponse = DeleteWorkspaceMailSendRouteResponses[keyof DeleteWorkspaceMailSendRouteResponses];
+
+export type UpdateWorkspaceMailSendRouteData = {
+    body: UpdateMailSendRouteBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        route_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/send-routes/{route_id}';
+};
+
+export type UpdateWorkspaceMailSendRouteErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type UpdateWorkspaceMailSendRouteError = UpdateWorkspaceMailSendRouteErrors[keyof UpdateWorkspaceMailSendRouteErrors];
+
+export type UpdateWorkspaceMailSendRouteResponses = {
+    200: MailSendRouteView;
+};
+
+export type UpdateWorkspaceMailSendRouteResponse = UpdateWorkspaceMailSendRouteResponses[keyof UpdateWorkspaceMailSendRouteResponses];
+
+export type TestWorkspaceMailSendRouteData = {
+    body: TestMailSendRouteBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        route_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/send-routes/{route_id}/test';
+};
+
+export type TestWorkspaceMailSendRouteErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type TestWorkspaceMailSendRouteError = TestWorkspaceMailSendRouteErrors[keyof TestWorkspaceMailSendRouteErrors];
+
+export type TestWorkspaceMailSendRouteResponses = {
+    200: MailSendRouteTest;
+};
+
+export type TestWorkspaceMailSendRouteResponse = TestWorkspaceMailSendRouteResponses[keyof TestWorkspaceMailSendRouteResponses];
+
 export type SetMailSenderPrefData = {
     body: MailSenderPrefBody;
     headers?: {
@@ -30815,6 +36856,660 @@ export type SetMailSenderPrefResponses = {
 
 export type SetMailSenderPrefResponse = SetMailSenderPrefResponses[keyof SetMailSenderPrefResponses];
 
+export type GetMailSettingsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/settings/me';
+};
+
+export type GetMailSettingsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type GetMailSettingsError = GetMailSettingsErrors[keyof GetMailSettingsErrors];
+
+export type GetMailSettingsResponses = {
+    200: MailMemberSettings;
+};
+
+export type GetMailSettingsResponse = GetMailSettingsResponses[keyof GetMailSettingsResponses];
+
+export type PutMailSettingsData = {
+    body: PutMailSettingsBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/settings/me';
+};
+
+export type PutMailSettingsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type PutMailSettingsError = PutMailSettingsErrors[keyof PutMailSettingsErrors];
+
+export type PutMailSettingsResponses = {
+    200: MailMemberSettings;
+};
+
+export type PutMailSettingsResponse = PutMailSettingsResponses[keyof PutMailSettingsResponses];
+
+export type DeleteMailSignatureData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        address_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/signatures/{address_id}';
+};
+
+export type DeleteMailSignatureErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type DeleteMailSignatureError = DeleteMailSignatureErrors[keyof DeleteMailSignatureErrors];
+
+export type DeleteMailSignatureResponses = {
+    204: void;
+};
+
+export type DeleteMailSignatureResponse = DeleteMailSignatureResponses[keyof DeleteMailSignatureResponses];
+
+export type GetMailSignatureData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        address_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/signatures/{address_id}';
+};
+
+export type GetMailSignatureErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type GetMailSignatureError = GetMailSignatureErrors[keyof GetMailSignatureErrors];
+
+export type GetMailSignatureResponses = {
+    200: MailSignature;
+};
+
+export type GetMailSignatureResponse = GetMailSignatureResponses[keyof GetMailSignatureResponses];
+
+export type PutMailSignatureData = {
+    body: PutMailSignatureBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        address_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/signatures/{address_id}';
+};
+
+export type PutMailSignatureErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type PutMailSignatureError = PutMailSignatureErrors[keyof PutMailSignatureErrors];
+
+export type PutMailSignatureResponses = {
+    200: MailSignature;
+};
+
+export type PutMailSignatureResponse = PutMailSignatureResponses[keyof PutMailSignatureResponses];
+
+export type ListMailSnippetsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/snippets';
+};
+
+export type ListMailSnippetsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListMailSnippetsError = ListMailSnippetsErrors[keyof ListMailSnippetsErrors];
+
+export type ListMailSnippetsResponses = {
+    200: Array<MailSnippet>;
+};
+
+export type ListMailSnippetsResponse = ListMailSnippetsResponses[keyof ListMailSnippetsResponses];
+
+export type CreateMailSnippetData = {
+    body: CreateMailSnippetBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/snippets';
+};
+
+export type CreateMailSnippetErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type CreateMailSnippetError = CreateMailSnippetErrors[keyof CreateMailSnippetErrors];
+
+export type CreateMailSnippetResponses = {
+    201: MailSnippet;
+};
+
+export type CreateMailSnippetResponse = CreateMailSnippetResponses[keyof CreateMailSnippetResponses];
+
+export type DeleteMailSnippetData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        snippet_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/snippets/{snippet_id}';
+};
+
+export type DeleteMailSnippetErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type DeleteMailSnippetError = DeleteMailSnippetErrors[keyof DeleteMailSnippetErrors];
+
+export type DeleteMailSnippetResponses = {
+    204: void;
+};
+
+export type DeleteMailSnippetResponse = DeleteMailSnippetResponses[keyof DeleteMailSnippetResponses];
+
+export type UpdateMailSnippetData = {
+    body: UpdateMailSnippetBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        snippet_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/snippets/{snippet_id}';
+};
+
+export type UpdateMailSnippetErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, mail_disabled
+     */
+    403: TaskProblem;
+    /**
+     * mail_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type UpdateMailSnippetError = UpdateMailSnippetErrors[keyof UpdateMailSnippetErrors];
+
+export type UpdateMailSnippetResponses = {
+    200: MailSnippet;
+};
+
+export type UpdateMailSnippetResponse = UpdateMailSnippetResponses[keyof UpdateMailSnippetResponses];
+
+export type ListMailSuppressionsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * Only addresses that contain this text.
+         */
+        q?: string;
+        cursor?: string;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/mail/suppressions';
+};
+
+export type ListMailSuppressionsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListMailSuppressionsError = ListMailSuppressionsErrors[keyof ListMailSuppressionsErrors];
+
+export type ListMailSuppressionsResponses = {
+    200: MailSuppressionPage;
+};
+
+export type ListMailSuppressionsResponse = ListMailSuppressionsResponses[keyof ListMailSuppressionsResponses];
+
+export type DeleteMailSuppressionData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        address: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/suppressions/{address}';
+};
+
+export type DeleteMailSuppressionErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type DeleteMailSuppressionError = DeleteMailSuppressionErrors[keyof DeleteMailSuppressionErrors];
+
+export type DeleteMailSuppressionResponses = {
+    204: void;
+};
+
+export type DeleteMailSuppressionResponse = DeleteMailSuppressionResponses[keyof DeleteMailSuppressionResponses];
+
 export type ListMailThreadsData = {
     body?: never;
     headers?: {
@@ -30841,6 +37536,15 @@ export type ListMailThreadsData = {
          * Only the caller's starred threads.
          */
         starred?: boolean;
+        /**
+         * Only the threads the caller has not read.
+         */
+        unread?: boolean;
+        /**
+         * Sent: threads with mail sent from the mailbox, newest sent first, in every folder but
+         * trash. Not together with `folder`.
+         */
+        sent?: boolean;
         /**
          * The `cursor` of the page before.
          */
@@ -31084,6 +37788,63 @@ export type UpdateMailThreadResponses = {
 
 export type UpdateMailThreadResponse = UpdateMailThreadResponses[keyof UpdateMailThreadResponses];
 
+export type RevokeMailFileLinkData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        thread_id: string;
+        message_id: string;
+        link_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/threads/{thread_id}/messages/{message_id}/file-links/{link_id}/revoke';
+};
+
+export type RevokeMailFileLinkErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type RevokeMailFileLinkError = RevokeMailFileLinkErrors[keyof RevokeMailFileLinkErrors];
+
+export type RevokeMailFileLinkResponses = {
+    200: MailFileLinkView;
+};
+
+export type RevokeMailFileLinkResponse = RevokeMailFileLinkResponses[keyof RevokeMailFileLinkResponses];
+
 export type ListMembersData = {
     body?: never;
     headers?: {
@@ -31260,6 +38021,61 @@ export type ChangeMemberRoleResponses = {
 };
 
 export type ChangeMemberRoleResponse = ChangeMemberRoleResponses[keyof ChangeMemberRoleResponses];
+
+export type SetMemberCustomRoleData = {
+    body: CustomRoleBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        membership_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/members/{membership_id}/custom-role';
+};
+
+export type SetMemberCustomRoleErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type SetMemberCustomRoleError = SetMemberCustomRoleErrors[keyof SetMemberCustomRoleErrors];
+
+export type SetMemberCustomRoleResponses = {
+    204: void;
+};
+
+export type SetMemberCustomRoleResponse = SetMemberCustomRoleResponses[keyof SetMemberCustomRoleResponses];
 
 export type ListNotificationsData = {
     body?: never;
@@ -33662,6 +40478,166 @@ export type PutMemberNoteResponses = {
 
 export type PutMemberNoteResponse = PutMemberNoteResponses[keyof PutMemberNoteResponses];
 
+export type ListProjectGrantsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/project-grants';
+};
+
+export type ListProjectGrantsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListProjectGrantsError = ListProjectGrantsErrors[keyof ListProjectGrantsErrors];
+
+export type ListProjectGrantsResponses = {
+    200: Array<MemberProjectGrant>;
+};
+
+export type ListProjectGrantsResponse = ListProjectGrantsResponses[keyof ListProjectGrantsResponses];
+
+export type SetProjectGrantData = {
+    body: ProjectGrantBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/project-grants';
+};
+
+export type SetProjectGrantErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type SetProjectGrantError = SetProjectGrantErrors[keyof SetProjectGrantErrors];
+
+export type SetProjectGrantResponses = {
+    204: void;
+};
+
+export type SetProjectGrantResponse = SetProjectGrantResponses[keyof SetProjectGrantResponses];
+
+export type RevokeProjectGrantData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        project_id: string;
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/project-grants/{project_id}/{user_id}';
+};
+
+export type RevokeProjectGrantErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type RevokeProjectGrantError = RevokeProjectGrantErrors[keyof RevokeProjectGrantErrors];
+
+export type RevokeProjectGrantResponses = {
+    204: void;
+};
+
+export type RevokeProjectGrantResponse = RevokeProjectGrantResponses[keyof RevokeProjectGrantResponses];
+
 export type GetProjectOrderData = {
     body?: never;
     headers?: {
@@ -34679,6 +41655,81 @@ export type SaveGithubProjectConnectionResponses = {
 };
 
 export type SaveGithubProjectConnectionResponse = SaveGithubProjectConnectionResponses[keyof SaveGithubProjectConnectionResponses];
+
+export type ListGithubProjectPullsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        project_id: string;
+    };
+    query?: {
+        filter?: PullFilter;
+        q?: string;
+        cursor?: string;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/projects/{project_id}/github/pulls';
+};
+
+export type ListGithubProjectPullsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * github_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * github_workspace_not_found, github_project_not_found, pull_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch, github_not_connected, github_reconnect, github_app_missing, github_app_recreate
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * github_refused
+     */
+    422: TaskProblem;
+    /**
+     * github_rate_limited
+     */
+    429: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * github_unavailable
+     */
+    502: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListGithubProjectPullsError = ListGithubProjectPullsErrors[keyof ListGithubProjectPullsErrors];
+
+export type ListGithubProjectPullsResponses = {
+    200: GithubPullList;
+};
+
+export type ListGithubProjectPullsResponse = ListGithubProjectPullsResponses[keyof ListGithubProjectPullsResponses];
 
 export type ListProjectLabelsData = {
     body?: never;
@@ -35897,6 +42948,220 @@ export type RestoreWorkspaceResponses = {
 };
 
 export type RestoreWorkspaceResponse = RestoreWorkspaceResponses[keyof RestoreWorkspaceResponses];
+
+export type ListRolesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/roles';
+};
+
+export type ListRolesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListRolesError = ListRolesErrors[keyof ListRolesErrors];
+
+export type ListRolesResponses = {
+    200: RolesResponse;
+};
+
+export type ListRolesResponse = ListRolesResponses[keyof ListRolesResponses];
+
+export type CreateRoleData = {
+    body: RoleCreateBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/roles';
+};
+
+export type CreateRoleErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type CreateRoleError = CreateRoleErrors[keyof CreateRoleErrors];
+
+export type CreateRoleResponses = {
+    201: WorkspaceRoleRecord;
+};
+
+export type CreateRoleResponse = CreateRoleResponses[keyof CreateRoleResponses];
+
+export type DeleteRoleData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        role_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/roles/{role_id}';
+};
+
+export type DeleteRoleErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeleteRoleError = DeleteRoleErrors[keyof DeleteRoleErrors];
+
+export type DeleteRoleResponses = {
+    204: void;
+};
+
+export type DeleteRoleResponse = DeleteRoleResponses[keyof DeleteRoleResponses];
+
+export type UpdateRoleData = {
+    body: RoleUpdateBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        role_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/roles/{role_id}';
+};
+
+export type UpdateRoleErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type UpdateRoleError = UpdateRoleErrors[keyof UpdateRoleErrors];
+
+export type UpdateRoleResponses = {
+    200: WorkspaceRoleRecord;
+};
+
+export type UpdateRoleResponse = UpdateRoleResponses[keyof UpdateRoleResponses];
 
 export type GetWorkspaceStorageData = {
     body?: never;
@@ -39536,3 +46801,64 @@ export type RotateWebhookSecretResponses = {
 };
 
 export type RotateWebhookSecretResponse = RotateWebhookSecretResponses[keyof RotateWebhookSecretResponses];
+
+export type DownloadMailFileData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * From the link in the message
+         */
+        token: string;
+    };
+    query?: never;
+    url: '/mail/f/{token}';
+};
+
+export type DownloadMailFileErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * Unknown, expired or revoked link
+     */
+    404: unknown;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * Too many downloads; see Retry-After
+     */
+    429: unknown;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type DownloadMailFileError = DownloadMailFileErrors[keyof DownloadMailFileErrors];
+
+export type DownloadMailFileResponses = {
+    200: MailBytes;
+};
+
+export type DownloadMailFileResponse = DownloadMailFileResponses[keyof DownloadMailFileResponses];
