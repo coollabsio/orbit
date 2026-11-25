@@ -804,6 +804,12 @@ async fn drive_search_hides_unshared_ancestors() {
     assert_eq!(body["items"][0]["item"]["role"], "editor");
     assert_eq!(body["items"][0]["path"][0]["name"], "B");
     assert_eq!(body["items"][0]["path"].as_array().unwrap().len(), 1);
+    // `get` and search build the same path.
+    let (_, one) = read(&fixture, &guest_of_one, &format!("items/{report}")).await;
+    assert_eq!(one["path"], body["items"][0]["path"]);
+    let (_, one) = read(&fixture, &fixture.owner, &format!("items/{report}")).await;
+    let (_, hits) = read(&fixture, &fixture.owner, "search?q=report").await;
+    assert_eq!(one["path"], hits["items"][0]["path"]);
 }
 
 #[tokio::test]

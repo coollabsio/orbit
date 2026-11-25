@@ -224,7 +224,7 @@ impl ItemRepository {
             .await?
             .ok_or(DriveError::NotFound)?;
         item.role = Some(role);
-        let path = path_of(&mut conn, workspace_id, actor, item_id).await?;
+        let path = path_of(&mut conn, workspace_id, actor, item_id, item.drive_id).await?;
         let starred: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM drive_stars WHERE user_id = $1 AND item_id = $2",
         )
@@ -839,29 +839,65 @@ async fn path_of(
     workspace_id: Id,
     actor: &Actor,
     item_id: Id,
+    drive_id: Id,
 ) -> Result<Vec<Crumb>, DriveError> {
-    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "{ITEM_CHAIN_CTE} SELECT drive_items.id, drive_items.name FROM chain \
-         JOIN drive_items ON drive_items.id = chain.id WHERE chain.depth > 0 \
-         ORDER BY chain.depth DESC"
-    )))
-    .bind(item_id.to_string())
-    .fetch_all(&mut *conn)
-    .await?;
-    let mut path = Vec::with_capacity(rows.len());
-    for row in &rows {
-        path.push(Crumb {
-            id: parse_id(row.get("id"))?,
-            name: row.get("name"),
-        });
+    Ok(paths_of(conn, workspace_id, actor, &[(item_id, drive_id)])
+        .await?
+        .remove(&item_id)
+        .unwrap_or_default())
+}
+
+/// [`path_of`] for many items (`(item id, drive id)`) in a bounded number of queries: one for all the chains,
+/// one for each drive's role and one for the share roots.
+async fn paths_of(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    actor: &Actor,
+    items: &[(Id, Id)],
+) -> Result<HashMap<Id, Vec<Crumb>>, DriveError> {
+    let mut paths: HashMap<Id, Vec<Crumb>> = HashMap::new();
+    for (item_id, _) in items {
+        paths.entry(*item_id).or_default();
     }
-    if let Some(root) = access::share_root(conn, workspace_id, actor, item_id).await? {
-        path = match path.iter().position(|crumb| crumb.id == root) {
-            Some(position) => path.split_off(position),
-            None => Vec::new(),
-        };
+    for batch in items.chunks(MAX_PAGE) {
+        let mut sql = SqlBuilder::new(
+            "WITH RECURSIVE chain(origin, id, parent_id, depth) AS ( \
+             SELECT id, id, parent_id, 0 FROM drive_items WHERE id IN (",
+        );
+        {
+            let mut list = sql.separated(", ");
+            for (id, _) in batch {
+                list.push_bind(id.to_string());
+            }
+        }
+        sql.push(
+            ") UNION ALL \
+             SELECT chain.origin, parent.id, parent.parent_id, chain.depth + 1 FROM drive_items AS parent \
+             JOIN chain ON parent.id = chain.parent_id WHERE chain.depth < 1000) \
+             SELECT chain.origin, drive_items.id, drive_items.name FROM chain \
+             JOIN drive_items ON drive_items.id = chain.id WHERE chain.depth > 0 \
+             ORDER BY chain.origin, chain.depth DESC",
+        );
+        let rows = sql.build().fetch_all(&mut *conn).await?;
+        for row in &rows {
+            let origin = parse_id(row.get("origin"))?;
+            paths.entry(origin).or_default().push(Crumb {
+                id: parse_id(row.get("id"))?,
+                name: row.get("name"),
+            });
+        }
     }
-    Ok(path)
+    let roots = access::share_roots(conn, workspace_id, actor, items).await?;
+    for (item_id, root) in roots {
+        // The ancestors above the shared folder are never shown.
+        if let Some(path) = paths.get_mut(&item_id) {
+            *path = match path.iter().position(|crumb| crumb.id == root) {
+                Some(position) => path.split_off(position),
+                None => Vec::new(),
+            };
+        }
+    }
+    Ok(paths)
 }
 
 /// `value` as a `LIKE` pattern that matches it literally (with `ESCAPE '\'`).
@@ -971,14 +1007,21 @@ async fn hits_from_rows(
     actor: &Actor,
     rows: &[sqlx::any::AnyRow],
 ) -> Result<Vec<ItemHit>, DriveError> {
-    let mut hits = Vec::with_capacity(rows.len());
+    let mut items = Vec::with_capacity(rows.len());
     for row in rows {
         let mut item = item_from_row(row)?;
         item.role = Some(role_from_rank(row.get::<i64, _>("role_rank")));
-        let path = path_of(conn, workspace_id, actor, item.id).await?;
-        hits.push(ItemHit { item, path });
+        items.push(item);
     }
-    Ok(hits)
+    let keys: Vec<(Id, Id)> = items.iter().map(|item| (item.id, item.drive_id)).collect();
+    let mut paths = paths_of(conn, workspace_id, actor, &keys).await?;
+    Ok(items
+        .into_iter()
+        .map(|item| {
+            let path = paths.remove(&item.id).unwrap_or_default();
+            ItemHit { item, path }
+        })
+        .collect())
 }
 
 fn page_limit(limit: usize) -> usize {

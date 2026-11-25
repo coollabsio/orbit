@@ -8,9 +8,10 @@
 //! (`deleted_at` set) gives nobody a role.
 
 use orbit_domain::{Actor, WorkspaceRole};
-use orbit_platform::{Flag, Id};
+use orbit_platform::{Flag, Id, Row, SqlBuilder};
 use serde::{Serialize, Serializer};
 use sqlx::AnyConnection;
+use std::collections::{HashMap, HashSet};
 
 use crate::repositories::project_access::user_sees_project_sql;
 
@@ -247,6 +248,67 @@ pub(crate) async fn share_root(
     .fetch_optional(&mut *conn)
     .await?;
     Ok(root.and_then(|root| root.parse().ok()))
+}
+
+/// `share_root` for many items at once, in a bounded number of queries. `items` are `(item id, drive id)`.
+/// Returns the items that have a share root, with that root. An item is left out when the user has a role on
+/// its drive, or has no share on it or an ancestor.
+pub(crate) async fn share_roots(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    actor: &Actor,
+    items: &[(Id, Id)],
+) -> Result<HashMap<Id, Id>, sqlx::Error> {
+    let mut roots = HashMap::new();
+    if actor.is_guest() || items.is_empty() {
+        return Ok(roots);
+    }
+    let mut with_role: HashMap<Id, bool> = HashMap::new();
+    let mut share_only = Vec::new();
+    for (item_id, drive_id) in items {
+        if !with_role.contains_key(drive_id) {
+            let has = role_on_drive(conn, workspace_id, actor, *drive_id)
+                .await?
+                .is_some();
+            with_role.insert(*drive_id, has);
+        }
+        if !with_role[drive_id] {
+            share_only.push(*item_id);
+        }
+    }
+    let mut seen = HashSet::new();
+    share_only.retain(|id| seen.insert(*id));
+    for batch in share_only.chunks(200) {
+        let mut sql = SqlBuilder::new(
+            "WITH RECURSIVE chain(origin, id, parent_id, depth) AS ( \
+             SELECT id, id, parent_id, 0 FROM drive_items WHERE id IN (",
+        );
+        {
+            let mut list = sql.separated(", ");
+            for id in batch {
+                list.push_bind(id.to_string());
+            }
+        }
+        sql.push(
+            ") UNION ALL \
+             SELECT chain.origin, parent.id, parent.parent_id, chain.depth + 1 FROM drive_items AS parent \
+             JOIN chain ON parent.id = chain.parent_id WHERE chain.depth < 1000) \
+             SELECT chain.origin, chain.id FROM chain \
+             JOIN drive_shares ON drive_shares.item_id = chain.id AND drive_shares.user_id = ",
+        );
+        sql.push_bind(actor.user_id.to_string());
+        sql.push(" ORDER BY chain.origin, chain.depth DESC");
+        let rows = sql.build().fetch_all(&mut *conn).await?;
+        for row in &rows {
+            let origin: String = row.get("origin");
+            let root: String = row.get("id");
+            if let (Ok(origin), Ok(root)) = (origin.parse::<Id>(), root.parse::<Id>()) {
+                // Topmost first: keep the first row of each origin.
+                roots.entry(origin).or_insert(root);
+            }
+        }
+    }
+    Ok(roots)
 }
 
 /// SQL: a `WITH RECURSIVE` clause that defines `visible(item_id, role)`: every item the user sees, with a role
