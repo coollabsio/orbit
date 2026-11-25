@@ -8,6 +8,7 @@ import type { DatabaseDetail, DatabaseRow, DatabaseView } from '@orbit/api/gener
 import { parseDatabase } from '@orbit/database/values'
 import { render } from '@/test/render'
 import type { DatabaseEnv } from './context'
+import { answerQuery, isQuery } from '@/test/databaseServer'
 import { DatabaseSurface } from './DatabaseSurface'
 
 const originalFetch = globalThis.fetch
@@ -53,6 +54,7 @@ function renderSurface(config: DatabaseView['config']) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const request = input as Request
     const body = JSON.parse((await request.text()) || 'null')
+    if (isQuery({ method: request.method, path: new URL(request.url).pathname })) return Response.json(answerQuery(data, body))
     calls.push({ method: request.method, body })
     return Response.json({ ...data.views[0], config: body.config })
   }) as unknown as typeof fetch
@@ -86,7 +88,7 @@ const rowTitles = () => screen.getAllByRole('row').flatMap((row) => (row.getAttr
 
 test('a filter with an or group shows one chip, applies the groups and edits them in the advanced filter', async () => {
   const calls = renderSurface({ filter: { op: 'or', children: [high, { op: 'and', children: [notes] }] } })
-  expect(rowTitles().map((text) => text.slice(0, 4))).toEqual(['Alph', 'Beta'])
+  await waitFor(() => expect(rowTitles().map((text) => text.slice(0, 4))).toEqual(['Alph', 'Beta']))
   expect(screen.queryAllByRole('button', { name: /Priority filter/ }).length).toBe(0)
 
   fireEvent.click(screen.getByRole('button', { name: 'Advanced filter: 2 rules' }))
@@ -110,7 +112,7 @@ test('a filter with an or group shows one chip, applies the groups and edits the
 test('a simple filter keeps its chips; "Add advanced filter" opens the group editor', async () => {
   renderSurface({ filter: { op: 'and', children: [high] } })
   expect(screen.getByRole('button', { name: 'Priority filter: High' })).toBeTruthy()
-  expect(rowTitles().length).toBe(1)
+  await waitFor(() => expect(rowTitles().length).toBe(1))
   fireEvent.click(screen.getByRole('button', { name: 'Add filter' }))
   await userEvent.click(await screen.findByRole('option', { name: 'Add advanced filter' }))
   expect(await screen.findByRole('button', { name: 'Advanced filter: 1 rule' })).toBeTruthy()

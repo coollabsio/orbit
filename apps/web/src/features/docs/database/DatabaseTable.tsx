@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react'
 import { Add, ArrowUpRight } from 'reicon-react'
 import { toast } from 'sonner'
 import { cn } from 'cn'
@@ -7,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tip } from '@/components/common/Tip'
 import { apiValue, cellOf, displayText, numberFromEditText, valueFromText } from '@orbit/database/values'
+import type { CalculationResult } from '@orbit/database/calculate'
+import { rowAt, windowRows, type RowWindow } from '@orbit/database/pages'
 import type { CellValue, Database, Property, Row, SelectOption, ViewConfig } from '@orbit/database/types'
 import { useMoveRow, useUpdateProperty, useUpdateRowTitle, useUpdateValues } from './api'
 import { CellEditor, type EditEnd } from './cells/CellEditor'
@@ -16,6 +17,7 @@ import { AddPropertyButton, ColumnHeaderMenu } from './ColumnHeaderMenu'
 import { useDatabaseEnv } from './context'
 import { dropAfterRowId } from './databaseLib'
 import { GripIcon } from './GripIcon'
+import { slotsOf, usePagedVirtualizer } from './pagedList'
 import { isComputed } from '@orbit/database/meta'
 import { writeClipboard } from '@/lib/clipboard'
 
@@ -30,13 +32,15 @@ type Column = { property: Property; width: number }
 interface DatabaseTableProps {
   database: Database
   config: ViewConfig
-  /** The rows the view shows, in order. */
-  rows: Row[]
-  /** The rows the footer calculates over: the view's rows after filter and search, also those a block does not show yet. */
-  viewRows: readonly Row[]
+  /** The view's rows: the loaded pages and the rows added here, in their slots among every matching row. */
+  window: RowWindow
+  /** The first page is on its way. */
+  loading: boolean
+  onLoad: (which: 'next' | 'previous' | null) => void
+  /** The footer's results from the server, over every row that matches. */
+  calculations: Readonly<Record<string, CalculationResult>> | undefined
+  /** The page's scroller: the table is virtualized in it. `null` in a block: every loaded row renders, in the flow. */
   scrollElement: HTMLElement | null
-  /** Off inside a page (a database block shows a few rows): every row renders, in the normal flow. */
-  virtualize?: boolean
   onConfig: (config: ViewConfig) => void
   onFilter: (propertyId: string) => void
   onAddRow: () => void
@@ -54,7 +58,8 @@ interface DatabaseTableProps {
 
 /** The table view (spec 7.2–7.4): a virtualized grid with a sticky header, cell editing and keyboard moves. */
 export function DatabaseTable(props: DatabaseTableProps) {
-  const { database, config, rows, viewRows, scrollElement, virtualize = true, onConfig, onFilter, onAddRow, onOpenRow, filtered, onClearFilters, editRowId, onEditRowShown, selected, onSelect } = props
+  const { database, config, window, loading, onLoad, calculations, scrollElement, onConfig, onFilter, onAddRow, onOpenRow, filtered, onClearFilters, editRowId, onEditRowShown, selected, onSelect } = props
+  const virtualize = scrollElement !== null
   const { workspaceId, databaseId, ctx, canEditValues, canEditSchema } = useDatabaseEnv()
   const updateValues = useUpdateValues(workspaceId, databaseId)
   const updateTitle = useUpdateRowTitle(workspaceId, databaseId)
@@ -83,30 +88,12 @@ export function DatabaseTable(props: DatabaseTableProps) {
   const titleProperty = database.properties.find((property) => property.type === 'title')
   const sorted = config.sorts.length > 0
   const width = columns.reduce((sum, column) => sum + column.width, 0) + ADD_COLUMN_WIDTH
-  const rowIndex = new Map(rows.map((row, index) => [row.id, index]))
+  /** The loaded rows; a slot is a row's index among every row of the view (the grid's row index, the keyboard's moves). */
+  const rows = windowRows(window)
+  const rowIndex = slotsOf(window)
+  const rowIn = (slot: number | undefined) => (slot === undefined ? undefined : (rowAt(window, slot) ?? undefined))
   const selectedCount = rows.filter((row) => selected.has(row.id)).length
-
-  // The rows start below the page header, the view toolbar and the table header: the virtualizer needs that offset.
-  const [scrollMargin, setScrollMargin] = useState(0)
-  useLayoutEffect(() => {
-    const body = bodyRef.current
-    if (!scrollElement || !body) return
-    const measure = () =>
-      setScrollMargin(body.getBoundingClientRect().top - scrollElement.getBoundingClientRect().top + scrollElement.scrollTop)
-    measure()
-    const observer = new ResizeObserver(measure)
-    if (scrollElement.firstElementChild) observer.observe(scrollElement.firstElementChild)
-    return () => observer.disconnect()
-  }, [scrollElement])
-
-  const virtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => scrollElement,
-    estimateSize: () => ROW_HEIGHT,
-    getItemKey: (index) => rows[index].id,
-    overscan: 12,
-    scrollMargin,
-  })
+  const { virtualizer, scrollMargin } = usePagedVirtualizer({ window, scrollElement, body: bodyRef, estimateSize: ROW_HEIGHT, onLoad })
 
   const editRowIndex = editRowId ? rowIndex.get(editRowId) : undefined
   const titleId = titleProperty?.id
@@ -155,8 +142,9 @@ export function DatabaseTable(props: DatabaseTableProps) {
       c = columns.length - 1
       r -= 1
     }
-    r = Math.min(rows.length - 1, Math.max(0, r + rowDelta))
-    if (rows[r] && columns[c]) setActive({ row: rows[r].id, col: columns[c].property.id })
+    r = Math.min(window.count - 1, Math.max(0, r + rowDelta))
+    const row = rowIn(r)
+    if (row && columns[c]) setActive({ row: row.id, col: columns[c].property.id })
   }
   const endEdit = (end: EditEnd) => {
     setEditing(false)
@@ -174,7 +162,7 @@ export function DatabaseTable(props: DatabaseTableProps) {
   const onGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Keys typed in menus and popovers bubble here through React portals: only a focused cell counts.
     if (!active || editing || !(event.target as HTMLElement).closest('[data-cell]')) return
-    const row = rows[rowIndex.get(active.row) ?? -1]
+    const row = rowIn(rowIndex.get(active.row))
     const property = byId.get(active.col)
     if (!row || !property) return
     const mod = event.metaKey || event.ctrlKey
@@ -224,7 +212,7 @@ export function DatabaseTable(props: DatabaseTableProps) {
 
   const onGridPaste = (event: ClipboardEvent<HTMLDivElement>) => {
     if (!active || editing || !(event.target as HTMLElement).closest('[data-cell]')) return
-    const row = rows[rowIndex.get(active.row) ?? -1]
+    const row = rowIn(rowIndex.get(active.row))
     const property = byId.get(active.col)
     if (!row || !property || !editable(property)) return
     event.preventDefault()
@@ -278,7 +266,7 @@ export function DatabaseTable(props: DatabaseTableProps) {
     const source = dragging.current
     setRowDrop(null)
     if (source?.kind !== 'row' || !rowDrop || source.id === rowDrop.id) return
-    moveRow.mutate({ rowId: source.id, afterRowId: dropAfterRowId(database.rows, source.id, rowDrop.id, rowDrop.side) })
+    moveRow.mutate({ rowId: source.id, afterRowId: dropAfterRowId(rows, source.id, rowDrop.id, rowDrop.side) })
   }
 
   const toggleSelected = (rowId: string) => {
@@ -287,7 +275,7 @@ export function DatabaseTable(props: DatabaseTableProps) {
     onSelect(next)
   }
   const allSelected = rows.length > 0 && selectedCount === rows.length
-  const editingRow = active && editing ? rows[rowIndex.get(active.row) ?? -1] : undefined
+  const editingRow = active && editing ? rowIn(rowIndex.get(active.row)) : undefined
   const editingProperty = active && editing ? byId.get(active.col) : undefined
 
   return (
@@ -296,7 +284,7 @@ export function DatabaseTable(props: DatabaseTableProps) {
         ref={gridRef}
         role="grid"
         aria-label={database.database.title || 'Database'}
-        aria-rowcount={rows.length + 1}
+        aria-rowcount={window.count + 1}
         aria-colcount={columns.length}
         aria-multiselectable="true"
         className="text-sm"
@@ -367,8 +355,22 @@ export function DatabaseTable(props: DatabaseTableProps) {
           </div>
         </div>
         <div ref={bodyRef} role="rowgroup" className="relative" style={virtualize ? { height: virtualizer.getTotalSize() } : undefined}>
-          {(virtualize ? virtualizer.getVirtualItems() : rows.map((row, index) => ({ key: row.id, index, start: 0 }))).map((item) => {
-            const row = rows[item.index]
+          {(virtualize ? virtualizer.getVirtualItems() : rows.map((row) => ({ key: row.id, index: rowIndex.get(row.id) ?? 0, start: 0 }))).map((item) => {
+            const row = rowAt(window, item.index)
+            if (!row) {
+              return (
+                <div
+                  key={item.key}
+                  role="row"
+                  aria-rowindex={item.index + 2}
+                  aria-busy="true"
+                  className="absolute top-0 left-0 flex w-full items-center border-b border-border px-2"
+                  style={{ transform: `translateY(${item.start - scrollMargin}px)`, height: ROW_HEIGHT }}
+                >
+                  <span className="h-3 w-40 rounded-sm bg-muted" />
+                </div>
+              )
+            }
             return (
               <div
                 key={item.key}
@@ -499,9 +501,9 @@ export function DatabaseTable(props: DatabaseTableProps) {
             )
           })}
         </div>
-        {rows.length === 0 ? (
+        {window.count === 0 && !loading ? (
           <div className="flex h-24 flex-col items-center justify-center gap-2 border-b border-border text-sm text-muted-foreground" style={{ width: width - ADD_COLUMN_WIDTH }}>
-            {filtered && database.rows.length > 0 ? (
+            {filtered && database.database.row_count > 0 ? (
               <>
                 No results
                 <Button type="button" variant="outline" size="sm" onClick={onClearFilters}>
@@ -523,7 +525,7 @@ export function DatabaseTable(props: DatabaseTableProps) {
             New
           </button>
         ) : null}
-        <CalculationFooter columns={columns} rows={viewRows} config={config} onConfig={onConfig} />
+        <CalculationFooter columns={columns} results={calculations} config={config} onConfig={onConfig} />
       </div>
     </div>
   )

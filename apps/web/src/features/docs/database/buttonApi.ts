@@ -4,6 +4,7 @@ import type { DatabaseButtonPress } from '@orbit/api/generated/types.gen'
 import { dayOf } from '@orbit/database/dates'
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
+import { placeRow } from '@orbit/database/pages'
 import { useDatabaseMutation } from './api'
 
 export type PressInput = { rowId: string; propertyId: string }
@@ -27,6 +28,7 @@ export function usePressButton(workspaceId: string, databaseId: string) {
       return data
     },
     reconcile: (detail, press) => ({ ...detail, rows: detail.rows.map((row) => (row.id === press.row.id ? press.row : row)) }),
+    reconcileRows: (data, request, press, _vars, context) => placeRow(data, request, press.row, context),
     refetch: true,
     error: 'Could not run the button.',
   })

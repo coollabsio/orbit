@@ -18,20 +18,6 @@ export function dropAfterRowId(rows: readonly Row[], movingId: string, targetId:
   return at > 0 ? ordered[at - 1].id : null
 }
 
-export type Pin = { id: string; at: 'top' | 'bottom' }
-
-/**
- * The view's rows with the rows added since the view last changed kept in place, at the top or the bottom, even when
- * they do not match the filter or sort elsewhere (spec 7.2: a new row does not jump away under the cursor).
- */
-export function withPinnedRows(shown: readonly Row[], pins: readonly Pin[], all: readonly Row[]): Row[] {
-  if (pins.length === 0) return [...shown]
-  const byId = new Map(all.map((row) => [row.id, row]))
-  const pinned = new Set(pins.map((pin) => pin.id))
-  const pick = (at: Pin['at']) => pins.filter((pin) => pin.at === at).flatMap((pin) => byId.get(pin.id) ?? [])
-  return [...pick('top'), ...shown.filter((row) => !pinned.has(row.id)), ...pick('bottom')]
-}
-
 /** The rows before and after `rowId` in the view's order (spec 7.5); null at an end, or when the view does not show it. */
 export function neighborRows(order: readonly string[], rowId: string): { previous: string | null; next: string | null } {
   const at = order.indexOf(rowId)

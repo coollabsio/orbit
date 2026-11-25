@@ -4,7 +4,7 @@ import { act, fireEvent, render, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { Toaster } from 'sonner'
-import type { DatabaseDetail, DatabaseRow, Page, PageSummary, Teamspace, WorkspaceRole } from '@orbit/api/generated/types.gen'
+import type { DatabaseDetail, DatabaseQueryBody, DatabaseRow, Page, PageSummary, Teamspace, WorkspaceRole } from '@orbit/api/generated/types.gen'
 import { queryKeys } from '@/api/queryKeys'
 import { ConfirmationModalHost } from '@/components/common/ConfirmationModal'
 import { WorkspaceProvider } from '@/features/workspaces/WorkspaceProvider'
@@ -13,6 +13,7 @@ import type { CollabTarget } from '@orbit/editor/collab/target'
 import { CollabConnectContext } from '@/features/docs/collab/connection'
 import { DocsPage } from './DocsPage'
 import { PRINT_ATTR } from '@/features/docs/pageExport'
+import { answerQuery } from '@/test/databaseServer'
 import { fakeCollab, fragmentText, type FakeCollab } from '@/test/fakeCollab'
 import { waitForAbsence } from '@/test/waitForAbsence'
 import { testWorkspace } from '@/test/workspace'
@@ -945,6 +946,7 @@ test('"Open" on a row puts ?row= in the URL and shows the peek; its property lis
     if (call.path === '/pages') return Response.json({ items: [databaseSummary] })
     if (call.path === '/pages/db') return Response.json(fullPage('db', { title: 'Research', kind: 'database' }))
     if (call.path === '/databases/db') return Response.json(databaseDetail([databaseRow('r1', 'Paper A', done ? { 'p-done': true } : {})]))
+    if (call.path === '/databases/db/query') return Response.json(answerQuery(databaseDetail([databaseRow('r1', 'Paper A', done ? { 'p-done': true } : {})]), call.body as DatabaseQueryBody))
     if (call.path === '/pages/r1') return Response.json(rowPage('r1', 'Paper A'))
     if (call.method === 'PATCH' && call.path === '/databases/db/rows/r1/values') {
       done = true

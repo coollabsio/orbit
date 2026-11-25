@@ -8,6 +8,7 @@ import type { DatabaseDetail, DatabaseRow, DatabaseTemplate } from '@orbit/api/g
 import { parseDatabase } from '@orbit/database/values'
 import { render } from '@/test/render'
 import type { DatabaseEnv } from './context'
+import { answerQuery, isQuery } from '@/test/databaseServer'
 import { DatabaseSurface } from './DatabaseSurface'
 
 const originalFetch = globalThis.fetch
@@ -48,6 +49,7 @@ function setup(data: DatabaseDetail) {
     const request = input as Request
     const body = JSON.parse((await request.text()) || 'null') as Record<string, unknown>
     const path = new URL(request.url).pathname
+    if (isQuery({ method: request.method, path })) return Response.json(answerQuery(data, body))
     calls.push({ method: request.method, path, body })
     if (path.endsWith('/rows')) return Response.json(page('r-new', 0, 'New'), { status: 201 })
     if (path.endsWith('/views/v1')) return Response.json({ ...data.views[0], config: body.config })

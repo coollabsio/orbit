@@ -4,10 +4,11 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
-import type { DatabaseDetail, DatabaseRow } from '@orbit/api/generated/types.gen'
+import type { DatabaseDetail, DatabaseQueryBody, DatabaseRow } from '@orbit/api/generated/types.gen'
 import { parseDatabase } from '@orbit/database/values'
 import { render } from '@/test/render'
 import type { DatabaseEnv } from './context'
+import { answerQuery, isQuery } from '@/test/databaseServer'
 import { DatabaseSurface } from './DatabaseSurface'
 
 const originalFetch = globalThis.fetch
@@ -56,14 +57,16 @@ test('picking "Sum" in the footer shows the sum and saves the view in one PATCH'
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const request = input as Request
     const body: unknown = JSON.parse((await request.text()) || 'null')
-    calls.push({ method: request.method, path: new URL(request.url).pathname, body })
+    const path = new URL(request.url).pathname
+    if (isQuery({ method: request.method, path })) return Response.json(answerQuery(detail, body as DatabaseQueryBody))
+    calls.push({ method: request.method, path, body })
     return Response.json({ ...detail.views[0], config: (body as { config: unknown }).config })
   }) as unknown as typeof fetch
   render(
     <DatabaseSurface database={parseDatabase(detail)} views={detail.views} env={env} locked={false} viewKey="test-view" layout={({ content }) => content} />,
     { wrapper },
   )
-  expect(screen.getByRole('button', { name: 'Name: Count all 3' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Name: Count all 3' })).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: 'Calculate Cost' }))
   await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Sum' }))
