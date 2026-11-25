@@ -397,6 +397,7 @@ async fn view_queries(fixture: &Fixture, main: &str) {
     let detail = fixture.database(main).await;
     let id = |name| id_of(property(&detail, name)).to_owned();
     let (n0, n1, s0, done, d0) = (id("N0"), id("N1"), id("S0"), id("Done"), id("D0"));
+    let (f0, f1, f2, total) = (id("F0"), id("F1"), id("F2"), id("Total"));
     drop(detail);
     let filter = json!({"op": "and", "children": [
         {"property_id": n0, "operator": ">=", "value": 100},
@@ -426,6 +427,20 @@ async fn view_queries(fixture: &Fixture, main: &str) {
         json!({"filter": filter, "calculations": {&n0: "sum"}}),
     )
     .await;
+    let computed = view(
+        "Bench formulas",
+        "table",
+        json!({
+            "filter": {"op": "and", "children": [
+                {"property_id": f0, "operator": ">=", "value": 20000},
+                {"property_id": total, "operator": ">", "value": 500},
+            ]},
+            "sorts": [{"property_id": f1, "direction": "asc"},
+                      {"property_id": f2, "direction": "desc"}],
+            "calculations": {&f2: "sum"},
+        }),
+    )
+    .await;
     let calendar = view(
         "Bench calendar",
         "calendar",
@@ -445,6 +460,11 @@ async fn view_queries(fixture: &Fixture, main: &str) {
         (
             "sum footer",
             json!({"view_id": footer, "tz": tz, "limit": 50}),
+            false,
+        ),
+        (
+            "2 formula sorts + formula and rollup filters + formula sum",
+            json!({"view_id": computed, "tz": tz, "limit": 50}),
             false,
         ),
         (
@@ -662,6 +682,34 @@ async fn full_load_engine_at_scale() {
         "cell keys job: {keyed} values in {batches} transactions, {seconds:.1} s ({:.0} values/s), slowest {slowest:.0} ms",
         keyed as f64 / seconds
     );
+    // The formulas and rollups were created before their rows: the job's full pass.
+    let started = Instant::now();
+    let run = repository
+        .run_computed_values_job(&json!({}))
+        .await
+        .unwrap();
+    let seconds = started.elapsed().as_secs_f64();
+    let formula = id_of(property(&fixture.database(&s.main).await, "F2")).to_owned();
+    assert!(
+        repository
+            .computed_usable(database, formula.parse().unwrap())
+            .await
+            .unwrap(),
+        "the formulas are stored"
+    );
+    // The monitor warns at 2 s: no job transaction may hold a write lock that long.
+    assert!(
+        run.slowest_ms < 2000.0,
+        "slowest job transaction {} ms",
+        run.slowest_ms
+    );
+    println!(
+        "computed values job: {} values in {} transactions, {seconds:.1} s ({:.0} values/s), slowest {:.0} ms",
+        run.stored,
+        run.transactions,
+        run.stored as f64 / seconds,
+        run.slowest_ms
+    );
     view_queries(&fixture, &s.main).await;
 
     let started = Instant::now();
@@ -736,4 +784,58 @@ async fn full_load_engine_at_scale() {
         .await;
     assert!(status.is_success(), "{status} {body}");
     timed("link a row to 3 target rows", started);
+
+    let n0 = id_of(property(&fixture.database(&s.main).await, "N0")).to_owned();
+    let mut times = Vec::new();
+    for value in 0..RUNS {
+        let started = Instant::now();
+        fixture
+            .ok(
+                "PATCH",
+                &format!("databases/{}/rows/{middle}/values", s.main),
+                Some(json!({ &n0: value })),
+            )
+            .await;
+        times.push(started.elapsed().as_secs_f64() * 1000.0);
+    }
+    println!(
+        "edit a number of a row (stores its 7 formulas and rollups): {}",
+        stats(times)
+    );
+    let amount = id_of(property(&fixture.database(&s.target).await, "Amount")).to_owned();
+    let mut times = Vec::new();
+    let mut drains = Vec::new();
+    for value in 0..RUNS {
+        let started = Instant::now();
+        fixture
+            .ok(
+                "PATCH",
+                &format!("databases/{}/rows/{}/values", s.target, s.target_rows[0]),
+                Some(json!({ &amount: value })),
+            )
+            .await;
+        times.push(started.elapsed().as_secs_f64() * 1000.0);
+        let marked = fixture
+            .count(
+                "SELECT COUNT(*) FROM page_computed_dirty d JOIN page_computed_properties p \
+                 ON p.property_id = d.property_id WHERE p.database_id = $1",
+                &s.main,
+            )
+            .await;
+        let started = Instant::now();
+        let run = repository
+            .run_computed_values_job(&json!({"drain": true}))
+            .await
+            .unwrap();
+        drains.push(started.elapsed().as_secs_f64() * 1000.0);
+        assert_eq!(
+            run.cleared as i64, marked,
+            "the job recomputes every marked row"
+        );
+    }
+    println!(
+        "edit the amount of a target row (marks the rows that link to it): {}; then the job: {}",
+        stats(times),
+        stats(drains)
+    );
 }

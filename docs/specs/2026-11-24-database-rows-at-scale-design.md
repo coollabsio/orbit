@@ -666,3 +666,111 @@ after `ANALYZE`):
   that the floating-point sum is the memory engine's. An exact SQL sum would need a decision on rounding.
 - **NUL in a text value (step 7 defect):** `cells.rs` stores the text in `text_key`, and Postgres refuses a NUL in a
   text column. Writing such a value fails on Postgres. The random tests leave NUL out of text values on Postgres.
+
+### 9.10 Step 8 result (2026-11-25)
+
+Built as 5.2, with the changes below. Migration `20261125171823_computed_values`. `databases/computed_deps.rs`
+holds the pure rules: what a stored value depends on, and what is never stored. `databases/computed_store.rs` is the
+only writer of the new tables (checked by `cells::tests::only_cells_writes_values`). The job
+`docs.computed_values` runs at startup, then hourly, and after each write that marks rows.
+
+**Where it differs from 5.2.**
+
+- **Own tables, not `computed = 1`.** `page_computed_values` has the keys of `page_property_values`, plus
+  `text_json` (the string a text rule reads) and `epoch`. `page_computed_items` holds the items of a list value.
+  `page_computed_properties` holds one row per stored property: its fingerprint, its epoch and `ready`.
+  `page_computed_sources` lists the relations whose links feed a stored value, and on which side.
+- **Triggers mark dirty rows, not app code.** Triggers on `page_property_values`, `pages`, `database_templates`
+  and `page_relations` write `page_computed_dirty` in the same transaction as the write. Every write path is
+  covered, including imports, restores and duplicates. Each mark bumps a `generation`. The job clears a mark, and
+  writes its value, only when the generation is the one it read.
+- **A config change does not bump the epoch in its transaction.** A read computes the fingerprint of each
+  formula and rollup from the current config and compares it with the stored one. A mismatch makes the values
+  unusable at once. The job then sets the epoch to `max(old + 1, now)` and `ready = 0`, and its full pass writes
+  every row again.
+- **Own-row formulas are written in the write's transaction** (create, values, move, button), as 5.2 says.
+  Rollups and formulas that read related rows are written by the job from the marks.
+- **The planner** reads a usable stored property as a plain kind: a number as Number, a checkbox as Checkbox, a
+  text or a list of texts as Text, a date as Date. `count_values` and `count_unique` of a list read
+  `page_computed_items`.
+
+**Events that mark or rewrite stored values.**
+
+| Event | Effect |
+|---|---|
+| Row created, value set or cleared, title changed, row moved, button pressed | The row's own formulas are written in the same transaction |
+| Row becomes a template, or a template becomes a row | The row is marked |
+| Row trashed | The rows that link to it are marked |
+| Row restored | The rows that link to it are marked, and its database goes back to the full pass |
+| Link added, removed or reordered | The row on the property's side is marked |
+| Value, title, trash, restore of a related row, or a new related row | The rows that link to it are marked |
+| A change on the other side of a two-way relation | The rows on the synced side are marked |
+| Expression, option rename, type change, property delete, rollup function, rolled-up property config | The fingerprint changes: the full pass |
+| Any property change next to a formula that fails to compile | Its fingerprint follows the whole schema: the full pass |
+
+**Never stored** (the planner keeps these terms on the memory engine):
+
+- A formula that reads `now()` or `today()`.
+- A formula that calls a date function, reads a date, created time or last edited time, or gives a date. Its
+  value depends on the time zone.
+- A formula that reads people (person, created by, last edited by), or whose result is a person or a page.
+- A rollup over people, a relation, a formula, a rollup or last edited time.
+- A relation, rollup or formula whose relation target is not in a teamspace. A stored value would show rows that
+  the reader cannot read.
+- A value that timed out. Its mark stays, so the job tries again.
+
+**Cost of a page (8a).** `relations::fill` read every link of the property when a call covered more than one row.
+So a page of 50 rows read all 50,000 links. It now reads the links of the page's rows (up to 2,000 rows, in
+batches of 500). The relation fill went from 320 to 364 ms down to 0.6 to 1.0 ms. The first page went from 729 to
+348 ms (SQLite, release, median of 5).
+
+**Tests** (all pass on SQLite and Postgres):
+
+- `computed_deps` unit tests:
+  - `volatile_and_time_zone_formulas_are_not_stored`
+  - `reader_dependent_formulas_and_rollups_are_not_stored`
+  - `a_formula_depends_on_what_it_reads_and_nothing_else`
+  - `a_rollup_depends_on_its_relation_and_rolled_up_property`
+  - `a_synced_relation_reads_its_links_from_the_other_side`
+  - `a_failed_formula_follows_every_property`
+- `sql_query::cases` stores the fixture's formulas and rollups. Filter: 4 cases stay in memory (relations).
+  Sort: 2 (titles). Calculate: 3 (relations 2, files unique 1).
+- `database_computed_values.rs`. After each write, `assert_stored` compares every stored value with a fresh
+  compute in UTC, Europe/Budapest and Pacific/Kiritimati.
+  - `stored_formulas_follow_every_write_of_their_row`
+  - `volatile_and_reader_dependent_formulas_are_never_stored`
+  - `a_formula_sort_and_a_rollup_filter_give_the_same_pages_on_both_engines` (HTTP, pages of 7)
+  - `rollups_and_relation_formulas_follow_their_related_rows`
+  - `a_rollup_over_a_private_database_is_never_stored`
+
+**Benchmark** (`database_scale_bench.rs`, 50,000 rows, release, median of 5; SQLite load average 4 to 11,
+Postgres 1 to 5; SQLite runs after the trigger fix below). The responses of the two engines are equal.
+
+| Step | SQLite | Postgres |
+|---|---|---|
+| Job full pass: 350,000 values in 252 transactions | 16.4 s (21,288 values/s) | 27.5 s (12,737 values/s) |
+| Slowest job transaction | 317 ms | 542 ms |
+| View: 2 formula sorts, formula and rollup filters, formula sum (37,319 rows), SQL | 428 ms | 293 ms |
+| The same view on memory | 4,845 ms | 2,035 ms |
+| First page, 2 sorts + 3 filters (18,735 rows), SQL | 346 ms | 151 ms |
+| Edit a number of a row (writes its 7 formulas and rollups) | 2 ms | 7 ms |
+| Edit the rolled-up number of a target row (marks the rows that link to it) | under 1 ms | 3 ms |
+| Then the job's drain | 2 ms | 6 ms |
+| Delete a text property (50,000 values) | 657 ms (462 ms before step 8) | 1,066 ms |
+
+No job transaction reaches the 2 s of the `slow write transaction` warning (the bench asserts it).
+
+**Finding.** The first run of the bench took 192 s on SQLite to delete a text property. Each deleted value fires
+the mark trigger. In its own order, the SQLite planner scanned every link of the relation for each mark, because no
+index of `page_relations` leads with `page_id`. The trigger now reads the sources first (`CROSS JOIN`) and names
+the index for the other side. A mark is one index search per source again.
+
+**Not done.**
+
+- The values of a property that is no longer stored stay in the tables. Nothing reads them, and no job removes
+  them.
+- An import or a duplicate writes no stored values in its transaction. The job writes them from the marks.
+- On Postgres, a read checks the stored values and then queries the page in two READ COMMITTED statements. A job
+  commit in between can change the values between the two.
+- `computed::fill` still computes the formulas and rollups of each returned page. Reading the stored values there
+  is the next step for the page cost.
