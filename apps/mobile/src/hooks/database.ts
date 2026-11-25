@@ -1,14 +1,32 @@
-/** The database queries and writes, as on the web (`features/docs/database/api.ts`): optimistic, rolled back on error. */
+/**
+ * The database queries and writes, as on the web (`features/docs/database/api.ts`, `rowsApi.ts`): the detail, the
+ * pages of rows of each view, and writes that patch both at once and roll back on error.
+ */
 import { isPaymentRequired } from '@orbit/api/problem'
 import type { CreateDatabaseRowBody, DatabaseDetail, DatabaseRelatedPage, DatabaseRow } from '@orbit/api/generated/types.gen'
 import { databaseErrorMessage } from '@orbit/database/errors'
-import type { SelectOption, ViewConfig, ViewContext } from '@orbit/database/types'
-import { parseDatabase, patchValues } from '@orbit/database/values'
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { loadedRows, type RowPages, type RowsRequest } from '@orbit/database/pages'
+import type { Property, Row, SelectOption, ViewConfig, ViewContext } from '@orbit/database/types'
+import { parseDatabase, parseRow, patchValues } from '@orbit/database/values'
+import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { billingKey, workspaceBilling } from '../data/billing'
 import * as api from '../data/database-api'
+import {
+  changeRows,
+  createdOptions,
+  fetchPage,
+  firstPageKey,
+  isInvalidCursor,
+  placeChangedRow,
+  rememberCreatedRow,
+  rowPagesOptions,
+  rowQueries,
+  rowsContext,
+  withRelatedPages,
+  type RowsContext,
+} from '../data/database-rows'
 import { page } from '../data/orbit'
 import { keys } from '../data/keys'
 import { useOrbit } from '../orbit-context'
@@ -57,11 +75,56 @@ export function useRememberRelatedPages() {
   const { workspaceId } = useOrbit()
   const queryClient = useQueryClient()
   return (rowId: string, pages: Readonly<Record<string, DatabaseRelatedPage>>) =>
-    queryClient.setQueriesData<DatabaseDetail>({ queryKey: ['database', workspaceId] }, (detail) =>
-      detail?.database && Array.isArray(detail.rows) && detail.rows.some((row) => row.id === rowId)
-        ? { ...detail, related_pages: { ...detail.related_pages, ...pages } }
-        : detail,
-    )
+    queryClient.setQueriesData<DatabaseDetail | RowPages>({ queryKey: ['database', workspaceId] }, (data) => {
+      if (data && 'pages' in data) return withRelatedPages(data, rowId, pages)
+      return data?.database && Array.isArray(data.rows) && data.rows.some((row) => row.id === rowId) ? { ...data, related_pages: { ...data.related_pages, ...pages } } : data
+    })
+}
+
+/**
+ * The pages of one query of `POST …/query` and their rows parsed for the view; `null` waits. A `400 invalid_cursor`
+ * (the server changed engines between two pages) starts the list again from the top.
+ */
+export function useRowPages(databaseId: string, request: RowsRequest | null, properties: readonly Property[], options: { keepPrevious?: boolean } = {}) {
+  const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
+  const pagesOptions = rowPagesOptions(client, workspaceId, databaseId, request)
+  const query = useInfiniteQuery({ ...pagesOptions, ...(options.keepPrevious ? { placeholderData: keepPreviousData } : {}) })
+  const failed = isInvalidCursor(query.error)
+  const keyText = JSON.stringify(pagesOptions.queryKey)
+  useEffect(() => {
+    if (failed) void queryClient.resetQueries({ queryKey: JSON.parse(keyText) as QueryKey, exact: true })
+  }, [failed, queryClient, keyText])
+  const data = query.data as RowPages | undefined
+  const rows = useMemo(() => loadedRows(data).map((row) => parseRow(row, properties)), [data, properties])
+  return { query, data, rows }
+}
+
+/** Loads the next page unless one is on its way or none is left (`onEndReached`, "Show more"). */
+export function loadNext(query: ReturnType<typeof useRowPages>['query']): void {
+  if (query.hasNextPage && !query.isFetching) void query.fetchNextPage()
+}
+
+/** The rows created on this device, parsed: the view that made one pins it where it was added. */
+export function useCreatedRows(databaseId: string, properties: readonly Property[]): Row[] {
+  const { workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
+  const { data } = useQuery(createdOptions(queryClient, workspaceId, databaseId))
+  return useMemo(() => loadedRows(data).map((row) => parseRow(row, properties)), [data, properties])
+}
+
+/**
+ * The first page of a one-row query: the footer's calculations, the board's column and lane counts, over every row
+ * that matches. The last answer stays while a new one loads.
+ */
+export function useFirstPage(databaseId: string, request: RowsRequest | null) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({
+    queryKey: firstPageKey(workspaceId, databaseId, request),
+    enabled: request !== null,
+    queryFn: ({ signal }) => fetchPage(client, workspaceId, databaseId, request!, null, signal),
+    placeholderData: keepPreviousData,
+  })
 }
 
 /** A read-only workspace (Orbit Cloud billing) refuses every write; the billing line already says so. */
@@ -81,32 +144,54 @@ export function useWorkspaceReadOnly(): boolean {
 interface WriteSpec<Vars, Result> {
   request: (vars: Vars) => Promise<Result>
   optimistic?: (detail: DatabaseDetail, vars: Vars) => DatabaseDetail
+  /** The change shown at once in every loaded page of the database's rows (each query with its request). */
+  rows?: (data: RowPages, request: RowsRequest, vars: Vars, context: RowsContext) => RowPages
   reconcile?: (detail: DatabaseDetail, result: Result, vars: Vars) => DatabaseDetail
+  /** Puts the server's answer into the loaded pages of rows. */
+  reconcileRows?: (data: RowPages, request: RowsRequest, result: Result, vars: Vars, context: RowsContext) => RowPages
+  /** Refetch after success (positions renumbered or values converted on the server); the loaded pages refetch too. */
   refetch?: boolean
   error: string
 }
+
+type Snapshot = { detail: DatabaseDetail | undefined; rows: [QueryKey, RowPages][] }
 
 export function useDatabaseWrite<Vars, Result>(databaseId: string, linkId: string, notify: Notify, spec: WriteSpec<Vars, Result>) {
   const { workspaceId } = useOrbit()
   const queryClient = useQueryClient()
   const key = keys.database(workspaceId, databaseId, linkId)
-  return useMutation<Result, Error, Vars, { detail: DatabaseDetail | undefined }>({
+  // The detail, its linked views and every query of its rows.
+  const prefix = keys.database(workspaceId, databaseId)
+  const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
+  return useMutation<Result, Error, Vars, Snapshot>({
     mutationFn: spec.request,
     onMutate: async (vars) => {
-      await queryClient.cancelQueries({ queryKey: key })
+      await queryClient.cancelQueries({ queryKey: prefix })
       const detail = queryClient.getQueryData<DatabaseDetail>(key)
+      const rows = rowQueries(queryClient, workspaceId, databaseId).map(([rowsKey, data]) => [rowsKey, data] as [QueryKey, RowPages])
       if (detail && spec.optimistic) queryClient.setQueryData<DatabaseDetail>(key, spec.optimistic(detail, vars))
-      return { detail }
+      const change = spec.rows
+      if (change) {
+        const context = rowsContext(queryClient, workspaceId, databaseId, timeZone)
+        changeRows(queryClient, workspaceId, databaseId, (data, request) => change(data, request, vars, context))
+      }
+      return { detail, rows }
     },
     onError: (error, _vars, snapshot) => {
       if (snapshot?.detail && spec.optimistic) queryClient.setQueryData(key, snapshot.detail)
-      void queryClient.invalidateQueries({ queryKey: key })
+      if (spec.rows) for (const [rowsKey, data] of snapshot?.rows ?? []) queryClient.setQueryData(rowsKey, data)
+      void queryClient.invalidateQueries({ queryKey: prefix })
       if (!isPaymentRequired(error)) notify(databaseErrorMessage(error, spec.error))
     },
     onSuccess: (result, vars) => {
       const detail = queryClient.getQueryData<DatabaseDetail>(key)
       if (detail && spec.reconcile) queryClient.setQueryData<DatabaseDetail>(key, spec.reconcile(detail, result, vars))
-      if (spec.refetch) void queryClient.invalidateQueries({ queryKey: key })
+      const change = spec.reconcileRows
+      if (change) {
+        const context = rowsContext(queryClient, workspaceId, databaseId, timeZone)
+        changeRows(queryClient, workspaceId, databaseId, (data, request) => change(data, request, result, vars, context))
+      }
+      if (spec.refetch) void queryClient.invalidateQueries({ queryKey: prefix })
     },
   })
 }
@@ -120,15 +205,24 @@ export function useUpdateValues(databaseId: string, notify: Notify, linkId = '')
   return useDatabaseWrite<{ rowId: string; values: Record<string, unknown> }, DatabaseRow>(databaseId, linkId, notify, {
     request: ({ rowId, values }) => api.saveValues(client, workspaceId, databaseId, rowId, values),
     optimistic: (detail, { rowId, values }) => withRow(detail, rowId, (row) => ({ ...row, values: patchValues(row.values, values) })),
+    rows: (data, request, { rowId, values }, context) => placeChangedRow(data, request, rowId, (row) => ({ ...row, values: patchValues(row.values, values) }), context),
     reconcile: (detail, row) => withRow(detail, row.id, () => row),
+    // A write's row has no gallery preview (only reads of a gallery send one): the cached one stays.
+    reconcileRows: (data, request, row, _vars, context) => placeChangedRow(data, request, row.id, (cached) => ({ ...row, position: cached.position, preview: cached.preview }), context),
     error: 'Could not save the value.',
   })
 }
 
+/** A new row: the view that made it pins it where it was added (`useCreatedRows`), until the view changes. */
 export function useCreateRow(databaseId: string, notify: Notify, linkId = '') {
   const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
   return useDatabaseWrite<CreateDatabaseRowBody, DatabaseRow>(databaseId, linkId, notify, {
-    request: (body) => api.addRow(client, workspaceId, databaseId, body),
+    request: async (body) => {
+      const row = await api.addRow(client, workspaceId, databaseId, body)
+      rememberCreatedRow(queryClient, workspaceId, databaseId, row)
+      return row
+    },
     reconcile: (detail, row) => ({
       ...detail,
       database: { ...detail.database, row_count: detail.database.row_count + 1 },

@@ -71,6 +71,7 @@ export function PropertyList({ databaseId, rowId, notify }: { databaseId: string
             row={row}
             onCommit={commit(edited)}
             onOptions={canEditSchema ? onOptions(edited) : undefined}
+            relatedPages={ctx.relatedPages}
             onDone={() => setVisible(false)}
           />
         ) : null}

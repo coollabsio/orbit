@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
+import { groupRows } from '@orbit/database/board'
 import { ctx, database, property } from '@orbit/database/testing'
 import { filledProperties } from '@orbit/database/values'
 import { repairConfig } from '@orbit/database/view'
 
-import { advancedFilterLabel, listProperties, parseTime, pickView, summaryLines } from './database'
+import { advancedFilterLabel, listProperties, moveTargets, parseTime, pickView, summaryLines } from './database'
 
 const view = database.views[0]!
 
@@ -53,7 +54,7 @@ test('times are HH:MM on a 24 hour clock', () => {
   expect(parseTime('9')).toBe(null)
 })
 
-test('the summary lists the calculations of visible columns in column order', () => {
+test('the summary formats the server results of visible columns in column order, and waits for a missing one', () => {
   const view = database.views[0]
   const config = repairConfig(
     {
@@ -65,12 +66,27 @@ test('the summary lists the calculations of visible columns in column order', ()
     },
     database.properties,
   )
-  expect(summaryLines(database.properties, config, database.rows, ctx)).toEqual([
+  expect(summaryLines(database.properties, config, { 'p-num': { raw: 7.5 }, 'p-text': { raw: 1 } }, ctx)).toEqual([
     { id: 'p-num', text: 'Score · Sum 7.5' },
-    { id: 'p-title', text: 'Name · Count 4' },
+    { id: 'p-title', text: 'Name · Count …' },
   ])
 })
 
 test('a filter with groups is named by its rule count', () => {
   expect([advancedFilterLabel(1), advancedFilterLabel(3)]).toEqual(['Advanced filter (1 rule)', 'Advanced filter (3 rules)'])
+})
+
+test('a card moves to the counted columns in board order, then to the empty ones the board leaves out, never a hidden one', () => {
+  const kind = property('p-sel')
+  if (kind.type !== 'select') throw new Error('p-sel is a select')
+  const all = groupRows([], kind, { group_order: [], hidden_groups: [] })
+  const counted = [
+    { key: 'o-b', hidden: false },
+    { key: 'o-a', hidden: true },
+  ]
+  expect(moveTargets(counted, all).map((group) => [group.id, group.option?.name ?? null])).toEqual([
+    ['o-b', 'Alpha'],
+    [null, null],
+    ['o-c', 'Mid'],
+  ])
 })

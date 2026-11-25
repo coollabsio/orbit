@@ -1,9 +1,10 @@
 /** The Docs writes, favorites, trash and comments, over `data/docs-api.ts`. The tree lists are in `src/queries.ts`. */
-import type { DatabaseDetail, PageFavorite, PageKind } from '@orbit/api/generated/types.gen'
+import type { PageFavorite, PageKind } from '@orbit/api/generated/types.gen'
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
 import type { UploadFile } from '../data/account-api'
+import { patchCachedRow } from '../data/database-rows'
 import { type MoveDestination, moveRequest, paragraphBlocks, spaceRequest } from '../data/docs'
 import * as docs from '../data/docs-api'
 import { keys } from '../data/keys'
@@ -19,10 +20,7 @@ import { useMentionPeople, useProjects } from '../queries'
 function reconcile(queryClient: QueryClient, workspaceId: string, page: Page) {
   queryClient.setQueryData(keys.page(workspaceId, page.id), page)
   if (page.database_id) {
-    // the prefix holds the database's own views and each linked view
-    queryClient.setQueriesData<DatabaseDetail>({ queryKey: keys.database(workspaceId, page.database_id) }, (detail) =>
-      detail && { ...detail, rows: detail.rows.map((row) => (row.id === page.id ? { ...row, title: page.title, icon: page.icon, version: page.version } : row)) },
-    )
+    patchCachedRow(queryClient, workspaceId, page.database_id, page.id, { title: page.title, icon: page.icon, version: page.version })
     return
   }
   const summary: PageSummary = {
