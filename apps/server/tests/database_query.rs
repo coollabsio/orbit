@@ -1104,3 +1104,109 @@ async fn a_text_sort_whose_keys_were_cut_stays_on_the_memory_engine() {
          cursor, so it still pages once the keys are not ready"
     );
 }
+
+/// The response of each body on the SQL engine and on the memory engine, without the cursor
+/// (its hash names the engine): asserts that the two cursors differ, so both engines ran.
+async fn on_both_engines(fixture: &Fixture, db: &str, bodies: &[Value]) -> Vec<(Value, Value)> {
+    let mut sql = Vec::new();
+    for body in bodies {
+        sql.push(page(fixture, db, body.clone()).await);
+    }
+    set_keys_ready(fixture, db, false).await;
+    let mut pairs = Vec::new();
+    for (body, mut sql) in bodies.iter().zip(sql) {
+        let mut memory = page(fixture, db, body.clone()).await;
+        assert_ne!(
+            sql["next_cursor"], memory["next_cursor"],
+            "{body}: each engine hashes its cursor"
+        );
+        sql["next_cursor"] = Value::Null;
+        memory["next_cursor"] = Value::Null;
+        pairs.push((sql, memory));
+    }
+    set_keys_ready(fixture, db, true).await;
+    pairs
+}
+
+#[tokio::test]
+async fn the_sql_and_memory_engines_return_the_same_counts_footers_and_bounds() {
+    let fixture = Fixture::new().await;
+    let (db, _) = planned(&fixture).await;
+    let database = fixture.database(&db).await;
+    let property = |name| id_of(database_fixture::property(&database, name)).to_owned();
+    let (score, tag, note, due, done) = (
+        property("Score"),
+        property("Tag"),
+        property("Note"),
+        property("Due"),
+        property("Done"),
+    );
+    let filter = json!({"op": "and", "children": [
+        {"property_id": score, "operator": ">=", "value": 2}]});
+    let calculations = json!({&score: "sum", &due: "earliest_date", &tag: "count_unique",
+                              &note: "count_values", &done: "percent_checked"});
+    let board = id_of(
+        &fixture
+            .add_view(
+                &db,
+                "Board",
+                "board",
+                Some(
+                    json!({"group_by": tag, "sub_group_by": done, "filter": filter,
+                            "calculations": calculations}),
+                ),
+            )
+            .await,
+    )
+    .to_owned();
+    let timeline = id_of(
+        &fixture
+            .add_view(
+                &db,
+                "Timeline",
+                "timeline",
+                Some(json!({"start_property_id": due, "filter": filter,
+                            "calculations": {&due: "date_range"}})),
+            )
+            .await,
+    )
+    .to_owned();
+    let tz = "Europe/Budapest";
+    let bodies = [
+        json!({"view_id": board, "tz": tz, "limit": 1}),
+        json!({"view_id": board, "tz": tz, "limit": 1, "group": {"key": Value::Null, "lane": "true"}}),
+        json!({"view_id": timeline, "tz": tz, "limit": 1,
+               "range": {"from": "2026-10-25", "to": "2026-10-26"}}),
+    ];
+    let pairs = on_both_engines(&fixture, &db, &bodies).await;
+    for (body, (sql, memory)) in bodies.iter().zip(&pairs) {
+        assert_eq!(sql, memory, "{body}");
+    }
+    let (board, column, timeline) = (&pairs[0].0, &pairs[1].0, &pairs[2].0);
+    assert_eq!(
+        board["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|group| group["count"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [3, 3, 2],
+        "No Tag (C, G, I), High (A, D, E), Low (B, H; F is filtered out)"
+    );
+    assert_eq!(board["calculations"][&score]["raw"], 45.0);
+    assert_eq!(board["calculations"][&tag]["raw"], 2.0);
+    assert_eq!(
+        (names(&column["rows"]), column["total"].clone()),
+        (vec!["G"], json!(2)),
+        "No Tag and done: G and I"
+    );
+    assert_eq!(
+        (names(&timeline["rows"]), timeline["total"].clone()),
+        (vec!["A"], json!(5)),
+        "A, B, E and G are on Oct 25 in Budapest, D on Oct 26"
+    );
+    assert_eq!(
+        timeline["bounds"],
+        json!({"start": "2026-10-25", "end": "2026-11-01"})
+    );
+}

@@ -24,7 +24,7 @@ pub(super) const fn groupable(kind: &PropertyKind) -> bool {
 }
 
 /// A property whose groups can be a board's lanes: a column property or a checkbox.
-const fn laneable(kind: &PropertyKind) -> bool {
+pub(super) const fn laneable(kind: &PropertyKind) -> bool {
     groupable(kind) || matches!(kind, PropertyKind::Checkbox)
 }
 
@@ -82,18 +82,18 @@ pub(super) fn group_ids(row: &DatabaseRow, property: &Property) -> Vec<Option<St
     }
 }
 
-/// The groups of `property` in order (`groupsOf` of `board.ts`): `order` first, then the rest.
-/// A select or multi-select follows its option order, with "No <property>" first; a status has
-/// no such group. A person lists the people the rows name by name (`members`; unknown users
-/// last), then "No <property>". A checkbox is unchecked, then checked.
-fn groups_of(
-    rows: &[DatabaseRow],
+/// The groups of `property` in order (`groupsOf` of `board.ts`), each with whether it is
+/// hidden: `order` first, then the rest. A select or multi-select follows its option order, with
+/// "No <property>" first; a status has no such group. A person lists `people` (the people the
+/// rows name) by name (`members`; unknown users last), then "No <property>". A checkbox is
+/// unchecked, then checked.
+pub(super) fn ordered_groups(
     property: &Property,
+    people: impl IntoIterator<Item = String>,
     order: &[Option<String>],
     hidden: &[Option<String>],
-    hide_empty: bool,
     members: &HashMap<Id, String>,
-) -> Vec<BoardGroup> {
+) -> Vec<(Option<String>, bool)> {
     let person = property.kind == PropertyKind::Person;
     let options = || {
         property
@@ -106,10 +106,8 @@ fn groups_of(
         PropertyKind::Checkbox => vec![Some("false".to_owned()), Some("true".to_owned())],
         PropertyKind::Person => {
             let mut seen = HashSet::new();
-            let mut people: Vec<String> = rows
-                .iter()
-                .flat_map(|row| group_ids(row, property))
-                .flatten()
+            let mut people: Vec<String> = people
+                .into_iter()
                 .filter(|id| seen.insert(id.clone()))
                 .collect();
             let name = |id: &str| id.parse::<Id>().ok().and_then(|id| members.get(&id));
@@ -130,15 +128,33 @@ fn groups_of(
         _ => [None].into_iter().chain(options()).collect(),
     };
     let mut seen = HashSet::new();
-    let mut groups: Vec<BoardGroup> = order
+    order
         .iter()
         .filter(|id| rest.contains(id) || (person && id.is_some()))
         .chain(&rest)
         .filter(|id| seen.insert(*id))
-        .map(|id| BoardGroup {
-            key: id.clone(),
+        .map(|id| (id.clone(), hidden.contains(id)))
+        .collect()
+}
+
+fn groups_of(
+    rows: &[DatabaseRow],
+    property: &Property,
+    order: &[Option<String>],
+    hidden: &[Option<String>],
+    hide_empty: bool,
+    members: &HashMap<Id, String>,
+) -> Vec<BoardGroup> {
+    let people = rows
+        .iter()
+        .flat_map(|row| group_ids(row, property))
+        .flatten();
+    let mut groups: Vec<BoardGroup> = ordered_groups(property, people, order, hidden, members)
+        .into_iter()
+        .map(|(key, hidden)| BoardGroup {
+            key,
             rows: Vec::new(),
-            hidden: hidden.contains(id),
+            hidden,
         })
         .collect();
     let at: HashMap<Option<String>, usize> = groups

@@ -6,12 +6,21 @@ use orbit_platform::{Backend, Id, Row, SqlBuilder};
 use serde::{Deserialize, Serialize};
 use sqlx::{Any, Transaction};
 
+use std::collections::HashMap;
+
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+
+use super::calculate::{CalculationResult, counted, date_result, numeric_result};
 use super::cells::DIGITS;
 use super::planner::{
-    Cond, DateOf, DateOp, Fact, Facts, KeyType, LOSSY_TEXT_CHARS, NumberOp, SortKey, SqlPlan,
-    TextOf, TextOp,
+    CalcTerm, Cond, DateKey, DateOf, DateOp, Distinct, Fact, Facts, GroupKey, KeyType,
+    LOSSY_TEXT_CHARS, NumberOp, Shifts, SortKey, SqlBoard, SqlBounds, SqlCalc, SqlPlan, TextOf,
+    TextOp,
 };
-use super::{DatabaseError, NOT_TEMPLATE};
+use super::query::Point;
+use super::window::DaySpan;
+use super::{Calculation, DatabaseError, NOT_TEMPLATE};
 
 /// A sort key value as the SQL engine reads and binds it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -81,9 +90,14 @@ pub(super) async fn sql_page(
     after: Option<&SqlKey>,
     limit: usize,
 ) -> Result<SqlPage, DatabaseError> {
-    let sql = Sql { backend, plan };
+    let sql = Sql {
+        backend,
+        workspace_id,
+        database_id,
+        plan,
+    };
     let mut count = SqlBuilder::new("SELECT CAST(COUNT(*) AS BIGINT) ");
-    sql.matching_rows(&mut count, workspace_id, database_id, plan.filter_joins);
+    sql.matching_rows(&mut count, plan.filter_joins, &[], &plan.filter);
     let total: i64 = count.build().fetch_one(&mut **tx).await?.get(0);
 
     let mut query = SqlBuilder::new("SELECT q.id AS id, q.position AS position");
@@ -97,7 +111,7 @@ pub(super) async fn sql_page(
         query.push(format_args!(" AS k{at}"));
     }
     query.push(" ");
-    sql.matching_rows(&mut query, workspace_id, database_id, plan.joins.len());
+    sql.filtered(&mut query);
     query.push(") q");
     if let Some(after) = after {
         query.push(" WHERE ");
@@ -149,21 +163,71 @@ pub(super) async fn sql_page(
     })
 }
 
+/// Row counts of a board's groups: `None` is "No <property>".
+#[derive(Debug, Default)]
+pub(super) struct GroupCounts {
+    pub columns: HashMap<Option<String>, u64>,
+    /// The lanes, and the columns of each lane.
+    pub lanes: HashMap<Option<String>, u64>,
+    pub cells: HashMap<(Option<String>, Option<String>), u64>,
+}
+
+/// What the first page of a query returns besides its rows.
+#[derive(Debug, Default)]
+pub(super) struct SqlSummary {
+    pub groups: Option<GroupCounts>,
+    pub calculations: Vec<(Id, CalculationResult)>,
+    pub bounds: Option<DaySpan>,
+}
+
+/// The board counts, the footer calculations (over `total` rows) and the timeline bounds of
+/// `plan`.
+pub(super) async fn sql_summary(
+    tx: &mut Transaction<'_, Any>,
+    backend: Backend,
+    workspace_id: Id,
+    database_id: Id,
+    plan: &SqlPlan,
+    total: u64,
+    time_zone: &TimeZone,
+) -> Result<SqlSummary, DatabaseError> {
+    let sql = Sql {
+        backend,
+        workspace_id,
+        database_id,
+        plan,
+    };
+    let groups = match &plan.board {
+        Some(board) => Some(sql.group_counts(tx, board).await?),
+        None => None,
+    };
+    let mut calculations = Vec::new();
+    for calculation in &plan.calculations {
+        let result = sql.calculation(tx, calculation, total).await?;
+        calculations.push((calculation.property, result));
+    }
+    let bounds = match &plan.bounds {
+        Some(bounds) => sql.bounds(tx, bounds, time_zone).await?,
+        None => None,
+    };
+    Ok(SqlSummary {
+        groups,
+        calculations,
+        bounds,
+    })
+}
+
 struct Sql<'a> {
     backend: Backend,
+    workspace_id: Id,
+    database_id: Id,
     plan: &'a SqlPlan,
 }
 
 impl Sql<'_> {
-    /// `FROM pages` with the first `joins` value joins, and the rows of the database that pass
-    /// the filter.
-    fn matching_rows(
-        &self,
-        query: &mut SqlBuilder,
-        workspace_id: Id,
-        database_id: Id,
-        joins: usize,
-    ) {
+    /// `FROM pages` with the first `joins` value joins and an item join `g0, g1, …` for each
+    /// of `items`, and the rows of the database that pass `cond`.
+    fn matching_rows(&self, query: &mut SqlBuilder, joins: usize, items: &[Id], cond: &Cond) {
         query.push("FROM pages");
         for (at, property) in self.plan.joins.iter().take(joins).enumerate() {
             query.push(format_args!(
@@ -171,14 +235,25 @@ impl Sql<'_> {
             ));
             query.push_bind(property.to_string());
         }
+        for (at, property) in items.iter().enumerate() {
+            query.push(format_args!(
+                " LEFT JOIN page_property_items g{at} ON g{at}.page_id = pages.id AND g{at}.property_id = "
+            ));
+            query.push_bind(property.to_string());
+        }
         query.push(" WHERE pages.workspace_id = ");
-        query.push_bind(workspace_id.to_string());
+        query.push_bind(self.workspace_id.to_string());
         query.push(" AND pages.parent_id = ");
-        query.push_bind(database_id.to_string());
+        query.push_bind(self.database_id.to_string());
         query.push(format_args!(
             " AND pages.deleted_at IS NULL AND {NOT_TEMPLATE} AND "
         ));
-        self.cond(query, &self.plan.filter);
+        self.cond(query, cond);
+    }
+
+    /// [`Self::matching_rows`] of the filter with every value join.
+    fn filtered(&self, query: &mut SqlBuilder) {
+        self.matching_rows(query, self.plan.joins.len(), &[], &self.plan.filter);
     }
 
     fn cond(&self, query: &mut SqlBuilder, cond: &Cond) {
@@ -300,15 +375,16 @@ impl Sql<'_> {
             }
             Cond::Date { of, op, day } => match of {
                 DateOf::Page(column) => date_rule(query, column.name(), None, *op, day.time),
-                DateOf::Value(at) => {
+                DateOf::Value(at) | DateOf::ValueEnd(at) => {
                     if *op == DateOp::Present {
                         query.push(format_args!("v{at}.date_key IS NOT NULL"));
                         return;
                     }
-                    let (start, end) = (
-                        format!("v{at}.date_key"),
-                        format!("COALESCE(v{at}.date_end_key, v{at}.date_key)"),
-                    );
+                    let end = format!("COALESCE(v{at}.date_end_key, v{at}.date_key)");
+                    let start = match of {
+                        DateOf::ValueEnd(_) => end.clone(),
+                        _ => format!("v{at}.date_key"),
+                    };
                     query.push(format_args!("((v{at}.date_day = 1 AND "));
                     date_rule(query, &start, Some(&end), *op, day.day);
                     query.push(format_args!(") OR (v{at}.date_day = 0 AND "));
@@ -332,18 +408,22 @@ impl Sql<'_> {
                 query.push(fold("pages.title"));
             }
             TextOf::Value(at) => {
-                let safe = format!(
-                    "replace(replace(v{at}.value_json, '\\\\', '\\u005c'), '\\u0000', '\\ufffd')"
-                );
-                let raw = match self.backend {
-                    Backend::Sqlite => format!("json_extract({safe}, '$')"),
-                    Backend::Postgres => format!("({safe}::jsonb #>> '{{}}')"),
-                };
                 query.push(format_args!(
                     "(CASE WHEN v{at}.text_key IS NULL THEN '' ELSE {} END)",
-                    fold(&raw)
+                    fold(&self.stored_text(at))
                 ));
             }
+        }
+    }
+
+    /// The text of a stored text value: the JSON string in `value_json` (the key is cut); a
+    /// NUL, which neither database can hold in a text, reads as U+FFFD.
+    fn stored_text(&self, at: usize) -> String {
+        let safe =
+            format!("replace(replace(v{at}.value_json, '\\\\', '\\u005c'), '\\u0000', '\\ufffd')");
+        match self.backend {
+            Backend::Sqlite => format!("json_extract({safe}, '$')"),
+            Backend::Postgres => format!("({safe}::jsonb #>> '{{}}')"),
         }
     }
 
@@ -430,21 +510,8 @@ impl Sql<'_> {
                     None => query.push(" ELSE NULL END AS BIGINT)"),
                 };
             }
-            SortKey::Date { at, base, shifts } => {
-                query.push(format_args!(
-                    "CASE WHEN v{at}.date_day = 1 THEN v{at}.date_key + "
-                ));
-                if shifts.is_empty() {
-                    query.push_bind(*base);
-                } else {
-                    query.push("CASE");
-                    for (start, shift) in shifts.iter().rev() {
-                        query.push(format_args!(" WHEN v{at}.date_key >= "));
-                        query.push_bind(*start).push(" THEN ").push_bind(*shift);
-                    }
-                    query.push(" ELSE ").push_bind(*base).push(" END");
-                }
-                query.push(format_args!(" ELSE v{at}.date_key END"));
+            SortKey::Date { at, shifts } => {
+                local_ms(query, *at, &format!("v{at}.date_key"), shifts)
             }
             SortKey::Moment(column) => {
                 query.push(column.name());
@@ -541,10 +608,349 @@ impl Sql<'_> {
     }
 }
 
+impl Sql<'_> {
+    async fn group_counts(
+        &self,
+        tx: &mut Transaction<'_, Any>,
+        board: &SqlBoard,
+    ) -> Result<GroupCounts, DatabaseError> {
+        let mut counts = GroupCounts::default();
+        for (key, count) in self.count_by(tx, &[&board.columns]).await? {
+            counts.columns.insert(key[0].clone(), count);
+        }
+        if let Some(lanes) = &board.lanes {
+            for (key, count) in self.count_by(tx, &[lanes]).await? {
+                counts.lanes.insert(key[0].clone(), count);
+            }
+            for (mut key, count) in self.count_by(tx, &[&board.columns, lanes]).await? {
+                let lane = key.pop().flatten();
+                let column = key.pop().flatten();
+                counts.cells.insert((column, lane), count);
+            }
+        }
+        Ok(counts)
+    }
+
+    /// The filtered rows per group of each of `keys`; a row is in one group per item of a
+    /// multi-select or person value, else in one group.
+    async fn count_by(
+        &self,
+        tx: &mut Transaction<'_, Any>,
+        keys: &[&GroupKey],
+    ) -> Result<Vec<(Vec<Option<String>>, u64)>, DatabaseError> {
+        let columns: Vec<String> = (0..keys.len()).map(|at| format!("q.c{at}")).collect();
+        let columns = columns.join(", ");
+        let mut query = SqlBuilder::new(format!(
+            "SELECT {columns}, CAST(COUNT(*) AS BIGINT) AS n FROM (SELECT "
+        ));
+        let mut items = Vec::new();
+        for (at, key) in keys.iter().enumerate() {
+            if at > 0 {
+                query.push(", ");
+            }
+            match key {
+                GroupKey::Choice {
+                    at,
+                    default: Some(default),
+                } => {
+                    query.push(format_args!("COALESCE(v{at}.text_key, "));
+                    query.push_bind(default.clone()).push(")");
+                }
+                GroupKey::Choice { at, default: None } => {
+                    query.push(format_args!("v{at}.text_key"));
+                }
+                GroupKey::Items(property) => {
+                    query.push(format_args!("g{}.item", items.len()));
+                    items.push(*property);
+                }
+                GroupKey::Ticked(at) => {
+                    query.push(format_args!(
+                        "CASE WHEN v{at}.num_key IS NULL THEN 'false' ELSE 'true' END"
+                    ));
+                }
+            }
+            query.push(format_args!(" AS c{at}"));
+        }
+        query.push(" ");
+        self.matching_rows(&mut query, self.plan.joins.len(), &items, &self.plan.filter);
+        query.push(format_args!(") q GROUP BY {columns}"));
+        let rows = query.build().fetch_all(&mut **tx).await?;
+        rows.iter()
+            .map(|row| {
+                let key = (0..keys.len())
+                    .map(|at| row.try_get::<Option<String>, _>(at))
+                    .collect::<Result<_, _>>()?;
+                let count: i64 = row.try_get("n")?;
+                Ok((key, u64::try_from(count).unwrap_or_default()))
+            })
+            .collect()
+    }
+
+    async fn calculation(
+        &self,
+        tx: &mut Transaction<'_, Any>,
+        calculation: &SqlCalc,
+        total: u64,
+    ) -> Result<CalculationResult, DatabaseError> {
+        let function = calculation.function;
+        let rows = usize::try_from(total).unwrap_or(usize::MAX);
+        let count = match &calculation.term {
+            CalcTerm::Rows => rows,
+            CalcTerm::Count(cond) => {
+                let mut query = SqlBuilder::new("SELECT CAST(COUNT(*) AS BIGINT) ");
+                self.filtered(&mut query);
+                query.push(" AND ");
+                self.cond(&mut query, cond);
+                self.count(tx, query).await?
+            }
+            CalcTerm::Items(property) => {
+                let mut query = SqlBuilder::new(
+                    "SELECT CAST(COUNT(*) AS BIGINT) FROM page_property_items i \
+                     WHERE i.property_id = ",
+                );
+                query.push_bind(property.to_string());
+                query.push(" AND i.page_id IN (SELECT pages.id ");
+                self.filtered(&mut query);
+                query.push(")");
+                self.count(tx, query).await?
+            }
+            CalcTerm::Distinct(Distinct::Items(property)) => {
+                let mut query = SqlBuilder::new(
+                    "SELECT CAST(COUNT(DISTINCT i.item) AS BIGINT) FROM page_property_items i \
+                     WHERE i.property_id = ",
+                );
+                query.push_bind(property.to_string());
+                query.push(" AND i.page_id IN (SELECT pages.id ");
+                self.filtered(&mut query);
+                query.push(")");
+                self.count(tx, query).await?
+            }
+            CalcTerm::Distinct(Distinct::Nothing) | CalcTerm::Nothing => 0,
+            CalcTerm::Distinct(distinct) => {
+                let mut query =
+                    SqlBuilder::new("SELECT CAST(COUNT(*) AS BIGINT) FROM (SELECT DISTINCT ");
+                let present = match distinct {
+                    Distinct::Text(at) => {
+                        query.push(self.stored_text(*at));
+                        format!("v{at}.text_key IS NOT NULL")
+                    }
+                    Distinct::Key { at, column } => {
+                        let column = format!("v{at}.{}", column.name());
+                        query.push(&column);
+                        format!("{column} IS NOT NULL")
+                    }
+                    Distinct::Title => {
+                        query.push("pages.title");
+                        "pages.title <> ''".to_owned()
+                    }
+                    Distinct::Page(column) => {
+                        query.push(column.name());
+                        "1 = 1".to_owned()
+                    }
+                    Distinct::Status { at, default } => {
+                        query.push(format_args!("COALESCE(v{at}.text_key, "));
+                        query.push_bind(default.clone()).push(")");
+                        "1 = 1".to_owned()
+                    }
+                    Distinct::Date(at) => {
+                        query.push(format_args!(
+                            "v{at}.date_key, v{at}.date_end_key, v{at}.date_day"
+                        ));
+                        format!("v{at}.date_key IS NOT NULL")
+                    }
+                    Distinct::Items(_) | Distinct::Nothing => unreachable!("counted above"),
+                };
+                query.push(" ");
+                self.filtered(&mut query);
+                query.push(format_args!(" AND {present}) q"));
+                self.count(tx, query).await?
+            }
+            CalcTerm::Numbers(at) => {
+                let numbers = self.numbers(tx, *at, function).await?;
+                return Ok(numeric_result(function, numbers));
+            }
+            CalcTerm::Dates { start, end } => return self.dates(tx, function, start, end).await,
+        };
+        Ok(counted(function, rows, count))
+    }
+
+    async fn count(
+        &self,
+        tx: &mut Transaction<'_, Any>,
+        mut query: SqlBuilder,
+    ) -> Result<usize, DatabaseError> {
+        let count: i64 = query.build().fetch_one(&mut **tx).await?.get(0);
+        Ok(usize::try_from(count).unwrap_or_default())
+    }
+
+    /// The numbers `function` reads: the smallest and the largest are enough for `min`, `max`
+    /// and `range`; `sum` adds them in stored row order.
+    async fn numbers(
+        &self,
+        tx: &mut Transaction<'_, Any>,
+        at: usize,
+        function: Calculation,
+    ) -> Result<Vec<f64>, DatabaseError> {
+        let key = format!("v{at}.num_key");
+        if matches!(
+            function,
+            Calculation::Min | Calculation::Max | Calculation::Range
+        ) {
+            let mut query = SqlBuilder::new(format!("SELECT MIN({key}), MAX({key}) "));
+            self.filtered(&mut query);
+            let row = query.build().fetch_one(&mut **tx).await?;
+            let low: Option<f64> = row.try_get(0)?;
+            let high: Option<f64> = row.try_get(1)?;
+            return Ok(low.into_iter().chain(high).collect());
+        }
+        let mut query = SqlBuilder::new(format!("SELECT {key} "));
+        self.filtered(&mut query);
+        query.push(format_args!(
+            " AND {key} IS NOT NULL ORDER BY pages.position, pages.id"
+        ));
+        let rows = query.build().fetch_all(&mut **tx).await?;
+        Ok(rows
+            .iter()
+            .map(|row| row.try_get(0))
+            .collect::<Result<_, _>>()?)
+    }
+
+    /// `dates` of the memory engine: the earliest start and the latest end, the first row in
+    /// stored order on a tie.
+    async fn dates(
+        &self,
+        tx: &mut Transaction<'_, Any>,
+        function: Calculation,
+        start: &DateKey,
+        end: &DateKey,
+    ) -> Result<CalculationResult, DatabaseError> {
+        let earliest = self.extreme(tx, start, "").await?;
+        let latest = self.extreme(tx, end, " DESC").await?;
+        let days_only = match start {
+            DateKey::Start { at, .. } | DateKey::End { at, .. } => {
+                let mut query = SqlBuilder::new("SELECT CAST(COUNT(*) AS BIGINT) ");
+                self.filtered(&mut query);
+                query.push(format_args!(" AND v{at}.date_day = 0"));
+                self.count(tx, query).await? == 0
+            }
+            DateKey::Page(_) => false,
+        };
+        Ok(date_result(function, earliest, latest, days_only))
+    }
+
+    /// The point of the filtered rows with the smallest (or with `" DESC"`, largest) `key`.
+    async fn extreme(
+        &self,
+        tx: &mut Transaction<'_, Any>,
+        key: &DateKey,
+        direction: &str,
+    ) -> Result<Option<(i64, Point)>, DatabaseError> {
+        let (stored, day) = match key {
+            DateKey::Start { at, .. } => (format!("v{at}.date_key"), format!("v{at}.date_day")),
+            DateKey::End { at, .. } => (
+                format!("COALESCE(v{at}.date_end_key, v{at}.date_key)"),
+                format!("v{at}.date_day"),
+            ),
+            DateKey::Page(column) => (column.name().to_owned(), "0".to_owned()),
+        };
+        let mut query = SqlBuilder::new("SELECT ");
+        date_ms(&mut query, key);
+        query.push(format_args!(
+            " AS ms, {stored} AS stored, CAST({day} AS BIGINT) AS day "
+        ));
+        self.filtered(&mut query);
+        query.push(format_args!(
+            " AND {stored} IS NOT NULL ORDER BY ms{direction}, pages.position, pages.id LIMIT 1"
+        ));
+        let Some(row) = query.build().fetch_optional(&mut **tx).await? else {
+            return Ok(None);
+        };
+        let (ms, stored, day): (i64, i64, i64) = (
+            row.try_get("ms")?,
+            row.try_get("stored")?,
+            row.try_get("day")?,
+        );
+        let at = Timestamp::from_millisecond(stored).map_err(|_| DatabaseError::Corrupt)?;
+        let point = match day {
+            1 => Point::Day(at.to_zoned(TimeZone::UTC).date()),
+            _ => Point::Moment(at),
+        };
+        Ok(Some((ms, point)))
+    }
+
+    /// The local days of the first start and of the last end of the bars of the rows that pass
+    /// the view's filter.
+    async fn bounds(
+        &self,
+        tx: &mut Transaction<'_, Any>,
+        bounds: &SqlBounds,
+        time_zone: &TimeZone,
+    ) -> Result<Option<DaySpan>, DatabaseError> {
+        let mut query = SqlBuilder::new(
+            "SELECT MIN(q.s) AS low, MAX(q.s) AS high, MAX(q.e) AS last FROM (SELECT ",
+        );
+        date_ms(&mut query, &bounds.start);
+        query.push(" AS s, ");
+        date_ms(&mut query, &bounds.end);
+        query.push(" AS e ");
+        self.matching_rows(&mut query, self.plan.joins.len(), &[], &self.plan.base);
+        query.push(") q WHERE q.s IS NOT NULL");
+        let row = query.build().fetch_one(&mut **tx).await?;
+        let low: Option<i64> = row.try_get("low")?;
+        let high: Option<i64> = row.try_get("high")?;
+        let last: Option<i64> = row.try_get("last")?;
+        let day = |ms: i64| {
+            Timestamp::from_millisecond(ms)
+                .map(|at| at.to_zoned(time_zone.clone()).date())
+                .map_err(|_| DatabaseError::Corrupt)
+        };
+        let (Some(low), Some(high)) = (low, high) else {
+            return Ok(None);
+        };
+        Ok(Some(DaySpan {
+            start: day(low)?,
+            end: day(high.max(last.unwrap_or(high)))?,
+        }))
+    }
+}
+
 fn bind_list(query: &mut SqlBuilder, ids: &[String]) {
     let mut list = query.separated(", ");
     for id in ids {
         list.push_bind(id.clone());
+    }
+}
+
+/// The epoch ms of the date key `key` of value join `at`: a day at its local midnight (its UTC
+/// midnight plus the shift of the last change it reaches, else the base shift), a time as it is.
+fn local_ms(query: &mut SqlBuilder, at: usize, key: &str, shifts: &Shifts) {
+    query.push(format_args!("CASE WHEN v{at}.date_day = 1 THEN {key} + "));
+    if shifts.changes.is_empty() {
+        query.push_bind(shifts.base);
+    } else {
+        query.push("CASE");
+        for (start, shift) in shifts.changes.iter().rev() {
+            query.push(format_args!(" WHEN {key} >= "));
+            query.push_bind(*start).push(" THEN ").push_bind(*shift);
+        }
+        query.push(" ELSE ").push_bind(shifts.base).push(" END");
+    }
+    query.push(format_args!(" ELSE {key} END"));
+}
+
+/// The epoch ms of `key` as [`local_ms`] reads it.
+fn date_ms(query: &mut SqlBuilder, key: &DateKey) {
+    match key {
+        DateKey::Start { at, shifts } => local_ms(query, *at, &format!("v{at}.date_key"), shifts),
+        DateKey::End { at, shifts } => local_ms(
+            query,
+            *at,
+            &format!("COALESCE(v{at}.date_end_key, v{at}.date_key)"),
+            shifts,
+        ),
+        DateKey::Page(column) => {
+            query.push(column.name());
+        }
     }
 }
 
@@ -598,11 +1004,15 @@ pub(super) async fn facts(
                     facts.lossy_text.insert(*property);
                 }
             }
-            Fact::DateSpan => {
-                let row = sqlx::query(
-                    "SELECT MIN(date_key) AS low, MAX(date_key) AS high FROM page_property_values \
-                     WHERE property_id = $1",
-                )
+            Fact::DateSpan | Fact::DateEndSpan => {
+                let high = match fact {
+                    Fact::DateEndSpan => "MAX(COALESCE(date_end_key, date_key))",
+                    _ => "MAX(date_key)",
+                };
+                let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "SELECT MIN(date_key) AS low, {high} AS high FROM page_property_values \
+                     WHERE property_id = $1"
+                )))
                 .bind(property.to_string())
                 .fetch_one(&mut **tx)
                 .await?;

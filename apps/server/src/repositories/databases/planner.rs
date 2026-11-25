@@ -13,11 +13,13 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ToSpan};
 use orbit_platform::Id;
 
+use super::calculate::{Tally, tally};
 use super::cells::{TEXT_KEY_CHARS, exact_text_key};
 use super::query::{Class, QueryContext, class_of, id_list, rule_day};
+use super::window::{Placement, Window};
 use super::{
-    FilterGroup, FilterNode, FilterOperator, FilterRule, GroupOp, MAX_OPTIONS, Property,
-    PropertyKind, SortDirection, StatusGroup, ViewConfig,
+    BoardPick, Calculation, FilterGroup, FilterNode, FilterOperator, FilterRule, GroupOp,
+    MAX_OPTIONS, Property, PropertyKind, SortDirection, StatusGroup, ViewConfig,
 };
 
 /// Date sorts bind one offset per change of the local midnight's UTC offset inside the span of
@@ -35,14 +37,16 @@ pub(super) struct PlanInput<'a> {
     pub keys_ready: bool,
     pub facts: &'a Facts,
     pub search: bool,
-    /// A board that returns its column counts or pages one column.
-    pub board: bool,
+    /// A board: the property of its columns, and of its lanes.
+    pub board: Option<(&'a Property, Option<&'a Property>)>,
+    /// One column of the board (`key`), and one lane of it (`lane`), checked against `board`.
+    pub pick: Option<&'a BoardPick>,
     /// A calendar or timeline `range` or `undated`.
-    pub window: bool,
+    pub window: Option<(Placement<'a>, Window)>,
     /// A timeline, whose first page returns its bounds.
-    pub timeline: bool,
-    /// The config has a footer calculation.
-    pub calculations: bool,
+    pub timeline: Option<Placement<'a>>,
+    /// The footer calculations whose property fits them.
+    pub calculations: &'a [(&'a Property, Calculation)],
 }
 
 /// What the stored keys of a sorted property hold, read before planning.
@@ -59,25 +63,53 @@ pub(super) struct Facts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Fact {
     LossyText,
+    /// The span of the start keys.
     DateSpan,
+    /// The span of the start and end keys.
+    DateEndSpan,
 }
 
-/// The facts that the sorts of `config` need.
-pub(super) fn facts_needed(config: &ViewConfig, properties: &[Property]) -> Vec<(Id, Fact)> {
-    let mut needed = Vec::new();
+/// The facts that the sorts, the footer calculations and the timeline bounds of a request need.
+pub(super) fn facts_needed(
+    config: &ViewConfig,
+    properties: &[Property],
+    calculations: &[(&Property, Calculation)],
+    timeline: Option<Placement>,
+) -> Vec<(Id, Fact)> {
+    let mut needed: Vec<(Id, Fact)> = Vec::new();
+    let mut need = |property: &Property, fact: Fact| {
+        let fact = match (property.kind.clone(), fact) {
+            (
+                PropertyKind::Text | PropertyKind::Url | PropertyKind::Email | PropertyKind::Phone,
+                Fact::LossyText,
+            )
+            | (PropertyKind::Date(_), Fact::DateSpan | Fact::DateEndSpan) => fact,
+            _ => return,
+        };
+        match needed.iter_mut().find(|(id, _)| *id == property.id) {
+            Some((_, held)) if fact == Fact::DateEndSpan => *held = fact,
+            Some(_) => {}
+            None => needed.push((property.id, fact)),
+        }
+    };
     for sort in &config.sorts {
-        let Some(property) = properties.iter().find(|p| p.id == sort.property_id) else {
-            continue;
-        };
-        let fact = match property.kind {
-            PropertyKind::Text | PropertyKind::Url | PropertyKind::Email | PropertyKind::Phone => {
-                Fact::LossyText
-            }
-            PropertyKind::Date(_) => Fact::DateSpan,
-            _ => continue,
-        };
-        if !needed.contains(&(property.id, fact)) {
-            needed.push((property.id, fact));
+        if let Some(property) = properties.iter().find(|p| p.id == sort.property_id) {
+            need(property, Fact::LossyText);
+            need(property, Fact::DateSpan);
+        }
+    }
+    for (property, function) in calculations {
+        if matches!(
+            function,
+            Calculation::EarliestDate | Calculation::LatestDate | Calculation::DateRange
+        ) {
+            need(property, Fact::DateEndSpan);
+        }
+    }
+    if let Some(Placement::Timeline { start, end }) = timeline {
+        need(start, Fact::DateEndSpan);
+        if let Some(end) = end {
+            need(end, Fact::DateEndSpan);
         }
     }
     needed
@@ -85,7 +117,7 @@ pub(super) fn facts_needed(config: &ViewConfig, properties: &[Property]) -> Vec<
 
 #[derive(Debug)]
 pub(super) enum Plan {
-    Sql(SqlPlan),
+    Sql(Box<SqlPlan>),
     Memory(Blocker),
 }
 
@@ -103,12 +135,11 @@ impl Plan {
 pub(super) enum Blocker {
     KeysNotReady,
     Search,
-    Board,
-    Window,
-    Timeline,
-    Calculations,
     Filter { property: Id, reason: &'static str },
     Sort { property: Id, reason: &'static str },
+    Board { property: Id, reason: &'static str },
+    Window { property: Id, reason: &'static str },
+    Calculation { property: Id, reason: &'static str },
 }
 
 impl fmt::Display for Blocker {
@@ -116,12 +147,13 @@ impl fmt::Display for Blocker {
         match self {
             Self::KeysNotReady => write!(f, "some stored values have no keys yet"),
             Self::Search => write!(f, "search"),
-            Self::Board => write!(f, "board groups"),
-            Self::Window => write!(f, "calendar or timeline window"),
-            Self::Timeline => write!(f, "timeline bounds"),
-            Self::Calculations => write!(f, "footer calculations"),
             Self::Filter { property, reason } => write!(f, "filter on {property}: {reason}"),
             Self::Sort { property, reason } => write!(f, "sort by {property}: {reason}"),
+            Self::Board { property, reason } => write!(f, "board by {property}: {reason}"),
+            Self::Window { property, reason } => write!(f, "dates of {property}: {reason}"),
+            Self::Calculation { property, reason } => {
+                write!(f, "calculation of {property}: {reason}")
+            }
         }
     }
 }
@@ -132,13 +164,120 @@ impl fmt::Display for Blocker {
 pub(super) struct SqlPlan {
     pub joins: Vec<Id>,
     pub filter_joins: usize,
+    /// The view's filter: the rows whose timeline bounds the first page returns.
+    pub base: Cond,
+    /// The filter with the window and the board pick: the rows of the pages, the total and the
+    /// footer.
     pub filter: Cond,
     pub sorts: Vec<SqlSort>,
+    pub board: Option<SqlBoard>,
+    pub calculations: Vec<SqlCalc>,
+    pub bounds: Option<SqlBounds>,
+}
+
+/// The groups a row of a board is in, as an SQL text (`NULL`: "No <property>").
+#[derive(Debug)]
+pub(super) enum GroupKey {
+    /// The option of a select or status; a status without a value is in `default`.
+    Choice { at: usize, default: Option<String> },
+    /// One group per item of a multi-select or person value.
+    Items(Id),
+    /// `"true"` or `"false"`.
+    Ticked(usize),
+}
+
+#[derive(Debug)]
+pub(super) struct SqlBoard {
+    pub columns: GroupKey,
+    pub lanes: Option<GroupKey>,
+}
+
+#[derive(Debug)]
+pub(super) struct SqlCalc {
+    pub property: Id,
+    pub function: Calculation,
+    pub term: CalcTerm,
+}
+
+/// What a footer calculation reads.
+#[derive(Debug)]
+pub(super) enum CalcTerm {
+    /// The rows that pass the filter.
+    Rows,
+    /// The rows that also pass this condition.
+    Count(Cond),
+    /// The items of the values.
+    Items(Id),
+    Distinct(Distinct),
+    /// The numbers in stored row order.
+    Numbers(usize),
+    /// The earliest start and latest end of the values.
+    Dates {
+        start: DateKey,
+        end: DateKey,
+    },
+    /// A number or date function on a property whose values are no numbers or dates.
+    Nothing,
+}
+
+/// The different items `count_unique` counts: equal exactly when their API value is.
+#[derive(Debug)]
+pub(super) enum Distinct {
+    /// The stored text of a text, URL, email or phone value.
+    Text(usize),
+    /// A key column of a value join.
+    Key {
+        at: usize,
+        column: KeyColumn,
+    },
+    Title,
+    Page(PageColumn),
+    Status {
+        at: usize,
+        default: String,
+    },
+    Items(Id),
+    /// Start, end and kind of a date value.
+    Date(usize),
+    Nothing,
+}
+
+/// A date point of a row as SQL: its epoch ms (a day at its local midnight), and the key and
+/// `date_day` flag it is read back from.
+#[derive(Debug)]
+pub(super) enum DateKey {
+    /// The start of a date value.
+    Start {
+        at: usize,
+        shifts: Shifts,
+    },
+    /// The end of a date value, else its start.
+    End {
+        at: usize,
+        shifts: Shifts,
+    },
+    Page(PageColumn),
+}
+
+/// How far a day's local midnight is from its UTC midnight, from the first day of the span on,
+/// and from each later day where it changes.
+#[derive(Debug, Default)]
+pub(super) struct Shifts {
+    pub base: i64,
+    pub changes: Vec<(i64, i64)>,
+}
+
+/// The first start and the last end of the bars of a timeline.
+#[derive(Debug)]
+pub(super) struct SqlBounds {
+    pub start: DateKey,
+    /// The end property's start (`NULL`: the bar ends at its start), or the start's own end.
+    pub end: DateKey,
 }
 
 /// A filter condition; none of them is ever SQL `NULL`, so `NOT` and `OR` keep the memory
 /// engine's two-valued logic.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum Cond {
     Const(bool),
     All(Vec<Cond>),
@@ -260,6 +399,8 @@ impl PageColumn {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum DateOf {
     Value(usize),
+    /// The end of a date value, else its start.
+    ValueEnd(usize),
     Page(PageColumn),
 }
 
@@ -307,8 +448,7 @@ pub(super) enum SortKey {
     /// whose start it reaches, else `base`), a time value as it is.
     Date {
         at: usize,
-        base: i64,
-        shifts: Vec<(i64, i64)>,
+        shifts: Shifts,
     },
     Moment(PageColumn),
     /// The text key of the creator's or editor's name.
@@ -356,22 +496,17 @@ impl SortKey {
 /// The engine for `input`, with the SQL terms when it is the SQL engine.
 pub(super) fn plan(input: &PlanInput) -> Plan {
     match sql_plan(input) {
-        Ok(plan) => Plan::Sql(plan),
+        Ok(plan) => Plan::Sql(Box::new(plan)),
         Err(blocker) => Plan::Memory(blocker),
     }
 }
 
 fn sql_plan(input: &PlanInput) -> Result<SqlPlan, Blocker> {
-    let checks = [
-        (input.search, Blocker::Search),
-        (!input.keys_ready, Blocker::KeysNotReady),
-        (input.board, Blocker::Board),
-        (input.window, Blocker::Window),
-        (input.timeline, Blocker::Timeline),
-        (input.calculations, Blocker::Calculations),
-    ];
-    if let Some((_, blocker)) = checks.into_iter().find(|(blocked, _)| *blocked) {
-        return Err(blocker);
+    if input.search {
+        return Err(Blocker::Search);
+    }
+    if !input.keys_ready {
+        return Err(Blocker::KeysNotReady);
     }
     let mut compiler = Compiler {
         properties: input.properties,
@@ -379,7 +514,21 @@ fn sql_plan(input: &PlanInput) -> Result<SqlPlan, Blocker> {
         facts: input.facts,
         joins: Vec::new(),
     };
-    let filter = compiler.group(&input.config.filter)?;
+    let base = compiler.group(&input.config.filter)?;
+    let mut filter = vec![base.clone()];
+    if let Some((placement, window)) = input.window {
+        filter.push(compiler.window(placement, window)?);
+    }
+    if let (Some(pick), Some((columns, lanes))) = (input.pick, input.board) {
+        filter.push(compiler.pick(columns, pick.key.as_deref()));
+        if let (Some(lane), Some(lanes)) = (&pick.lane, lanes) {
+            filter.push(compiler.pick(lanes, lane.as_deref()));
+        }
+    }
+    let filter = match filter.len() {
+        1 => base.clone(),
+        _ => Cond::All(filter),
+    };
     let filter_joins = compiler.joins.len();
     let mut sorts = Vec::new();
     for sort in &input.config.sorts {
@@ -393,11 +542,41 @@ fn sql_plan(input: &PlanInput) -> Result<SqlPlan, Blocker> {
             });
         }
     }
+    // One column of the board has no group counts.
+    let board = input
+        .board
+        .filter(|_| input.pick.is_none())
+        .map(|(columns, lanes)| {
+            Ok::<_, Blocker>(SqlBoard {
+                columns: compiler.group_key(columns)?,
+                lanes: lanes.map(|lanes| compiler.group_key(lanes)).transpose()?,
+            })
+        })
+        .transpose()?;
+    let calculations = input
+        .calculations
+        .iter()
+        .map(|(property, function)| {
+            Ok(SqlCalc {
+                property: property.id,
+                function: *function,
+                term: compiler.calculation(property, *function)?,
+            })
+        })
+        .collect::<Result<_, Blocker>>()?;
+    let bounds = match input.timeline {
+        Some(placement) => Some(compiler.bounds(placement)?),
+        None => None,
+    };
     Ok(SqlPlan {
         joins: compiler.joins,
         filter_joins,
+        base,
         filter,
         sorts,
+        board,
+        calculations,
+        bounds,
     })
 }
 
@@ -683,18 +862,10 @@ impl<'a> Compiler<'a> {
                 },
                 names: self.names().ok_or_else(|| blocked("member names"))?,
             },
-            PropertyKind::Date(_) => {
-                let (base, shifts) =
-                    day_shifts(self.facts.date_spans.get(&id).copied(), &self.ctx.time_zone)
-                        .ok_or_else(|| {
-                            blocked("too many offset changes in the span of the dates")
-                        })?;
-                SortKey::Date {
-                    at: self.at(id),
-                    base,
-                    shifts,
-                }
-            }
+            PropertyKind::Date(_) => SortKey::Date {
+                at: self.at(id),
+                shifts: self.shifts(id).ok_or_else(|| blocked(MANY_SHIFTS))?,
+            },
             PropertyKind::CreatedTime => SortKey::Moment(PageColumn::CreatedAt),
             PropertyKind::LastEditedTime => SortKey::Moment(PageColumn::UpdatedAt),
             PropertyKind::Files => SortKey::FileCount(id),
@@ -703,6 +874,285 @@ impl<'a> Compiler<'a> {
             | PropertyKind::Rollup(_)
             | PropertyKind::Formula(_) => return Ok(None),
         }))
+    }
+
+    fn shifts(&self, property: Id) -> Option<Shifts> {
+        day_shifts(
+            self.facts.date_spans.get(&property).copied(),
+            &self.ctx.time_zone,
+        )
+        .map(|(base, changes)| Shifts { base, changes })
+    }
+
+    /// The rows in the group `key` of `property` (`group_ids` of the board). A stored value
+    /// never names a deleted option (`remove_missing_options`).
+    fn pick(&mut self, property: &Property, key: Option<&str>) -> Cond {
+        let at = self.at(property.id);
+        match (&property.kind, key) {
+            (PropertyKind::Checkbox, key) => Cond::KeyNull {
+                at,
+                column: KeyColumn::Num,
+                empty: key != Some("true"),
+            },
+            (PropertyKind::MultiSelect(_) | PropertyKind::Person, Some(key)) => Cond::Items {
+                property: property.id,
+                ids: vec![key.to_owned()],
+                negate: false,
+            },
+            (PropertyKind::MultiSelect(_) | PropertyKind::Person, None) => Cond::ItemsEmpty {
+                property: property.id,
+                empty: true,
+            },
+            (kind, Some(key)) => Cond::Choice {
+                at,
+                ids: vec![key.to_owned()],
+                default_hits: status_default(kind).as_deref() == Some(key),
+                negate: false,
+            },
+            // A status has no "No <status>" group (`is_group`).
+            (_, None) => Cond::KeyNull {
+                at,
+                column: KeyColumn::Text,
+                empty: true,
+            },
+        }
+    }
+
+    fn group_key(&mut self, property: &Property) -> Result<GroupKey, Blocker> {
+        Ok(match &property.kind {
+            PropertyKind::Select(_) | PropertyKind::Status(_) => GroupKey::Choice {
+                at: self.at(property.id),
+                default: status_default(&property.kind),
+            },
+            PropertyKind::MultiSelect(_) | PropertyKind::Person => GroupKey::Items(property.id),
+            PropertyKind::Checkbox => GroupKey::Ticked(self.at(property.id)),
+            _ => {
+                return Err(Blocker::Board {
+                    property: property.id,
+                    reason: "not a group property",
+                });
+            }
+        })
+    }
+
+    /// Where a row's span starts, and where it ends (`Placement::span`): at the end property's
+    /// start, at the start's own end, or at the start; an end before the start is the start.
+    fn span_of(&mut self, placement: Placement) -> Result<(DateOf, DateOf), Blocker> {
+        let (start, end) = match placement {
+            Placement::Calendar(property) => (property, None),
+            Placement::Timeline { start, end } => (start, end),
+        };
+        let start_of = self.date_of(start)?;
+        let end_of = match (end, start_of) {
+            (Some(end), _) => self.date_of(end)?,
+            (None, DateOf::Value(at)) => DateOf::ValueEnd(at),
+            (None, start_of) => start_of,
+        };
+        Ok((start_of, end_of))
+    }
+
+    fn date_of(&mut self, property: &Property) -> Result<DateOf, Blocker> {
+        Ok(match property.kind {
+            PropertyKind::Date(_) => DateOf::Value(self.at(property.id)),
+            PropertyKind::CreatedTime => DateOf::Page(PageColumn::CreatedAt),
+            PropertyKind::LastEditedTime => DateOf::Page(PageColumn::UpdatedAt),
+            _ => {
+                return Err(Blocker::Window {
+                    property: property.id,
+                    reason: "not a stored date",
+                });
+            }
+        })
+    }
+
+    /// The rows `window` keeps: a span that overlaps its days, or no span. A span ends on the
+    /// later of its end day and its start day.
+    fn window(&mut self, placement: Placement, window: Window) -> Result<Cond, Blocker> {
+        let (start, end) = self.span_of(placement)?;
+        let property = match placement {
+            Placement::Calendar(property)
+            | Placement::Timeline {
+                start: property, ..
+            } => property.id,
+        };
+        let days = match window {
+            Window::Undated => {
+                return Ok(match start {
+                    DateOf::Value(at) | DateOf::ValueEnd(at) => Cond::KeyNull {
+                        at,
+                        column: KeyColumn::Date,
+                        empty: true,
+                    },
+                    DateOf::Page(_) => Cond::Const(false),
+                });
+            }
+            Window::Days(days) => days,
+        };
+        let blocked = || Blocker::Window {
+            property,
+            reason: "the local date steps back across a day of the window",
+        };
+        let first = day_bounds(days.start, &self.ctx.time_zone).ok_or_else(blocked)?;
+        let last = day_bounds(days.end, &self.ctx.time_zone).ok_or_else(blocked)?;
+        let on_or_after = |of| Cond::Date {
+            of,
+            op: DateOp::OnOrAfter,
+            day: first,
+        };
+        Ok(Cond::All(vec![
+            Cond::Date {
+                of: start,
+                op: DateOp::OnOrBefore,
+                day: last,
+            },
+            Cond::Any(vec![on_or_after(end), on_or_after(start)]),
+        ]))
+    }
+
+    fn date_key(&mut self, of: DateOf, property: Id) -> Result<DateKey, Blocker> {
+        let shifts = self.shifts(property).ok_or(Blocker::Window {
+            property,
+            reason: MANY_SHIFTS,
+        });
+        Ok(match of {
+            DateOf::Value(at) => DateKey::Start {
+                at,
+                shifts: shifts?,
+            },
+            DateOf::ValueEnd(at) => DateKey::End {
+                at,
+                shifts: shifts?,
+            },
+            DateOf::Page(column) => DateKey::Page(column),
+        })
+    }
+
+    /// The first start and the last end of the bars, which turn into local days in Rust: the
+    /// local date must not step back anywhere in the span of the dates.
+    fn bounds(&mut self, placement: Placement) -> Result<SqlBounds, Blocker> {
+        let (start, end) = match placement {
+            Placement::Calendar(property) => (property, None),
+            Placement::Timeline { start, end } => (start, end),
+        };
+        let (start_of, end_of) = self.span_of(placement)?;
+        for property in [Some(start), end].into_iter().flatten() {
+            // A page time is set by the server, after 1970 and before now.
+            let span = match property.kind {
+                PropertyKind::Date(_) => self.facts.date_spans.get(&property.id).copied(),
+                _ => Some((0, self.ctx.now.as_millisecond())),
+            };
+            if !local_dates_ascend(span, &self.ctx.time_zone) {
+                return Err(Blocker::Window {
+                    property: property.id,
+                    reason: "the local date steps back in the span of the dates",
+                });
+            }
+        }
+        let end_property = end.unwrap_or(start).id;
+        Ok(SqlBounds {
+            start: self.date_key(start_of, start.id)?,
+            end: self.date_key(end_of, end_property)?,
+        })
+    }
+
+    /// The SQL form of `function` over `property`, as `calculation_result` reads it.
+    fn calculation(
+        &mut self,
+        property: &Property,
+        function: Calculation,
+    ) -> Result<CalcTerm, Blocker> {
+        if let Some(reason) = computed(&property.kind) {
+            return Err(Blocker::Calculation {
+                property: property.id,
+                reason,
+            });
+        }
+        let id = property.id;
+        let many = matches!(
+            property.kind,
+            PropertyKind::MultiSelect(_) | PropertyKind::Person
+        );
+        let key = |at, column| Distinct::Key { at, column };
+        Ok(match tally(function) {
+            Some(Tally::Rows) => CalcTerm::Rows,
+            Some(Tally::Values) if many => CalcTerm::Items(id),
+            Some(Tally::Filled | Tally::Values) => CalcTerm::Count(self.empty(property, false)),
+            Some(Tally::Unique) => CalcTerm::Distinct(match &property.kind {
+                PropertyKind::Title => Distinct::Title,
+                PropertyKind::Text
+                | PropertyKind::Url
+                | PropertyKind::Email
+                | PropertyKind::Phone => Distinct::Text(self.at(id)),
+                PropertyKind::Files => {
+                    return Err(Blocker::Calculation {
+                        property: id,
+                        reason: "files are unique by their whole list",
+                    });
+                }
+                PropertyKind::Number(_) | PropertyKind::UniqueId(_) | PropertyKind::Checkbox => {
+                    key(self.at(id), KeyColumn::Num)
+                }
+                PropertyKind::Status(_) if let Some(default) = status_default(&property.kind) => {
+                    Distinct::Status {
+                        at: self.at(id),
+                        default,
+                    }
+                }
+                PropertyKind::Select(_) | PropertyKind::Status(_) => {
+                    key(self.at(id), KeyColumn::Text)
+                }
+                PropertyKind::MultiSelect(_) | PropertyKind::Person => Distinct::Items(id),
+                PropertyKind::Date(_) => Distinct::Date(self.at(id)),
+                PropertyKind::CreatedTime => Distinct::Page(PageColumn::CreatedAt),
+                PropertyKind::LastEditedTime => Distinct::Page(PageColumn::UpdatedAt),
+                PropertyKind::CreatedBy => Distinct::Page(PageColumn::Creator),
+                PropertyKind::LastEditedBy => Distinct::Page(PageColumn::Editor),
+                PropertyKind::Button(_)
+                | PropertyKind::Relation(_)
+                | PropertyKind::Rollup(_)
+                | PropertyKind::Formula(_) => Distinct::Nothing,
+            }),
+            None if matches!(
+                function,
+                Calculation::EarliestDate | Calculation::LatestDate | Calculation::DateRange
+            ) =>
+            {
+                match property.kind {
+                    PropertyKind::Date(_) => {
+                        let at = self.at(id);
+                        let blocked = || Blocker::Calculation {
+                            property: id,
+                            reason: MANY_SHIFTS,
+                        };
+                        CalcTerm::Dates {
+                            start: DateKey::Start {
+                                at,
+                                shifts: self.shifts(id).ok_or_else(blocked)?,
+                            },
+                            end: DateKey::End {
+                                at,
+                                shifts: self.shifts(id).ok_or_else(blocked)?,
+                            },
+                        }
+                    }
+                    PropertyKind::CreatedTime => CalcTerm::Dates {
+                        start: DateKey::Page(PageColumn::CreatedAt),
+                        end: DateKey::Page(PageColumn::CreatedAt),
+                    },
+                    PropertyKind::LastEditedTime => CalcTerm::Dates {
+                        start: DateKey::Page(PageColumn::UpdatedAt),
+                        end: DateKey::Page(PageColumn::UpdatedAt),
+                    },
+                    _ => CalcTerm::Nothing,
+                }
+            }
+            None => match property.kind {
+                PropertyKind::Number(_) | PropertyKind::UniqueId(_) => {
+                    CalcTerm::Numbers(self.at(id))
+                }
+                _ => CalcTerm::Nothing,
+            },
+        })
     }
 
     /// The text key of each member with a name, by user id; `None` when a name's key does not
@@ -747,6 +1197,8 @@ fn status_default(kind: &PropertyKind) -> Option<String> {
     }
 }
 
+const MANY_SHIFTS: &str = "too many offset changes in the span of the dates";
+
 /// Every option position fits three digits.
 const _: () = assert!(MAX_OPTIONS <= 1_000);
 /// A stored text key of this length may have been cut.
@@ -787,6 +1239,33 @@ pub(super) fn day_bounds(day: Date, time_zone: &TimeZone) -> Option<DayBounds> {
         day: (utc_midnight(day)?, utc_midnight(next)?),
         time: (day_start(day, time_zone)?, day_start(next, time_zone)?),
     })
+}
+
+/// Whether the zone's local date never steps back (a clock set back across a midnight) within
+/// `span` (epoch ms).
+fn local_dates_ascend(span: Option<(i64, i64)>, time_zone: &TimeZone) -> bool {
+    let Some((low, high)) = span else {
+        return true;
+    };
+    let near = SignedDuration::from_hours(50);
+    let (Ok(from), Ok(until)) = (
+        Timestamp::from_millisecond(low).and_then(|at| at.checked_sub(near)),
+        Timestamp::from_millisecond(high).and_then(|at| at.checked_add(near)),
+    ) else {
+        return false;
+    };
+    let date = |at: Timestamp| at.to_zoned(time_zone.clone()).date();
+    for transition in time_zone.following(from) {
+        let at = transition.timestamp();
+        if at > until {
+            return true;
+        }
+        match at.checked_sub(SignedDuration::from_secs(1)) {
+            Ok(before) if date(at) >= date(before) => {}
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// How far a day value's local midnight is from its UTC midnight, over the days of `span`

@@ -44,6 +44,67 @@ impl CalculationResult {
     }
 }
 
+/// The number a count or percent function reads besides the row count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Tally {
+    /// Only the row count.
+    Rows,
+    /// The rows with a value.
+    Filled,
+    /// The items of the values (`count_values`).
+    Values,
+    /// The different items (`count_unique`).
+    Unique,
+}
+
+/// What a count or percent function reads; `None` for a number or date function.
+pub(super) const fn tally(function: Calculation) -> Option<Tally> {
+    use Calculation as C;
+    match function {
+        C::CountAll => Some(Tally::Rows),
+        C::CountValues => Some(Tally::Values),
+        C::CountUnique => Some(Tally::Unique),
+        C::CountEmpty
+        | C::Unchecked
+        | C::CountNotEmpty
+        | C::Checked
+        | C::PercentEmpty
+        | C::PercentUnchecked
+        | C::PercentNotEmpty
+        | C::PercentChecked => Some(Tally::Filled),
+        C::Sum
+        | C::Average
+        | C::Median
+        | C::Min
+        | C::Max
+        | C::Range
+        | C::EarliestDate
+        | C::LatestDate
+        | C::DateRange => None,
+    }
+}
+
+/// A count or percent function over `rows` rows, of which `count` is what [`tally`] asks for.
+pub(super) fn counted(function: Calculation, rows: usize, count: usize) -> CalculationResult {
+    use Calculation as C;
+    match function {
+        C::CountEmpty | C::Unchecked => CalculationResult::count(rows - count),
+        C::PercentEmpty | C::PercentUnchecked => {
+            CalculationResult::raw(Some(percent(rows - count, rows)))
+        }
+        C::PercentNotEmpty | C::PercentChecked => {
+            CalculationResult::raw(Some(percent(count, rows)))
+        }
+        C::CountAll => CalculationResult::count(rows),
+        _ => CalculationResult::count(count),
+    }
+}
+
+/// A number function over `numbers`, in stored row order.
+pub(super) fn numeric_result(function: Calculation, numbers: Vec<f64>) -> CalculationResult {
+    CalculationResult::raw(numeric(function, numbers))
+}
+
 /// `function` over `rows` for `property`. Empty follows the filter's rule (a status without a
 /// value counts as its default option); a multi-select, person, relation or rollup list counts
 /// each item.
@@ -53,29 +114,31 @@ pub(super) fn calculation_result(
     function: Calculation,
     time_zone: &TimeZone,
 ) -> CalculationResult {
-    use Calculation as C;
     let filled: Vec<Cell> = rows
         .iter()
         .filter_map(|row| cell_of(row, property))
         .collect();
-    let empty = rows.len() - filled.len();
-    match function {
-        C::CountAll => CalculationResult::count(rows.len()),
-        C::CountValues => {
-            CalculationResult::count(filled.iter().map(|cell| items(cell).len()).sum())
+    match tally(function) {
+        Some(Tally::Rows) => counted(function, rows.len(), rows.len()),
+        Some(Tally::Filled) => counted(function, rows.len(), filled.len()),
+        Some(Tally::Values) => counted(
+            function,
+            rows.len(),
+            filled.iter().map(|cell| items(cell).len()).sum(),
+        ),
+        Some(Tally::Unique) => counted(
+            function,
+            rows.len(),
+            filled.iter().flat_map(items).collect::<HashSet<_>>().len(),
+        ),
+        None if matches!(
+            function,
+            Calculation::EarliestDate | Calculation::LatestDate | Calculation::DateRange
+        ) =>
+        {
+            dates(&filled, function, time_zone)
         }
-        C::CountUnique => {
-            CalculationResult::count(filled.iter().flat_map(items).collect::<HashSet<_>>().len())
-        }
-        C::CountEmpty | C::Unchecked => CalculationResult::count(empty),
-        C::CountNotEmpty | C::Checked => CalculationResult::count(filled.len()),
-        C::PercentEmpty | C::PercentUnchecked => {
-            CalculationResult::raw(Some(percent(empty, rows.len())))
-        }
-        C::PercentNotEmpty | C::PercentChecked => {
-            CalculationResult::raw(Some(percent(filled.len(), rows.len())))
-        }
-        C::Sum | C::Average | C::Median | C::Min | C::Max | C::Range => {
+        None => {
             let numbers: Vec<f64> = filled
                 .iter()
                 .filter_map(|cell| match cell {
@@ -83,9 +146,8 @@ pub(super) fn calculation_result(
                     _ => None,
                 })
                 .collect();
-            CalculationResult::raw(numeric(function, numbers))
+            numeric_result(function, numbers)
         }
-        C::EarliestDate | C::LatestDate | C::DateRange => dates(&filled, function, time_zone),
     }
 }
 
@@ -177,6 +239,20 @@ fn dates(filled: &[Cell], function: Calculation, time_zone: &TimeZone) -> Calcul
         .iter()
         .filter_map(|(_, end)| timed(*end))
         .reduce(|latest, end| if end.0 > latest.0 { end } else { latest });
+    let days_only = spans
+        .iter()
+        .all(|(start, _)| matches!(start, Point::Day(_)));
+    date_result(function, earliest, latest, days_only)
+}
+
+/// A date function from the earliest start and the latest end (or start) of the values, each
+/// as its epoch ms and point; `days_only`: no start has a time.
+pub(super) fn date_result(
+    function: Calculation,
+    earliest: Option<(i64, Point)>,
+    latest: Option<(i64, Point)>,
+    days_only: bool,
+) -> CalculationResult {
     let (Some(earliest), Some(latest)) = (earliest, latest) else {
         return CalculationResult::raw(None);
     };
@@ -196,11 +272,7 @@ fn dates(filled: &[Cell], function: Calculation, time_zone: &TimeZone) -> Calcul
         _ => CalculationResult {
             raw: Some((latest.0 - earliest.0) as f64),
             date: None,
-            days_only: Some(
-                spans
-                    .iter()
-                    .all(|(start, _)| matches!(start, Point::Day(_))),
-            ),
+            days_only: Some(days_only),
         },
     }
 }

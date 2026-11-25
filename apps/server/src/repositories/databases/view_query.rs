@@ -24,7 +24,7 @@ use super::cells::keys_ready;
 use super::planner::{Facts, Plan, PlanInput, facts_needed, plan};
 use super::query::{QueryContext, Search, filter_rows, sort_page};
 use super::rows::rows_among;
-use super::sql_query::{self, SqlKey, sql_page};
+use super::sql_query::{self, GroupCounts, SqlKey, SqlSummary, sql_page, sql_summary};
 use super::window::{DaySpan, Placement, Window, bounds, window_rows};
 use super::{
     Calculation, ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, DatePoint,
@@ -307,10 +307,32 @@ impl DatabaseRepository {
             .flatten();
         let lane_property = group_by.and(property(config.sub_group_by));
         let calculations = footer_calculations(&config, &names.properties);
+        let pick = input
+            .group
+            .as_ref()
+            .map(|group| {
+                let group_by = group_by.ok_or_else(|| DatabaseError::invalid("group"))?;
+                if !is_group(group_by, group.key.as_deref()) {
+                    return Err(DatabaseError::invalid("group.key"));
+                }
+                let lane = match (&group.lane, lane_property) {
+                    (None, _) => None,
+                    (Some(lane), Some(lane_property))
+                        if is_group(lane_property, lane.as_deref()) =>
+                    {
+                        Some((lane, lane_property))
+                    }
+                    (Some(_), _) => return Err(DatabaseError::invalid("group.lane")),
+                };
+                Ok((group, group_by, lane))
+            })
+            .transpose()?;
+        let timeline =
+            placement.filter(|placement| matches!(placement, Placement::Timeline { .. }));
         let ctx = query_context(&names, scope.actor_id, time_zone.clone(), &BTreeMap::new());
         let keys_ready = search.is_none() && keys_ready(&mut tx, database_id).await?;
         let facts = if keys_ready {
-            let needed = facts_needed(&config, &names.properties);
+            let needed = facts_needed(&config, &names.properties, &calculations, timeline);
             sql_query::facts(&mut tx, self.database.backend(), &needed).await?
         } else {
             Facts::default()
@@ -322,10 +344,11 @@ impl DatabaseRepository {
             keys_ready,
             facts: &facts,
             search: search.is_some(),
-            board: group_by.is_some() || input.group.is_some(),
-            window: window.is_some(),
-            timeline: matches!(placement, Some(Placement::Timeline { .. })),
-            calculations: !calculations.is_empty(),
+            board: group_by.map(|group_by| (group_by, lane_property)),
+            pick: input.group.as_ref(),
+            window,
+            timeline,
+            calculations: &calculations,
         });
         let hash = query_hash(
             &config.filter,
@@ -365,6 +388,21 @@ impl DatabaseRepository {
                     limit,
                 )
                 .await?;
+                let summary = match after {
+                    Some(_) => SqlSummary::default(),
+                    None => {
+                        sql_summary(
+                            &mut tx,
+                            self.database.backend(),
+                            scope.workspace_id,
+                            database_id,
+                            &plan,
+                            page.total,
+                            &time_zone,
+                        )
+                        .await?
+                    }
+                };
                 let mut rows = rows_among(&mut tx, database_id, &page.ids).await?;
                 let order: HashMap<Id, usize> = rows_in_order(&page.ids);
                 rows.sort_by_key(|row| order.get(&row.id).copied());
@@ -373,15 +411,28 @@ impl DatabaseRepository {
                         .await?;
                 gallery::fill(&mut tx, database_id, &views, &mut rows).await?;
                 tx.rollback().await?;
+                let (groups, lanes) = match (&summary.groups, group_by) {
+                    (Some(counts), Some(group_by)) => {
+                        board_counts(counts, group_by, lane_property, &config, &ctx.members)
+                    }
+                    _ => (None, None),
+                };
+                let calculations = (!summary.calculations.is_empty()).then(|| {
+                    summary
+                        .calculations
+                        .into_iter()
+                        .map(|(id, result)| (id.to_string(), result))
+                        .collect()
+                });
                 return Ok(DatabaseRowPage {
                     next_cursor: page.next.map(|key| encode_cursor(&hash, key)).transpose()?,
                     total: page.total,
                     related_pages: related_of(&rows, &names.properties, &computed.related_pages),
                     rows,
-                    groups: None,
-                    lanes: None,
-                    calculations: None,
-                    bounds: None,
+                    groups,
+                    lanes,
+                    calculations,
+                    bounds: summary.bounds.map(timeline_bounds),
                 });
             }
             Plan::Memory(blocker) => blocker,
@@ -395,12 +446,9 @@ impl DatabaseRepository {
         if let Some(search) = &search {
             rows.retain(|row| search.matches(row, &ctx));
         }
-        let timeline_bounds = match placement {
-            Some(placement @ Placement::Timeline { .. }) if after.is_none() => {
-                bounds(&rows, placement, &ctx.time_zone).map(|days| TimelineBounds {
-                    start: days.start.to_string(),
-                    end: days.end.to_string(),
-                })
+        let timeline_bounds = match timeline {
+            Some(placement) if after.is_none() => {
+                bounds(&rows, placement, &ctx.time_zone).map(timeline_bounds)
             }
             _ => None,
         };
@@ -408,18 +456,7 @@ impl DatabaseRepository {
             window_rows(&mut rows, placement, window, &ctx.time_zone);
         }
         let (mut groups, mut lanes) = (None, None);
-        if let Some(group) = &input.group {
-            let group_by = group_by.ok_or_else(|| DatabaseError::invalid("group"))?;
-            if !is_group(group_by, group.key.as_deref()) {
-                return Err(DatabaseError::invalid("group.key"));
-            }
-            let lane = match (&group.lane, lane_property) {
-                (None, _) => None,
-                (Some(lane), Some(lane_property)) if is_group(lane_property, lane.as_deref()) => {
-                    Some((lane, lane_property))
-                }
-                (Some(_), _) => return Err(DatabaseError::invalid("group.lane")),
-            };
+        if let Some((group, group_by, lane)) = pick {
             rows.retain(|row| {
                 board::group_ids(row, group_by).contains(&group.key)
                     && lane.is_none_or(|(lane, property)| {
@@ -529,6 +566,73 @@ fn footer(
             (property.id.to_string(), result)
         })
         .collect()
+}
+
+fn timeline_bounds(days: DaySpan) -> TimelineBounds {
+    TimelineBounds {
+        start: days.start.to_string(),
+        end: days.end.to_string(),
+    }
+}
+
+/// The `groups` and `lanes` of a board from the SQL engine's counts, as `group_rows` and
+/// `lane_rows` list them.
+pub(super) fn board_counts(
+    counts: &GroupCounts,
+    group_by: &Property,
+    lane_property: Option<&Property>,
+    config: &ViewConfig,
+    members: &HashMap<Id, String>,
+) -> (Option<Vec<BoardGroupCount>>, Option<Vec<BoardLaneCount>>) {
+    let groups = |property, counts: &HashMap<Option<String>, u64>, order, hidden| {
+        let people = counts.keys().flatten().cloned();
+        let mut groups: Vec<BoardGroupCount> =
+            board::ordered_groups(property, people, order, hidden, members)
+                .into_iter()
+                .map(|(key, hidden)| BoardGroupCount {
+                    count: counts.get(&key).copied().unwrap_or_default(),
+                    key,
+                    hidden,
+                })
+                .collect();
+        if config.hide_empty_groups {
+            groups.retain(|group| group.count > 0);
+        }
+        groups
+    };
+    let columns = groups(
+        group_by,
+        &counts.columns,
+        &config.group_order,
+        &config.hidden_groups,
+    );
+    let lanes = lane_property.map(|lane_property| {
+        groups(
+            lane_property,
+            &counts.lanes,
+            &config.sub_group_order,
+            &config.hidden_sub_groups,
+        )
+        .into_iter()
+        .map(|lane| BoardLaneCount {
+            columns: columns
+                .iter()
+                .map(|column| BoardLaneColumn {
+                    key: column.key.clone(),
+                    count: counts
+                        .cells
+                        .get(&(column.key.clone(), lane.key.clone()))
+                        .copied()
+                        .unwrap_or_default(),
+                })
+                .collect(),
+            key: lane.key,
+            count: lane.count,
+            hidden: lane.hidden,
+        })
+        .collect()
+    });
+    (Some(columns), lanes)
 }
 
 /// Each id's place in `ids`.

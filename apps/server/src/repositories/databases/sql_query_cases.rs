@@ -4,16 +4,23 @@
 //! and in pages of two. A case the planner keeps on the memory engine is listed, never skipped
 //! in silence.
 
-use orbit_platform::{Database, Id, TestDatabase, TimestampMillis};
-use serde_json::Value;
+use std::str::FromStr;
 
+use orbit_platform::{Database, Id, TestDatabase, TimestampMillis};
+use serde_json::{Value, json};
+use sqlx::{Any, Transaction};
+
+use super::super::calculate::CalculationResult;
 use super::super::cells::{self, CellKey, NewCell, keys_ready};
-use super::super::planner::{Plan, PlanInput, facts_needed, plan};
+use super::super::planner::{Facts, Plan, PlanInput, SqlPlan, facts_needed, plan};
 use super::super::query::cases::{Fixture, load};
+use super::super::view_query::board_counts;
+use super::super::window::{DaySpan, Placement, Window};
 use super::super::{
-    FilterGroup, PropertyKind, ViewConfig, insert_property, is_computed, parse_value,
+    BoardPick, Calculation, FilterGroup, Property, PropertyKind, ViewConfig, ViewType,
+    insert_property, is_computed, parse_value,
 };
-use super::{SqlKey, facts, sql_page};
+use super::{SqlKey, SqlPage, SqlSummary, facts, sql_page, sql_summary};
 
 /// Users, a workspace, the database page, its properties, rows and stored values.
 pub(in crate::repositories::databases) async fn seed(
@@ -183,7 +190,7 @@ async fn run(name: &str, config_of: impl Fn(&Value) -> ViewConfig) -> (Vec<Strin
         let mut tx = database.transaction().await.unwrap();
         let ready = keys_ready(&mut tx, database_id).await.unwrap();
         assert!(ready, "every seeded value has keys");
-        let needed = facts_needed(&config, &fixture.properties);
+        let needed = facts_needed(&config, &fixture.properties, &[], None);
         let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
         let plan = plan(&PlanInput {
             config: &config,
@@ -192,10 +199,11 @@ async fn run(name: &str, config_of: impl Fn(&Value) -> ViewConfig) -> (Vec<Strin
             keys_ready: ready,
             facts: &facts,
             search: false,
-            board: false,
-            window: false,
-            timeline: false,
-            calculations: false,
+            board: None,
+            pick: None,
+            window: None,
+            timeline: None,
+            calculations: &[],
         });
         let plan = match plan {
             Plan::Sql(plan) => plan,
@@ -287,6 +295,298 @@ async fn the_sort_cases_pass_on_the_sql_engine() {
     report("sort", &memory, 6);
 }
 
+/// A plan input with only a filter and sorts.
+fn input<'a>(fixture: &'a Fixture, config: &'a ViewConfig, facts: &'a Facts) -> PlanInput<'a> {
+    PlanInput {
+        config,
+        properties: &fixture.properties,
+        ctx: &fixture.ctx,
+        keys_ready: true,
+        facts,
+        search: false,
+        board: None,
+        pick: None,
+        window: None,
+        timeline: None,
+        calculations: &[],
+    }
+}
+
+/// The first page of `plan` (every row of the fixtures), with its summary.
+async fn first_page(
+    tx: &mut Transaction<'_, Any>,
+    database: &Database,
+    (workspace, database_id): (Id, Id),
+    plan: &SqlPlan,
+    time_zone: &jiff::tz::TimeZone,
+) -> (SqlPage, SqlSummary) {
+    let backend = database.backend();
+    let page = sql_page(tx, backend, workspace, database_id, plan, None, 200)
+        .await
+        .unwrap();
+    let summary = sql_summary(
+        tx,
+        backend,
+        workspace,
+        database_id,
+        plan,
+        page.total,
+        time_zone,
+    )
+    .await
+    .unwrap();
+    (page, summary)
+}
+
+fn property<'a>(fixture: &'a Fixture, id: &Value) -> &'a Property {
+    fixture
+        .properties
+        .iter()
+        .find(|property| property.id.to_string() == id.as_str().unwrap())
+        .unwrap()
+}
+
+/// The board counts and the rows of each column and lane, through `query_view`'s pick.
+#[tokio::test]
+async fn the_board_cases_pass_on_the_sql_engine() {
+    let fixture = load("board");
+    let database = TestDatabase::new().await.unwrap();
+    let seeded = seed(&database, &fixture).await;
+    let mut failures = Vec::new();
+    for case in &fixture.cases {
+        let name = case["name"].as_str().unwrap();
+        let config: ViewConfig = serde_json::from_value(case["config"].clone()).unwrap();
+        let columns = property(&fixture, &case["group_by"]);
+        let lanes = case
+            .get("sub_group_by")
+            .map(|lanes| property(&fixture, lanes));
+        let facts = Facts::default();
+        let compiled = |pick: Option<&BoardPick>| match plan(&PlanInput {
+            board: Some((columns, lanes)),
+            pick,
+            ..input(&fixture, &config, &facts)
+        }) {
+            Plan::Sql(plan) => plan,
+            Plan::Memory(blocker) => panic!("{name}: {blocker}"),
+        };
+        let mut tx = database.transaction().await.unwrap();
+        let (_, summary) = first_page(
+            &mut tx,
+            &database,
+            seeded,
+            &compiled(None),
+            &fixture.ctx.time_zone,
+        )
+        .await;
+        let (groups, got_lanes) = board_counts(
+            summary.groups.as_ref().unwrap(),
+            columns,
+            lanes,
+            &config,
+            &fixture.ctx.members,
+        );
+        let count = |group: &Value| {
+            json!({
+                "key": group["key"],
+                "count": group["ids"].as_array().unwrap().len(),
+                "hidden": group["hidden"],
+            })
+        };
+        let expected_groups: Vec<Value> = case["groups"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(count)
+            .collect();
+        let expected_lanes: Option<Vec<Value>> = case.get("lanes").map(|lanes| {
+            lanes
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|lane| {
+                    let mut value = count(lane);
+                    value["columns"] = lane["columns"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|column| {
+                            json!({"key": column["key"], "count": column["ids"].as_array().unwrap().len()})
+                        })
+                        .collect();
+                    value
+                })
+                .collect()
+        });
+        let got = json!({"groups": groups, "lanes": got_lanes});
+        let expected = json!({"groups": expected_groups, "lanes": expected_lanes});
+        if got != expected {
+            failures.push(format!("{name}: counts {got}, expected {expected}"));
+        }
+        let mut picks = Vec::new();
+        for group in case["groups"].as_array().unwrap() {
+            picks.push((group["key"].clone(), None, group["ids"].clone()));
+        }
+        for lane in case
+            .get("lanes")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            for column in lane["columns"].as_array().unwrap() {
+                picks.push((
+                    column["key"].clone(),
+                    Some(lane["key"].clone()),
+                    column["ids"].clone(),
+                ));
+            }
+        }
+        for (key, lane, ids) in picks {
+            let pick = BoardPick {
+                key: key.as_str().map(str::to_owned),
+                lane: lane.map(|lane| lane.as_str().map(str::to_owned)),
+            };
+            let (page, _) = first_page(
+                &mut tx,
+                &database,
+                seeded,
+                &compiled(Some(&pick)),
+                &fixture.ctx.time_zone,
+            )
+            .await;
+            let expected: Vec<String> = serde_json::from_value(ids).unwrap();
+            if page.ids != expected || page.total != expected.len() as u64 {
+                failures.push(format!("{name}: {pick:?} got {:?}", page.ids));
+            }
+        }
+        tx.rollback().await.unwrap();
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Each footer calculation over the case's rows: the others are in the trash for the case.
+#[tokio::test]
+async fn the_calculate_cases_pass_on_the_sql_engine() {
+    let fixture = load("calculate");
+    let database = TestDatabase::new().await.unwrap();
+    let seeded = seed(&database, &fixture).await;
+    let config = ViewConfig::default();
+    let (mut failures, mut memory) = (Vec::new(), Vec::new());
+    for case in &fixture.cases {
+        let name = case["name"].as_str().unwrap();
+        let property = property(&fixture, &case["property_id"]);
+        let function: Calculation = serde_json::from_value(case["calculation"].clone()).unwrap();
+        let calculations = [(property, function)];
+        let mut tx = database.workspace_transaction(seeded.0).await.unwrap();
+        if let Some(ids) = case["row_ids"].as_array() {
+            let mut query = orbit_platform::SqlBuilder::new(
+                "UPDATE pages SET deleted_at = 1 WHERE parent_id = ",
+            );
+            query
+                .push_bind(seeded.1.to_string())
+                .push(" AND id NOT IN ('-'");
+            for id in ids {
+                query.push(", ").push_bind(id.as_str().unwrap().to_owned());
+            }
+            query.push(")");
+            query.build().execute(&mut *tx).await.unwrap();
+            // The case's rows in its order: a tie goes to the first row in stored order.
+            for (position, id) in (0_i64..).zip(ids) {
+                sqlx::query("UPDATE pages SET position = $1 WHERE id = $2")
+                    .bind(position)
+                    .bind(id.as_str().unwrap())
+                    .execute(&mut *tx)
+                    .await
+                    .unwrap();
+            }
+        }
+        let needed = facts_needed(&config, &fixture.properties, &calculations, None);
+        let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
+        let plan = match plan(&PlanInput {
+            calculations: &calculations,
+            ..input(&fixture, &config, &facts)
+        }) {
+            Plan::Sql(plan) => plan,
+            Plan::Memory(blocker) => {
+                memory.push(format!("{name}: {blocker}"));
+                tx.rollback().await.unwrap();
+                continue;
+            }
+        };
+        let (_, summary) =
+            first_page(&mut tx, &database, seeded, &plan, &fixture.ctx.time_zone).await;
+        tx.rollback().await.unwrap();
+        let expected = &case["expected"];
+        let expected = CalculationResult {
+            raw: expected["raw"].as_f64(),
+            date: expected["date"].as_str().map(str::to_owned),
+            days_only: expected["days_only"].as_bool(),
+        };
+        let got = &summary.calculations[0];
+        if got.0 != property.id || got.1 != expected {
+            failures.push(format!("{name}: got {:?}", got.1));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+    // Relations (2) and rollups (2) are computed on read; files are unique by their whole
+    // list (1), which no key holds.
+    report("calculate", &memory, 5);
+}
+
+/// The rows of a calendar or timeline window, its undated rows, and a timeline's bounds.
+#[tokio::test]
+async fn the_range_cases_pass_on_the_sql_engine() {
+    let fixture = load("range");
+    let database = TestDatabase::new().await.unwrap();
+    let seeded = seed(&database, &fixture).await;
+    let day = |value: &Value| jiff::civil::Date::from_str(value.as_str().unwrap()).unwrap();
+    let (mut failures, mut memory) = (Vec::new(), Vec::new());
+    for case in &fixture.cases {
+        let name = case["name"].as_str().unwrap();
+        let view_type: ViewType = serde_json::from_value(case["view"]["type"].clone()).unwrap();
+        let mut config: ViewConfig =
+            serde_json::from_value(case["view"]["config"].clone()).unwrap();
+        config.repair(view_type, &fixture.properties);
+        let placement = Placement::of(view_type, &config, &fixture.properties).unwrap();
+        let window = match case.get("range") {
+            Some(range) => Window::Days(DaySpan {
+                start: day(&range["from"]),
+                end: day(&range["to"]),
+            }),
+            None => Window::Undated,
+        };
+        let timeline =
+            Some(placement).filter(|placement| matches!(placement, Placement::Timeline { .. }));
+        let mut tx = database.transaction().await.unwrap();
+        let needed = facts_needed(&config, &fixture.properties, &[], timeline);
+        let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
+        let plan = match plan(&PlanInput {
+            window: Some((placement, window)),
+            timeline,
+            ..input(&fixture, &config, &facts)
+        }) {
+            Plan::Sql(plan) => plan,
+            Plan::Memory(blocker) => {
+                memory.push(format!("{name}: {blocker}"));
+                tx.rollback().await.unwrap();
+                continue;
+            }
+        };
+        let (page, summary) =
+            first_page(&mut tx, &database, seeded, &plan, &fixture.ctx.time_zone).await;
+        tx.rollback().await.unwrap();
+        let bounds = summary
+            .bounds
+            .map(|days| json!({"start": days.start.to_string(), "end": days.end.to_string()}));
+        let got = json!({"ids": page.ids, "bounds": bounds});
+        let expected = json!({"ids": case["expected_ids"], "bounds": case.get("bounds")});
+        if got != expected {
+            failures.push(format!("{name}: got {got}"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+    report("range", &memory, 0);
+}
+
 /// A small xorshift generator, so the differential test is the same on every run.
 struct Random(u64);
 
@@ -374,22 +674,17 @@ fn id(n: u32) -> Id {
     format!("00000000-0000-7000-8000-{n:012}").parse().unwrap()
 }
 
-/// Random rows over most property types, and a random filter and sort for each round, run on
-/// both engines over the same stored rows: the SQL engine must return the memory engine's rows
-/// in the same order, with the same total, in pages of three.
-#[tokio::test]
-async fn random_queries_match_the_memory_engine() {
+/// 40 rows of 12 property kinds, with dates around the 2026 DST changes of Budapest, and the
+/// generator that made them.
+fn random_fixture() -> (Fixture, Random) {
     use std::collections::{BTreeMap, HashMap};
-
     use std::str::FromStr;
 
     use jiff::Timestamp;
     use jiff::tz::TimeZone;
-    use serde_json::json;
 
-    use super::super::query::{QueryContext, query_page};
-    use super::super::rows::rows_in_tx;
-    use super::super::{DatabaseRow, Property, ViewSort};
+    use super::super::DatabaseRow;
+    use super::super::query::QueryContext;
 
     let options = json!({"options": [
         {"id": "o1", "name": "One", "color": "default"},
@@ -534,6 +829,20 @@ async fn random_queries_match_the_memory_engine() {
         ctx,
         cases: Vec::new(),
     };
+    (fixture, random)
+}
+
+/// Random rows over most property types, and a random filter and sort for each round, run on
+/// both engines over the same stored rows: the SQL engine must return the memory engine's rows
+/// in the same order, with the same total, in pages of three.
+#[tokio::test]
+async fn random_queries_match_the_memory_engine() {
+    use super::super::ViewSort;
+    use super::super::query::query_page;
+    use super::super::rows::rows_in_tx;
+
+    let (fixture, mut random) = random_fixture();
+    let people = [id(301), id(302), id(303), id(304)];
     let database = TestDatabase::new().await.unwrap();
     let (workspace, database_id) = seed(&database, &fixture).await;
     let mut tx = database.transaction().await.unwrap();
@@ -614,7 +923,7 @@ async fn random_queries_match_the_memory_engine() {
             ..ViewConfig::default()
         };
         let mut tx = database.transaction().await.unwrap();
-        let needed = facts_needed(&config, &fixture.properties);
+        let needed = facts_needed(&config, &fixture.properties, &[], None);
         let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
         let plan = match plan(&PlanInput {
             config: &config,
@@ -623,10 +932,11 @@ async fn random_queries_match_the_memory_engine() {
             keys_ready: true,
             facts: &facts,
             search: false,
-            board: false,
-            window: false,
-            timeline: false,
-            calculations: false,
+            board: None,
+            pick: None,
+            window: None,
+            timeline: None,
+            calculations: &[],
         }) {
             Plan::Sql(plan) => plan,
             Plan::Memory(blocker) => {
@@ -689,4 +999,203 @@ async fn random_queries_match_the_memory_engine() {
         &failures[..failures.len().min(8)]
     );
     assert!(checked > 250, "most random queries run on SQL: {checked}");
+}
+
+/// Footers, board counts, calendar and timeline windows and timeline bounds of random views
+/// over the random rows, against `calculation_result`, `group_rows`, `lane_rows`,
+/// `window_rows` and `bounds`.
+#[tokio::test]
+async fn random_footers_boards_and_windows_match_the_memory_engine() {
+    use super::super::board::{BoardGroup, group_rows, lane_rows};
+    use super::super::calculate::calculation_result;
+    use super::super::rows::rows_in_tx;
+    use super::super::window::{bounds, window_rows};
+
+    let (fixture, mut random) = random_fixture();
+    let database = TestDatabase::new().await.unwrap();
+    let seeded = seed(&database, &fixture).await;
+    let mut tx = database.transaction().await.unwrap();
+    let stored = rows_in_tx(&mut tx, seeded.1, None).await.unwrap();
+    tx.rollback().await.unwrap();
+    let properties = &fixture.properties;
+    let tz = &fixture.ctx.time_zone;
+    let functions = [
+        Calculation::CountAll,
+        Calculation::CountValues,
+        Calculation::CountUnique,
+        Calculation::CountEmpty,
+        Calculation::CountNotEmpty,
+        Calculation::PercentEmpty,
+        Calculation::PercentNotEmpty,
+        Calculation::Sum,
+        Calculation::Average,
+        Calculation::Median,
+        Calculation::Min,
+        Calculation::Max,
+        Calculation::Range,
+        Calculation::EarliestDate,
+        Calculation::LatestDate,
+        Calculation::DateRange,
+        Calculation::Checked,
+        Calculation::Unchecked,
+        Calculation::PercentChecked,
+        Calculation::PercentUnchecked,
+    ];
+    let days = [
+        "2026-03-28",
+        "2026-03-29",
+        "2026-03-30",
+        "2026-10-24",
+        "2026-10-25",
+        "2026-10-26",
+        "2027-01-01",
+    ];
+    let (mut failures, mut memory, mut checked) = (Vec::new(), Vec::new(), 0);
+    for round in 0..300 {
+        let property = random.pick(properties);
+        let fitting: Vec<Calculation> = functions
+            .iter()
+            .copied()
+            .filter(|function| function.fits(property.kind.filter_type()))
+            .collect();
+        let calculations = [(property, *random.pick(&fitting))];
+        // Date (6) or created time (10); a timeline ends at the start's own end or at another
+        // date.
+        let start = &properties[*random.pick(&[6, 10])];
+        let placement = match random.below(3) {
+            0 => Placement::Calendar(start),
+            1 => Placement::Timeline { start, end: None },
+            _ => Placement::Timeline {
+                start,
+                end: Some(&properties[*random.pick(&[6, 10])]),
+            },
+        };
+        let window = match random.below(4) {
+            0 => Window::Undated,
+            _ => {
+                let (a, b) = (random.pick(&days), random.pick(&days));
+                let (from, to) = if a <= b { (a, b) } else { (b, a) };
+                Window::Days(DaySpan {
+                    start: from.parse().unwrap(),
+                    end: to.parse().unwrap(),
+                })
+            }
+        };
+        let timeline =
+            Some(placement).filter(|placement| matches!(placement, Placement::Timeline { .. }));
+        let columns = &properties[*random.pick(&[3, 4, 5, 7])];
+        let lanes = [None, Some(3), Some(5), Some(7), Some(8)]
+            .iter()
+            .map(|at| at.map(|at| &properties[at]))
+            .filter(|lanes| lanes.is_none_or(|lanes| lanes.id != columns.id))
+            .collect::<Vec<_>>();
+        let lanes = *random.pick(&lanes);
+        let config = ViewConfig {
+            hide_empty_groups: random.below(2) == 0,
+            ..ViewConfig::default()
+        };
+        let mut tx = database.transaction().await.unwrap();
+        let needed = facts_needed(&config, properties, &calculations, timeline);
+        let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
+        let plan = match plan(&PlanInput {
+            board: Some((columns, lanes)),
+            window: Some((placement, window)),
+            timeline,
+            calculations: &calculations,
+            ..input(&fixture, &config, &facts)
+        }) {
+            Plan::Sql(plan) => plan,
+            Plan::Memory(blocker) => {
+                memory.push(blocker.to_string());
+                tx.rollback().await.unwrap();
+                continue;
+            }
+        };
+        let (page, summary) = first_page(&mut tx, &database, seeded, &plan, tz).await;
+        tx.rollback().await.unwrap();
+        checked += 1;
+
+        let mut rows = stored.clone();
+        window_rows(&mut rows, placement, window, tz);
+        let ids: Vec<String> = rows.iter().map(|row| row.id.to_string()).collect();
+        let count = |groups: Vec<BoardGroup>| -> Vec<(Option<String>, usize, bool)> {
+            groups
+                .into_iter()
+                .map(|group| (group.key, group.rows.len(), group.hidden))
+                .collect()
+        };
+        let members = &fixture.ctx.members;
+        let expected_groups = count(group_rows(&rows, columns, &config, members));
+        let expected_lanes = lanes.map(|lanes| {
+            lane_rows(&rows, columns, lanes, &config, members)
+                .into_iter()
+                .map(|lane| {
+                    let key = lane.group.key.clone();
+                    let total = lane.group.rows.len();
+                    (key, total, lane.group.hidden, count(lane.columns))
+                })
+                .collect::<Vec<_>>()
+        });
+        let (groups, got_lanes) = board_counts(
+            summary.groups.as_ref().unwrap(),
+            columns,
+            lanes,
+            &config,
+            members,
+        );
+        let groups: Vec<(Option<String>, usize, bool)> = groups
+            .unwrap()
+            .into_iter()
+            .map(|group| (group.key, group.count as usize, group.hidden))
+            .collect();
+        let got_lanes = got_lanes.map(|lanes| {
+            lanes
+                .into_iter()
+                .map(|lane| {
+                    let columns = lane
+                        .columns
+                        .into_iter()
+                        .zip(&groups)
+                        .map(|(column, group)| (column.key, column.count as usize, group.2))
+                        .collect();
+                    (lane.key, lane.count as usize, lane.hidden, columns)
+                })
+                .collect::<Vec<_>>()
+        });
+        let expected_calculation =
+            calculation_result(&rows, calculations[0].0, calculations[0].1, tz);
+        let expected_bounds = timeline.and_then(|placement| bounds(&stored, placement, tz));
+        let mismatches = [
+            (page.ids != ids).then(|| format!("rows {:?} memory {ids:?}", page.ids)),
+            (groups != expected_groups).then(|| format!("groups {groups:?} {expected_groups:?}")),
+            (got_lanes != expected_lanes)
+                .then(|| format!("lanes {got_lanes:?} {expected_lanes:?}")),
+            (summary.calculations[0].1 != expected_calculation).then(|| {
+                format!(
+                    "{:?} of {}: {:?} memory {expected_calculation:?}",
+                    calculations[0].1, property.name, summary.calculations[0].1
+                )
+            }),
+            (summary.bounds != expected_bounds)
+                .then(|| format!("bounds {:?} memory {expected_bounds:?}", summary.bounds)),
+        ];
+        for mismatch in mismatches.into_iter().flatten() {
+            failures.push(format!("round {round}: {mismatch}"));
+        }
+    }
+    println!(
+        "{checked} random summaries on the SQL engine, {} on memory",
+        memory.len()
+    );
+    let mut reasons = memory.clone();
+    reasons.sort();
+    reasons.dedup();
+    println!("memory blockers: {reasons:#?}");
+    assert!(
+        failures.is_empty(),
+        "{} failures: {:#?}",
+        failures.len(),
+        &failures[..failures.len().min(8)]
+    );
+    assert!(checked > 200, "most random summaries run on SQL: {checked}");
 }
