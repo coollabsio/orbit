@@ -2631,6 +2631,12 @@ async fn databases_import_with_typed_properties_values_and_views() {
         (vec!["Name", "Partner"], vec!["Name", "Partner of"]),
         "every link was inside: no titles property"
     );
+    crate::database_fixture::assert_cell_keys(
+        &harness.database,
+        &harness.workspace_id,
+        "notion import",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -2693,4 +2699,10 @@ async fn a_database_import_resumes_its_rows_after_a_crash() {
         json!([harness.owner_id.to_string()])
     );
     assert_eq!(harness.fake.hits(&format!("query:{COVERAGE_DS}")), 2);
+    crate::database_fixture::assert_cell_keys(
+        &harness.database,
+        &harness.workspace_id,
+        "notion import resumed",
+    )
+    .await;
 }

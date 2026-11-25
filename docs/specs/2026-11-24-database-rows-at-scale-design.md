@@ -264,6 +264,34 @@ the planner uses the memory engine (and the 50,000 cap still applies to that dat
 run against three engines: TypeScript, Rust memory and SQL on SQLite and Postgres. A case that fails on one engine
 blocks the merge.
 
+### 5.3a Step 7 design (2026-11-25, replaces the key rules of 5.1 where they differ)
+
+- **Keys do not depend on the property config.** A select or status stores its option id in `text_key`, not its
+  position, so an option reorder or rename writes no row. The SQL compiler sorts by option order with
+  `CASE text_key WHEN $1 THEN 0 … END` from the config. A person sorts the same way, by a member-name order bound
+  from Rust.
+- **Text keys sort as the memory engine.** `text_key` is the text in lower case, with each run of digits written
+  with its leading zeros removed and padded on the left to 20 digits, first 200 characters. Byte order of this key
+  is the order of `compare_text` (case ignored, "Item 2" before "Item 10"). Both databases compare bytes: Postgres
+  runs with the `C.UTF-8` builtin locale, SQLite with `BINARY`. A filter on text (contains, equals) uses
+  `value_json` text, not the key, because the key is cut at 200 characters.
+- **Dates.** `date_key` and `date_end_key` are Unix ms: a time value is its UTC time; a day value is its UTC
+  midnight, and `date_day = 1` marks it. The SQL compiler turns a day value into the request time zone when a
+  query mixes days and times.
+- **Which columns:** number and unique id → `num_key`; checkbox → `num_key = 1` (an unticked box has no row);
+  text, URL, email, phone → `text_key`; select, status → `text_key` = option id; date → `date_key`,
+  `date_end_key`, `date_day`; multi-select, person, files → one `page_property_items` row per item (option id,
+  user id, file id) with its list position, and no key. Relations already have `page_relations`.
+- **One writer.** Every write of `page_property_values` goes through one module (`databases/cells.rs`), which
+  writes the value, its keys and its items together. A test reads the server source and fails when SQL that
+  inserts or updates `page_property_values` or `page_property_items` appears in another file.
+- **Readiness is per row, and heals itself.** A `keys_version` column holds the version of the key rules that
+  wrote the row (`KEYS_VERSION = 1`); a row written before this step, or by a backup restore of an older backup,
+  has `NULL`. A partial index on the rows with `keys_version IS NULL` makes "does this database have a row without
+  keys?" one cheap `EXISTS`. The planner uses the SQL engine only when the answer is no. The job
+  `docs.cell_keys` (startup, then hourly) fills 200 rows per transaction until none is left. A change of the key
+  rules ships as a migration that sets `keys_version = NULL` again. No `sql_ready` flag can go stale this way.
+
 ### 5.4 Removing the cap
 
 - `MAX_ROWS` becomes 1,000,000: a safety limit for import, export and backup, not a product limit.
@@ -498,3 +526,22 @@ and timeline ranges exist only in `@orbit/database`. Step 3 therefore ships in u
 - Each page is a full load (no cache), about 0.4 s of server time at 5,000 rows. One `GET` today costs the same
   and then the client filters for free, so clients should not move to paging (step 4) before the SQL engine makes
   a page cheap.
+
+### 9.8 Step 7 result (2026-11-25)
+
+Built as 5.3a: migration `20261125113805_cell_keys`, `databases/cells.rs` (the only writer of
+`page_property_values` and `page_property_items`, checked by the test `cells::tests::only_cells_writes_values`),
+the job `docs.cell_keys` (startup, then hourly, 200 values per transaction) and `cell_keys_ready`. A backup restore
+writes values through `cells.rs`, so restored rows get their keys at once. The test helper `assert_cell_keys`
+checks every stored row against the key function after each write path (`database_cell_keys`, `backup_items_api`,
+`notion_import_api` and others).
+
+Backfill of the 50,000-row benchmark database (739,285 values, release build, load average 4 to 15):
+
+| Backend | Time | Values/s | Transactions | Slowest |
+|---|---|---|---|---|
+| Postgres | 111 s | 6,634 | 3,697 | 409 ms |
+| SQLite | 171 s | 4,333 | 3,697 | 859 ms |
+
+No `slow write transaction` warning. Known limit: two numbers in a text with more than 20 digits and different
+lengths sort by their first digit in the key, not by value.

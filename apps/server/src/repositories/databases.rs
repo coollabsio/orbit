@@ -27,6 +27,7 @@ mod board;
 mod buttons;
 mod calculate;
 mod calendar;
+mod cells;
 mod computed;
 mod contact;
 mod copy;
@@ -88,8 +89,7 @@ pub use relation_import::{ImportedRelation, ImportedRollup, ImportedSide};
 pub use relations::{MAX_LINKS, RelationConfig, RelationLimit};
 pub use rollups::{RollupConfig, RollupFunction};
 use rows::{
-    children_in_tx, delete_value, insert_index, parse_values, require_row, rows_in_tx, single_row,
-    update_value, upsert_value, write_values,
+    children_in_tx, insert_index, parse_values, require_row, rows_in_tx, single_row, write_values,
 };
 pub(super) use schema::insert_schema;
 pub use schema::{DatabaseSchema, SchemaProperty, SchemaView};

@@ -437,7 +437,7 @@ pub(super) async fn write_cell(
     Ok(())
 }
 
-async fn property_by_id(
+pub(super) async fn property_by_id(
     tx: &mut Transaction<'_, Any>,
     property_id: Id,
 ) -> Result<Option<(Id, Property)>, DatabaseError> {

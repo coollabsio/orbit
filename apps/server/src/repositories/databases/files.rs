@@ -12,7 +12,7 @@ use sqlx::{Any, Transaction};
 use utoipa::ToSchema;
 
 use super::super::page_files::page_file_url;
-use super::{CellValue, DatabaseError};
+use super::{CellValue, DatabaseError, cells, parse_id};
 
 /// Files in one cell.
 pub const MAX_FILES: usize = 20;
@@ -122,30 +122,20 @@ pub(super) async fn remap_page(
             .bind(page_id.to_string())
             .fetch_all(&mut **tx)
             .await?;
+    let page = page_id.to_string();
     for row in stored {
-        let property_id: String = row.get("property_id");
-        let value_json: String = row.get("value_json");
-        match remap_stored(value_json.clone(), source, copies) {
-            Some(remapped) if remapped == value_json => {}
-            Some(remapped) => {
-                sqlx::query(
-                    "UPDATE page_property_values SET value_json = $1 WHERE page_id = $2 AND property_id = $3",
-                )
-                .bind(remapped)
-                .bind(page_id.to_string())
-                .bind(&property_id)
-                .execute(&mut **tx)
-                .await?;
-            }
-            None => {
-                sqlx::query(
-                    "DELETE FROM page_property_values WHERE page_id = $1 AND property_id = $2",
-                )
-                .bind(page_id.to_string())
-                .bind(&property_id)
-                .execute(&mut **tx)
-                .await?;
-            }
+        let property_id = parse_id(&row.get::<String, _>("property_id"))?;
+        let Ok(mut files) =
+            serde_json::from_str::<Vec<FileRef>>(&row.get::<String, _>("value_json"))
+        else {
+            continue;
+        };
+        let before = files.clone();
+        remap(&mut files, source, copies);
+        if files.is_empty() {
+            cells::delete(tx, &page, property_id).await?;
+        } else if files != before {
+            cells::update(tx, &page, property_id, &CellValue::Files(files)).await?;
         }
     }
     Ok(())

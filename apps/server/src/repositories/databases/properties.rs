@@ -8,12 +8,13 @@ use orbit_platform::{Id, TimestampMillis};
 use serde_json::Value;
 use sqlx::{Any, Transaction};
 
+use super::cells;
 use super::search::refresh_search_text_later;
 use super::{
     CellValue, ComputeScope, DatabaseError, DatabaseProperty, DatabaseRepository, MAX_PROPERTIES,
     NewProperty, Property, PropertyChanges, PropertyKind, PropertyType, PropertyUpdate, ViewColumn,
-    Views, convert, copy_name, delete_value, insert_index, open, parse_id, parse_value, raw_views,
-    record, unlocked, update_value, upsert_value, write_view_config,
+    Views, convert, copy_name, insert_index, open, parse_id, parse_value, raw_views, record,
+    unlocked, write_view_config,
 };
 use super::{formula, relations, unique_id};
 
@@ -110,7 +111,7 @@ impl DatabaseRepository {
         if let Some((original, option_ids)) = &source {
             for (row, value) in stored_values(&mut tx, original).await? {
                 let value = value.with_option_ids(option_ids);
-                upsert_value(
+                cells::upsert(
                     &mut tx,
                     workspace_id,
                     &row,
@@ -224,7 +225,7 @@ impl DatabaseRepository {
             (Some(PropertyType::Formula), Some(config)) => {
                 for (row, _) in stored_values(&mut tx, &current).await? {
                     cleared += 1;
-                    delete_value(&mut tx, &row, property_id).await?;
+                    cells::delete(&mut tx, &row, property_id).await?;
                 }
                 PropertyKind::parse(PropertyType::Formula, Some(config))
                     .map_err(DatabaseError::invalid)?
@@ -239,11 +240,11 @@ impl DatabaseRepository {
                     match value {
                         Some(value) => {
                             converted += 1;
-                            update_value(&mut tx, row, property_id, value).await?;
+                            cells::update(&mut tx, row, property_id, value).await?;
                         }
                         None => {
                             cleared += 1;
-                            delete_value(&mut tx, row, property_id).await?;
+                            cells::delete(&mut tx, row, property_id).await?;
                         }
                     }
                 }
@@ -456,10 +457,10 @@ async fn remove_missing_options(
         };
         match next_value {
             Some(next_value) if next_value == value => {}
-            Some(next_value) => update_value(tx, &row, current.id, &next_value).await?,
+            Some(next_value) => cells::update(tx, &row, current.id, &next_value).await?,
             None => {
                 cleared += 1;
-                delete_value(tx, &row, current.id).await?;
+                cells::delete(tx, &row, current.id).await?;
             }
         }
     }

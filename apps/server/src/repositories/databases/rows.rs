@@ -15,7 +15,7 @@ use super::{
     Property, PropertyKind, RowPlacement, ensure_row_capacity, open, parse_id, parse_value,
     properties_in_tx, record_with,
 };
-use super::{computed, files, relations, search, templates, unique_id};
+use super::{cells, computed, files, relations, search, templates, unique_id};
 use crate::billing::TrialLimit;
 use crate::collab::CollabHub;
 use crate::repositories::billing::ensure_trial_capacity;
@@ -213,7 +213,7 @@ impl DatabaseRepository {
                 continue;
             }
             if let Some(value) = value {
-                upsert_value(tx, workspace_id, &row, *property_id, value, actor_id, now).await?;
+                cells::upsert(tx, workspace_id, &row, *property_id, value, actor_id, now).await?;
             }
         }
         let numbered = unique_id::number_rows(
@@ -688,9 +688,9 @@ pub(super) async fn write_values(
                     .await?;
             }
             Some(value) => {
-                upsert_value(tx, workspace_id, &row, *property_id, value, actor_id, now).await?;
+                cells::upsert(tx, workspace_id, &row, *property_id, value, actor_id, now).await?;
             }
-            None => delete_value(tx, &row, *property_id).await?,
+            None => cells::delete(tx, &row, *property_id).await?,
         }
     }
     sqlx::query(
@@ -701,62 +701,6 @@ pub(super) async fn write_values(
         .bind(now.as_millis())
         .bind(now.as_millis())
         .bind(&row)
-        .execute(&mut **tx)
-        .await?;
-    Ok(())
-}
-
-pub(super) async fn upsert_value(
-    tx: &mut Transaction<'_, Any>,
-    workspace_id: Id,
-    row: &str,
-    property_id: Id,
-    value: &CellValue,
-    actor_id: Id,
-    now: TimestampMillis,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, updated_by, updated_at) \
-         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (page_id, property_id) DO UPDATE \
-         SET value_json = excluded.value_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
-    )
-    .bind(row)
-    .bind(property_id.to_string())
-    .bind(workspace_id.to_string())
-    .bind(value.to_json().to_string())
-    .bind(actor_id.to_string())
-    .bind(now.as_millis())
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
-}
-
-/// Replaces a stored value without touching who changed it last (conversions, option removal).
-pub(super) async fn update_value(
-    tx: &mut Transaction<'_, Any>,
-    row: &str,
-    property_id: Id,
-    value: &CellValue,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE page_property_values SET value_json = $1 WHERE page_id = $2 AND property_id = $3",
-    )
-    .bind(value.to_json().to_string())
-    .bind(row)
-    .bind(property_id.to_string())
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
-}
-
-pub(super) async fn delete_value(
-    tx: &mut Transaction<'_, Any>,
-    row: &str,
-    property_id: Id,
-) -> Result<(), sqlx::Error> {
-    sqlx::query("DELETE FROM page_property_values WHERE page_id = $1 AND property_id = $2")
-        .bind(row)
-        .bind(property_id.to_string())
         .execute(&mut **tx)
         .await?;
     Ok(())

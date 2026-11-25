@@ -10,11 +10,11 @@ use serde_json::{Value, json};
 use sqlx::{Any, Transaction};
 
 use super::super::pages::PageError;
+use super::cells;
 use super::search::{SearchRows, refresh_search_text};
 use super::templates::NOT_TEMPLATE;
 use super::{
     CellValue, DatabaseError, DatabaseRow, Property, PropertyKind, page_error, properties_in_tx,
-    upsert_value,
 };
 
 const MAX_PREFIX_CHARS: usize = 10;
@@ -170,7 +170,7 @@ pub(super) async fn number_rows(
     let mut numbered = Vec::with_capacity(rows.len());
     let mut next = start;
     for row in rows {
-        upsert_value(
+        cells::upsert(
             tx,
             workspace_id,
             &row,
@@ -246,7 +246,7 @@ pub(super) async fn keep_imported(
         .bind(property_id.to_string())
         .execute(&mut **tx)
         .await?;
-    upsert_value(
+    cells::upsert(
         tx,
         workspace_id,
         &row.id.to_string(),

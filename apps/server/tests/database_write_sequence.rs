@@ -53,6 +53,14 @@ impl<'a> Probe<'a> {
                 "{label}: GET shows {actual:?}, expected {expected:?}"
             ));
         }
+        for miss in database_fixture::cell_key_mismatches(
+            &self.fixture.database,
+            &self.fixture.workspace_id,
+        )
+        .await
+        {
+            self.misses.push(format!("{label}: cell keys {miss}"));
+        }
     }
 }
 

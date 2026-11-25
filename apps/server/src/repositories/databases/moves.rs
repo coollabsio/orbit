@@ -6,11 +6,12 @@ use orbit_platform::{Id, TimestampMillis};
 use serde_json::{Value, json};
 use sqlx::{Any, Transaction};
 
+use super::cells;
 use super::search::{SearchRows, refresh_search_text};
 use super::unique_id;
 use super::{
     CellValue, DatabaseError, Property, PropertyKind, page_error, parse_id, parse_value,
-    properties_in_tx, record_with, upsert_value,
+    properties_in_tx, record_with,
 };
 use crate::repositories::pages::PageError;
 
@@ -99,7 +100,7 @@ async fn move_values(
     super::relations::drop_row_links(tx, page_id).await?;
     let row = page_id.to_string();
     for (property_id, value) in &kept {
-        upsert_value(tx, workspace_id, &row, *property_id, value, actor_id, now).await?;
+        cells::upsert(tx, workspace_id, &row, *property_id, value, actor_id, now).await?;
     }
     match to {
         Some(database_id) => {

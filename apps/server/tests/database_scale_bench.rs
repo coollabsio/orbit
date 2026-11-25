@@ -520,6 +520,26 @@ async fn full_load_engine_at_scale() {
     };
     fill().await;
 
+    // The seeded values have no keys, as values written before keys: the backfill job.
+    assert!(!repository.cell_keys_ready(database).await.unwrap());
+    let started = Instant::now();
+    let (mut batches, mut keyed, mut slowest) = (0, 0, 0.0_f64);
+    loop {
+        let batch = Instant::now();
+        let count = repository.fill_cell_keys().await.unwrap();
+        if count == 0 {
+            break;
+        }
+        slowest = slowest.max(batch.elapsed().as_secs_f64() * 1000.0);
+        (batches, keyed) = (batches + 1, keyed + count);
+    }
+    let seconds = started.elapsed().as_secs_f64();
+    assert!(repository.cell_keys_ready(database).await.unwrap());
+    println!(
+        "cell keys job: {keyed} values in {batches} transactions, {seconds:.1} s ({:.0} values/s), slowest {slowest:.0} ms",
+        keyed as f64 / seconds
+    );
+
     let started = Instant::now();
     let (status, created) = fixture
         .call(

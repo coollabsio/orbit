@@ -10,12 +10,13 @@ use orbit_platform::{Id, TimestampMillis};
 use serde_json::json;
 use sqlx::{Any, Transaction};
 
+use super::cells;
 use super::relations::{RelationConfig, RelationLimit};
 use super::rollups::{self, RollupConfig};
 use super::{
     CellValue, DatabaseError, DatabaseRepository, MAX_NAME_CHARS, MAX_PROPERTIES, Property,
-    PropertyKind, Views, delete_value, insert_property, properties_ids, properties_in_tx,
-    raw_views, record_with, renumber_rows, upsert_value, write_view_config,
+    PropertyKind, Views, insert_property, properties_ids, properties_in_tx, raw_views, record_with,
+    renumber_rows, write_view_config,
 };
 
 /// One side of an imported relation: the planned text property it replaces.
@@ -263,7 +264,7 @@ async fn replace(
             match text {
                 Some(text) => {
                     let value = CellValue::Text(text.clone());
-                    upsert_value(
+                    cells::upsert(
                         tx,
                         workspace_id,
                         &row.to_string(),
@@ -274,7 +275,7 @@ async fn replace(
                     )
                     .await?;
                 }
-                None => delete_value(tx, &row.to_string(), planned.id).await?,
+                None => cells::delete(tx, &row.to_string(), planned.id).await?,
             }
         }
     } else {

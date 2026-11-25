@@ -6,10 +6,13 @@ use std::sync::Arc;
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
-use orbit_platform::{AuthenticatedUser, Id, PasswordService, TestDatabase, TimestampMillis};
+use orbit_platform::{
+    AuthenticatedUser, Database, Id, PasswordService, TestDatabase, TimestampMillis,
+};
 use orbit_server::auth_routes::CookieMode;
 use orbit_server::database_routes::{DatabaseState, database_router};
 use orbit_server::page_routes::{PageState, page_router};
+use orbit_server::repositories::databases::DatabaseRepository;
 use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
 use serde_json::{Value, json};
 
@@ -311,6 +314,20 @@ impl Fixture {
         }
         tx.commit().await.unwrap();
     }
+}
+
+/// Panics unless every value row of `workspace_id` stores the keys and items of its value, with
+/// the current key version (spec 5.3a). Call it after a write path.
+pub async fn assert_cell_keys(database: &Database, workspace_id: &str, label: &str) {
+    let mismatches = cell_key_mismatches(database, workspace_id).await;
+    assert!(mismatches.is_empty(), "{label}: {mismatches:#?}");
+}
+
+pub async fn cell_key_mismatches(database: &Database, workspace_id: &str) -> Vec<String> {
+    DatabaseRepository::new(database.clone())
+        .cell_key_mismatches(workspace_id.parse().unwrap())
+        .await
+        .unwrap()
 }
 
 /// The code of an error body with its status.

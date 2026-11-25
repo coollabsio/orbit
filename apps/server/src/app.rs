@@ -95,6 +95,9 @@ const SEARCH_TEXT_FILL: &str = crate::repositories::databases::SEARCH_TEXT_JOB;
 /// Daily, and first at startup: gives database rows numbered `0..n` (before rows got gaps)
 /// positions with gaps, a database per transaction.
 const ROW_POSITIONS_SPREAD: &str = "docs.row_positions";
+/// Hourly, and first at startup: writes the sort and filter keys of database values that have
+/// none (written before keys, or restored from an older backup), 200 per transaction.
+const CELL_KEYS_FILL: &str = "docs.cell_keys";
 
 pub struct App {
     config: Config,
@@ -1433,6 +1436,20 @@ async fn initialize_production_services(
             })
         })
         .and_then(|worker| {
+            let databases =
+                crate::repositories::databases::DatabaseRepository::new(database.clone());
+            worker.with_handler(maintenance_kind(CELL_KEYS_FILL), move |_| {
+                let databases = databases.clone();
+                async move {
+                    while databases.fill_cell_keys().await.map_err(|error| {
+                        JobError::Retryable(format!("filling cell keys failed: {error}"))
+                    })? > 0
+                    {}
+                    Ok(())
+                }
+            })
+        })
+        .and_then(|worker| {
             crate::notion::import::register_jobs(worker, notion_imports, import_notices.clone())
         })
         .and_then(|worker| {
@@ -1646,6 +1663,13 @@ async fn initialize_production_services(
         &scheduler,
         ROW_POSITIONS_SPREAD,
         Duration::from_secs(24 * 60 * 60),
+        now,
+    )
+    .await?;
+    ensure_schedule(
+        &scheduler,
+        CELL_KEYS_FILL,
+        Duration::from_secs(60 * 60),
         now,
     )
     .await?;

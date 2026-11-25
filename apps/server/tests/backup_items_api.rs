@@ -797,6 +797,12 @@ async fn a_database_restores_with_its_properties_views_rows_and_values() {
         ]
     );
     assert_eq!(database["database"]["row_count"], 2);
+    crate::database_fixture::assert_cell_keys(
+        &fixture.database,
+        &fixture.workspace_id,
+        "database restore",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -871,6 +877,12 @@ async fn a_row_restores_into_its_live_database_with_the_values_that_still_fit() 
             .await
             .unwrap();
     assert_eq!(values, 0);
+    crate::database_fixture::assert_cell_keys(
+        &fixture.database,
+        &fixture.workspace_id,
+        "row restore",
+    )
+    .await;
 }
 
 #[tokio::test]

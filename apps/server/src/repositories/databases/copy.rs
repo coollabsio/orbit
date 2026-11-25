@@ -8,6 +8,7 @@ use orbit_platform::{Id, TimestampMillis};
 use serde_json::Value;
 use sqlx::{Any, Transaction};
 
+use super::cells::{self, CellKey, NewCell};
 use super::{
     DatabaseView, FileCopies, Property, PropertyKind, TemplateCopy, Views, insert_property,
     insert_view, page_error, parse_id, parse_value, properties_in_tx, raw_views,
@@ -116,23 +117,41 @@ pub(in crate::repositories) async fn write_database_data(
             .await
             .map_err(page_error)?;
     }
+    // A value keeps its keys' meaning under the copied property; a value of a property that
+    // was not copied is keyed by the live one.
+    let mut kinds: HashMap<Id, PropertyKind> = data
+        .properties
+        .iter()
+        .map(|(_, property)| (property.id, property.kind.clone()))
+        .collect();
+    let mut copies = Vec::with_capacity(data.values.len());
     for (page_id, property_id, value_json) in data.values {
         let Some(value_json) = files::remap_stored(value_json, page_id, files) else {
             continue;
         };
-        sqlx::query(
-            "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, updated_by, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6)",
-        )
-        .bind(pages[&page_id].to_string())
-        .bind(property_ids.get(&property_id).unwrap_or(&property_id).to_string())
-        .bind(workspace_id.to_string())
-        .bind(value_json)
-        .bind(actor_id.to_string())
-        .bind(now.as_millis())
-        .execute(&mut **tx)
-        .await?;
+        if !kinds.contains_key(&property_id)
+            && let Some((_, property)) = relations::property_by_id(tx, property_id)
+                .await
+                .map_err(page_error)?
+        {
+            kinds.insert(property_id, property.kind);
+        }
+        let key = kinds
+            .get(&property_id)
+            .ok_or(())
+            .and_then(|kind| CellKey::of_stored(kind, &value_json))
+            .unwrap_or(CellKey::None);
+        copies.push(NewCell {
+            page_id: pages[&page_id].to_string(),
+            property_id: property_ids
+                .get(&property_id)
+                .unwrap_or(&property_id)
+                .to_string(),
+            value_json,
+            key,
+        });
     }
+    cells::insert_many(tx, workspace_id, &copies, actor_id, now).await?;
     search::refresh_rows(tx, pages.values().copied())
         .await
         .map_err(page_error)?;

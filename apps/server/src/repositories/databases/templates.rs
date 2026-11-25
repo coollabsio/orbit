@@ -22,7 +22,7 @@ use super::{
     PropertyKind, ViewConfig, Views, block_links, children_in_tx, copy_links, linked_databases,
     open, parse_id, parse_value, properties_in_tx, raw_views, record_with, write_view_config,
 };
-use super::{relations, unique_id};
+use super::{cells, relations, unique_id};
 use crate::billing::TrialLimit;
 use crate::collab::CollabHub;
 
@@ -878,16 +878,7 @@ impl DatabaseRepository {
         .execute(&mut *tx)
         .await?;
         if let Some((from, _, _, _, content)) = &source {
-            sqlx::query(
-                "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, updated_by, updated_at) \
-                 SELECT $1, property_id, workspace_id, value_json, $2, $3 FROM page_property_values WHERE page_id = $4",
-            )
-            .bind(template_id.to_string())
-            .bind(actor_id.to_string())
-            .bind(now.as_millis())
-            .bind(from.to_string())
-            .execute(&mut *tx)
-            .await?;
+            cells::copy_page(&mut tx, *from, template_id, actor_id, now).await?;
             let copies = copy_body(
                 &mut tx,
                 workspace_id,

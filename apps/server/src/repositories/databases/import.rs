@@ -10,6 +10,7 @@ use serde_json::json;
 use sqlx::{Any, Transaction};
 use utoipa::ToSchema;
 
+use super::cells::{self, NewCell};
 use super::search::{refresh_search_text_later, search_text};
 use super::unique_id;
 use super::{
@@ -30,8 +31,6 @@ pub const MAX_TITLE_CHARS: usize = 500;
 pub const MAX_IMPORT_COLUMNS: usize = 100;
 /// Rows per insert statement (13 bound values each).
 const ROW_BATCH: usize = 200;
-/// Values per insert statement (6 bound values each).
-const VALUE_BATCH: usize = 500;
 
 /// Where a CSV column goes.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -554,7 +553,7 @@ pub(super) async fn insert_rows(
         }
         query.build().execute(&mut **tx).await?;
     }
-    let values: Vec<(usize, Id, CellValue)> = rows
+    let values: Vec<NewCell> = rows
         .rows
         .iter()
         .enumerate()
@@ -576,29 +575,12 @@ pub(super) async fn insert_rows(
                         }
                         other => other.clone(),
                     };
-                    Some((index, *property, value))
+                    Some(NewCell::of(ids[index].clone(), *property, &value))
                 })
                 .collect::<Vec<_>>()
         })
         .collect();
-    for chunk in values.chunks(VALUE_BATCH) {
-        let mut query = SqlBuilder::new(
-            "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, updated_by, updated_at) VALUES ",
-        );
-        for (offset, (row, property, value)) in chunk.iter().enumerate() {
-            if offset > 0 {
-                query.push(", ");
-            }
-            query.push("(").push_bind(ids[*row].clone());
-            query.push(", ").push_bind(property.to_string());
-            query.push(", ").push_bind(workspace.clone());
-            query.push(", ").push_bind(value.to_json().to_string());
-            query.push(", ").push_bind(actor.clone());
-            query.push(", ").push_bind(now.as_millis());
-            query.push(")");
-        }
-        query.build().execute(&mut **tx).await?;
-    }
+    cells::insert_many(tx, workspace_id, &values, actor_id, now).await?;
     Ok(())
 }
 

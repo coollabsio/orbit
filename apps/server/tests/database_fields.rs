@@ -249,6 +249,12 @@ async fn unique_ids_number_old_and_new_rows_on_every_create_path_and_are_never_r
             "{prefix}"
         );
     }
+    crate::database_fixture::assert_cell_keys(
+        &fixture.database,
+        &fixture.workspace_id,
+        "unique ids",
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -515,4 +521,6 @@ async fn a_files_value_names_files_of_its_own_row() {
         value(&fixture.database(&db).await, &row, &files),
         json!([{"file_id": logo, "name": "logo.png"}])
     );
+    crate::database_fixture::assert_cell_keys(&fixture.database, &fixture.workspace_id, "files")
+        .await;
 }
