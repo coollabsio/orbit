@@ -320,7 +320,7 @@ Benchmark at 1,000,000 rows, 20 properties, on SQLite and on Postgres:
 | 3 | Snapshot cache, query endpoint, keyset cursor, memory engine, guards (3, 4.1). `query_database` uses it. | Tests + shared cases in Rust |
 | 4 | Web: paged table, board, calendar, timeline, gallery, list, pickers (4.4). | Dev env in a browser at 50,000 seeded rows |
 | 5 | Mobile port of step 4. | `bunx tsc --noEmit -p .`, `bun test src`, iOS bundle on Metro |
-| 6 | Remove `rows` from `GET`. Benchmark gate 4.6. Cap to 50,000. | Benchmark numbers in this file |
+| 6 | Remove `rows` from `GET`. Benchmark gate 4.6. Cap to 50,000. **`rows` removed (9.11); the cap stays 5,000, gate 4.6 not run.** | Benchmark numbers in this file |
 | 7 | Key columns, items table, backfill job, `sql_ready` (5.1). | Migration on a copy of a large dev database |
 | 8 | Stored formulas and rollups (5.2). | Tests: change a related row, wait for the job, query |
 | 9 | SQL compiler and planner (5.3); shared cases on 3 engines. | Tests on both backends |
@@ -424,6 +424,7 @@ New rollout order, replacing section 6:
 | 2 | Bulk writes: search text in a job, and row positions with gaps (9.6). **Done.** | Done |
 | 3 | Query endpoint with keyset cursor (3, 3.1) on the memory engine, **no cache**, cap 5,000. | Tests + shared cases in Rust |
 | 4 | Web and mobile paging (4.4). | Dev env in a browser; mobile checks |
+| 6 | `GET` without `rows`; one row through `GET …/rows/{row_id}` (9.11). **Done**; the cap stays 5,000. | Done |
 | 5 | Phase 2 steps 7 to 10 of section 6, then the cap rises. | Gate 5.5 |
 
 ### 9.5 Write paths the realtime sequence does not see
@@ -774,3 +775,50 @@ the index for the other side. A mark is one index search per source again.
   commit in between can change the values between the two.
 - `computed::fill` still computes the formulas and rollups of each returned page. Reading the stored values there
   is the next step for the page cost.
+
+### 9.11 Step 6 result (2026-11-26)
+
+`GET …/databases/{db}` no longer loads rows. It reads the head, properties, views and templates, and counts the live
+rows (`row_count`). Its `related_pages` now covers only the templates' relation values. The cap stays 5,000
+(`MAX_ROWS`); gate 4.6 was not run.
+
+**What changed.**
+
+- `GET …/databases/{db}/rows/{row_id}?tz=&link=` returns `{ row, related_pages }`: one live row with its computed
+  values, and the pages its relations link to. Access and link checks are those of `GET`. A trashed row, a template,
+  a row of another database and a non-member get 404 `page_not_found`.
+- Code that still loads every row (`get_with_all_rows`): the memory engines of `query_view` and `agent_query` (MCP
+  and REST `query_database`). They filter and sort in memory. Export, duplicate and MCP `get_database` did not read
+  rows from `get_with`. `agent_row` (MCP and REST row reads) uses the single-row read.
+- Web and mobile: the row page and the peek read their row from its own query (key `[…database, 'row', id]`, under
+  the database key, so `workspace.changed` and write refetches reach it). Writes patch that query as they patch the
+  loaded pages: value edits, title, move with values, and button press. A new row seeds its query. The detail cache
+  keeps only templates and `row_count`.
+- `row_count` is a `COUNT(*)`. Its `deleted_at` filter read every page row. Migration
+  `20261125231250_pages_live_children` adds `pages (workspace_id, parent_id, deleted_at, id)`, so the count reads
+  the index only.
+
+**Benchmark.** `database_scale_bench` (`GET main`), 50,000 rows, 20 properties, 2 rollups, 5 formulas, release,
+median of 5:
+
+| | SQLite | Postgres |
+|---|---|---|
+| Before (full load) | 5,133 ms (3,536..5,217), 85.3 MB, load average 11.8 | 2,470 ms (2,301..2,521), 85.3 MB, load average 2.0 |
+| After, count reads page rows | 40 ms (39..43), load average 10.9 | not run |
+| After, count from the index | 24 ms (23..25), 9.2 KB, load average 1.3 | 10 ms (9..12), 9.2 KB, load average 1.8 |
+
+- The SQLite "before" run shared the machine with other builds (load average 11.8), so its number is high by an
+  unknown amount. The Postgres "before" ran at a low load. Both are full loads and agree with 9.3.
+- What remains is the count. It grows with the rows: 2 ms at 5,000 rows, 24 ms at 50,000 (SQLite). On a synthetic
+  SQLite table of 50,000 rows with 3 KB bodies, the same count took 37 ms from the page rows and 6 ms from the new
+  index. An O(1) count would need a stored counter.
+- One SQLite run after the index gave 80 ms (23..81) right after a release build; the rerun at load average 1.3 gave
+  24 ms. The table uses the rerun.
+- The bench no longer reads all rows through `GET`. It reads row order from the table, because paging 50,000 rows
+  through `POST …/query` on the memory engine takes about 5 s a page.
+
+**Not done.**
+
+- The cap stays 5,000. Gate 4.6 (snapshot build, warm query, RSS) was not run; 9.4 dropped the snapshot cache.
+- `row_count` is still a count over the database's index entries, not a stored number.
+

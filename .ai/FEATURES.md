@@ -330,7 +330,7 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   `@orbit/database/gallery`): a grid of 180/260/340 px cards (`card_size`) with a 3:2 preview (`card_preview`: `none`,
   `cover`, `content` = the body's first image else its first 300 characters, or `{files: id}` = a files property's
   first image; `fit_image`), the title and `card_properties`, "New" as the last card, drag to reorder without sorts.
-  `GET /databases/{id}` adds `preview` to rows only when a returned view is a gallery that needs it. Timeline
+  `POST /databases/{id}/query` adds `preview` to rows only when the view is a gallery that needs it. Timeline
   (`database/DatabaseTimeline.tsx`, shared `@orbit/database/timeline`): `start_property_id` and `end_property_id`
   (dates; no end: a range's end, else one day), `zoom` (day to year), `show_table` and `table_columns` for the left
   pane; drag a bar to move both dates or an edge to change one (a moved time keeps its local hour); undated rows list
@@ -341,8 +341,8 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
 - Database relation and rollup properties (databases P2/P3 spec section 11, D-P3-1/D-P3-5). A relation links rows to
   rows of a target database (any space the user can open, or the same one); each link is one `page_relations` row under
   the pair's primary property, and the synced property of a two-way pair ("Show on <database>") reads the same rows
-  from the other side. `GET /databases/{id}?tz=` fills relation values (visible page ids), `hidden_links` counts and
-  `related_pages` titles, and computes rollups (`repositories/databases/computed.rs`, the shared computed-value layer
+  from the other side. `POST /databases/{id}/query` (`tz`) and `GET /databases/{id}/rows/{row}?tz=` fill relation
+  values (visible page ids), `hidden_links` counts and `related_pages` titles, and compute rollups (`repositories/databases/computed.rs`, the shared computed-value layer
   that formulas also use); a write replaces the cell's visible links (max 100) and keeps hidden ones. Rollup functions
   as Notion's (show, counts, percents, number, date and checkbox functions). Trashed pages are left out, permanent
   deletes and moves out of a database drop links, a duplicated database keeps links one-way. Web: pills, a target-row
