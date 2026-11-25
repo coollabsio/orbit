@@ -694,3 +694,221 @@ async fn the_first_page_returns_the_footer_over_every_matching_row() {
         );
     }
 }
+
+/// A database with the date properties "Start" and "End", a calendar by "Start", a timeline from
+/// "Start" to "End", and the rows Early (Start Oct 28 to Nov 2), Mid (Start Nov 10, End Nov 12),
+/// Late (Start Nov 30 23:30 UTC, Dec 1 in Budapest) and Undated (only an End).
+struct Dated {
+    db: String,
+    calendar: String,
+    timeline: String,
+}
+
+async fn dated(fixture: &Fixture) -> Dated {
+    let db = fixture.create_database("Plans").await;
+    let start = fixture.property_id(&db, "Start", "date", None).await;
+    let end = fixture.property_id(&db, "End", "date", None).await;
+    for (title, values) in [
+        (
+            "Early",
+            json!({&start: {"start": "2026-10-28", "end": "2026-11-02"}}),
+        ),
+        (
+            "Mid",
+            json!({&start: {"start": "2026-11-10"}, &end: {"start": "2026-11-12"}}),
+        ),
+        ("Late", json!({&start: {"start": "2026-11-30T23:30:00Z"}})),
+        ("Undated", json!({&end: {"start": "2026-11-05"}})),
+    ] {
+        fixture
+            .add_row(&db, json!({"title": title, "values": values}))
+            .await;
+    }
+    let calendar = fixture
+        .add_view(
+            &db,
+            "Calendar",
+            "calendar",
+            Some(json!({"date_property_id": start})),
+        )
+        .await;
+    let timeline = fixture
+        .add_view(
+            &db,
+            "Timeline",
+            "timeline",
+            Some(json!({"start_property_id": start, "end_property_id": end})),
+        )
+        .await;
+    Dated {
+        db,
+        calendar: id_of(&calendar).to_owned(),
+        timeline: id_of(&timeline).to_owned(),
+    }
+}
+
+fn november() -> Value {
+    json!({"from": "2026-11-01", "to": "2026-11-30"})
+}
+
+#[tokio::test]
+async fn a_calendar_returns_the_rows_of_its_window_in_the_request_zone_or_its_undated_rows() {
+    let fixture = Fixture::new().await;
+    let d = dated(&fixture).await;
+
+    for (tz, expected) in [
+        ("UTC", vec!["Early", "Mid", "Late"]),
+        ("Europe/Budapest", vec!["Early", "Mid"]),
+    ] {
+        let rows = page(
+            &fixture,
+            &d.db,
+            json!({"view_id": d.calendar, "range": november(), "tz": tz}),
+        )
+        .await;
+        assert_eq!(names(&rows["rows"]), expected, "{tz}");
+        assert!(rows.get("bounds").is_none(), "a calendar has no bounds");
+    }
+
+    let first = page(
+        &fixture,
+        &d.db,
+        json!({"view_id": d.calendar, "range": november(), "limit": 1}),
+    )
+    .await;
+    assert_eq!(
+        (names(&first["rows"]), first["total"].clone()),
+        (vec!["Early"], json!(3))
+    );
+    let rest = page(
+        &fixture,
+        &d.db,
+        json!({"view_id": d.calendar, "range": november(), "cursor": first["next_cursor"]}),
+    )
+    .await;
+    assert_eq!(names(&rest["rows"]), ["Mid", "Late"]);
+    let other = query(
+        &fixture,
+        &d.db,
+        json!({"view_id": d.calendar, "range": {"from": "2026-11-02", "to": "2026-11-30"},
+               "cursor": first["next_cursor"]}),
+    )
+    .await;
+    assert_eq!(
+        problem(&other),
+        (StatusCode::BAD_REQUEST, Some("invalid_cursor")),
+        "a cursor of another range"
+    );
+
+    let undated = page(
+        &fixture,
+        &d.db,
+        json!({"view_id": d.calendar, "undated": true}),
+    )
+    .await;
+    assert_eq!(names(&undated["rows"]), ["Undated"]);
+}
+
+#[tokio::test]
+async fn a_timeline_range_returns_the_bounds_of_every_bar_on_the_first_page() {
+    let fixture = Fixture::new().await;
+    let d = dated(&fixture).await;
+    let window = json!({"from": "2026-11-11", "to": "2026-11-30"});
+
+    for (tz, end) in [("UTC", "2026-11-30"), ("Europe/Budapest", "2026-12-01")] {
+        let rows = page(
+            &fixture,
+            &d.db,
+            json!({"view_id": d.timeline, "range": window, "tz": tz}),
+        )
+        .await;
+        assert_eq!(
+            rows["bounds"],
+            json!({"start": "2026-10-28", "end": end}),
+            "{tz}: the bars of every row, not only of the window"
+        );
+    }
+    let first = page(
+        &fixture,
+        &d.db,
+        json!({"view_id": d.timeline, "range": window, "limit": 1}),
+    )
+    .await;
+    assert_eq!(
+        names(&first["rows"]),
+        ["Mid"],
+        "Early ends at its start: the end property replaces its own end"
+    );
+    let rest = page(
+        &fixture,
+        &d.db,
+        json!({"view_id": d.timeline, "range": window, "limit": 1, "cursor": first["next_cursor"]}),
+    )
+    .await;
+    assert_eq!(names(&rest["rows"]), ["Late"]);
+    assert!(
+        rest.get("bounds").is_none(),
+        "a later page has no bounds: {rest}"
+    );
+
+    let undated = page(
+        &fixture,
+        &d.db,
+        json!({"view_id": d.timeline, "undated": true}),
+    )
+    .await;
+    assert_eq!(
+        (names(&undated["rows"]), undated["bounds"].clone()),
+        (
+            vec!["Undated"],
+            json!({"start": "2026-10-28", "end": "2026-11-30"})
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_range_or_undated_outside_a_dated_view_or_a_bad_range_is_refused() {
+    let fixture = Fixture::new().await;
+    let d = dated(&fixture).await;
+    let table = id_of(&fixture.add_view(&d.db, "Table", "table", None).await).to_owned();
+    let range = |from: &str, to: &str| json!({"from": from, "to": to});
+    for (body, field) in [
+        (json!({"view_id": table, "range": november()}), "range"),
+        (json!({"range": november()}), "range"),
+        (json!({"view_id": table, "undated": true}), "undated"),
+        (
+            json!({"view_id": d.calendar, "range": november(), "undated": true}),
+            "range",
+        ),
+        (
+            json!({"view_id": d.calendar, "range": range("2026-11-02", "2026-11-01")}),
+            "range",
+        ),
+        (
+            json!({"view_id": d.timeline, "range": range("2026-11-1", "2026-11-30")}),
+            "range",
+        ),
+        (
+            json!({"view_id": d.timeline, "range": range("2026-11-01T00:00:00Z", "2026-11-30")}),
+            "range",
+        ),
+        (
+            json!({"view_id": d.calendar, "range": range("2020-01-01", "2030-02-18")}),
+            "range",
+        ),
+    ] {
+        let (status, problem) = query(&fixture, &d.db, body.clone()).await;
+        assert_eq!(
+            (status, problem["detail"].as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, Some(field)),
+            "{body}"
+        );
+    }
+    let widest = page(
+        &fixture,
+        &d.db,
+        json!({"view_id": d.calendar, "range": range("2020-01-01", "2030-02-17")}),
+    )
+    .await;
+    assert_eq!(widest["total"], 3, "3,700 days apart is the widest range");
+}

@@ -18,9 +18,9 @@ use utoipa::{IntoParams, ToSchema};
 use crate::auth_routes::CookieMode;
 use crate::repositories::databases::{
     BoardPick, ComputeScope, DatabaseDetail, DatabaseError, DatabaseProperty, DatabaseQuery,
-    DatabaseRepository, DatabaseRow, DatabaseRowPage, DatabaseView, LinkedViews, MAX_CELL_ITEMS,
-    MAX_NAME_CHARS, MAX_TRASH_ROWS, NewProperty, NewRow, NewView, PropertyChanges, PropertyType,
-    PropertyUpdate, RowPlacement, ViewChanges, ViewConfig, ViewType,
+    DatabaseRepository, DatabaseRow, DatabaseRowPage, DatabaseView, DayRange, LinkedViews,
+    MAX_CELL_ITEMS, MAX_NAME_CHARS, MAX_TRASH_ROWS, NewProperty, NewRow, NewView, PropertyChanges,
+    PropertyType, PropertyUpdate, RowPlacement, ViewChanges, ViewConfig, ViewType,
 };
 use crate::repositories::identity::IdentityRepository;
 use crate::task_routes::{
@@ -293,6 +293,14 @@ struct DatabaseQueryBody {
     /// Board views with a group property only (else `422 group`): the rows of one column, and
     /// with `lane` of one lane of it.
     group: Option<DatabaseGroupBody>,
+    /// Calendar and timeline views with a date property only (else `422 range`): the rows that
+    /// cover a day of the window (a calendar by its date, a timeline by its bar). Not with
+    /// `undated`.
+    range: Option<DatabaseRangeBody>,
+    /// Calendar and timeline views with a date property only (else `422 undated`): only the rows
+    /// the view cannot place (a calendar: no date; a timeline: no start). Default `false`.
+    #[serde(default)]
+    undated: bool,
     /// The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`).
     cursor: Option<String>,
     /// 1 to 200 rows; default 100.
@@ -301,6 +309,16 @@ struct DatabaseQueryBody {
     tz: Option<String>,
     /// A `database_links` id of this database.
     link_id: Option<String>,
+}
+
+/// Local days of the request's `tz`, both included.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct DatabaseRangeBody {
+    /// The first day, `YYYY-MM-DD`.
+    from: String,
+    /// The last day, not before `from` and at most 3,700 days after it.
+    to: String,
 }
 
 /// One column of a board, or one lane of it.
@@ -345,6 +363,11 @@ async fn query_database(
             key: group.key,
             lane: group.lane,
         }),
+        range: body.range.map(|range| DayRange {
+            from: range.from,
+            to: range.to,
+        }),
+        undated: body.undated,
         cursor: body.cursor,
         limit: body.limit,
         link,

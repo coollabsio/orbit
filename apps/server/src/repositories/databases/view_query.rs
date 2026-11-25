@@ -4,10 +4,12 @@
 //! token API page their queries with the same cursor.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::str::FromStr;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use orbit_platform::Id;
 use serde::{Deserialize, Serialize};
@@ -18,15 +20,18 @@ use utoipa::ToSchema;
 use super::agent::Names;
 use super::calculate::{CalculationResult, calculation_result};
 use super::query::{QueryContext, RowKey, Search, filter_rows, sort_page};
+use super::window::{DaySpan, Placement, Window, bounds, window_rows};
 use super::{
-    ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, FilterGroup, MAX_SORTS, Property,
-    PropertyKind, PropertyType, RelatedPage, ViewConfig, ViewSort, ViewType, board,
+    ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, DatePoint, FilterGroup,
+    MAX_SORTS, Property, PropertyKind, PropertyType, RelatedPage, ViewConfig, ViewSort, ViewType,
+    board,
 };
 
 const MAX_VIEW_QUERY_ROWS: usize = 200;
 const DEFAULT_VIEW_QUERY_ROWS: usize = 100;
 const MAX_CURSOR_CHARS: usize = 8_192;
 const MAX_SEARCH_CHARS: usize = 200;
+const MAX_RANGE_DAYS: i32 = 3_700;
 
 /// What a client pages through: a view, an unsaved config, both, or neither (all rows in manual
 /// order).
@@ -40,10 +45,31 @@ pub struct DatabaseQuery {
     pub search: Option<String>,
     /// Only the rows of one board column, or of one lane of it.
     pub group: Option<BoardPick>,
+    /// Calendar and timeline: only the rows that cover a day from `from` to `to` (`YYYY-MM-DD`,
+    /// local days of the request's time zone, both included).
+    pub range: Option<DayRange>,
+    /// Calendar and timeline: only the rows that the view cannot place.
+    pub undated: bool,
     pub cursor: Option<String>,
     pub limit: Option<usize>,
     /// A linked view block of the database.
     pub link: Option<Id>,
+}
+
+#[derive(Debug)]
+pub struct DayRange {
+    pub from: String,
+    pub to: String,
+}
+
+/// The first and the last day of a timeline's bars.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = DatabaseTimelineBounds)]
+pub struct TimelineBounds {
+    /// The earliest start day of a bar (`YYYY-MM-DD`).
+    pub start: String,
+    /// The latest end day of a bar.
+    pub end: String,
 }
 
 /// One column of a board view (`key`: an option id, a user id, or `None` for "No <property>"),
@@ -107,6 +133,11 @@ pub struct DatabaseRowPage {
     /// formats `raw` (`formatCalculation` of `@orbit/database`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub calculations: Option<BTreeMap<String, CalculationResult>>,
+    /// Timeline, on a request without `cursor`: the first start day and the last end day of the
+    /// bars of the rows that match the filter and the search, whatever `range` and `undated` ask
+    /// (absent when no row has a bar). Enough for `timelineRange` of `@orbit/database`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<TimelineBounds>,
     /// The pages that a relation value of `rows` links to, by page id.
     pub related_pages: BTreeMap<String, RelatedPage>,
 }
@@ -208,6 +239,10 @@ impl DatabaseRepository {
             return Err(DatabaseError::invalid("search"));
         }
         let time_zone = TimeZone::get(&scope.tz).map_err(|_| DatabaseError::invalid("tz"))?;
+        let days = input.range.as_ref().map(day_span).transpose()?;
+        if days.is_some() && input.undated {
+            return Err(DatabaseError::invalid("range"));
+        }
         let names = self
             .names(scope.workspace_id, database_id, scope.actor_id)
             .await?;
@@ -232,6 +267,19 @@ impl DatabaseRepository {
             (None, None) => ViewConfig::default(),
         };
         let search = Search::new(term, view_type, &config, &names.properties);
+        let placement = Placement::of(view_type, &config, &names.properties);
+        let window = match (days, input.undated) {
+            (Some(days), _) => Some((Window::Days(days), "range")),
+            (None, true) => Some((Window::Undated, "undated")),
+            (None, false) => None,
+        };
+        let window = window
+            .map(|(window, field)| {
+                placement
+                    .map(|placement| (placement, window))
+                    .ok_or_else(|| DatabaseError::invalid(field))
+            })
+            .transpose()?;
         let hash = query_hash(
             &config.filter,
             &config.sorts,
@@ -244,6 +292,13 @@ impl DatabaseRepository {
                     .group
                     .as_ref()
                     .map(|group| (group, config.group_by, config.sub_group_by)),
+                "window": window.map(|(placement, window)| {
+                    let days = match window {
+                        Window::Days(days) => Some((days.start.to_string(), days.end.to_string())),
+                        Window::Undated => None,
+                    };
+                    (days, placement.key())
+                }),
             }),
         );
         let after = decode_cursor(input.cursor.as_deref(), &hash)?;
@@ -251,6 +306,18 @@ impl DatabaseRepository {
         let mut rows = filter_rows(detail.rows, &names.properties, &config.filter, &ctx);
         if let Some(search) = &search {
             rows.retain(|row| search.matches(row, &ctx));
+        }
+        let timeline_bounds = match placement {
+            Some(placement @ Placement::Timeline { .. }) if after.is_none() => {
+                bounds(&rows, placement, &ctx.time_zone).map(|days| TimelineBounds {
+                    start: days.start.to_string(),
+                    end: days.end.to_string(),
+                })
+            }
+            _ => None,
+        };
+        if let Some((placement, window)) = window {
+            window_rows(&mut rows, placement, window, &ctx.time_zone);
         }
         let property = |id: Option<Id>| {
             names
@@ -351,8 +418,26 @@ impl DatabaseRepository {
             groups,
             lanes,
             calculations,
+            bounds: timeline_bounds,
         })
     }
+}
+
+/// The local days of a `range`: two `YYYY-MM-DD` days, `from` not after `to`, at most 3,700 days
+/// apart.
+fn day_span(range: &DayRange) -> Result<DaySpan, DatabaseError> {
+    let day = |text: &str| match DatePoint::parse(text) {
+        Some(DatePoint::Day(day)) => Date::from_str(&day).ok(),
+        _ => None,
+    };
+    let (Some(start), Some(end)) = (day(&range.from), day(&range.to)) else {
+        return Err(DatabaseError::invalid("range"));
+    };
+    let apart = start.until(end).map_or(i32::MAX, |span| span.get_days());
+    if !(0..=MAX_RANGE_DAYS).contains(&apart) {
+        return Err(DatabaseError::invalid("range"));
+    }
+    Ok(DaySpan { start, end })
 }
 
 /// The result of each calculation of `config` whose property exists and fits it.

@@ -2,12 +2,15 @@ import { describe, expect, test } from 'bun:test'
 import boardCases from '../cases/board.json'
 import calculateCases from '../cases/calculate.json'
 import filterCases from '../cases/filter.json'
+import rangeCases from '../cases/range.json'
 import searchCases from '../cases/search.json'
 import sortCases from '../cases/sort.json'
 import { groupRows, laneRows, type BoardGroup } from './board'
 import { calculate, calculationResult, type CalculationResult } from './calculate'
+import { rowSpan, undatedRows, type DaySpan } from './calendar'
 import { matchesFilter } from './filter'
 import { sortRows } from './sort'
+import { barOf, timelineOf } from './timeline'
 import { applyView } from './view'
 import type {
   Database,
@@ -18,8 +21,10 @@ import type {
   DatabaseRow,
   DatabaseView,
   DatabaseViewSort,
+  DateProperty,
   GroupProperty,
   LaneProperty,
+  Row,
   ViewConfig,
   ViewContext,
 } from './types'
@@ -116,5 +121,49 @@ describe('calculate cases shared with the server (cases/calculate.json)', () => 
     const over = item.row_ids ? item.row_ids.map((id) => rows.find((row) => row.id === id)!) : rows
     expect(calculationResult(over, property, item.calculation, ctx)).toEqual(item.expected)
     expect(calculate(over, property, item.calculation, ctx).value).toBe(item.expected_text)
+  })
+})
+
+type RangeCase = {
+  name: string
+  view: { type: 'calendar' | 'timeline'; config: Partial<ViewConfig> }
+  range?: { from: string; to: string }
+  undated?: boolean
+  expected_ids: string[]
+  bounds?: DaySpan
+}
+
+describe('range cases shared with the server (cases/range.json)', () => {
+  const { properties, rows, ctx } = load(rangeCases as Fixture)
+  const cases = rangeCases.cases as RangeCase[]
+  test.each(cases.map((item) => [item.name, item] as const))('%s', (_, item) => {
+    let span: (row: Row) => DaySpan | null
+    let undated: () => Row[]
+    if (item.view.type === 'calendar') {
+      const property = properties.find((candidate) => candidate.id === item.view.config.date_property_id) as DateProperty
+      span = (row) => rowSpan(row, property, ctx.timeZone)
+      undated = () => undatedRows(rows, property, ctx.timeZone)
+    } else {
+      const timeline = timelineOf(item.view.config as ViewConfig, properties)
+      span = (row) => {
+        const bar = barOf(row, timeline, ctx.timeZone)
+        return bar && { start: bar.startDay, end: bar.endDay }
+      }
+      undated = () => rows.filter((row) => span(row) === null)
+      const spans = rows.flatMap((row) => span(row) ?? [])
+      const bounds = spans.length === 0 ? undefined : {
+        start: spans.map((day) => day.start).reduce((a, b) => (b < a ? b : a)),
+        end: spans.map((day) => day.end).reduce((a, b) => (b > a ? b : a)),
+      }
+      expect(bounds).toEqual(item.bounds)
+    }
+    const range = item.range
+    const kept = range
+      ? rows.filter((row) => {
+          const days = span(row)
+          return days !== null && days.start <= range.to && days.end >= range.from
+        })
+      : undated()
+    expect(kept.map((row) => row.id)).toEqual(item.expected_ids)
   })
 })

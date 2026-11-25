@@ -2434,6 +2434,7 @@ export type DatabaseQueryBody = {
      * A `database_links` id of this database.
      */
     link_id?: string | null;
+    range?: null | DatabaseRangeBody;
     /**
      * Keeps the rows whose title, or the text of a property the view shows, contains it
      * (ignoring case and surrounding spaces): a board, calendar or gallery searches its card
@@ -2446,10 +2447,29 @@ export type DatabaseQueryBody = {
      */
     tz?: string | null;
     /**
+     * Calendar and timeline views with a date property only (else `422 undated`): only the rows
+     * the view cannot place (a calendar: no date; a timeline: no start). Default `false`.
+     */
+    undated?: boolean;
+    /**
      * The view whose filter and sorts apply (a view of `link_id` when it is set). Without it and
      * `config`, all rows in manual order.
      */
     view_id?: string | null;
+};
+
+/**
+ * Local days of the request's `tz`, both included.
+ */
+export type DatabaseRangeBody = {
+    /**
+     * The first day, `YYYY-MM-DD`.
+     */
+    from: string;
+    /**
+     * The last day, not before `from` and at most 3,700 days after it.
+     */
+    to: string;
 };
 
 /**
@@ -2505,6 +2525,7 @@ export type DatabaseRow = {
  * One page of the rows of a view.
  */
 export type DatabaseRowPage = {
+    bounds?: null | DatabaseTimelineBounds;
     /**
      * The footer of each of the config's `calculations` (by property id), over every row that
      * matches the filter, the search and `group`, on a request without `cursor`. The client
@@ -2573,6 +2594,20 @@ export type DatabaseTemplate = DatabaseRow & {
      * What "New" lists, 1 to 200 characters.
      */
     name: string;
+};
+
+/**
+ * The first and the last day of a timeline's bars.
+ */
+export type DatabaseTimelineBounds = {
+    /**
+     * The latest end day of a bar.
+     */
+    end: string;
+    /**
+     * The earliest start day of a bar (`YYYY-MM-DD`).
+     */
+    start: string;
 };
 
 export type DatabaseTimelineZoom = 'day' | 'week' | 'month' | 'quarter' | 'year';

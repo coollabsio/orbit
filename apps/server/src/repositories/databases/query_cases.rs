@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use super::super::board::{BoardGroup, group_rows, lane_rows};
 use super::super::calculate::{CalculationResult, calculation_result};
+use super::super::window::{DaySpan, Placement, Window, bounds, window_rows};
 use super::super::{
     Calculation, DatabaseRow, FilterGroup, Property, ViewConfig, ViewSort, ViewType,
 };
@@ -291,6 +292,45 @@ fn the_calculate_cases_pass() {
                 days_only: expected["days_only"].as_bool(),
             };
             (got != expected).then(|| format!("{}: got {got:?}", case["name"]))
+        })
+        .collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// As `rowSpan` and `undatedRows` of `calendar.ts`, and `barOf` of `timeline.ts`, with the bounds
+/// that `timelineRange` reads.
+#[test]
+fn the_range_cases_pass() {
+    let fixture = load("range");
+    assert!(fixture.cases.len() > 10, "the cases load");
+    let day = |value: &Value| jiff::civil::Date::from_str(value.as_str().unwrap()).unwrap();
+    let failed: Vec<String> = fixture
+        .cases
+        .iter()
+        .filter_map(|case| {
+            let view_type: ViewType = serde_json::from_value(case["view"]["type"].clone()).unwrap();
+            let mut config: ViewConfig =
+                serde_json::from_value(case["view"]["config"].clone()).unwrap();
+            config.repair(view_type, &fixture.properties);
+            let placement = Placement::of(view_type, &config, &fixture.properties).unwrap();
+            let window = match case.get("range") {
+                Some(range) => Window::Days(DaySpan {
+                    start: day(&range["from"]),
+                    end: day(&range["to"]),
+                }),
+                None => Window::Undated,
+            };
+            let tz = &fixture.ctx.time_zone;
+            let mut rows = fixture.rows.clone();
+            window_rows(&mut rows, placement, window, tz);
+            let ids: Vec<String> = rows.iter().map(|row| row.id.to_string()).collect();
+            let bounds = matches!(placement, Placement::Timeline { .. })
+                .then(|| bounds(&fixture.rows, placement, tz))
+                .flatten()
+                .map(|days| json!({"start": days.start.to_string(), "end": days.end.to_string()}));
+            let got = json!({"ids": ids, "bounds": bounds});
+            let expected = json!({"ids": case["expected_ids"], "bounds": case.get("bounds")});
+            (got != expected).then(|| format!("{}: got {got}", case["name"]))
         })
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");

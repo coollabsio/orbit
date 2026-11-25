@@ -106477,6 +106477,17 @@
             ],
             "description": "A `database_links` id of this database."
           },
+          "range": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatabaseRangeBody",
+                "description": "Calendar and timeline views with a date property only (else `422 range`): the rows that\ncover a day of the window (a calendar by its date, a timeline by its bar). Not with\n`undated`."
+              }
+            ]
+          },
           "search": {
             "type": [
               "string",
@@ -106491,12 +106502,35 @@
             ],
             "description": "The reader's IANA time zone for relative dates and computed values; default `UTC`."
           },
+          "undated": {
+            "type": "boolean",
+            "description": "Calendar and timeline views with a date property only (else `422 undated`): only the rows\nthe view cannot place (a calendar: no date; a timeline: no start). Default `false`."
+          },
           "view_id": {
             "type": [
               "string",
               "null"
             ],
             "description": "The view whose filter and sorts apply (a view of `link_id` when it is set). Without it and\n`config`, all rows in manual order."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatabaseRangeBody": {
+        "type": "object",
+        "description": "Local days of the request's `tz`, both included.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The first day, `YYYY-MM-DD`."
+          },
+          "to": {
+            "type": "string",
+            "description": "The last day, not before `from` and at most 3,700 days after it."
           }
         },
         "additionalProperties": false
@@ -106625,6 +106659,17 @@
           "related_pages"
         ],
         "properties": {
+          "bounds": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatabaseTimelineBounds",
+                "description": "Timeline, on a request without `cursor`: the first start day and the last end day of the\nbars of the rows that match the filter and the search, whatever `range` and `undated` ask\n(absent when no row has a bar). Enough for `timelineRange` of `@orbit/database`."
+              }
+            ]
+          },
           "calculations": {
             "type": [
               "object",
@@ -106752,6 +106797,24 @@
           }
         ],
         "description": "A row template: a hidden page of the database whose title, icon, values and body fill a new\nrow."
+      },
+      "DatabaseTimelineBounds": {
+        "type": "object",
+        "description": "The first and the last day of a timeline's bars.",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "description": "The latest end day of a bar."
+          },
+          "start": {
+            "type": "string",
+            "description": "The earliest start day of a bar (`YYYY-MM-DD`)."
+          }
+        }
       },
       "DatabaseTimelineZoom": {
         "type": "string",

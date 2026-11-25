@@ -280,7 +280,7 @@ impl Point {
     }
 
     /// The viewer's calendar day of the point.
-    fn day(self, time_zone: &TimeZone) -> Date {
+    pub(super) fn day(self, time_zone: &TimeZone) -> Date {
         match self {
             Self::Day(day) => day,
             Self::Moment(moment) => moment.to_zoned(time_zone.clone()).date(),
