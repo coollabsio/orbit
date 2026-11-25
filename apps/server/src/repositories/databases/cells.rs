@@ -97,7 +97,7 @@ impl CellKey {
         }
     }
 
-    fn columns(&self) -> KeyColumns {
+    pub(super) fn columns(&self) -> KeyColumns {
         let mut columns = KeyColumns::default();
         match self {
             Self::None | Self::Items(_) => {}
@@ -130,13 +130,13 @@ impl CellKey {
 }
 
 /// The key columns of a value row.
-#[derive(Debug, Default, PartialEq)]
-struct KeyColumns {
-    num: Option<f64>,
-    text: Option<String>,
-    date: Option<i64>,
-    date_end: Option<i64>,
-    date_day: Option<i64>,
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct KeyColumns {
+    pub num: Option<f64>,
+    pub text: Option<String>,
+    pub date: Option<i64>,
+    pub date_end: Option<i64>,
+    pub date_day: Option<i64>,
 }
 
 /// Lower case, each digit run without its leading zeros and padded on the left to 20 digits,
@@ -684,23 +684,45 @@ mod tests {
     }
 
     /// Spec 5.3a: SQL that inserts or updates value rows lives in this file only, so no write
-    /// path can store a value without its keys.
+    /// path can store a value without its keys. The same holds for stored formula and rollup
+    /// values (spec 5.2) and `computed_store.rs`, which also alone clears their dirty marks.
     #[test]
     fn only_cells_writes_values() {
+        const WRITERS: [(&str, &[&str], &[&str]); 2] = [
+            (
+                "repositories/databases/cells.rs",
+                &["INSERT INTO", "UPDATE"],
+                &["page_property_values", "page_property_items"],
+            ),
+            (
+                "repositories/databases/computed_store.rs",
+                &["INSERT INTO", "UPDATE", "DELETE FROM"],
+                &[
+                    "page_computed_values",
+                    "page_computed_items",
+                    "page_computed_properties",
+                    "page_computed_sources",
+                    "page_computed_dirty",
+                ],
+            ),
+        ];
         fn visit(dir: &std::path::Path, found: &mut Vec<String>) {
             for entry in std::fs::read_dir(dir).unwrap() {
                 let path = entry.unwrap().path();
                 if path.is_dir() {
                     visit(&path, found);
-                } else if path.extension().is_some_and(|ext| ext == "rs")
-                    && !path.ends_with("repositories/databases/cells.rs")
-                {
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
                     let source = std::fs::read_to_string(&path).unwrap();
                     let flat = source.split_whitespace().collect::<Vec<_>>().join(" ");
-                    for verb in ["INSERT INTO", "UPDATE"] {
-                        for table in ["page_property_values", "page_property_items"] {
-                            if flat.contains(&format!("{verb} {table}")) {
-                                found.push(format!("{}: {verb} {table}", path.display()));
+                    for (writer, verbs, tables) in WRITERS {
+                        if path.ends_with(writer) {
+                            continue;
+                        }
+                        for verb in verbs {
+                            for table in tables {
+                                if flat.contains(&format!("{verb} {table}")) {
+                                    found.push(format!("{}: {verb} {table}", path.display()));
+                                }
                             }
                         }
                     }
@@ -714,7 +736,8 @@ mod tests {
         );
         assert!(
             found.is_empty(),
-            "write value rows through repositories/databases/cells.rs: {found:?}"
+            "write value rows through repositories/databases/cells.rs, and stored formula and \
+             rollup values through repositories/databases/computed_store.rs: {found:?}"
         );
     }
 }

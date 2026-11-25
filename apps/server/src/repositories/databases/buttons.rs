@@ -21,7 +21,8 @@ use super::templates::utc_today;
 use super::{
     ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, DatePoint, MAX_CELL_ITEMS,
     MAX_NAME_CHARS, NewRow, Property, PropertyKind, RowPlacement, open, parse_values,
-    properties_in_tx, record_with, require_row, single_row, valid_url, write_values,
+    properties_in_tx, record_with, require_row, single_row, store_computed_rows, valid_url,
+    write_values,
 };
 
 pub const MAX_ACTIONS: usize = 5;
@@ -341,6 +342,7 @@ impl DatabaseRepository {
                 SearchRows::One(row_id),
             )
             .await?;
+            store_computed_rows(&mut tx, workspace_id, database_id, &[row_id], now).await?;
         }
         record_with(
             &mut tx,

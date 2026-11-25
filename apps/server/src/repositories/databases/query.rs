@@ -442,6 +442,15 @@ pub(super) fn cell_of(row: &DatabaseRow, property: &Property) -> Option<Cell> {
     }
 }
 
+/// The cell of a formula or rollup value, as [`cell_of`] reads it.
+pub(super) fn computed_cell(kind: &PropertyKind, raw: &Value) -> Option<Cell> {
+    match kind {
+        PropertyKind::Formula(config) => formula_cell(&config.result_type, raw),
+        PropertyKind::Rollup(config) => rollup_cell(config.function, raw),
+        _ => None,
+    }
+}
+
 fn from_value(value: CellValue) -> Option<Cell> {
     Some(match value {
         CellValue::Text(text) | CellValue::Url(text) => Cell::Text(text),

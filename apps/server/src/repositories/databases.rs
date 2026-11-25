@@ -29,6 +29,8 @@ mod calculate;
 mod calendar;
 mod cells;
 mod computed;
+mod computed_deps;
+mod computed_store;
 mod contact;
 mod copy;
 mod export;
@@ -64,6 +66,9 @@ pub use agent_views::{AgentPropertySpec, AgentViewChanges, AgentViewDetail, Agen
 pub use buttons::{ButtonAction, ButtonConfig, ButtonPress, CreatedRow, MAX_ACTIONS};
 pub use calendar::CalendarMode;
 pub use computed::{ComputeScope, RelatedPage, is_computed};
+pub(super) use computed_store::queue_if_needed as queue_computed_values;
+use computed_store::store_rows as store_computed_rows;
+pub use computed_store::{COMPUTED_VALUES_JOB, ComputedValuesRun, computed_values_job_kind};
 pub(super) use copy::{
     DatabaseData, copy_database_data, retain_fitting_values, write_database_data,
 };
@@ -590,6 +595,17 @@ fn unlocked(page: &PageRecord) -> Result<(), DatabaseError> {
     }
 }
 
+/// Stores the formula and rollup values of `page_id` when it is a row (its title changed).
+pub(super) async fn store_computed_page(
+    tx: &mut Transaction<'_, Any>,
+    page_id: Id,
+    now: TimestampMillis,
+) -> Result<(), PageError> {
+    computed_store::store_page(tx, page_id, now)
+        .await
+        .map_err(page_error)
+}
+
 fn page_error(error: DatabaseError) -> PageError {
     match error {
         DatabaseError::Unavailable(error) => PageError::Unavailable(error),
@@ -631,6 +647,12 @@ async fn record_with(
     request_id: &str,
     now: TimestampMillis,
 ) -> Result<(), sqlx::Error> {
+    // Every database write records its event: the stored formula and rollup values follow.
+    if action.starts_with("database.property_") {
+        computed_store::sync_later(tx, now).await?;
+    } else if !action.starts_with("database.view_") && !action.starts_with("database.link_") {
+        computed_store::queue_if_needed(tx, now).await?;
+    }
     audit::record(
         tx,
         workspace_id,

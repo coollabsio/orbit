@@ -1194,6 +1194,9 @@ impl PageRepository {
         .bind(current.version as i64)
         .execute(&mut *tx)
         .await?;
+        if title != current.title {
+            super::databases::store_computed_page(&mut tx, page_id, now).await?;
+        }
         if let (Some(collab), Some(content)) = (collab.as_mut(), &changes.content)
             && content_changed
             && !reconciled
@@ -1591,6 +1594,7 @@ impl PageRepository {
         )
         .await?;
         renumber(&mut tx, &siblings).await?;
+        super::databases::queue_computed_values(&mut tx, now).await?;
         record_mutation(
             &mut tx,
             workspace_id,
@@ -1793,6 +1797,7 @@ impl PageRepository {
             .execute(&mut *tx)
             .await?;
         renumber(&mut tx, &siblings).await?;
+        super::databases::queue_computed_values(&mut tx, now).await?;
         record_mutation(
             &mut tx,
             workspace_id,

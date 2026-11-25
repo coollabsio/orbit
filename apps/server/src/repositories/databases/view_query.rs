@@ -21,7 +21,8 @@ use utoipa::ToSchema;
 use super::agent::Names;
 use super::calculate::{CalculationResult, calculation_result};
 use super::cells::keys_ready;
-use super::planner::{Facts, Plan, PlanInput, facts_needed, plan};
+use super::computed_store;
+use super::planner::{Facts, Plan, PlanInput, facts_needed, plan, stand_ins};
 use super::query::{QueryContext, Search, filter_rows, sort_page};
 use super::rows::rows_among;
 use super::sql_query::{self, GroupCounts, SqlKey, SqlSummary, sql_page, sql_summary};
@@ -238,6 +239,26 @@ impl DatabaseRepository {
         database_id: Id,
         input: DatabaseQuery,
     ) -> Result<DatabaseRowPage, DatabaseError> {
+        Ok(self.query_view_on(scope, database_id, input).await?.0)
+    }
+
+    /// [`Self::query_view`] and the engine that answered it, `sql` or `memory` (for tests and
+    /// benchmarks).
+    pub async fn query_view_engine(
+        &self,
+        scope: &ComputeScope,
+        database_id: Id,
+        input: DatabaseQuery,
+    ) -> Result<(DatabaseRowPage, &'static str), DatabaseError> {
+        self.query_view_on(scope, database_id, input).await
+    }
+
+    async fn query_view_on(
+        &self,
+        scope: &ComputeScope,
+        database_id: Id,
+        input: DatabaseQuery,
+    ) -> Result<(DatabaseRowPage, &'static str), DatabaseError> {
         let limit = input.limit.unwrap_or(DEFAULT_VIEW_QUERY_ROWS);
         if !(1..=MAX_VIEW_QUERY_ROWS).contains(&limit) {
             return Err(DatabaseError::invalid("limit"));
@@ -331,15 +352,22 @@ impl DatabaseRepository {
             placement.filter(|placement| matches!(placement, Placement::Timeline { .. }));
         let ctx = query_context(&names, scope.actor_id, time_zone.clone(), &BTreeMap::new());
         let keys_ready = search.is_none() && keys_ready(&mut tx, database_id).await?;
+        let stored = if keys_ready {
+            computed_store::usable(&mut tx, database_id, &names.properties).await?
+        } else {
+            HashMap::new()
+        };
+        let planned = stand_ins(&names.properties, &stored);
         let facts = if keys_ready {
-            let needed = facts_needed(&config, &names.properties, &calculations, timeline);
-            sql_query::facts(&mut tx, self.database.backend(), &needed).await?
+            let needed = facts_needed(&config, &planned, &calculations, timeline);
+            sql_query::facts(&mut tx, self.database.backend(), &needed, &stored).await?
         } else {
             Facts::default()
         };
         let plan = plan(&PlanInput {
             config: &config,
-            properties: &names.properties,
+            properties: &planned,
+            stored: &stored,
             ctx: &ctx,
             keys_ready,
             facts: &facts,
@@ -424,16 +452,23 @@ impl DatabaseRepository {
                         .map(|(id, result)| (id.to_string(), result))
                         .collect()
                 });
-                return Ok(DatabaseRowPage {
-                    next_cursor: page.next.map(|key| encode_cursor(&hash, key)).transpose()?,
-                    total: page.total,
-                    related_pages: related_of(&rows, &names.properties, &computed.related_pages),
-                    rows,
-                    groups,
-                    lanes,
-                    calculations,
-                    bounds: summary.bounds.map(timeline_bounds),
-                });
+                return Ok((
+                    DatabaseRowPage {
+                        next_cursor: page.next.map(|key| encode_cursor(&hash, key)).transpose()?,
+                        total: page.total,
+                        related_pages: related_of(
+                            &rows,
+                            &names.properties,
+                            &computed.related_pages,
+                        ),
+                        rows,
+                        groups,
+                        lanes,
+                        calculations,
+                        bounds: summary.bounds.map(timeline_bounds),
+                    },
+                    "sql",
+                ));
             }
             Plan::Memory(blocker) => blocker,
         };
@@ -506,16 +541,19 @@ impl DatabaseRepository {
             limit,
         );
         let related_pages = related_of(&page.rows, &names.properties, &detail.related_pages);
-        Ok(DatabaseRowPage {
-            next_cursor: page.next.map(|key| encode_cursor(&hash, key)).transpose()?,
-            total: page.total as u64,
-            rows: page.rows,
-            related_pages,
-            groups,
-            lanes,
-            calculations,
-            bounds: timeline_bounds,
-        })
+        Ok((
+            DatabaseRowPage {
+                next_cursor: page.next.map(|key| encode_cursor(&hash, key)).transpose()?,
+                total: page.total as u64,
+                rows: page.rows,
+                related_pages,
+                groups,
+                lanes,
+                calculations,
+                bounds: timeline_bounds,
+            },
+            "memory",
+        ))
     }
 }
 

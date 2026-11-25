@@ -15,11 +15,13 @@ use orbit_platform::Id;
 
 use super::calculate::{Tally, tally};
 use super::cells::{TEXT_KEY_CHARS, exact_text_key};
+use super::computed_deps::Form;
 use super::query::{Class, QueryContext, class_of, id_list, rule_day};
 use super::window::{Placement, Window};
 use super::{
-    BoardPick, Calculation, FilterGroup, FilterNode, FilterOperator, FilterRule, GroupOp,
-    MAX_OPTIONS, Property, PropertyKind, SortDirection, StatusGroup, ViewConfig,
+    BoardPick, Calculation, DateConfig, FilterGroup, FilterNode, FilterOperator, FilterRule,
+    GroupOp, MAX_OPTIONS, NumberConfig, Property, PropertyKind, SortDirection, StatusGroup,
+    ViewConfig,
 };
 
 /// Date sorts bind one offset per change of the local midnight's UTC offset inside the span of
@@ -31,7 +33,10 @@ const MAX_SORT_MEMBERS: usize = 500;
 /// What a request asks besides its filter and sorts.
 pub(super) struct PlanInput<'a> {
     pub config: &'a ViewConfig,
+    /// The database's properties, a stored formula or rollup as its [`stand_ins`] kind.
     pub properties: &'a [Property],
+    /// The formulas and rollups whose stored values are usable (`computed_store::usable`).
+    pub stored: &'a HashMap<Id, Form>,
     pub ctx: &'a QueryContext,
     /// Every stored value of the database has keys of the current version.
     pub keys_ready: bool,
@@ -158,11 +163,35 @@ impl fmt::Display for Blocker {
     }
 }
 
+/// `properties` with each stored formula or rollup of `stored` as the stored kind whose keys
+/// read as its values do in the memory engine: a number, a checkbox, a text or a date. A rollup
+/// list is a text (its items joined with ", "), and its count functions read its items.
+pub(super) fn stand_ins(properties: &[Property], stored: &HashMap<Id, Form>) -> Vec<Property> {
+    properties
+        .iter()
+        .map(|property| match stored.get(&property.id) {
+            Some(form) => Property {
+                kind: match form {
+                    Form::Number => PropertyKind::Number(NumberConfig::default()),
+                    Form::Checkbox => PropertyKind::Checkbox,
+                    Form::Text | Form::TextList => PropertyKind::Text,
+                    Form::Date => PropertyKind::Date(DateConfig::default()),
+                },
+                ..property.clone()
+            },
+            None => property.clone(),
+        })
+        .collect()
+}
+
 /// The view query as SQL terms. Value joins `v0, v1, …` follow `joins`; the filter reads only
 /// the first `filter_joins` of them.
 #[derive(Debug)]
 pub(super) struct SqlPlan {
     pub joins: Vec<Id>,
+    /// Stored formulas and rollups: their joins and items read `page_computed_values` and
+    /// `page_computed_items`.
+    pub computed: HashSet<Id>,
     pub filter_joins: usize,
     /// The view's filter: the rows whose timeline bounds the first page returns.
     pub base: Cond,
@@ -510,6 +539,7 @@ fn sql_plan(input: &PlanInput) -> Result<SqlPlan, Blocker> {
     }
     let mut compiler = Compiler {
         properties: input.properties,
+        stored: input.stored,
         ctx: input.ctx,
         facts: input.facts,
         joins: Vec::new(),
@@ -557,6 +587,7 @@ fn sql_plan(input: &PlanInput) -> Result<SqlPlan, Blocker> {
         .calculations
         .iter()
         .map(|(property, function)| {
+            let property = compiler.property(property.id).unwrap_or(property);
             Ok(SqlCalc {
                 property: property.id,
                 function: *function,
@@ -570,6 +601,7 @@ fn sql_plan(input: &PlanInput) -> Result<SqlPlan, Blocker> {
     };
     Ok(SqlPlan {
         joins: compiler.joins,
+        computed: input.stored.keys().copied().collect(),
         filter_joins,
         base,
         filter,
@@ -582,6 +614,7 @@ fn sql_plan(input: &PlanInput) -> Result<SqlPlan, Blocker> {
 
 struct Compiler<'a> {
     properties: &'a [Property],
+    stored: &'a HashMap<Id, Form>,
     ctx: &'a QueryContext,
     facts: &'a Facts,
     joins: Vec<Id>,
@@ -1073,8 +1106,11 @@ impl<'a> Compiler<'a> {
             PropertyKind::MultiSelect(_) | PropertyKind::Person
         );
         let key = |at, column| Distinct::Key { at, column };
+        let list = self.stored.get(&id) == Some(&Form::TextList);
         Ok(match tally(function) {
             Some(Tally::Rows) => CalcTerm::Rows,
+            Some(Tally::Values) if list => CalcTerm::Items(id),
+            Some(Tally::Unique) if list => CalcTerm::Distinct(Distinct::Items(id)),
             Some(Tally::Values) if many => CalcTerm::Items(id),
             Some(Tally::Filled | Tally::Values) => CalcTerm::Count(self.empty(property, false)),
             Some(Tally::Unique) => CalcTerm::Distinct(match &property.kind {
@@ -1176,11 +1212,12 @@ impl<'a> Compiler<'a> {
     }
 }
 
-/// Why a computed property has no SQL form yet (step 8 stores formulas and rollups).
+/// Why a computed property has no SQL form: a formula or rollup that is not in
+/// [`PlanInput::stored`] (it reaches the compiler as its [`stand_ins`] kind when it is).
 const fn computed(kind: &PropertyKind) -> Option<&'static str> {
     match kind {
-        PropertyKind::Formula(_) => Some("formulas are not stored"),
-        PropertyKind::Rollup(_) => Some("rollups are not stored"),
+        PropertyKind::Formula(_) => Some("a formula without usable stored values"),
+        PropertyKind::Rollup(_) => Some("a rollup without usable stored values"),
         PropertyKind::Relation(_) => Some("relation titles depend on the reader"),
         _ => None,
     }

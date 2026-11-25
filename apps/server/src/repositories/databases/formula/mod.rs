@@ -35,7 +35,7 @@ use sqlx::{Any, Transaction};
 use super::{
     ComputeScope, DatabaseError, DatabaseRow, Property, PropertyKind, PropertyType, RelatedPage,
 };
-use check::{Checker, Ir, PropInfo};
+use check::{Checker, Func, Ir, PropInfo};
 pub use eval::Member;
 use eval::{Context, Machine, TOO_SLOW};
 use syntax::{Node, NodeKind};
@@ -507,9 +507,111 @@ pub fn has_formulas(properties: &[Property]) -> bool {
         .any(|property| expression(property).is_some())
 }
 
+/// What the value of one formula reads, through the formulas it reads (spec 5.2): which
+/// properties, and whether it can depend on the time or the reader's time zone.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FormulaReads {
+    /// The indexes of every property the formula reads, the formulas it reads included.
+    pub properties: Vec<usize>,
+    /// It calls `now()`, `today()` or a date function. Only date values and these two read the
+    /// clock or the time zone, so a formula without them and without date inputs reads neither.
+    pub dates: bool,
+    /// The formula, or a formula it reads, does not compile: its value is an error whose text
+    /// can follow any property of the database.
+    pub failed: bool,
+}
+
+/// [`FormulaReads`] of the formula at `index` of `properties`; `None` for another kind.
+#[must_use]
+pub fn reads(properties: &[Property], index: usize) -> Option<FormulaReads> {
+    expression(properties.get(index)?)?;
+    let programs: HashMap<usize, Result<Ir, ()>> = compile_all(properties)
+        .into_iter()
+        .map(|compiled| {
+            (
+                compiled.index,
+                compiled.program.map(|(ir, _)| ir).map_err(|_| ()),
+            )
+        })
+        .collect();
+    let mut reads = FormulaReads {
+        properties: Vec::new(),
+        dates: false,
+        failed: false,
+    };
+    let mut pending = vec![index];
+    let mut seen = vec![false; properties.len()];
+    seen[index] = true;
+    while let Some(at) = pending.pop() {
+        let Some(program) = programs.get(&at) else {
+            continue;
+        };
+        let Ok(ir) = program else {
+            reads.failed = true;
+            continue;
+        };
+        let mut used = vec![false; properties.len()];
+        mark_used(ir, &mut used);
+        reads.dates |= calls_dates(ir);
+        for (read, _) in used.iter().enumerate().filter(|(_, used)| **used) {
+            if !seen[read] {
+                seen[read] = true;
+                reads.properties.push(read);
+                pending.push(read);
+            }
+        }
+    }
+    reads.properties.sort_unstable();
+    Some(reads)
+}
+
+/// Whether `ir` calls `now()`, `today()` or a function that makes or reads a date.
+fn calls_dates(ir: &Ir) -> bool {
+    let dated = |func: &Func| {
+        matches!(
+            func,
+            Func::Now
+                | Func::Today
+                | Func::DateAdd
+                | Func::DateSubtract
+                | Func::DateBetween
+                | Func::DateStart
+                | Func::DateEnd
+                | Func::DateRange
+                | Func::FormatDate
+                | Func::ParseDate
+                | Func::Year
+                | Func::Month
+                | Func::Date
+                | Func::Day
+                | Func::Hour
+                | Func::Minute
+                | Func::Week
+                | Func::Timestamp
+                | Func::FromTimestamp
+        )
+    };
+    match ir {
+        Ir::Prop(_) | Ir::Const(_) | Ir::Local(_) => false,
+        Ir::Call(func, items) => dated(func) || items.iter().any(calls_dates),
+        Ir::List(items) => items.iter().any(calls_dates),
+        Ir::Lambda(func, a, b) => dated(func) || calls_dates(a) || calls_dates(b),
+        Ir::Let(a, b) | Ir::Binary(_, a, b) => calls_dates(a) || calls_dates(b),
+        Ir::If(a, b, c) => calls_dates(a) || calls_dates(b) || calls_dates(c),
+        Ir::Negate(inner) | Ir::Not(inner) => calls_dates(inner),
+        Ir::Chain(first, rest) => calls_dates(first) || rest.iter().any(|(_, ir)| calls_dates(ir)),
+    }
+}
+
 /// The error shape of a formula cell: `{"error": message}`.
 fn error_value(message: &str) -> Value {
     json!({ "error": message })
+}
+
+/// Whether `value` is the error of a read that ran out of time: it depends on how many rows the
+/// read computed, so it is never stored.
+pub(super) fn timed_out(value: &Value) -> bool {
+    *value == error_value(TOO_SLOW)
 }
 
 fn mark_used(ir: &Ir, used: &mut [bool]) {

@@ -350,6 +350,7 @@ pub async fn replace_content(
     if updated != 1 {
         return Err(PageError::NotFound);
     }
+    super::databases::store_computed_page(tx, replacement.page_id, now).await?;
     collab
         .replace(tx, replacement.content, replacement.actor_id, now)
         .await?;

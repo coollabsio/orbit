@@ -98,6 +98,9 @@ const ROW_POSITIONS_SPREAD: &str = "docs.row_positions";
 /// Hourly, and first at startup: writes the sort and filter keys of database values that have
 /// none (written before keys, or restored from an older backup), 200 per transaction.
 const CELL_KEYS_FILL: &str = "docs.cell_keys";
+/// Hourly, first at startup, and queued by database writes: stores formula and rollup values
+/// (`repositories/databases/computed_store.rs`), 200 rows per transaction.
+const COMPUTED_VALUES_FILL: &str = crate::repositories::databases::COMPUTED_VALUES_JOB;
 
 pub struct App {
     config: Config,
@@ -1450,6 +1453,27 @@ async fn initialize_production_services(
             })
         })
         .and_then(|worker| {
+            let databases =
+                crate::repositories::databases::DatabaseRepository::new(database.clone());
+            worker.with_handler(
+                crate::repositories::databases::computed_values_job_kind(),
+                move |context| {
+                    let databases = databases.clone();
+                    async move {
+                        databases
+                            .run_computed_values_job(&context.job.payload)
+                            .await
+                            .map(|_| ())
+                            .map_err(|error| {
+                                JobError::Retryable(format!(
+                                    "storing formula and rollup values failed: {error}"
+                                ))
+                            })
+                    }
+                },
+            )
+        })
+        .and_then(|worker| {
             crate::notion::import::register_jobs(worker, notion_imports, import_notices.clone())
         })
         .and_then(|worker| {
@@ -1669,6 +1693,13 @@ async fn initialize_production_services(
     ensure_schedule(
         &scheduler,
         CELL_KEYS_FILL,
+        Duration::from_secs(60 * 60),
+        now,
+    )
+    .await?;
+    ensure_schedule(
+        &scheduler,
+        COMPUTED_VALUES_FILL,
         Duration::from_secs(60 * 60),
         now,
     )

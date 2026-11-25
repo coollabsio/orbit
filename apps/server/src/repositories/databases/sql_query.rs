@@ -13,6 +13,7 @@ use jiff::tz::TimeZone;
 
 use super::calculate::{CalculationResult, counted, date_result, numeric_result};
 use super::cells::DIGITS;
+use super::computed_deps::Form;
 use super::planner::{
     CalcTerm, Cond, DateKey, DateOf, DateOp, Distinct, Fact, Facts, GroupKey, KeyType,
     LOSSY_TEXT_CHARS, NumberOp, Shifts, SortKey, SqlBoard, SqlBounds, SqlCalc, SqlPlan, TextOf,
@@ -202,6 +203,23 @@ struct Sql<'a> {
 }
 
 impl Sql<'_> {
+    /// The table of the value join of `property`: a stored formula or rollup has its own.
+    fn values_table(&self, property: Id) -> &'static str {
+        if self.plan.computed.contains(&property) {
+            "page_computed_values"
+        } else {
+            "page_property_values"
+        }
+    }
+
+    fn items_table(&self, property: Id) -> &'static str {
+        if self.plan.computed.contains(&property) {
+            "page_computed_items"
+        } else {
+            "page_property_items"
+        }
+    }
+
     /// The ids, positions and sort keys of the page after `after`, with one row more than
     /// `limit`; `prefix` goes first (`EXPLAIN`).
     fn page_query(&self, prefix: &str, after: Option<&SqlKey>, limit: usize) -> SqlBuilder {
@@ -239,13 +257,15 @@ impl Sql<'_> {
         query.push("FROM pages");
         for (at, property) in self.plan.joins.iter().take(joins).enumerate() {
             query.push(format_args!(
-                " LEFT JOIN page_property_values v{at} ON v{at}.page_id = pages.id AND v{at}.property_id = "
+                " LEFT JOIN {} v{at} ON v{at}.page_id = pages.id AND v{at}.property_id = ",
+                self.values_table(*property)
             ));
             query.push_bind(property.to_string());
         }
         for (at, property) in items.iter().enumerate() {
             query.push(format_args!(
-                " LEFT JOIN page_property_items g{at} ON g{at}.page_id = pages.id AND g{at}.property_id = "
+                " LEFT JOIN {} g{at} ON g{at}.page_id = pages.id AND g{at}.property_id = ",
+                self.items_table(*property)
             ));
             query.push_bind(property.to_string());
         }
@@ -339,10 +359,10 @@ impl Sql<'_> {
                     query.push("(1 = 0)");
                     return;
                 }
-                query.push(
-                    "EXISTS (SELECT 1 FROM page_property_items i WHERE i.page_id = pages.id \
-                     AND i.property_id = ",
-                );
+                query.push(format_args!(
+                    "EXISTS (SELECT 1 FROM {} i WHERE i.page_id = pages.id AND i.property_id = ",
+                    self.items_table(*property)
+                ));
                 query.push_bind(property.to_string());
                 query.push(" AND i.item IN (");
                 bind_list(query, ids);
@@ -375,10 +395,10 @@ impl Sql<'_> {
             }
             Cond::ItemsEmpty { property, empty } => {
                 query.push(if *empty { "NOT " } else { "" });
-                query.push(
-                    "EXISTS (SELECT 1 FROM page_property_items i WHERE i.page_id = pages.id \
-                     AND i.property_id = ",
-                );
+                query.push(format_args!(
+                    "EXISTS (SELECT 1 FROM {} i WHERE i.page_id = pages.id AND i.property_id = ",
+                    self.items_table(*property)
+                ));
                 query.push_bind(property.to_string()).push(")");
             }
             Cond::Date { of, op, day } => match of {
@@ -426,9 +446,15 @@ impl Sql<'_> {
 
     /// The text of a stored text value: the JSON string in `value_json` (the key is cut); a
     /// NUL, which neither database can hold in a text, reads as U+FFFD.
+    /// A stored formula or rollup keeps that string in `text_json`.
     fn stored_text(&self, at: usize) -> String {
+        let column = if self.plan.computed.contains(&self.plan.joins[at]) {
+            "text_json"
+        } else {
+            "value_json"
+        };
         let safe =
-            format!("replace(replace(v{at}.value_json, '\\\\', '\\u005c'), '\\u0000', '\\ufffd')");
+            format!("replace(replace(v{at}.{column}, '\\\\', '\\u005c'), '\\u0000', '\\ufffd')");
         match self.backend {
             Backend::Sqlite => format!("json_extract({safe}, '$')"),
             Backend::Postgres => format!("({safe}::jsonb #>> '{{}}')"),
@@ -553,10 +579,11 @@ impl Sql<'_> {
                 });
             }
             SortKey::FileCount(property) => {
-                query.push(
-                    "(SELECT CAST(NULLIF(COUNT(*), 0) AS BIGINT) FROM page_property_items i \
+                query.push(format_args!(
+                    "(SELECT CAST(NULLIF(COUNT(*), 0) AS BIGINT) FROM {} i \
                      WHERE i.page_id = pages.id AND i.property_id = ",
-                );
+                    self.items_table(*property)
+                ));
                 query.push_bind(property.to_string()).push(")");
             }
         }
@@ -577,8 +604,9 @@ impl Sql<'_> {
         });
         item(query);
         query.push(format_args!(
-            ", '{separator}' ORDER BY i.position) FROM page_property_items i \
-             WHERE i.page_id = pages.id AND i.property_id = "
+            ", '{separator}' ORDER BY i.position) FROM {} i \
+             WHERE i.page_id = pages.id AND i.property_id = ",
+            self.items_table(property)
         ));
         query.push_bind(property.to_string()).push(")");
     }
@@ -712,10 +740,11 @@ impl Sql<'_> {
                 self.count(tx, query).await?
             }
             CalcTerm::Items(property) => {
-                let mut query = SqlBuilder::new(
-                    "SELECT CAST(COUNT(*) AS BIGINT) FROM page_property_items i \
+                let mut query = SqlBuilder::new(format!(
+                    "SELECT CAST(COUNT(*) AS BIGINT) FROM {} i \
                      WHERE i.property_id = ",
-                );
+                    self.items_table(*property)
+                ));
                 query.push_bind(property.to_string());
                 query.push(" AND i.page_id IN (SELECT pages.id ");
                 self.filtered(&mut query);
@@ -723,10 +752,11 @@ impl Sql<'_> {
                 self.count(tx, query).await?
             }
             CalcTerm::Distinct(Distinct::Items(property)) => {
-                let mut query = SqlBuilder::new(
-                    "SELECT CAST(COUNT(DISTINCT i.item) AS BIGINT) FROM page_property_items i \
+                let mut query = SqlBuilder::new(format!(
+                    "SELECT CAST(COUNT(DISTINCT i.item) AS BIGINT) FROM {} i \
                      WHERE i.property_id = ",
-                );
+                    self.items_table(*property)
+                ));
                 query.push_bind(property.to_string());
                 query.push(" AND i.page_id IN (SELECT pages.id ");
                 self.filtered(&mut query);
@@ -984,14 +1014,21 @@ fn date_rule(
     };
 }
 
-/// Reads the facts the planner needs about `needed`.
+/// Reads the facts the planner needs about `needed`; the properties of `computed` are stored
+/// formulas and rollups.
 pub(super) async fn facts(
     tx: &mut Transaction<'_, Any>,
     backend: Backend,
     needed: &[(Id, Fact)],
+    computed: &HashMap<Id, Form>,
 ) -> Result<Facts, DatabaseError> {
     let mut facts = Facts::default();
     for (property, fact) in needed {
+        let table = if computed.contains_key(property) {
+            "page_computed_values"
+        } else {
+            "page_property_values"
+        };
         match fact {
             Fact::LossyText => {
                 let long_run = match backend {
@@ -1000,9 +1037,9 @@ pub(super) async fn facts(
                         format!("text_key ~ '[0-9]{{{}}}'", DIGITS + 1)
                     }
                 };
-                let mut query = SqlBuilder::new(
-                    "SELECT EXISTS (SELECT 1 FROM page_property_values WHERE property_id = ",
-                );
+                let mut query = SqlBuilder::new(format!(
+                    "SELECT EXISTS (SELECT 1 FROM {table} WHERE property_id = "
+                ));
                 query.push_bind(property.to_string());
                 query.push(format_args!(
                     " AND (length(text_key) >= {LOSSY_TEXT_CHARS} OR {long_run}))"
@@ -1018,7 +1055,7 @@ pub(super) async fn facts(
                     _ => "MAX(date_key)",
                 };
                 let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "SELECT MIN(date_key) AS low, {high} AS high FROM page_property_values \
+                    "SELECT MIN(date_key) AS low, {high} AS high FROM {table} \
                      WHERE property_id = $1"
                 )))
                 .bind(property.to_string())

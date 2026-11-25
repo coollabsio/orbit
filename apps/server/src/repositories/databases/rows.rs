@@ -13,7 +13,7 @@ use super::templates::Children;
 use super::{
     CellValue, ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, NOT_TEMPLATE, NewRow,
     Property, PropertyKind, RowPlacement, ensure_row_capacity, open, parse_id, parse_value,
-    properties_in_tx, record_with,
+    properties_in_tx, record_with, store_computed_rows,
 };
 use super::{cells, computed, files, relations, search, templates, unique_id};
 use crate::billing::TrialLimit;
@@ -237,6 +237,7 @@ impl DatabaseRepository {
         } else if !numbered.is_empty() {
             refresh_search_text_later(tx, database_id, now).await?;
         }
+        store_computed_rows(tx, workspace_id, database_id, &[row_id], now).await?;
         record_with(
             tx,
             workspace_id,
@@ -297,6 +298,7 @@ impl DatabaseRepository {
             SearchRows::One(row_id),
         )
         .await?;
+        store_computed_rows(&mut tx, workspace_id, database_id, &[row_id], now).await?;
         record_with(
             &mut tx,
             workspace_id,
@@ -413,6 +415,7 @@ impl DatabaseRepository {
                 SearchRows::One(row_id),
             )
             .await?;
+            store_computed_rows(&mut tx, workspace_id, database_id, &[row_id], now).await?;
         }
         let placement = after.map_or(RowPlacement::First, RowPlacement::After);
         let position = row_position(

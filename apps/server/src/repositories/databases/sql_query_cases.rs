@@ -1,9 +1,10 @@
 //! Runs the shared cases of `packages/database/cases/` through the SQL engine: each fixture's
-//! properties and rows go into a fresh test database (values through `cells.rs`, so the keys
-//! are real), and every case the planner compiles must return its `expected_ids`, in one page
+//! properties and rows go into a fresh test database (values through `cells.rs`, formula and
+//! rollup results through `computed_store.rs`, so the keys are real), and every case the planner compiles must return its `expected_ids`, in one page
 //! and in pages of two. A case the planner keeps on the memory engine is listed, never skipped
 //! in silence.
 
+use std::collections::HashMap;
 use std::str::FromStr;
 
 use orbit_platform::{Database, Id, TestDatabase, TimestampMillis};
@@ -12,7 +13,9 @@ use sqlx::{Any, Transaction};
 
 use super::super::calculate::CalculationResult;
 use super::super::cells::{self, CellKey, NewCell, keys_ready};
-use super::super::planner::{Facts, Plan, PlanInput, SqlPlan, facts_needed, plan};
+use super::super::computed_deps::{Form, form};
+use super::super::computed_store::{StoredValue, stored_value, write_values};
+use super::super::planner::{Facts, Plan, PlanInput, SqlPlan, facts_needed, plan, stand_ins};
 use super::super::query::cases::{Fixture, load};
 use super::super::view_query::board_counts;
 use super::super::window::{DaySpan, Placement, Window};
@@ -124,6 +127,7 @@ pub(in crate::repositories::databases) async fn seed(
         .unwrap();
     }
     let mut values = Vec::new();
+    let mut computed: HashMap<Id, Vec<(String, StoredValue)>> = HashMap::new();
     for row in &fixture.rows {
         for (property_id, raw) in &row.values {
             let property = fixture
@@ -131,6 +135,13 @@ pub(in crate::repositories::databases) async fn seed(
                 .iter()
                 .find(|property| property.id.to_string() == *property_id)
                 .unwrap();
+            if form(&property.kind).is_some() {
+                computed
+                    .entry(property.id)
+                    .or_default()
+                    .push((row.id.to_string(), stored_value(property, Some(raw))));
+                continue;
+            }
             if is_computed(&property.kind) || !stored(&property.kind) {
                 continue;
             }
@@ -159,6 +170,22 @@ pub(in crate::repositories::databases) async fn seed(
     )
     .await
     .unwrap();
+    // A row without a formula or rollup value stores an empty one, as the job does.
+    for property in fixture
+        .properties
+        .iter()
+        .filter(|p| form(&p.kind).is_some())
+    {
+        let mut held = computed.remove(&property.id).unwrap_or_default();
+        for row in &fixture.rows {
+            if !held.iter().any(|(page, _)| *page == row.id.to_string()) {
+                held.push((row.id.to_string(), stored_value(property, None)));
+            }
+        }
+        write_values(&mut tx, &property.id.to_string(), 1, &held)
+            .await
+            .unwrap();
+    }
     tx.commit().await.unwrap();
     (workspace, database_id)
 }
@@ -182,6 +209,7 @@ async fn run(name: &str, config_of: impl Fn(&Value) -> ViewConfig) -> (Vec<Strin
     let fixture = load(name);
     let database = TestDatabase::new().await.unwrap();
     let (workspace, database_id) = seed(&database, &fixture).await;
+    let planned = Planned::of(&fixture);
     let (mut failures, mut memory) = (Vec::new(), Vec::new());
     for case in &fixture.cases {
         let case_name = case["name"].as_str().unwrap();
@@ -190,11 +218,14 @@ async fn run(name: &str, config_of: impl Fn(&Value) -> ViewConfig) -> (Vec<Strin
         let mut tx = database.transaction().await.unwrap();
         let ready = keys_ready(&mut tx, database_id).await.unwrap();
         assert!(ready, "every seeded value has keys");
-        let needed = facts_needed(&config, &fixture.properties, &[], None);
-        let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
+        let needed = facts_needed(&config, &planned.properties, &[], None);
+        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
+            .await
+            .unwrap();
         let plan = plan(&PlanInput {
             config: &config,
-            properties: &fixture.properties,
+            properties: &planned.properties,
+            stored: &planned.stored,
             ctx: &fixture.ctx,
             keys_ready: ready,
             facts: &facts,
@@ -278,8 +309,8 @@ async fn the_filter_cases_pass_on_the_sql_engine() {
     })
     .await;
     assert!(failures.is_empty(), "{failures:#?}");
-    // Relation titles (4), rollups (6) and formulas (2) are computed on read.
-    report("filter", &memory, 12);
+    // Relation titles depend on the reader (4). Rollups and formulas read their stored values.
+    report("filter", &memory, 4);
 }
 
 #[tokio::test]
@@ -291,15 +322,42 @@ async fn the_sort_cases_pass_on_the_sql_engine() {
     })
     .await;
     assert!(failures.is_empty(), "{failures:#?}");
-    // Titles have no key (2); rollups (3) and formulas (1) are computed on read.
-    report("sort", &memory, 6);
+    // Titles have no key (2). Rollups and formulas read their stored values.
+    report("sort", &memory, 2);
+}
+
+/// The properties of a seeded fixture as the planner gets them: each formula and rollup is
+/// stored ([`seed`] wrote its values).
+struct Planned {
+    properties: Vec<Property>,
+    stored: HashMap<Id, Form>,
+}
+
+impl Planned {
+    fn of(fixture: &Fixture) -> Self {
+        let stored: HashMap<Id, Form> = fixture
+            .properties
+            .iter()
+            .filter_map(|property| Some((property.id, form(&property.kind)?)))
+            .collect();
+        Self {
+            properties: stand_ins(&fixture.properties, &stored),
+            stored,
+        }
+    }
 }
 
 /// A plan input with only a filter and sorts.
-fn input<'a>(fixture: &'a Fixture, config: &'a ViewConfig, facts: &'a Facts) -> PlanInput<'a> {
+fn input<'a>(
+    planned: &'a Planned,
+    fixture: &'a Fixture,
+    config: &'a ViewConfig,
+    facts: &'a Facts,
+) -> PlanInput<'a> {
     PlanInput {
         config,
-        properties: &fixture.properties,
+        properties: &planned.properties,
+        stored: &planned.stored,
         ctx: &fixture.ctx,
         keys_ready: true,
         facts,
@@ -352,6 +410,7 @@ async fn the_board_cases_pass_on_the_sql_engine() {
     let fixture = load("board");
     let database = TestDatabase::new().await.unwrap();
     let seeded = seed(&database, &fixture).await;
+    let planned = Planned::of(&fixture);
     let mut failures = Vec::new();
     for case in &fixture.cases {
         let name = case["name"].as_str().unwrap();
@@ -364,7 +423,7 @@ async fn the_board_cases_pass_on_the_sql_engine() {
         let compiled = |pick: Option<&BoardPick>| match plan(&PlanInput {
             board: Some((columns, lanes)),
             pick,
-            ..input(&fixture, &config, &facts)
+            ..input(&planned, &fixture, &config, &facts)
         }) {
             Plan::Sql(plan) => plan,
             Plan::Memory(blocker) => panic!("{name}: {blocker}"),
@@ -469,6 +528,7 @@ async fn the_calculate_cases_pass_on_the_sql_engine() {
     let fixture = load("calculate");
     let database = TestDatabase::new().await.unwrap();
     let seeded = seed(&database, &fixture).await;
+    let planned = Planned::of(&fixture);
     let config = ViewConfig::default();
     let (mut failures, mut memory) = (Vec::new(), Vec::new());
     for case in &fixture.cases {
@@ -499,11 +559,13 @@ async fn the_calculate_cases_pass_on_the_sql_engine() {
                     .unwrap();
             }
         }
-        let needed = facts_needed(&config, &fixture.properties, &calculations, None);
-        let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
+        let needed = facts_needed(&config, &planned.properties, &calculations, None);
+        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
+            .await
+            .unwrap();
         let plan = match plan(&PlanInput {
             calculations: &calculations,
-            ..input(&fixture, &config, &facts)
+            ..input(&planned, &fixture, &config, &facts)
         }) {
             Plan::Sql(plan) => plan,
             Plan::Memory(blocker) => {
@@ -527,9 +589,9 @@ async fn the_calculate_cases_pass_on_the_sql_engine() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
-    // Relations (2) and rollups (2) are computed on read; files are unique by their whole
-    // list (1), which no key holds.
-    report("calculate", &memory, 5);
+    // Relation titles depend on the reader (2); files are unique by their whole list (1),
+    // which no key holds. Rollups read their stored values.
+    report("calculate", &memory, 3);
 }
 
 /// The rows of a calendar or timeline window, its undated rows, and a timeline's bounds.
@@ -538,6 +600,7 @@ async fn the_range_cases_pass_on_the_sql_engine() {
     let fixture = load("range");
     let database = TestDatabase::new().await.unwrap();
     let seeded = seed(&database, &fixture).await;
+    let planned = Planned::of(&fixture);
     let day = |value: &Value| jiff::civil::Date::from_str(value.as_str().unwrap()).unwrap();
     let (mut failures, mut memory) = (Vec::new(), Vec::new());
     for case in &fixture.cases {
@@ -557,12 +620,14 @@ async fn the_range_cases_pass_on_the_sql_engine() {
         let timeline =
             Some(placement).filter(|placement| matches!(placement, Placement::Timeline { .. }));
         let mut tx = database.transaction().await.unwrap();
-        let needed = facts_needed(&config, &fixture.properties, &[], timeline);
-        let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
+        let needed = facts_needed(&config, &planned.properties, &[], timeline);
+        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
+            .await
+            .unwrap();
         let plan = match plan(&PlanInput {
             window: Some((placement, window)),
             timeline,
-            ..input(&fixture, &config, &facts)
+            ..input(&planned, &fixture, &config, &facts)
         }) {
             Plan::Sql(plan) => plan,
             Plan::Memory(blocker) => {
@@ -845,6 +910,7 @@ async fn random_queries_match_the_memory_engine() {
     let people = [id(301), id(302), id(303), id(304)];
     let database = TestDatabase::new().await.unwrap();
     let (workspace, database_id) = seed(&database, &fixture).await;
+    let planned = Planned::of(&fixture);
     let mut tx = database.transaction().await.unwrap();
     let stored = rows_in_tx(&mut tx, database_id, None).await.unwrap();
     tx.rollback().await.unwrap();
@@ -923,11 +989,14 @@ async fn random_queries_match_the_memory_engine() {
             ..ViewConfig::default()
         };
         let mut tx = database.transaction().await.unwrap();
-        let needed = facts_needed(&config, &fixture.properties, &[], None);
-        let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
+        let needed = facts_needed(&config, &planned.properties, &[], None);
+        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
+            .await
+            .unwrap();
         let plan = match plan(&PlanInput {
             config: &config,
-            properties: &fixture.properties,
+            properties: &planned.properties,
+            stored: &planned.stored,
             ctx: &fixture.ctx,
             keys_ready: true,
             facts: &facts,
@@ -1014,6 +1083,7 @@ async fn random_footers_boards_and_windows_match_the_memory_engine() {
     let (fixture, mut random) = random_fixture();
     let database = TestDatabase::new().await.unwrap();
     let seeded = seed(&database, &fixture).await;
+    let planned = Planned::of(&fixture);
     let mut tx = database.transaction().await.unwrap();
     let stored = rows_in_tx(&mut tx, seeded.1, None).await.unwrap();
     tx.rollback().await.unwrap();
@@ -1096,13 +1166,15 @@ async fn random_footers_boards_and_windows_match_the_memory_engine() {
         };
         let mut tx = database.transaction().await.unwrap();
         let needed = facts_needed(&config, properties, &calculations, timeline);
-        let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
+        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
+            .await
+            .unwrap();
         let plan = match plan(&PlanInput {
             board: Some((columns, lanes)),
             window: Some((placement, window)),
             timeline,
             calculations: &calculations,
-            ..input(&fixture, &config, &facts)
+            ..input(&planned, &fixture, &config, &facts)
         }) {
             Plan::Sql(plan) => plan,
             Plan::Memory(blocker) => {
@@ -1274,6 +1346,7 @@ async fn explain_the_first_page_at_scale() {
         .collect();
     let database = TestDatabase::new().await.unwrap();
     let (workspace, database_id) = seed(&database, &fixture).await;
+    let planned = Planned::of(&fixture);
     let keys_ready_ms = async || {
         let mut tx = database.transaction().await.unwrap();
         let started = std::time::Instant::now();
@@ -1320,9 +1393,11 @@ async fn explain_the_first_page_at_scale() {
             ..ViewConfig::default()
         };
         let mut tx = database.transaction().await.unwrap();
-        let needed = facts_needed(&config, &fixture.properties, &[], None);
-        let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
-        let Plan::Sql(plan) = plan(&input(&fixture, &config, &facts)) else {
+        let needed = facts_needed(&config, &planned.properties, &[], None);
+        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
+            .await
+            .unwrap();
+        let Plan::Sql(plan) = plan(&input(&planned, &fixture, &config, &facts)) else {
             panic!("the bench's view runs on SQL");
         };
         let sql = Sql {

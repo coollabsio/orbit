@@ -11,7 +11,7 @@ use super::search::{SearchRows, refresh_search_text};
 use super::unique_id;
 use super::{
     CellValue, DatabaseError, Property, PropertyKind, page_error, parse_id, parse_value,
-    properties_in_tx, record_with,
+    properties_in_tx, record_with, store_computed_rows,
 };
 use crate::repositories::pages::PageError;
 
@@ -114,6 +114,7 @@ async fn move_values(
                 SearchRows::One(page_id),
             )
             .await?;
+            store_computed_rows(tx, workspace_id, database_id, &[page_id], now).await?;
         }
         None => {
             sqlx::query("UPDATE pages SET property_text = NULL WHERE id = $1")
