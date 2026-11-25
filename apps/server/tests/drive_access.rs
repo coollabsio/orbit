@@ -386,3 +386,233 @@ async fn share_root_is_scoped_to_the_workspace() {
         .unwrap();
     assert_eq!(root, Some(item));
 }
+
+fn drive_path(fixture: &Fixture, rest: &str) -> String {
+    format!("/api/v1/workspaces/{}/drive{rest}", fixture.workspace_id)
+}
+
+#[tokio::test]
+async fn personal_drive_is_created_once() {
+    let fixture = Fixture::new().await;
+    let path = drive_path(&fixture, "/drives/personal");
+    let (status, first) = fixture.request("GET", &path, &fixture.owner, None).await;
+    assert_eq!(status, 200, "{first}");
+    let (status, second) = fixture.request("GET", &path, &fixture.owner, None).await;
+    assert_eq!(status, 200, "{second}");
+    assert_eq!(first["id"], second["id"]);
+    assert_eq!(first["kind"], "personal");
+    assert_eq!(first["role"], "owner");
+    assert_eq!(count(&fixture, "drives").await, 1);
+
+    let (status, list) = fixture
+        .request(
+            "GET",
+            &drive_path(&fixture, "/drives"),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, 200, "{list}");
+    assert_eq!(list["items"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn member_creates_shared_drive_as_manager() {
+    let fixture = Fixture::new().await;
+    let maya = fixture.member("Maya", WorkspaceRole::Member).await;
+    let (status, drive) = fixture
+        .request(
+            "POST",
+            &drive_path(&fixture, "/drives"),
+            &maya,
+            Some(serde_json::json!({ "name": "Design", "icon": "🎨" })),
+        )
+        .await;
+    assert_eq!(status, 201, "{drive}");
+    assert_eq!(drive["kind"], "shared");
+    assert_eq!(drive["name"], "Design");
+    assert_eq!(drive["role"], "manager");
+
+    let members = drive_path(
+        &fixture,
+        &format!("/drives/{}/members", drive["id"].as_str().unwrap()),
+    );
+    let (status, list) = fixture.request("GET", &members, &maya, None).await;
+    assert_eq!(status, 200, "{list}");
+    assert_eq!(list["items"][0]["user_id"], maya.id);
+    assert_eq!(list["items"][0]["role"], "manager");
+
+    // Another member sees nothing of it.
+    let (status, list) = fixture
+        .request(
+            "GET",
+            &drive_path(&fixture, "/drives"),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, 200, "{list}");
+    assert!(
+        list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["name"] != "Design")
+    );
+}
+
+#[tokio::test]
+async fn viewer_cannot_rename_drive_403() {
+    let fixture = Fixture::new().await;
+    let maya = fixture.member("Maya", WorkspaceRole::Member).await;
+    let drive = fixture.shared_drive("Design", None).await;
+    fixture.drive_member(drive, &maya, "viewer").await;
+    let (status, body) = fixture
+        .request(
+            "PATCH",
+            &drive_path(&fixture, &format!("/drives/{drive}")),
+            &maya,
+            Some(serde_json::json!({ "expected_version": 0, "name": "Mine" })),
+        )
+        .await;
+    assert_eq!(status, 403, "{body}");
+}
+
+#[tokio::test]
+async fn linking_project_twice_is_409() {
+    let fixture = Fixture::new().await;
+    let project = fixture.project_id().await;
+    let mut ids = Vec::new();
+    for name in ["One", "Two"] {
+        let (status, drive) = fixture
+            .request(
+                "POST",
+                &drive_path(&fixture, "/drives"),
+                &fixture.owner,
+                Some(serde_json::json!({ "name": name })),
+            )
+            .await;
+        assert_eq!(status, 201, "{drive}");
+        ids.push(drive["id"].as_str().unwrap().to_owned());
+    }
+    let link = serde_json::json!({ "expected_version": 0, "project_id": project });
+    let (status, body) = fixture
+        .request(
+            "PATCH",
+            &drive_path(&fixture, &format!("/drives/{}", ids[0])),
+            &fixture.owner,
+            Some(link.clone()),
+        )
+        .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["project_id"], project);
+    let (status, body) = fixture
+        .request(
+            "PATCH",
+            &drive_path(&fixture, &format!("/drives/{}", ids[1])),
+            &fixture.owner,
+            Some(link),
+        )
+        .await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["code"], "project_has_drive");
+}
+
+#[tokio::test]
+async fn adding_guest_member_is_422() {
+    let fixture = Fixture::new().await;
+    let guest = fixture.member("Gus", WorkspaceRole::Guest).await;
+    let maya = fixture.member("Maya", WorkspaceRole::Member).await;
+    let drive = fixture.shared_drive("Design", None).await;
+    fixture.drive_member(drive, &fixture.owner, "manager").await;
+    let (status, body) = fixture
+        .request(
+            "PUT",
+            &drive_path(&fixture, &format!("/drives/{drive}/members/{}", guest.id)),
+            &fixture.owner,
+            Some(serde_json::json!({ "role": "viewer" })),
+        )
+        .await;
+    assert_eq!(status, 422, "{body}");
+
+    // A member can be added, changed and removed.
+    let member = drive_path(&fixture, &format!("/drives/{drive}/members/{}", maya.id));
+    let (status, body) = fixture
+        .request(
+            "PUT",
+            &member,
+            &fixture.owner,
+            Some(serde_json::json!({ "role": "editor" })),
+        )
+        .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["role"], "editor");
+    let (status, body) = fixture
+        .request("DELETE", &member, &fixture.owner, None)
+        .await;
+    assert_eq!(status, 204, "{body}");
+}
+
+#[tokio::test]
+async fn stale_version_is_409_with_current() {
+    let fixture = Fixture::new().await;
+    let (_, drive) = fixture
+        .request(
+            "POST",
+            &drive_path(&fixture, "/drives"),
+            &fixture.owner,
+            Some(serde_json::json!({ "name": "Design" })),
+        )
+        .await;
+    let path = drive_path(
+        &fixture,
+        &format!("/drives/{}", drive["id"].as_str().unwrap()),
+    );
+    let (status, body) = fixture
+        .request(
+            "PATCH",
+            &path,
+            &fixture.owner,
+            Some(serde_json::json!({ "expected_version": 0, "name": "Renamed" })),
+        )
+        .await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["version"], 1);
+    let (status, body) = fixture
+        .request(
+            "PATCH",
+            &path,
+            &fixture.owner,
+            Some(serde_json::json!({ "expected_version": 0, "name": "Again" })),
+        )
+        .await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["conflict"]["current_version"], 1);
+    assert_eq!(body["conflict"]["current"]["name"], "Renamed");
+
+    let (status, body) = fixture
+        .request(
+            "DELETE",
+            &format!("{path}?expected_version=1"),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, 204, "{body}");
+    let (status, list) = fixture
+        .request(
+            "GET",
+            &drive_path(&fixture, "/drives"),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, 200, "{list}");
+    assert!(
+        list["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["name"] != "Renamed")
+    );
+}

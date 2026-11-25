@@ -672,6 +672,7 @@ impl App {
                     cookie_mode,
                 ),
                 teamspaces: TeamspaceState::new(Arc::clone(&identity), cookie_mode),
+                drive: crate::drive::routes::DriveState::new(Arc::clone(&identity), cookie_mode),
                 attachments: attachment_state.clone(),
                 integrations: IntegrationState::new(
                     Arc::new(ApiTokenRepository::new(database.clone())),

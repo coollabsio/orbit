@@ -2,11 +2,11 @@
 //!
 //! Every permission check of Drive goes through `access`; no route writes its own.
 
-// The routes that call this module arrive in later steps.
-#![allow(dead_code)]
-
 pub(crate) mod access;
+pub(crate) mod drives;
+pub(crate) mod events;
 pub(crate) mod model;
+pub mod routes;
 
 /// Tests only: `access` for integration tests, which cannot reach `pub(crate)` items. Each function takes
 /// a user id and applies `membership::actor` first, as the routes do.

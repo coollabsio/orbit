@@ -15,6 +15,7 @@ use orbit_platform::{
     TestDatabase, TimestampMillis, UploadLimits, UploadService,
 };
 use orbit_server::auth_routes::CookieMode;
+use orbit_server::drive::routes::{DriveState, drive_router};
 use orbit_server::page_routes::{PageState, page_router};
 use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
 use serde_json::Value;
@@ -74,7 +75,9 @@ impl Fixture {
             AttachmentMutationCoordinator::default(),
             UploadLimits::default(),
         );
-        let app = page_router(PageState::new(Arc::clone(&identity), CookieMode::secure()));
+        let app = page_router(PageState::new(Arc::clone(&identity), CookieMode::secure())).merge(
+            drive_router(DriveState::new(Arc::clone(&identity), CookieMode::secure())),
+        );
         Self {
             _root: root,
             database,

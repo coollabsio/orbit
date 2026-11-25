@@ -35,6 +35,11 @@ pub struct DriveRecord {
     pub updated_at: TimestampMillis,
     #[schema(value_type = Option<String>, format = DateTime, required = true)]
     pub deleted_at: Option<TimestampMillis>,
+    /// Changes with every rename, icon or project change; send it back as `expected_version`.
+    pub version: u64,
+    /// The caller's role on the drive: `owner` (personal), `manager`, `editor`, `commenter` or `viewer`.
+    #[schema(value_type = Option<String>, required = true)]
+    pub role: Option<DriveRole>,
 }
 
 /// A user's explicit role on a shared drive.
@@ -54,6 +59,8 @@ pub struct DriveMemberRecord {
 }
 
 /// A folder or a file of a drive.
+// Returned by the item routes of a later step.
+#[allow(dead_code)]
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[schema(as = DriveItem)]
 pub struct DriveItemRecord {
@@ -87,6 +94,8 @@ pub struct DriveItemRecord {
 }
 
 /// An item shared with one user.
+// Returned by the share routes of a later step.
+#[allow(dead_code)]
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[schema(as = DriveShare)]
 pub struct DriveShareRecord {

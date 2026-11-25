@@ -49,6 +49,8 @@ impl DriveRole {
     }
 
     /// Upload, create, rename, move, trash and restore.
+    // Used by the item routes of a later step.
+    #[allow(dead_code)]
     #[must_use]
     pub(crate) fn can_edit(self) -> bool {
         self >= Self::Editor
@@ -61,6 +63,8 @@ impl DriveRole {
     }
 
     /// Share an item.
+    // Used by the share routes of a later step.
+    #[allow(dead_code)]
     #[must_use]
     pub(crate) fn can_share(self) -> bool {
         self >= Self::Editor
