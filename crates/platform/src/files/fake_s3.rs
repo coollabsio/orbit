@@ -19,9 +19,7 @@ pub async fn start_fake_s3() -> S3Config {
         .await
         .expect("bind fake S3");
     let address = listener.local_addr().expect("fake S3 address");
-    let router = Router::new()
-        .fallback(fake_s3)
-        .with_state(Objects::default());
+    let router = Router::new().fallback(fake_s3).with_state(Store::default());
     tokio::spawn(async move { axum::serve(listener, router).await });
     S3Config {
         endpoint: format!("http://{address}"),
@@ -34,9 +32,78 @@ pub async fn start_fake_s3() -> S3Config {
     }
 }
 
-type Objects = Arc<Mutex<BTreeMap<String, (Vec<u8>, chrono::DateTime<Utc>)>>>;
+type Store = Arc<Mutex<Data>>;
 
-async fn fake_s3(State(objects): State<Objects>, request: Request) -> Response {
+#[derive(Default)]
+struct Data {
+    objects: BTreeMap<String, (Vec<u8>, chrono::DateTime<Utc>)>,
+    uploads: BTreeMap<String, Upload>,
+}
+
+/// A multipart upload in progress: its target key and the parts uploaded so far, by part number (bytes, ETag).
+struct Upload {
+    key: String,
+    parts: BTreeMap<u32, (Vec<u8>, String)>,
+}
+
+fn query_value(query: &str, name: &str) -> Option<String> {
+    query.split('&').find_map(|pair| {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        (key == name).then(|| percent_decode(value))
+    })
+}
+
+fn percent_decode(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let hex = bytes
+            .get(index + 1..index + 3)
+            .and_then(|hex| std::str::from_utf8(hex).ok())
+            .and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match (bytes[index], hex) {
+            (b'%', Some(byte)) => {
+                decoded.push(byte);
+                index += 3;
+            }
+            (byte, _) => {
+                decoded.push(byte);
+                index += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+fn etag(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(bytes);
+    format!(
+        "\"{}\"",
+        digest
+            .iter()
+            .take(16)
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    )
+}
+
+fn no_such_upload() -> Response {
+    (
+        StatusCode::NOT_FOUND,
+        "<Error><Code>NoSuchUpload</Code><Message>missing</Message></Error>",
+    )
+        .into_response()
+}
+
+/// `bytes=a-b` as an inclusive range.
+fn parse_range(value: &str) -> Option<(usize, usize)> {
+    let (start, end) = value.strip_prefix("bytes=")?.split_once('-')?;
+    Some((start.parse().ok()?, end.parse().ok()?))
+}
+
+async fn fake_s3(State(store): State<Store>, request: Request) -> Response {
     let method = request.method().clone();
     let headers = request.headers().clone();
     let path = request.uri().path().to_owned();
@@ -56,10 +123,134 @@ async fn fake_s3(State(objects): State<Objects>, request: Request) -> Response {
         .split_once('/')
         .map(|(_, key)| key.to_owned())
         .unwrap_or_default();
-    let mut objects = objects
+    let mut data = store
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let data = &mut *data;
+    let objects = &mut data.objects;
+    let uploads = &mut data.uploads;
+    let upload_id = query_value(&query, "uploadId");
     match method {
+        Method::POST if query.split('&').any(|pair| pair.starts_with("uploads")) => {
+            let id = format!("upload-{}", uploads.len() + 1);
+            uploads.insert(
+                id.clone(),
+                Upload {
+                    key,
+                    parts: BTreeMap::new(),
+                },
+            );
+            format!("<InitiateMultipartUploadResult><UploadId>{id}</UploadId></InitiateMultipartUploadResult>")
+                .into_response()
+        }
+        Method::POST => {
+            let Some(upload) = upload_id.and_then(|id| uploads.remove(&id)) else {
+                return no_such_upload();
+            };
+            let body = String::from_utf8_lossy(&body);
+            let mut assembled = Vec::new();
+            let mut last = 0;
+            for part in body.split("<Part>").skip(1) {
+                let number = part
+                    .split_once("<PartNumber>")
+                    .and_then(|(_, rest)| rest.split_once("</PartNumber>"))
+                    .and_then(|(number, _)| number.parse::<u32>().ok());
+                let wanted = part
+                    .split_once("<ETag>")
+                    .and_then(|(_, rest)| rest.split_once("</ETag>"))
+                    .map(|(etag, _)| etag.replace("&quot;", "\""));
+                let stored = number.and_then(|number| upload.parts.get(&number));
+                match (number, wanted, stored) {
+                    (Some(number), Some(wanted), Some((bytes, etag)))
+                        if number > last && *etag == wanted =>
+                    {
+                        last = number;
+                        assembled.extend_from_slice(bytes);
+                    }
+                    _ => {
+                        return (
+                            StatusCode::BAD_REQUEST,
+                            "<Error><Code>InvalidPart</Code><Message>bad part list</Message></Error>",
+                        )
+                            .into_response();
+                    }
+                }
+            }
+            objects.insert(upload.key, (assembled, Utc::now()));
+            "<CompleteMultipartUploadResult/>".into_response()
+        }
+        Method::PUT if query.contains("partNumber=") => {
+            let Some(upload) = upload_id.and_then(|id| uploads.get_mut(&id)) else {
+                return no_such_upload();
+            };
+            let Some(number) = query_value(&query, "partNumber").and_then(|n| n.parse().ok())
+            else {
+                return StatusCode::BAD_REQUEST.into_response();
+            };
+            if let Some(source) = headers
+                .get("x-amz-copy-source")
+                .and_then(|value| value.to_str().ok())
+            {
+                let source = percent_decode(source);
+                let source = source
+                    .trim_start_matches('/')
+                    .split_once('/')
+                    .map_or("", |(_, key)| key);
+                let range = headers
+                    .get("x-amz-copy-source-range")
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(parse_range);
+                let slice = objects.get(source).and_then(|(bytes, _)| match range {
+                    Some((start, end)) => bytes.get(start..=end),
+                    None => Some(bytes.as_slice()),
+                });
+                let Some(slice) = slice else {
+                    return no_such_key();
+                };
+                let etag = etag(slice);
+                upload.parts.insert(number, (slice.to_vec(), etag.clone()));
+                return format!("<CopyPartResult><ETag>{etag}</ETag></CopyPartResult>")
+                    .into_response();
+            }
+            let etag = etag(&body);
+            upload.parts.insert(number, (body.to_vec(), etag.clone()));
+            let mut response = StatusCode::OK.into_response();
+            response
+                .headers_mut()
+                .insert(header::ETAG, etag.parse().expect("valid header"));
+            response
+        }
+        Method::DELETE if upload_id.is_some() => {
+            match upload_id.and_then(|id| uploads.remove(&id)) {
+                Some(_) => StatusCode::NO_CONTENT.into_response(),
+                None => no_such_upload(),
+            }
+        }
+        Method::GET if headers.contains_key(header::RANGE) && !query.contains("list-type=2") => {
+            let range = headers
+                .get(header::RANGE)
+                .and_then(|value| value.to_str().ok())
+                .and_then(parse_range);
+            match (objects.get(&key), range) {
+                (None, _) => no_such_key(),
+                (Some((bytes, _)), Some((start, end))) if start < bytes.len() => {
+                    let end = end.min(bytes.len() - 1);
+                    let mut response = (
+                        StatusCode::PARTIAL_CONTENT,
+                        Bytes::from(bytes[start..=end].to_vec()),
+                    )
+                        .into_response();
+                    response.headers_mut().insert(
+                        header::CONTENT_RANGE,
+                        format!("bytes {start}-{end}/{}", bytes.len())
+                            .parse()
+                            .expect("valid header"),
+                    );
+                    response
+                }
+                _ => StatusCode::RANGE_NOT_SATISFIABLE.into_response(),
+            }
+        }
         Method::GET if query.contains("list-type=2") => {
             let prefix = query
                 .split('&')

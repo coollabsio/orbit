@@ -172,7 +172,11 @@ async fn the_mover_moves_blobs_to_s3_and_back_while_reads_keep_working() {
         ..Default::default()
     });
     assert_eq!(fixture.read(&key).await, b"first on disk");
-    assert_eq!(fixture.store.status(), None, "not counted for the new switch yet");
+    assert_eq!(
+        fixture.store.status(),
+        None,
+        "not counted for the new switch yet"
+    );
     assert_eq!(fixture.store.move_blobs().await.unwrap(), 1);
     assert!(fixture.local.blobs().await.unwrap().is_empty());
     assert!(fixture.in_bucket(&key).await);
@@ -611,4 +615,118 @@ fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
             std::fs::copy(entry.path(), target).unwrap();
         }
     }
+}
+
+const FIVE_MIB: usize = 5 * 1024 * 1024;
+
+fn part_file(directory: &std::path::Path, name: &str, bytes: &[u8]) -> std::path::PathBuf {
+    let path = directory.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+#[tokio::test]
+async fn multipart_roundtrip_assembles_parts_in_order() {
+    let bucket = bucket().await;
+    let directory = tempfile::tempdir().unwrap();
+    let first = vec![b'a'; FIVE_MIB];
+    let second = b"tail".to_vec();
+    let upload_id = bucket.create_multipart("big/object").await.unwrap();
+    // Uploaded out of order: the object follows the part numbers.
+    let second_etag = bucket
+        .upload_part(
+            "big/object",
+            &upload_id,
+            2,
+            &part_file(directory.path(), "two", &second),
+        )
+        .await
+        .unwrap();
+    let first_etag = bucket
+        .upload_part(
+            "big/object",
+            &upload_id,
+            1,
+            &part_file(directory.path(), "one", &first),
+        )
+        .await
+        .unwrap();
+    assert!(
+        bucket.get_bytes("big/object").await.unwrap().is_none(),
+        "not visible before complete"
+    );
+    bucket
+        .complete_multipart(
+            "big/object",
+            &upload_id,
+            &[(1, first_etag), (2, second_etag)],
+        )
+        .await
+        .unwrap();
+    let expected = [first, second].concat();
+    assert_eq!(
+        bucket.get_bytes("big/object").await.unwrap().unwrap(),
+        expected
+    );
+}
+
+#[tokio::test]
+async fn abort_multipart_leaves_no_object() {
+    let bucket = bucket().await;
+    let directory = tempfile::tempdir().unwrap();
+    let upload_id = bucket.create_multipart("aborted").await.unwrap();
+    let etag = bucket
+        .upload_part(
+            "aborted",
+            &upload_id,
+            1,
+            &part_file(directory.path(), "one", b"data"),
+        )
+        .await
+        .unwrap();
+    bucket.abort_multipart("aborted", &upload_id).await.unwrap();
+    assert!(bucket.get_bytes("aborted").await.unwrap().is_none());
+    assert!(bucket.list("aborted").await.unwrap().is_empty());
+    // The upload is gone: completing it fails.
+    assert!(
+        bucket
+            .complete_multipart("aborted", &upload_id, &[(1, etag)])
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn get_range_returns_requested_bytes() {
+    let bucket = bucket().await;
+    bucket
+        .put_bytes("ranged", b"0123456789".to_vec())
+        .await
+        .unwrap();
+    let mut reader = bucket.get_range("ranged", 2, 5).await.unwrap().unwrap();
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes).await.unwrap();
+    assert_eq!(bytes, b"2345");
+    assert!(bucket.get_range("missing", 0, 3).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn copy_large_copies_in_parts() {
+    let bucket = bucket().await;
+    // 11 MiB in 5 MiB parts: two full parts and a shorter last one.
+    let content: Vec<u8> = (0..(2 * FIVE_MIB + 1024 * 1024))
+        .map(|index| (index % 251) as u8)
+        .collect();
+    bucket.put_bytes("source", content.clone()).await.unwrap();
+    bucket
+        .copy_large_in_parts("source", "copy", content.len() as u64, FIVE_MIB as u64)
+        .await
+        .unwrap();
+    assert_eq!(bucket.get_bytes("copy").await.unwrap().unwrap(), content);
+    // The public entry point copies a small object as one (last) part.
+    bucket
+        .copy_large("source", "copy-2", content.len() as u64)
+        .await
+        .unwrap();
+    assert_eq!(bucket.get_bytes("copy-2").await.unwrap().unwrap(), content);
 }

@@ -32,6 +32,8 @@ const SMALL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const QUICK_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// The size assumed for a download without a Content-Length: the largest single PUT S3 accepts.
 const UNKNOWN_OBJECT_BYTES: u64 = 5 * 1024 * 1024 * 1024;
+/// The size of one part of [`S3Bucket::copy_large`].
+const COPY_PART_BYTES: u64 = 1024 * 1024 * 1024;
 /// Reading an error body of a file transfer.
 const ERROR_BODY_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -516,6 +518,241 @@ impl S3Bucket {
         }
     }
 
+    /// The bytes `start..=end_inclusive` of the object as a stream, or `None` when it does not exist.
+    pub async fn get_range(
+        &self,
+        key: &str,
+        start: u64,
+        end_inclusive: u64,
+    ) -> Result<Option<BlobReader>, S3Error> {
+        let response = self
+            .request(
+                Method::GET,
+                key,
+                &[],
+                &[("range", format!("bytes={start}-{end_inclusive}"))],
+            )
+            .send()
+            .await?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        let response = expect_success(response).await?;
+        if response.status() != StatusCode::PARTIAL_CONTENT {
+            // A server that ignores Range would send the whole object as if it were the range.
+            return Err(S3Error::Response(
+                "the range request was not answered with 206".to_owned(),
+            ));
+        }
+        let stream = response.bytes_stream().map_err(std::io::Error::other);
+        Ok(Some(
+            Box::pin(tokio_util::io::StreamReader::new(stream)) as BlobReader
+        ))
+    }
+
+    // Multipart uploads. Every part but the last must be at least 5 MiB.
+
+    /// Starts a multipart upload of `key` and returns its upload id.
+    pub async fn create_multipart(&self, key: &str) -> Result<String, S3Error> {
+        let response = self
+            .request(
+                Method::POST,
+                key,
+                &[("uploads", String::new())],
+                &[("content-type", "application/octet-stream".to_owned())],
+            )
+            .timeout(SMALL_REQUEST_TIMEOUT)
+            .send()
+            .await?;
+        let body = read_text(expect_success(response).await?, SMALL_BODY_BYTES).await?;
+        error_in_ok_body(&body)?;
+        xml_value(&body, "UploadId")
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| S3Error::Response("multipart upload without an UploadId".to_owned()))
+    }
+
+    /// Uploads a local file as part `part_number` (from 1) and returns the part's ETag.
+    pub async fn upload_part(
+        &self,
+        key: &str,
+        upload_id: &str,
+        part_number: u32,
+        path: &Path,
+    ) -> Result<String, S3Error> {
+        let io = |source| S3Error::Io {
+            path: path.to_owned(),
+            source,
+        };
+        let file = tokio::fs::File::open(path).await.map_err(io)?;
+        let length = file.metadata().await.map_err(io)?.len();
+        let response = self
+            .request(
+                Method::PUT,
+                key,
+                &[
+                    ("partNumber", part_number.to_string()),
+                    ("uploadId", upload_id.to_owned()),
+                ],
+                &[],
+            )
+            .header(CONTENT_LENGTH, length)
+            .timeout(transfer_timeout(length))
+            .body(reqwest::Body::wrap_stream(
+                tokio_util::io::ReaderStream::new(file),
+            ))
+            .send()
+            .await?;
+        let response = expect_success(response).await?;
+        response
+            .headers()
+            .get(reqwest::header::ETAG)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+            .ok_or_else(|| S3Error::Response("part upload without an ETag".to_owned()))
+    }
+
+    /// Copies the bytes `range.0..=range.1` of `source_key` into part `part_number` and returns the part's ETag.
+    pub async fn upload_part_copy(
+        &self,
+        key: &str,
+        upload_id: &str,
+        part_number: u32,
+        source_key: &str,
+        range: (u64, u64),
+    ) -> Result<String, S3Error> {
+        let source = format!(
+            "/{}/{}",
+            self.config.bucket,
+            uri_encode(&self.full_key(source_key), false)
+        );
+        let response = self
+            .request(
+                Method::PUT,
+                key,
+                &[
+                    ("partNumber", part_number.to_string()),
+                    ("uploadId", upload_id.to_owned()),
+                ],
+                &[
+                    ("x-amz-copy-source", source),
+                    (
+                        "x-amz-copy-source-range",
+                        format!("bytes={}-{}", range.0, range.1),
+                    ),
+                ],
+            )
+            .header(CONTENT_LENGTH, 0)
+            .timeout(transfer_timeout(range.1.saturating_sub(range.0) + 1))
+            .send()
+            .await?;
+        let body = read_text(expect_success(response).await?, SMALL_BODY_BYTES).await?;
+        error_in_ok_body(&body)?;
+        xml_value(&body, "ETag")
+            .filter(|etag| !etag.is_empty())
+            .ok_or_else(|| S3Error::Response("part copy without an ETag".to_owned()))
+    }
+
+    /// Joins the uploaded parts (part number and ETag, in ascending part order) into the object.
+    pub async fn complete_multipart(
+        &self,
+        key: &str,
+        upload_id: &str,
+        parts: &[(u32, String)],
+    ) -> Result<(), S3Error> {
+        let mut body = String::from("<CompleteMultipartUpload>");
+        for (number, etag) in parts {
+            body.push_str(&format!(
+                "<Part><PartNumber>{number}</PartNumber><ETag>{}</ETag></Part>",
+                xml_escape(etag)
+            ));
+        }
+        body.push_str("</CompleteMultipartUpload>");
+        let response = self
+            .request(
+                Method::POST,
+                key,
+                &[("uploadId", upload_id.to_owned())],
+                &[("content-type", "application/xml".to_owned())],
+            )
+            .header(CONTENT_LENGTH, body.len())
+            .timeout(SMALL_REQUEST_TIMEOUT)
+            .body(body)
+            .send()
+            .await?;
+        let body = read_text(expect_success(response).await?, SMALL_BODY_BYTES).await?;
+        // S3 can finish a slow join with 200 and report the failure in the body.
+        error_in_ok_body(&body)
+    }
+
+    /// Cancels a multipart upload and frees its parts. An upload that is already gone is not an error.
+    pub async fn abort_multipart(&self, key: &str, upload_id: &str) -> Result<(), S3Error> {
+        let response = self
+            .request(
+                Method::DELETE,
+                key,
+                &[("uploadId", upload_id.to_owned())],
+                &[],
+            )
+            .timeout(QUICK_REQUEST_TIMEOUT)
+            .send()
+            .await?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(());
+        }
+        expect_success(response).await.map(drop)
+    }
+
+    /// Copies an object of `size` bytes inside the bucket as a multipart copy in 1 GiB parts (a single
+    /// copy request is limited to 5 GiB).
+    pub async fn copy_large(
+        &self,
+        source_key: &str,
+        dest_key: &str,
+        size: u64,
+    ) -> Result<(), S3Error> {
+        self.copy_large_in_parts(source_key, dest_key, size, COPY_PART_BYTES)
+            .await
+    }
+
+    #[doc(hidden)]
+    pub async fn copy_large_in_parts(
+        &self,
+        source_key: &str,
+        dest_key: &str,
+        size: u64,
+        part_size: u64,
+    ) -> Result<(), S3Error> {
+        if size == 0 {
+            return self.put_bytes(dest_key, Vec::new()).await;
+        }
+        let part_size = part_size.max(1);
+        let upload_id = self.create_multipart(dest_key).await?;
+        let copy = async {
+            let mut parts = Vec::new();
+            let mut start = 0_u64;
+            while start < size {
+                let end = start.saturating_add(part_size).min(size) - 1;
+                let number = u32::try_from(parts.len() + 1)
+                    .map_err(|_| S3Error::Response("too many parts".to_owned()))?;
+                let etag = self
+                    .upload_part_copy(dest_key, &upload_id, number, source_key, (start, end))
+                    .await?;
+                parts.push((number, etag));
+                start = end + 1;
+            }
+            self.complete_multipart(dest_key, &upload_id, &parts).await
+        };
+        match copy.await {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                // The copy error is the one to report; a failed abort only leaves parts for the bucket's
+                // lifecycle rule.
+                let _ = self.abort_multipart(dest_key, &upload_id).await;
+                Err(error)
+            }
+        }
+    }
+
     fn full_key(&self, key: &str) -> String {
         if self.config.prefix.is_empty() {
             key.to_owned()
@@ -806,6 +1043,25 @@ fn xml_elements<'a>(xml: &'a str, name: &str) -> Vec<&'a str> {
         rest = &after[end + close.len()..];
     }
     elements
+}
+
+/// S3 can answer 200 with an `<Error>` body; that is a failure.
+fn error_in_ok_body(body: &str) -> Result<(), S3Error> {
+    if body.contains("<Error>") {
+        return Err(S3Error::Status {
+            status: 200,
+            code: xml_value(body, "Code").unwrap_or_default(),
+            message: xml_value(body, "Message").unwrap_or_default(),
+        });
+    }
+    Ok(())
+}
+
+fn xml_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn xml_value(xml: &str, name: &str) -> Option<String> {
