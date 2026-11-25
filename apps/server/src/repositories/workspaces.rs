@@ -2350,6 +2350,18 @@ impl WorkspaceRepository {
             PURGE_BATCH,
         )
         .await?;
+        // Drive trash: a trash root expires with its subtree (the children go by CASCADE, which is also why the
+        // predicate names only roots). A batch deletes whole roots, so a run that stops midway is finished by the
+        // next one.
+        self.delete_in_batches(
+            "drive_items",
+            &format!(
+                "trashed_at <= $1 AND trashed_root_id = id AND workspace_id IN ({LIVE_WORKSPACES})"
+            ),
+            PurgeKey::Millis(trash_cutoff),
+            PURGE_BATCH,
+        )
+        .await?;
         // Page history: all of the last 30 days, then one per day up to a year, newest 20 always.
         let mut transaction = self.database.immediate_transaction().await?;
         page_versions::thin_versions(&mut transaction, now).await?;

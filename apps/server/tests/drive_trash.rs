@@ -1,0 +1,473 @@
+mod drive_fixture;
+
+use axum::http::StatusCode;
+use drive_fixture::{Fixture, TestUser};
+use orbit_domain::WorkspaceRole;
+use orbit_platform::{Id, TimestampMillis};
+use orbit_server::repositories::workspaces::WorkspaceRepository;
+use serde_json::{Value, json};
+
+const RETENTION_MILLIS: i64 = 30 * 24 * 60 * 60 * 1_000;
+
+fn base(fixture: &Fixture) -> String {
+    format!("/api/v1/workspaces/{}/drive", fixture.workspace_id)
+}
+
+async fn trash(fixture: &Fixture, user: &TestUser, ids: &[Id]) -> (StatusCode, Value) {
+    let ids: Vec<String> = ids.iter().map(Id::to_string).collect();
+    fixture
+        .request(
+            "POST",
+            &format!("{}/items/trash", base(fixture)),
+            user,
+            Some(json!({ "item_ids": ids })),
+        )
+        .await
+}
+
+async fn restore(fixture: &Fixture, user: &TestUser, id: Id) -> (StatusCode, Value) {
+    fixture
+        .request(
+            "POST",
+            &format!("{}/items/{id}/restore", base(fixture)),
+            user,
+            None,
+        )
+        .await
+}
+
+async fn delete_forever(fixture: &Fixture, user: &TestUser, id: Id) -> (StatusCode, Value) {
+    fixture
+        .request(
+            "DELETE",
+            &format!("{}/items/{id}", base(fixture)),
+            user,
+            None,
+        )
+        .await
+}
+
+async fn trash_list(fixture: &Fixture, user: &TestUser, drive: Id) -> (StatusCode, Value) {
+    fixture
+        .request(
+            "GET",
+            &format!("{}/drives/{drive}/trash", base(fixture)),
+            user,
+            None,
+        )
+        .await
+}
+
+async fn children(
+    fixture: &Fixture,
+    user: &TestUser,
+    drive: Id,
+    parent: Option<Id>,
+) -> Vec<String> {
+    let parent = parent.map_or(String::new(), |p| format!("?parent_id={p}"));
+    let (status, body) = fixture
+        .request(
+            "GET",
+            &format!("{}/drives/{drive}/items{parent}", base(fixture)),
+            user,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+async fn get(fixture: &Fixture, user: &TestUser, id: Id) -> StatusCode {
+    fixture
+        .request("GET", &format!("{}/items/{id}", base(fixture)), user, None)
+        .await
+        .0
+}
+
+async fn count(fixture: &Fixture, id: Id) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM drive_items WHERE id = $1")
+        .bind(id.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+fn names(body: &Value) -> Vec<String> {
+    body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn trash_folder_hides_subtree_from_children_and_search() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let folder = fixture.item(drive, None, "Plans", true).await;
+    let inner = fixture.item(drive, Some(folder), "Inner", true).await;
+    let file = fixture.item(drive, Some(inner), "a.txt", false).await;
+    fixture.item(drive, None, "keep.txt", false).await;
+
+    let (status, body) = trash(&fixture, &fixture.owner, &[folder]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(names(&body), ["Plans"]);
+    assert!(body["items"][0]["trashed_at"].is_string());
+
+    assert_eq!(
+        children(&fixture, &fixture.owner, drive, None).await,
+        ["keep.txt"]
+    );
+    // A trashed folder no longer lists its children.
+    let (status, _) = fixture
+        .request(
+            "GET",
+            &format!("{}/drives/{drive}/items?parent_id={folder}", base(&fixture)),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // The root is readable (the trashed banner); the descendants are marked with the same root.
+    assert_eq!(get(&fixture, &fixture.owner, folder).await, StatusCode::OK);
+    let roots: Vec<(String, Option<String>)> = sqlx::query_as(
+        "SELECT id, trashed_root_id FROM drive_items WHERE trashed_at IS NOT NULL ORDER BY name",
+    )
+    .fetch_all(fixture.db().pool())
+    .await
+    .unwrap();
+    assert_eq!(roots.len(), 3);
+    assert!(
+        roots
+            .iter()
+            .all(|(_, root)| root.as_deref() == Some(&*folder.to_string()))
+    );
+    // search: covered in Task 7
+
+    // Only the trash root is listed in the trash.
+    let (status, body) = trash_list(&fixture, &fixture.owner, drive).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(names(&body), ["Plans"]);
+    let _ = file;
+}
+
+#[tokio::test]
+async fn restore_brings_back_the_subtree() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let folder = fixture.item(drive, None, "Plans", true).await;
+    let inner = fixture.item(drive, Some(folder), "Inner", true).await;
+    fixture.item(drive, Some(inner), "a.txt", false).await;
+    trash(&fixture, &fixture.owner, &[folder]).await;
+
+    let (status, body) = restore(&fixture, &fixture.owner, folder).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["name"], "Plans");
+    assert!(body["trashed_at"].is_null());
+    assert_eq!(
+        children(&fixture, &fixture.owner, drive, None).await,
+        ["Plans"]
+    );
+    assert_eq!(
+        children(&fixture, &fixture.owner, drive, Some(inner)).await,
+        ["a.txt"]
+    );
+    let left: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM drive_items WHERE trashed_at IS NOT NULL OR trashed_root_id IS NOT NULL",
+    )
+    .fetch_one(fixture.db().pool())
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+    // A live item cannot be restored.
+    let (status, _) = restore(&fixture, &fixture.owner, folder).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn restore_into_trashed_parent_goes_to_root() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let parent = fixture.item(drive, None, "Parent", true).await;
+    let child = fixture.item(drive, Some(parent), "Child", true).await;
+    fixture.item(drive, Some(child), "a.txt", false).await;
+    assert_eq!(
+        trash(&fixture, &fixture.owner, &[child]).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        trash(&fixture, &fixture.owner, &[parent]).await.0,
+        StatusCode::OK
+    );
+
+    let (status, body) = restore(&fixture, &fixture.owner, child).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["parent_id"].is_null(), "{body}");
+    assert_eq!(
+        children(&fixture, &fixture.owner, drive, None).await,
+        ["Child"]
+    );
+    assert_eq!(
+        children(&fixture, &fixture.owner, drive, Some(child)).await,
+        ["a.txt"]
+    );
+    // The parent is still in the trash.
+    assert_eq!(
+        trash_list(&fixture, &fixture.owner, drive).await.1["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    // Restoring the parent leaves the restored child where it is.
+    assert_eq!(
+        restore(&fixture, &fixture.owner, parent).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        children(&fixture, &fixture.owner, drive, None).await,
+        ["Child", "Parent"]
+    );
+}
+
+#[tokio::test]
+async fn restore_into_live_parent_keeps_the_parent() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let parent = fixture.item(drive, None, "Parent", true).await;
+    let file = fixture.item(drive, Some(parent), "a.txt", false).await;
+    trash(&fixture, &fixture.owner, &[file]).await;
+    let (status, body) = restore(&fixture, &fixture.owner, file).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["parent_id"], parent.to_string());
+}
+
+#[tokio::test]
+async fn restore_with_name_clash_gets_suffix() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let first = fixture.item(drive, None, "report.pdf", false).await;
+    trash(&fixture, &fixture.owner, &[first]).await;
+    fixture.item(drive, None, "Report.pdf", false).await;
+
+    let (status, body) = restore(&fixture, &fixture.owner, first).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["name"], "report (1).pdf");
+}
+
+#[tokio::test]
+async fn restore_that_would_be_too_deep_goes_to_root() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let anchor = fixture.item(drive, None, "anchor", true).await;
+    let mover = fixture.item(drive, Some(anchor), "mover", true).await;
+    fixture.item(drive, Some(mover), "inner", true).await;
+    trash(&fixture, &fixture.owner, &[mover]).await;
+    // The anchor now sits at depth 99, so the two-level subtree (depth 101) no longer fits under it.
+    let mut parent = fixture.item(drive, None, "d1", true).await;
+    for depth in 2..=98 {
+        parent = fixture
+            .item(drive, Some(parent), &format!("d{depth}"), true)
+            .await;
+    }
+    sqlx::query("UPDATE drive_items SET parent_id = $1 WHERE id = $2")
+        .bind(parent.to_string())
+        .bind(anchor.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let (status, body) = restore(&fixture, &fixture.owner, mover).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["parent_id"].is_null(), "{body}");
+}
+
+#[tokio::test]
+async fn share_editor_cannot_trash_share_root() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let shared = fixture.item(drive, None, "Shared", true).await;
+    let inside = fixture.item(drive, Some(shared), "inside.txt", false).await;
+    let other = fixture.item(drive, Some(shared), "other.txt", false).await;
+    let editor = fixture.member("Ed", WorkspaceRole::Member).await;
+    fixture.share(shared, &editor, "editor").await;
+
+    let (status, body) = trash(&fixture, &editor, &[shared]).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(count(&fixture, shared).await, 1);
+    let live: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM drive_items WHERE trashed_at IS NULL")
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(live, 3);
+
+    let (status, body) = trash(&fixture, &editor, &[inside]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // The editor restores what they trashed, but not what the owner trashed.
+    trash(&fixture, &fixture.owner, &[other]).await;
+    assert_eq!(
+        restore(&fixture, &editor, other).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, body) = restore(&fixture, &editor, inside).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // The trash of the drive belongs to its owner.
+    assert_eq!(
+        trash_list(&fixture, &editor, drive).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn viewer_cannot_trash_or_restore() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.shared_drive("Team", None).await;
+    let viewer = fixture.member("View", WorkspaceRole::Member).await;
+    fixture.drive_member(drive, &viewer, "viewer").await;
+    let file = fixture.item(drive, None, "a.txt", false).await;
+    assert_eq!(
+        trash(&fixture, &viewer, &[file]).await.0,
+        StatusCode::FORBIDDEN
+    );
+    trash(&fixture, &fixture.owner, &[file]).await;
+    assert_eq!(
+        restore(&fixture, &viewer, file).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let stranger = fixture.member("Stranger", WorkspaceRole::Member).await;
+    assert_eq!(
+        trash(&fixture, &stranger, &[file]).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn editor_cannot_delete_forever_403() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.shared_drive("Team", None).await;
+    let editor = fixture.member("Ed", WorkspaceRole::Member).await;
+    let manager = fixture.member("Boss", WorkspaceRole::Member).await;
+    fixture.drive_member(drive, &editor, "editor").await;
+    fixture.drive_member(drive, &manager, "manager").await;
+    let file = fixture.item(drive, None, "a.txt", false).await;
+    let other = fixture.item(drive, None, "b.txt", false).await;
+    trash(&fixture, &editor, &[file, other]).await;
+
+    let (status, body) = delete_forever(&fixture, &editor, file).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(count(&fixture, file).await, 1);
+    let empty = fixture
+        .request(
+            "DELETE",
+            &format!("{}/drives/{drive}/trash", base(&fixture)),
+            &editor,
+            None,
+        )
+        .await;
+    assert_eq!(empty.0, StatusCode::FORBIDDEN);
+
+    let (status, body) = delete_forever(&fixture, &manager, file).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(count(&fixture, file).await, 0);
+    // A live item is not deleted forever.
+    let live = fixture.item(drive, None, "c.txt", false).await;
+    let (status, _) = delete_forever(&fixture, &manager, live).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(count(&fixture, live).await, 1);
+    let action: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM audit_events WHERE action = 'drive.item_deleted'")
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+    assert_eq!(action, 1);
+}
+
+#[tokio::test]
+async fn empty_trash_deletes_trash_roots_and_their_subtrees() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let folder = fixture.item(drive, None, "F", true).await;
+    let inner = fixture.item(drive, Some(folder), "x.txt", false).await;
+    let loose = fixture.item(drive, None, "y.txt", false).await;
+    let live = fixture.item(drive, None, "live.txt", false).await;
+    trash(&fixture, &fixture.owner, &[folder, loose]).await;
+
+    let (status, body) = fixture
+        .request(
+            "DELETE",
+            &format!("{}/drives/{drive}/trash", base(&fixture)),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    for id in [folder, inner, loose] {
+        assert_eq!(count(&fixture, id).await, 0);
+    }
+    assert_eq!(count(&fixture, live).await, 1);
+    assert_eq!(
+        trash_list(&fixture, &fixture.owner, drive).await.1["items"],
+        json!([])
+    );
+}
+
+#[tokio::test]
+async fn trash_accepts_at_most_100_items() {
+    let fixture = Fixture::new().await;
+    fixture.personal_drive(&fixture.owner).await;
+    let ids: Vec<Id> = (0..101).map(|_| Id::new_v7()).collect();
+    let (status, body) = trash(&fixture, &fixture.owner, &ids).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "too_many_items");
+    let (status, _) = trash(&fixture, &fixture.owner, &[]).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn trashing_a_parent_and_its_child_together_works() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let folder = fixture.item(drive, None, "F", true).await;
+    let child = fixture.item(drive, Some(folder), "c.txt", false).await;
+    let (status, body) = trash(&fixture, &fixture.owner, &[folder, child]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(names(&body), ["F"]);
+}
+
+#[tokio::test]
+async fn retention_purges_after_30_days_only() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let folder = fixture.item(drive, None, "Old", true).await;
+    let child = fixture.item(drive, Some(folder), "a.txt", false).await;
+    let live = fixture.item(drive, None, "live.txt", false).await;
+    trash(&fixture, &fixture.owner, &[folder]).await;
+    let trashed_at: i64 = sqlx::query_scalar("SELECT trashed_at FROM drive_items WHERE id = $1")
+        .bind(folder.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    let workspaces = WorkspaceRepository::new((**fixture.db()).clone());
+
+    workspaces
+        .purge_retention(TimestampMillis::from_millis(
+            trashed_at + RETENTION_MILLIS - 1,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(count(&fixture, folder).await, 1);
+    assert_eq!(count(&fixture, child).await, 1);
+
+    workspaces
+        .purge_retention(TimestampMillis::from_millis(trashed_at + RETENTION_MILLIS))
+        .await
+        .unwrap();
+    assert_eq!(count(&fixture, folder).await, 0);
+    assert_eq!(count(&fixture, child).await, 0);
+    assert_eq!(count(&fixture, live).await, 1);
+}

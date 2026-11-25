@@ -15,6 +15,7 @@ use utoipa::ToSchema;
 use super::drives::{CreateDrive, DriveError, DriveRepository, MemberRole, UpdateDrive};
 use super::items::{ItemPage, ItemRepository, ItemView, ListQuery, SortKey};
 use super::model::{DriveItemRecord, DriveMemberRecord, DriveRecord};
+use super::trash::TrashRepository;
 use crate::attachment_routes::storage_quota_exceeded;
 use crate::auth_routes::CookieMode;
 use crate::repositories::identity::IdentityRepository;
@@ -28,6 +29,7 @@ pub struct DriveState {
     identity: Arc<IdentityRepository>,
     drives: Arc<DriveRepository>,
     items: Arc<ItemRepository>,
+    trash: Arc<TrashRepository>,
     cookie_mode: CookieMode,
 }
 
@@ -37,6 +39,7 @@ impl DriveState {
         Self {
             drives: Arc::new(DriveRepository::new(identity.database().clone())),
             items: Arc::new(ItemRepository::new(identity.database().clone())),
+            trash: Arc::new(TrashRepository::new(identity.database().clone())),
             identity,
             cookie_mode,
         }
@@ -79,7 +82,7 @@ pub fn drive_router(state: DriveState) -> Router {
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}",
-            get(get_item).patch(rename_item),
+            get(get_item).patch(rename_item).delete(delete_item_forever),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/copy",
@@ -92,6 +95,18 @@ pub fn drive_router(state: DriveState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/view",
             axum::routing::post(view_item),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/items/trash",
+            axum::routing::post(trash_items),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/restore",
+            axum::routing::post(restore_item),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/trash",
+            get(list_trash).delete(empty_trash),
         )
         .with_state(state)
 }
@@ -622,6 +637,129 @@ async fn view_item(
         .record_view(workspace_id, &actor, item_id)
         .await
         .map(|()| StatusCode::NO_CONTENT)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct TrashBody {
+    /// 1 to 100 items; a folder takes its subtree with it.
+    #[schema(value_type = Vec<String>)]
+    item_ids: Vec<Id>,
+}
+
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/items/trash", params(("workspace_id" = String, Path)), request_body = TrashBody, responses((status = 200, body = ItemList)))]
+async fn trash_items(
+    State(state): State<DriveState>,
+    Path(workspace): Path<String>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<TrashBody>,
+) -> Result<Json<ItemList>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/trash");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    state
+        .trash
+        .trash(
+            workspace_id,
+            &actor,
+            body.item_ids,
+            request_id_value(request_id.as_ref()),
+        )
+        .await
+        .map(|items| Json(ItemList { items }))
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/restore", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 200, body = DriveItemRecord)))]
+async fn restore_item(
+    State(state): State<DriveState>,
+    Path((workspace, item)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<DriveItemRecord>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/restore");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let item_id = parse_id(&item, &instance, request_id.as_ref())?;
+    state
+        .trash
+        .restore(
+            workspace_id,
+            &actor,
+            item_id,
+            request_id_value(request_id.as_ref()),
+        )
+        .await
+        .map(Json)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 204)))]
+async fn delete_item_forever(
+    State(state): State<DriveState>,
+    Path((workspace, item)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<StatusCode, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let item_id = parse_id(&item, &instance, request_id.as_ref())?;
+    state
+        .trash
+        .delete_forever(
+            workspace_id,
+            &actor,
+            item_id,
+            request_id_value(request_id.as_ref()),
+        )
+        .await
+        .map(|()| StatusCode::NO_CONTENT)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/trash", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), responses((status = 200, body = ItemList)))]
+async fn list_trash(
+    State(state): State<DriveState>,
+    Path((workspace, drive)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<ItemList>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}/trash");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let drive_id = parse_id(&drive, &instance, request_id.as_ref())?;
+    state
+        .trash
+        .list(workspace_id, &actor, drive_id)
+        .await
+        .map(|items| Json(ItemList { items }))
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/trash", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), responses((status = 204)))]
+async fn empty_trash(
+    State(state): State<DriveState>,
+    Path((workspace, drive)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<StatusCode, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}/trash");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let drive_id = parse_id(&drive, &instance, request_id.as_ref())?;
+    state
+        .trash
+        .empty(
+            workspace_id,
+            &actor,
+            drive_id,
+            request_id_value(request_id.as_ref()),
+        )
+        .await
+        .map(|_| StatusCode::NO_CONTENT)
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
