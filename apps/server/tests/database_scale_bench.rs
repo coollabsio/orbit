@@ -52,6 +52,25 @@ async fn peak_mb<T>(work: impl Future<Output = T>) -> (T, f64) {
     (out, peak.saturating_sub(before) as f64 / 1024.0)
 }
 
+/// `GET databases/{id}`: the properties and views, without rows.
+async fn schema(fixture: &Fixture, id: &str) -> Value {
+    fixture.ok("GET", &format!("databases/{id}"), None).await
+}
+
+/// The ids of the database's live rows in manual order, read from the table (paging 50,000 rows
+/// through `POST …/query` would take minutes).
+async fn row_order(fixture: &Fixture, id: &str) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT id FROM pages WHERE parent_id = $1 AND deleted_at IS NULL \
+         AND NOT EXISTS (SELECT 1 FROM database_templates WHERE page_id = pages.id) \
+         ORDER BY position, id",
+    )
+    .bind(id)
+    .fetch_all(fixture.database.pool())
+    .await
+    .unwrap()
+}
+
 struct Seeder<'a> {
     fixture: &'a Fixture,
     teamspace: String,
@@ -259,7 +278,7 @@ async fn seed(fixture: &Fixture, count: usize) -> Seeded {
         fixture
             .property_id(&main, &format!("S{n}"), "select", Some(config))
             .await;
-        let detail = fixture.database(&main).await;
+        let detail = schema(fixture, &main).await;
         let select = property(&detail, &format!("S{n}"));
         let ids: Vec<String> = (0..12)
             .map(|i| option_id(select, &format!("s{n}-{i}")))
@@ -269,7 +288,7 @@ async fn seed(fixture: &Fixture, count: usize) -> Seeded {
     fixture
         .property_id(&main, "M", "multi_select", Some(options("m", 20)))
         .await;
-    let detail = fixture.database(&main).await;
+    let detail = schema(fixture, &main).await;
     let multi = property(&detail, "M");
     let multi_ids: Vec<String> = (0..20)
         .map(|i| option_id(multi, &format!("m{i}")))
@@ -394,7 +413,7 @@ async fn seed(fixture: &Fixture, count: usize) -> Seeded {
 /// engine (one value without a current key): the median of `RUNS`, and the same response on
 /// both.
 async fn view_queries(fixture: &Fixture, main: &str) {
-    let detail = fixture.database(main).await;
+    let detail = schema(fixture, main).await;
     let id = |name| id_of(property(&detail, name)).to_owned();
     let (n0, n1, s0, done, d0) = (id("N0"), id("N1"), id("S0"), id("Done"), id("D0"));
     let (f0, f1, f2, total) = (id("F0"), id("F1"), id("F2"), id("Total"));
@@ -694,7 +713,7 @@ async fn full_load_engine_at_scale() {
         .await
         .unwrap();
     let seconds = started.elapsed().as_secs_f64();
-    let formula = id_of(property(&fixture.database(&s.main).await, "F2")).to_owned();
+    let formula = id_of(property(&schema(&fixture, &s.main).await, "F2")).to_owned();
     assert!(
         repository
             .computed_usable(database, formula.parse().unwrap())
@@ -730,14 +749,16 @@ async fn full_load_engine_at_scale() {
     } else {
         println!("create a row at the top: refused with {status} (raise MAX_ROWS to measure it)");
     }
-    let detail = fixture.database(&s.main).await;
-    let rows = detail["rows"].as_array().unwrap();
-    let middle = rows[rows.len() / 2]["id"].as_str().unwrap().to_owned();
-    let last = rows[rows.len() - 1]["id"].as_str().unwrap().to_owned();
+    let rows = row_order(&fixture, &s.main).await;
+    let middle = rows[rows.len() / 2].clone();
+    let last = rows[rows.len() - 1].clone();
     if status.is_success() {
-        assert_eq!(rows[0]["id"], created["id"], "the new row comes first");
+        assert_eq!(
+            rows[0],
+            created["id"].as_str().unwrap(),
+            "the new row comes first"
+        );
     }
-    drop(detail);
     let started = Instant::now();
     fixture
         .ok(
@@ -747,20 +768,13 @@ async fn full_load_engine_at_scale() {
         )
         .await;
     timed("move the last row to the middle", started);
-    let detail = fixture.database(&s.main).await;
-    let order: Vec<&str> = detail["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|row| row["id"].as_str().unwrap())
-        .collect();
+    let order = row_order(&fixture, &s.main).await;
     let at = order.iter().position(|id| *id == middle).unwrap();
     assert_eq!(
         order[at + 1],
         last,
         "the moved row follows its new neighbour"
     );
-    drop(detail);
 
     let started = Instant::now();
     fixture.property_id(&s.main, "Extra", "text", None).await;
@@ -790,7 +804,7 @@ async fn full_load_engine_at_scale() {
     assert!(status.is_success(), "{status} {body}");
     timed("link a row to 3 target rows", started);
 
-    let n0 = id_of(property(&fixture.database(&s.main).await, "N0")).to_owned();
+    let n0 = id_of(property(&schema(&fixture, &s.main).await, "N0")).to_owned();
     let mut times = Vec::new();
     for value in 0..RUNS {
         let started = Instant::now();
@@ -807,7 +821,7 @@ async fn full_load_engine_at_scale() {
         "edit a number of a row (stores its 7 formulas and rollups): {}",
         stats(times)
     );
-    let amount = id_of(property(&fixture.database(&s.target).await, "Amount")).to_owned();
+    let amount = id_of(property(&schema(&fixture, &s.target).await, "Amount")).to_owned();
     let mut times = Vec::new();
     let mut drains = Vec::new();
     for value in 0..RUNS {
