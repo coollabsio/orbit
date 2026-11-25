@@ -477,3 +477,68 @@ async fn copy_of_a_file_puts_the_suffix_before_the_extension() {
     assert_eq!(status, StatusCode::CREATED, "{copy}");
     assert_eq!(copy["name"], "Report.final (1).PDF");
 }
+
+/// A chain of `count` nested folders `d1`..`d{count}`; returns their ids, top first.
+async fn chain(fixture: &Fixture, drive: Id, count: usize) -> Vec<Id> {
+    let mut ids: Vec<Id> = Vec::new();
+    for index in 1..=count {
+        let parent = ids.last().copied();
+        ids.push(
+            fixture
+                .item(drive, parent, &format!("d{index}"), true)
+                .await,
+        );
+    }
+    ids
+}
+
+#[tokio::test]
+async fn create_beyond_max_depth_is_422() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let ids = chain(&fixture, drive, 99).await;
+    let (status, deepest) =
+        create_folder(&fixture, &fixture.owner, drive, ids.last().copied(), "x").await;
+    assert_eq!(status, StatusCode::CREATED, "{deepest}");
+    let (status, body) =
+        create_folder(&fixture, &fixture.owner, drive, Some(id_of(&deepest)), "y").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "too_deep");
+}
+
+#[tokio::test]
+async fn move_making_tree_too_deep_is_422() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let ids = chain(&fixture, drive, 99).await;
+    let x = fixture.item(drive, None, "x", true).await;
+    let y = fixture.item(drive, Some(x), "y", true).await;
+    fixture.item(drive, Some(y), "z", true).await;
+    // x has height 3: under d98 its deepest item would sit at 101.
+    let (status, body) = move_items(&fixture, &fixture.owner, &[x], drive, Some(ids[97])).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "too_deep");
+    let (status, body) = fixture
+        .request(
+            "POST",
+            &format!("{}/items/{x}/copy", base(&fixture)),
+            &fixture.owner,
+            Some(json!({ "drive_id": drive.to_string(), "parent_id": ids[97].to_string() })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "too_deep");
+    // y has height 2: its deepest item lands at exactly 100.
+    let (status, body) = move_items(&fixture, &fixture.owner, &[y], drive, Some(ids[97])).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+#[tokio::test]
+async fn moving_too_many_items_is_422() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let ids: Vec<Id> = (0..101).map(|_| Id::new_v7()).collect();
+    let (status, body) = move_items(&fixture, &fixture.owner, &ids, drive, None).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "too_many_items");
+}

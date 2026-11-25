@@ -24,11 +24,13 @@ const ITEM_COLUMNS: &str = "id, drive_id, parent_id, kind, name, media_type, byt
 const NAME_LIMIT: usize = 255;
 const DEFAULT_PAGE: usize = 100;
 const MAX_PAGE: usize = 200;
-const MAX_MOVE_ITEMS: usize = 200;
+const MAX_MOVE_ITEMS: usize = 100;
+/// The deepest an item may sit: a root item is at depth 1.
+const MAX_DEPTH: i64 = 100;
 /// Rows per multi-row `INSERT`.
 const BATCH: usize = 200;
 /// A copy runs in one transaction, so a subtree has an upper size.
-const MAX_COPY_ITEMS: usize = 5000;
+const MAX_COPY_ITEMS: usize = 500;
 /// Stops a name search that cannot end (`name (1)`, `name (2)`, …).
 const MAX_SUFFIX: usize = 10_000;
 
@@ -274,6 +276,11 @@ impl ItemRepository {
         let now = TimestampMillis::now();
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
         let role = target_role(&mut tx, workspace_id, actor, drive_id, parent_id).await?;
+        if let Some(parent) = parent_id
+            && chain_stats(&mut tx, parent, parent).await?.1 + 1 > MAX_DEPTH
+        {
+            return Err(DriveError::Unprocessable("too_deep"));
+        }
         let name = unique_name_with(&mut tx, drive_id, parent_id, &name, false).await?;
         sqlx::query(
             "INSERT INTO drive_items (id, workspace_id, drive_id, parent_id, kind, name, name_key, created_by, \
@@ -401,8 +408,11 @@ impl ItemRepository {
     ) -> Result<Vec<DriveItemRecord>, DriveError> {
         let mut seen = std::collections::HashSet::new();
         let ids: Vec<Id> = ids.into_iter().filter(|id| seen.insert(*id)).collect();
-        if ids.is_empty() || ids.len() > MAX_MOVE_ITEMS {
+        if ids.is_empty() {
             return Err(DriveError::Validation("item_ids"));
+        }
+        if ids.len() > MAX_MOVE_ITEMS {
+            return Err(DriveError::Unprocessable("too_many_items"));
         }
         let now = TimestampMillis::now();
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
@@ -431,16 +441,24 @@ impl ItemRepository {
                     return Err(DriveError::Forbidden);
                 }
             }
-            if let Some(parent) = target_parent
-                && chain_contains(&mut tx, parent, id).await?
-            {
-                return Err(DriveError::Unprocessable("move_into_descendant"));
-            }
+            let parent_depth = match target_parent {
+                Some(parent) => {
+                    let (found, depth) = chain_stats(&mut tx, parent, id).await?;
+                    if found {
+                        return Err(DriveError::Unprocessable("move_into_descendant"));
+                    }
+                    depth
+                }
+                None => 0,
+            };
             if item.drive_id == target_drive && item.parent_id == target_parent {
                 let mut same = item;
                 same.role = Some(role);
                 moved.push(same);
                 continue;
+            }
+            if parent_depth + subtree_height(&mut tx, id).await? > MAX_DEPTH {
+                return Err(DriveError::Unprocessable("too_deep"));
             }
             let before = access::audience(&mut tx, workspace_id, id).await?;
             let name = unique_name_with(
@@ -543,10 +561,18 @@ impl ItemRepository {
             .await?
             .ok_or(DriveError::NotFound)?;
         let role = target_role(&mut tx, workspace_id, actor, target_drive, target_parent).await?;
-        if let Some(parent) = target_parent
-            && chain_contains(&mut tx, parent, item_id).await?
-        {
-            return Err(DriveError::Unprocessable("move_into_descendant"));
+        let parent_depth = match target_parent {
+            Some(parent) => {
+                let (found, depth) = chain_stats(&mut tx, parent, item_id).await?;
+                if found {
+                    return Err(DriveError::Unprocessable("move_into_descendant"));
+                }
+                depth
+            }
+            None => 0,
+        };
+        if parent_depth + subtree_height(&mut tx, item_id).await? > MAX_DEPTH {
+            return Err(DriveError::Unprocessable("too_deep"));
         }
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "WITH RECURSIVE sub(id, depth) AS ( \
@@ -809,20 +835,53 @@ fn item_name(value: &str) -> Result<String, DriveError> {
     Ok(value.to_owned())
 }
 
-/// Whether `ancestor` is `item` or one of its ancestors.
-async fn chain_contains(
+/// Whether `ancestor` is `item` or one of its ancestors, and how many items the chain from `item` up to its
+/// root holds (the depth of `item`). A chain that ends before a root (a cycle, or deeper than the walk cap)
+/// is an error, never "not an ancestor".
+async fn chain_stats(
     conn: &mut AnyConnection,
     item: Id,
     ancestor: Id,
-) -> Result<bool, sqlx::Error> {
-    let found: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "{ITEM_CHAIN_CTE} SELECT COUNT(*) FROM chain WHERE id = $2"
+) -> Result<(bool, i64), sqlx::Error> {
+    let (count, hits, roots): (i64, i64, i64) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{ITEM_CHAIN_CTE} SELECT COUNT(*), \
+         CAST(COALESCE(SUM(CASE WHEN id = $2 THEN 1 ELSE 0 END), 0) AS BIGINT), \
+         CAST(COALESCE(SUM(CASE WHEN parent_id IS NULL THEN 1 ELSE 0 END), 0) AS BIGINT) FROM chain"
     )))
     .bind(item.to_string())
     .bind(ancestor.to_string())
     .fetch_one(&mut *conn)
     .await?;
-    Ok(found > 0)
+    if count > 0 && roots == 0 {
+        return Err(sqlx::Error::Protocol(
+            "the parent chain of a drive item has a cycle or is too deep".to_owned(),
+        ));
+    }
+    Ok((hits > 0, count))
+}
+
+async fn chain_contains(
+    conn: &mut AnyConnection,
+    item: Id,
+    ancestor: Id,
+) -> Result<bool, sqlx::Error> {
+    Ok(chain_stats(conn, item, ancestor).await?.0)
+}
+
+/// The height of the subtree of `item`: 1 for an item without children. A walk that reaches the cap counts
+/// as too deep.
+async fn subtree_height(conn: &mut AnyConnection, item: Id) -> Result<i64, sqlx::Error> {
+    let deepest: i64 = sqlx::query_scalar(
+        "WITH RECURSIVE sub(id, depth) AS ( \
+         SELECT id, 1 FROM drive_items WHERE id = $1 \
+         UNION ALL SELECT child.id, sub.depth + 1 FROM drive_items AS child \
+         JOIN sub ON child.parent_id = sub.id WHERE sub.depth < 1000) \
+         SELECT CAST(COALESCE(MAX(depth), 0) AS BIGINT) FROM sub",
+    )
+    .bind(item.to_string())
+    .fetch_one(&mut *conn)
+    .await?;
+    Ok(deepest)
 }
 
 /// The role on a folder or drive root that receives new items: it must exist (else `NotFound`), the folder
