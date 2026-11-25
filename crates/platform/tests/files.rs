@@ -1317,3 +1317,81 @@ async fn replace_blob_keeps_the_blob_id_and_updates_its_references() {
     assert!(!stale);
     assert_eq!(fixture.store.blobs().await.unwrap().len(), 1);
 }
+
+/// Stores `bytes` as a blob of a new workspace, with a Drive file that refers to it. Returns the blob.
+async fn blob_held_by_drive_item(fixture: &Fixture, bytes: &[u8]) -> orbit_platform::FinalizedBlob {
+    let workspace = Id::new_v7();
+    let (user, membership, drive, item) = (Id::new_v7(), Id::new_v7(), Id::new_v7(), Id::new_v7());
+    let prepared_blob = {
+        let finalization = fixture.service.begin_finalization().await;
+        let prepared = finalization.prepare_bytes(workspace, bytes).await.unwrap();
+        let mut transaction = fixture.database.immediate_transaction().await.unwrap();
+        let blob = finalization
+            .finalize_bytes_in_transaction(&mut transaction, &prepared)
+            .await
+            .unwrap();
+        transaction.commit().await.unwrap();
+        blob
+    };
+    fixture
+        .database
+        .execute(&format!(
+            "BEGIN; INSERT INTO users (id, email, normalized_email, display_name, password_hash, created_at, updated_at) \
+             VALUES ('{user}', 'd@example.com', 'd@example.com', 'D', 'x', 1, 1); \
+             INSERT INTO workspaces (id, name, created_at, updated_at, owner_membership_id) \
+             VALUES ('{workspace}', 'W', 1, 1, '{membership}'); \
+             INSERT INTO memberships (id, workspace_id, user_id, role, created_at, updated_at) \
+             VALUES ('{membership}', '{workspace}', '{user}', 'owner', 1, 1); \
+             INSERT INTO drives (id, workspace_id, kind, owner_user_id, created_by, created_at, updated_at) \
+             VALUES ('{drive}', '{workspace}', 'personal', '{user}', '{user}', 1, 1); \
+             INSERT INTO drive_items (id, workspace_id, drive_id, kind, name, name_key, blob_id, media_type, \
+             byte_size, created_by, updated_by, created_at, updated_at) VALUES ('{item}', '{workspace}', \
+             '{drive}', 'file', 'a.png', 'a.png', '{}', 'image/png', {}, '{user}', '{user}', 1, 1); COMMIT",
+            prepared_blob.id,
+            bytes.len()
+        ))
+        .await
+        .unwrap();
+    prepared_blob
+}
+
+#[tokio::test]
+async fn blob_reference_count_counts_drive_items() {
+    let fixture = Fixture::new().await;
+    let blob = blob_held_by_drive_item(&fixture, b"drive bytes").await;
+    let id = blob.id.to_string();
+    let count: i64 = sqlx::query_scalar(orbit_platform::BLOB_REFERENCE_COUNT)
+        .bind(&id)
+        .bind(&id)
+        .fetch_one(fixture.database.pool())
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[tokio::test]
+async fn replace_blob_never_rewrites_a_blob_that_drive_references() {
+    let fixture = Fixture::new().await;
+    let original = b"\x89PNG\r\n\x1a\nexact drive bytes".to_vec();
+    let blob = blob_held_by_drive_item(&fixture, &original).await;
+
+    let replaced = fixture
+        .service
+        .replace_blob(
+            &blob.id.to_string(),
+            &blob.storage_key,
+            b"RIFF\0\0\0\0WEBPsmaller",
+            "webp",
+        )
+        .await
+        .unwrap();
+
+    assert!(!replaced);
+    let key: String = sqlx::query_scalar("SELECT storage_key FROM attachment_blobs WHERE id = $1")
+        .bind(blob.id.to_string())
+        .fetch_one(fixture.database.pool())
+        .await
+        .unwrap();
+    assert_eq!(key, blob.storage_key);
+    assert_eq!(fixture.service.read_blob(&key).await.unwrap(), original);
+}

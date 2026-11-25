@@ -928,6 +928,15 @@ impl UploadService {
             // An upload of the same bytes took the claimed row meanwhile.
             return Ok(false);
         }
+        // Drive stores exact bytes: a Drive file that took this blob meanwhile keeps it as it is.
+        let drive_references: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM drive_items WHERE blob_id = $1")
+                .bind(blob_id)
+                .fetch_one(&mut *transaction)
+                .await?;
+        if drive_references > 0 {
+            return Ok(false);
+        }
         sqlx::query("DELETE FROM attachment_blobs WHERE id = $1")
             .bind(&claimed_id)
             .execute(&mut *transaction)
