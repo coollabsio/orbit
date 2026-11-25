@@ -2,8 +2,8 @@
  * The database queries and writes, as on the web (`features/docs/database/api.ts`, `rowsApi.ts`): the detail, the
  * pages of rows of each view, and writes that patch both at once and roll back on error.
  */
-import { isPaymentRequired } from '@orbit/api/problem'
-import type { CreateDatabaseRowBody, DatabaseDetail, DatabaseRelatedPage, DatabaseRow } from '@orbit/api/generated/types.gen'
+import { ApiProblem, isPaymentRequired } from '@orbit/api/problem'
+import type { CreateDatabaseRowBody, DatabaseDetail, DatabaseRelatedPage, DatabaseRow, DatabaseRowDetail } from '@orbit/api/generated/types.gen'
 import { databaseErrorMessage } from '@orbit/database/errors'
 import { loadedRows, type RowPages, type RowsRequest } from '@orbit/database/pages'
 import type { Property, Row, SelectOption, ViewConfig, ViewContext } from '@orbit/database/types'
@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { billingKey, workspaceBilling } from '../data/billing'
 import * as api from '../data/database-api'
 import {
+  changeCachedRow,
   changeRows,
   createdOptions,
   fetchPage,
@@ -22,6 +23,7 @@ import {
   placeChangedRow,
   rememberCreatedRow,
   rowPagesOptions,
+  rowKey,
   rowQueries,
   rowsContext,
   withRelatedPages,
@@ -55,6 +57,16 @@ function databaseQuery(client: ReturnType<typeof useOrbit>['client'], workspaceI
   return queryOptions({ queryKey: keys.database(workspaceId, databaseId, linkId), queryFn: () => api.database(client, workspaceId, databaseId, linkId), select: parseDatabase })
 }
 
+/** One live row with its computed values and the pages its relations link to (a row page). A trashed row is not found (no retry). */
+export function useDatabaseRow(databaseId: string, rowId: string) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({
+    queryKey: rowKey(workspaceId, databaseId, rowId),
+    queryFn: () => api.row(client, workspaceId, databaseId, rowId),
+    retry: (count, error) => !(error instanceof ApiProblem && error.status === 404) && count < 2,
+  })
+}
+
 /** The viewer, the members and the clock that `@orbit/database` formats and filters with. */
 export function useViewContext(): ViewContext {
   const { user } = useOrbit()
@@ -68,16 +80,16 @@ export function useViewContext(): ViewContext {
 }
 
 /**
- * Adds pages a relation cell of `rowId` now links to (as the picker knows them) to every cached database holding the
- * row: a write's response has no `related_pages`, the next read brings them.
+ * Adds pages a relation cell of `rowId` now links to (as the picker knows them) to every cached query holding the row
+ * (its own query and the loaded pages): a write's response has no `related_pages`, the next read brings them.
  */
 export function useRememberRelatedPages() {
   const { workspaceId } = useOrbit()
   const queryClient = useQueryClient()
   return (rowId: string, pages: Readonly<Record<string, DatabaseRelatedPage>>) =>
-    queryClient.setQueriesData<DatabaseDetail | RowPages>({ queryKey: ['database', workspaceId] }, (data) => {
+    queryClient.setQueriesData<DatabaseDetail | DatabaseRowDetail | RowPages>({ queryKey: ['database', workspaceId] }, (data) => {
       if (data && 'pages' in data) return withRelatedPages(data, rowId, pages)
-      return data?.database && Array.isArray(data.rows) && data.rows.some((row) => row.id === rowId) ? { ...data, related_pages: { ...data.related_pages, ...pages } } : data
+      return data && 'row' in data && data.row.id === rowId ? { ...data, related_pages: { ...data.related_pages, ...pages } } : data
     })
 }
 
@@ -146,6 +158,12 @@ interface WriteSpec<Vars, Result> {
   optimistic?: (detail: DatabaseDetail, vars: Vars) => DatabaseDetail
   /** The change shown at once in every loaded page of the database's rows (each query with its request). */
   rows?: (data: RowPages, request: RowsRequest, vars: Vars, context: RowsContext) => RowPages
+  /** The row the write changes, in its own query (`useDatabaseRow`): shown at once, then the server's answer. */
+  row?: {
+    id: (vars: Vars) => string
+    optimistic?: (row: DatabaseRow, vars: Vars) => DatabaseRow
+    reconcile?: (row: DatabaseRow, result: Result, vars: Vars) => DatabaseRow
+  }
   reconcile?: (detail: DatabaseDetail, result: Result, vars: Vars) => DatabaseDetail
   /** Puts the server's answer into the loaded pages of rows. */
   reconcileRows?: (data: RowPages, request: RowsRequest, result: Result, vars: Vars, context: RowsContext) => RowPages
@@ -154,7 +172,7 @@ interface WriteSpec<Vars, Result> {
   error: string
 }
 
-type Snapshot = { detail: DatabaseDetail | undefined; rows: [QueryKey, RowPages][] }
+type Snapshot = { detail: DatabaseDetail | undefined; rows: [QueryKey, RowPages][]; row?: [QueryKey, DatabaseRowDetail | undefined] }
 
 export function useDatabaseWrite<Vars, Result>(databaseId: string, linkId: string, notify: Notify, spec: WriteSpec<Vars, Result>) {
   const { workspaceId } = useOrbit()
@@ -175,11 +193,19 @@ export function useDatabaseWrite<Vars, Result>(databaseId: string, linkId: strin
         const context = rowsContext(queryClient, workspaceId, databaseId, timeZone)
         changeRows(queryClient, workspaceId, databaseId, (data, request) => change(data, request, vars, context))
       }
-      return { detail, rows }
+      let row: Snapshot['row']
+      if (spec.row?.optimistic) {
+        const { id, optimistic } = spec.row
+        const one = rowKey(workspaceId, databaseId, id(vars))
+        row = [one, queryClient.getQueryData<DatabaseRowDetail>(one)]
+        changeCachedRow(queryClient, workspaceId, databaseId, id(vars), (cached) => optimistic(cached, vars))
+      }
+      return { detail, rows, row }
     },
     onError: (error, _vars, snapshot) => {
       if (snapshot?.detail && spec.optimistic) queryClient.setQueryData(key, snapshot.detail)
       if (spec.rows) for (const [rowsKey, data] of snapshot?.rows ?? []) queryClient.setQueryData(rowsKey, data)
+      if (snapshot?.row) queryClient.setQueryData(...snapshot.row)
       void queryClient.invalidateQueries({ queryKey: prefix })
       if (!isPaymentRequired(error)) notify(databaseErrorMessage(error, spec.error))
     },
@@ -191,22 +217,21 @@ export function useDatabaseWrite<Vars, Result>(databaseId: string, linkId: strin
         const context = rowsContext(queryClient, workspaceId, databaseId, timeZone)
         changeRows(queryClient, workspaceId, databaseId, (data, request) => change(data, request, result, vars, context))
       }
+      if (spec.row?.reconcile) {
+        const { reconcile } = spec.row
+        changeCachedRow(queryClient, workspaceId, databaseId, spec.row.id(vars), (cached) => reconcile(cached, result, vars))
+      }
       if (spec.refetch) void queryClient.invalidateQueries({ queryKey: prefix })
     },
   })
-}
-
-function withRow(detail: DatabaseDetail, rowId: string, change: (row: DatabaseRow) => DatabaseRow): DatabaseDetail {
-  return { ...detail, rows: detail.rows.map((row) => (row.id === rowId ? change(row) : row)) }
 }
 
 export function useUpdateValues(databaseId: string, notify: Notify, linkId = '') {
   const { client, workspaceId } = useOrbit()
   return useDatabaseWrite<{ rowId: string; values: Record<string, unknown> }, DatabaseRow>(databaseId, linkId, notify, {
     request: ({ rowId, values }) => api.saveValues(client, workspaceId, databaseId, rowId, values),
-    optimistic: (detail, { rowId, values }) => withRow(detail, rowId, (row) => ({ ...row, values: patchValues(row.values, values) })),
     rows: (data, request, { rowId, values }, context) => placeChangedRow(data, request, rowId, (row) => ({ ...row, values: patchValues(row.values, values) }), context),
-    reconcile: (detail, row) => withRow(detail, row.id, () => row),
+    row: { id: ({ rowId }) => rowId, optimistic: (row, { values }) => ({ ...row, values: patchValues(row.values, values) }), reconcile: (_cached, row) => row },
     // A write's row has no gallery preview (only reads of a gallery send one): the cached one stays.
     reconcileRows: (data, request, row, _vars, context) => placeChangedRow(data, request, row.id, (cached) => ({ ...row, position: cached.position, preview: cached.preview }), context),
     error: 'Could not save the value.',
@@ -221,13 +246,11 @@ export function useCreateRow(databaseId: string, notify: Notify, linkId = '') {
     request: async (body) => {
       const row = await api.addRow(client, workspaceId, databaseId, body)
       rememberCreatedRow(queryClient, workspaceId, databaseId, row)
+      // The row page that opens it shows the row at once.
+      queryClient.setQueryData<DatabaseRowDetail>(rowKey(workspaceId, databaseId, row.id), { row, related_pages: {} })
       return row
     },
-    reconcile: (detail, row) => ({
-      ...detail,
-      database: { ...detail.database, row_count: detail.database.row_count + 1 },
-      rows: [...detail.rows, row],
-    }),
+    reconcile: (detail) => ({ ...detail, database: { ...detail.database, row_count: detail.database.row_count + 1 } }),
     error: 'Could not add the row.',
   })
 }

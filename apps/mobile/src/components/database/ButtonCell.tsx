@@ -29,7 +29,7 @@ function PressButton({ property, row, databaseId, linkId, notify }: { property: 
   const readOnly = useWorkspaceReadOnly()
   const press = useDatabaseWrite<string, DatabaseButtonPress>(databaseId, linkId, notify, {
     request: (propertyId) => api.pressButton(client, workspaceId, databaseId, row.id, propertyId, dayOf(new Date())),
-    reconcile: (detail, result) => ({ ...detail, rows: detail.rows.map((other) => (other.id === result.row.id ? result.row : other)) }),
+    row: { id: () => row.id, reconcile: (_cached, result) => result.row },
     reconcileRows: (data, request, result, _vars, context) => placeRow(data, request, result.row, context),
     refetch: true,
     error: 'Could not run the button.',

@@ -4,7 +4,7 @@
  * `QueryClient`.
  */
 import { queryDatabase } from '@orbit/api/generated/sdk.gen'
-import type { DatabaseDetail, DatabaseRelatedPage, DatabaseRow, DatabaseRowPage, DatabaseViewConfig } from '@orbit/api/generated/types.gen'
+import type { DatabaseDetail, DatabaseRelatedPage, DatabaseRow, DatabaseRowDetail, DatabaseRowPage, DatabaseViewConfig } from '@orbit/api/generated/types.gen'
 import { ApiProblem } from '@orbit/api/problem'
 import { FIRST_PAGE, loadedRows, nextPageParam, patchRow, placeRow, previousPageParam, queryConfig, relatedPagesOf, type PageParam, type RowModel, type RowPages, type RowsRequest } from '@orbit/database/pages'
 import type { DatabaseView, Property, ViewConfig, ViewContext } from '@orbit/database/types'
@@ -25,6 +25,14 @@ const CREATED: RowsRequest = { limit: 0 }
 const IDLE: RowsRequest = { limit: -1 }
 
 export const createdKey = (workspaceId: string, databaseId: string) => rowsKey(workspaceId, databaseId, CREATED)
+
+/** The key of one row's query (`GET …/rows/{row}`: a row page), under the database's key so refetches reach it. */
+export const rowKey = (workspaceId: string, databaseId: string, rowId: string) => [...keys.database(workspaceId, databaseId), 'row', rowId] as const
+
+/** Changes the cached query of one row, when a row page has it. */
+export function changeCachedRow(queryClient: QueryClient, workspaceId: string, databaseId: string, rowId: string, change: (row: DatabaseRow) => DatabaseRow): void {
+  queryClient.setQueryData<DatabaseRowDetail>(rowKey(workspaceId, databaseId, rowId), (data) => data && { ...data, row: change(data.row) })
+}
 
 /** The key of a one-row query read only for its first page's extras (`calculations`, `groups`, `bounds`). */
 export const firstPageKey = (workspaceId: string, databaseId: string, request: RowsRequest | null) => [...rowsPrefix(workspaceId, databaseId), 'first', request] as const
@@ -157,13 +165,11 @@ export function placeChangedRow(data: RowPages, request: RowsRequest, rowId: str
 }
 
 /**
- * A row page saved elsewhere (its title or icon) in the cached database: the detail, its linked views and every loaded
- * page of its rows. Rows not loaded stay as they are.
+ * A row page saved elsewhere (its title or icon) in the cache: the row's own query and every loaded page of the
+ * database's rows. Rows not loaded stay as they are.
  */
 export function patchCachedRow(queryClient: QueryClient, workspaceId: string, databaseId: string, rowId: string, patch: Partial<DatabaseRow>): void {
-  queryClient.setQueriesData<DatabaseDetail | RowPages>({ queryKey: keys.database(workspaceId, databaseId) }, (data) =>
-    data && 'database' in data && Array.isArray(data.rows) ? { ...data, rows: data.rows.map((row) => (row.id === rowId ? { ...row, ...patch } : row)) } : data,
-  )
+  changeCachedRow(queryClient, workspaceId, databaseId, rowId, (row) => ({ ...row, ...patch }))
   changeRows(queryClient, workspaceId, databaseId, (data) => patchRow(data, rowId, (row) => ({ ...row, ...patch })))
 }
 

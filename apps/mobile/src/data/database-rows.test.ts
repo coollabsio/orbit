@@ -1,5 +1,5 @@
 import { createOrbitClient } from '@orbit/api/client'
-import type { DatabaseDetail, DatabaseQueryBody, DatabaseRow, DatabaseRowPage } from '@orbit/api/generated/types.gen'
+import type { DatabaseDetail, DatabaseQueryBody, DatabaseRow, DatabaseRowDetail, DatabaseRowPage } from '@orbit/api/generated/types.gen'
 import { loadedRows, type RowPages, type RowsRequest } from '@orbit/database/pages'
 import { properties, row } from '@orbit/database/testing'
 import { QueryClient } from '@tanstack/react-query'
@@ -13,6 +13,7 @@ import {
   patchCachedRow,
   placeChangedRow,
   rememberCreatedRow,
+  rowKey,
   rowPagesOptions,
   rowsContext,
   rowsKey,
@@ -88,7 +89,7 @@ test('a 400 invalid_cursor is told apart from other failures, so the list starts
 test('a card moved to another column leaves its column at once and joins the other', async () => {
   const server = fakeServer(five)
   const queryClient = new QueryClient()
-  const detail: DatabaseDetail = { database: { id: 'd1', title: 'Board', icon: null, locked: false, row_count: 5 }, properties, views: [], rows: five }
+  const detail: DatabaseDetail = { database: { id: 'd1', title: 'Board', icon: null, locked: false, row_count: 5 }, properties, views: [] }
   queryClient.setQueryData(keys.database('w1', 'd1'), detail)
   const column = (key: string): RowsRequest => ({ view_id: 'v1', config: { group_by: 'p-sel', sorts: [] }, group: { key }, tz: 'UTC', limit: 50 })
   await queryClient.fetchInfiniteQuery(rowPagesOptions(server.client, 'w1', 'd1', column('o-a')))
@@ -102,17 +103,18 @@ test('a card moved to another column leaves its column at once and joins the oth
   expect(cell('o-b')!.pages[0]!.total).toBe(3)
 })
 
-test('a renamed row page changes its title in the detail and in each loaded page that holds it', async () => {
+test('a renamed row page changes its title in its own query and in each loaded page that holds it', async () => {
   const server = fakeServer(five)
   const queryClient = new QueryClient()
-  const detail: DatabaseDetail = { database: { id: 'd1', title: 'Board', icon: null, locked: false, row_count: 5 }, properties, views: [], rows: five }
+  const detail: DatabaseDetail = { database: { id: 'd1', title: 'Board', icon: null, locked: false, row_count: 5 }, properties, views: [] }
   queryClient.setQueryData(keys.database('w1', 'd1'), detail)
+  queryClient.setQueryData<DatabaseRowDetail>(rowKey('w1', 'd1', 'c'), { row: five[2]!, related_pages: {} })
   const options = rowPagesOptions(server.client, 'w1', 'd1', request)
   await queryClient.fetchInfiniteQuery({ ...options, pages: 2 })
   patchCachedRow(queryClient, 'w1', 'd1', 'c', { title: 'Renamed', icon: '📌' })
   const pages = queryClient.getQueryData<RowPages>(options.queryKey)!
   expect(loadedRows(pages).map((candidate) => `${candidate.id}:${candidate.title}`)).toEqual(['a:A', 'b:B', 'c:Renamed', 'd:D'])
-  expect(queryClient.getQueryData<DatabaseDetail>(keys.database('w1', 'd1'))!.rows.find((candidate) => candidate.id === 'c')).toMatchObject({ title: 'Renamed', icon: '📌' })
+  expect(queryClient.getQueryData<DatabaseRowDetail>(rowKey('w1', 'd1', 'c'))!.row).toMatchObject({ id: 'c', title: 'Renamed', icon: '📌' })
 })
 
 test('a row created on this device stays in its query when realtime refetches the database', async () => {
