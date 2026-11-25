@@ -122,6 +122,9 @@ ALTER TABLE instance_settings ADD COLUMN drive_max_file_bytes BIGINT NOT NULL DE
 -- Notices: a drive item shared with the recipient.
 ALTER TABLE notifications ADD COLUMN drive_item_id TEXT REFERENCES drive_items(id) ON DELETE CASCADE;
 CREATE INDEX notifications_drive_item ON notifications (drive_item_id);
+-- Or a shared drive the recipient was added to (`drive_item_id` stays empty then).
+ALTER TABLE notifications ADD COLUMN drive_id TEXT REFERENCES drives(id) ON DELETE CASCADE;
+CREATE INDEX notifications_drive ON notifications (drive_id);
 
 ALTER TABLE notifications DROP CONSTRAINT notifications_kind_check;
 ALTER TABLE notifications DROP CONSTRAINT notifications_scope_check;
@@ -150,4 +153,4 @@ ALTER TABLE notifications ADD CONSTRAINT notifications_scope_check
             AND page_block_id IS NULL)
     );
 ALTER TABLE notifications ADD CONSTRAINT notifications_drive_check
-    CHECK ((kind = 'drive_shared') = (drive_item_id IS NOT NULL));
+    CHECK ((kind = 'drive_shared') = (drive_item_id IS NOT NULL OR drive_id IS NOT NULL) AND (drive_item_id IS NULL OR drive_id IS NULL));

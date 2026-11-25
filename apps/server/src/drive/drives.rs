@@ -12,6 +12,7 @@ use thiserror::Error;
 use super::access::{self, DriveRole};
 use super::events::{self, DriveChange};
 use super::model::{DriveMemberRecord, DriveRecord};
+use super::shares;
 use crate::audit::{self, AuditOutcome};
 use crate::repositories::membership;
 use crate::repositories::project_access::{ProjectScope, user_sees_project_sql};
@@ -291,16 +292,18 @@ impl DriveRepository {
         .await?;
         // Linking or unlinking a project changes who sees the drive: tell both the old and the new audience.
         let mut recipients = drive_audience(&mut tx, workspace_id, drive_id).await?;
-        let drive = drive_row(&mut tx, workspace_id, drive_id).await?;
-        tx.commit().await?;
-        let drive = drive.ok_or(DriveError::NotFound)?;
-        let mut shown = drive.clone();
-        shown.role = Some(role);
+        let drive = drive_row(&mut tx, workspace_id, drive_id)
+            .await?
+            .ok_or(DriveError::NotFound)?;
         if drive.project_id != current.project_id {
-            recipients.extend(self.users_of_unlinked(workspace_id, &current).await?);
+            // Read before the commit: nothing after it may fail the request.
+            recipients.extend(users_of_unlinked(&mut tx, workspace_id, &current).await?);
             recipients.sort();
             recipients.dedup();
         }
+        tx.commit().await?;
+        let mut shown = drive.clone();
+        shown.role = Some(role);
         events::publish(
             &self.database,
             workspace_id,
@@ -309,27 +312,6 @@ impl DriveRepository {
         )
         .await;
         Ok(shown)
-    }
-
-    /// Everyone who had access through the project the drive was linked to before the update.
-    async fn users_of_unlinked(
-        &self,
-        workspace_id: Id,
-        before: &DriveRecord,
-    ) -> Result<Vec<Id>, DriveError> {
-        let Some(project_id) = before.project_id else {
-            return Ok(Vec::new());
-        };
-        let linked = user_sees_project_sql("$2", "memberships.user_id");
-        let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT memberships.user_id FROM memberships WHERE memberships.workspace_id = $1 \
-             AND memberships.role <> 'guest' AND {linked}"
-        )))
-        .bind(workspace_id.to_string())
-        .bind(project_id.to_string())
-        .fetch_all(self.database.pool())
-        .await?;
-        Ok(rows.iter().filter_map(|id| id.parse().ok()).collect())
     }
 
     /// Sets the role of a member of a shared drive; `None` removes the member. Needs the manager role.
@@ -353,6 +335,27 @@ impl DriveRepository {
                 .await?;
         if kind.as_deref() != Some("shared") {
             return Err(DriveError::Validation("drive"));
+        }
+        // The drive keeps a manager: the last one cannot leave or step down.
+        if role != Some(MemberRole::Manager) {
+            let managers: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM drive_members WHERE drive_id = $1 AND role = 'manager' \
+                 AND user_id <> $2",
+            )
+            .bind(drive_id.to_string())
+            .bind(user_id.to_string())
+            .fetch_one(&mut *tx)
+            .await?;
+            let is_manager: Option<String> = sqlx::query_scalar(
+                "SELECT role FROM drive_members WHERE drive_id = $1 AND user_id = $2 AND role = 'manager'",
+            )
+            .bind(drive_id.to_string())
+            .bind(user_id.to_string())
+            .fetch_optional(&mut *tx)
+            .await?;
+            if is_manager.is_some() && managers == 0 {
+                return Err(DriveError::Conflict("last_manager"));
+            }
         }
         let Some(role) = role else {
             let removed =
@@ -399,6 +402,7 @@ impl DriveRepository {
         {
             return Err(DriveError::Validation("user_id"));
         }
+        let existed = member_row(&mut tx, drive_id, user_id).await?.is_some();
         sqlx::query(
             "INSERT INTO drive_members (drive_id, user_id, role, added_by, created_at) \
              VALUES ($1, $2, $3, $4, $5) ON CONFLICT (drive_id, user_id) DO UPDATE SET role = excluded.role",
@@ -410,6 +414,17 @@ impl DriveRepository {
         .bind(now.as_millis())
         .execute(&mut *tx)
         .await?;
+        if !existed {
+            shares::notify_shared(
+                &mut tx,
+                workspace_id,
+                user_id,
+                actor,
+                &shares::NoticeTarget::Drive(drive_id),
+                now,
+            )
+            .await?;
+        }
         record(
             &mut tx,
             workspace_id,
@@ -513,6 +528,27 @@ impl DriveRepository {
         .await;
         Ok(())
     }
+}
+
+/// Everyone who had access through the project the drive was linked to before the update.
+async fn users_of_unlinked(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    before: &DriveRecord,
+) -> Result<Vec<Id>, DriveError> {
+    let Some(project_id) = before.project_id else {
+        return Ok(Vec::new());
+    };
+    let linked = user_sees_project_sql("$2", "memberships.user_id");
+    let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT memberships.user_id FROM memberships WHERE memberships.workspace_id = $1 \
+         AND memberships.role <> 'guest' AND {linked}"
+    )))
+    .bind(workspace_id.to_string())
+    .bind(project_id.to_string())
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.iter().filter_map(|id| id.parse().ok()).collect())
 }
 
 /// The actor's role on the drive, which must allow managing it. No role at all is `NotFound`, so a drive the

@@ -435,6 +435,7 @@ async fn a_notice_goes_to_the_active_tab_or_else_to_every_browser_and_respects_t
     // an app from before GitHub notices sends no `github`: it stays on
     let mut expected = prefs.clone();
     expected["github"] = json!(true);
+    expected["drive"] = json!(true);
     assert_eq!(stored, expected);
     push.notify(owner, PushKind::DirectMessages, &notice())
         .await

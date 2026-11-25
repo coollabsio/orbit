@@ -92,8 +92,6 @@ pub struct DriveItemRecord {
 }
 
 /// An item shared with one user.
-// Returned by the share routes of a later step.
-#[allow(dead_code)]
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[schema(as = DriveShare)]
 pub struct DriveShareRecord {

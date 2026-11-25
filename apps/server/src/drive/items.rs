@@ -1381,12 +1381,12 @@ fn bind_key(sql: &mut SqlBuilder, sort: SortKey, key: &str) -> Result<(), DriveE
 }
 
 /// The cursor is the hex of `group \n id \n sort value`; the sort value is last, as a name may hold anything.
-fn encode_cursor(group: i64, key: &str, id: Id) -> String {
+pub(super) fn encode_cursor(group: i64, key: &str, id: Id) -> String {
     let text = format!("{group}\n{id}\n{key}");
     text.bytes().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn decode_cursor(cursor: &str) -> Option<(i64, String, String)> {
+pub(super) fn decode_cursor(cursor: &str) -> Option<(i64, String, String)> {
     if cursor.len() % 2 != 0 || !cursor.is_ascii() {
         return None;
     }

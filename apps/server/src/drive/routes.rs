@@ -14,7 +14,8 @@ use utoipa::ToSchema;
 
 use super::drives::{CreateDrive, DriveError, DriveRepository, MemberRole, UpdateDrive};
 use super::items::{HitPage, ItemPage, ItemRepository, ItemView, ListQuery, SearchQuery, SortKey};
-use super::model::{DriveItemRecord, DriveMemberRecord, DriveRecord};
+use super::model::{DriveItemRecord, DriveMemberRecord, DriveRecord, DriveShareRecord};
+use super::shares::{AccessList, ShareRepository, ShareRole};
 use super::trash::TrashRepository;
 use crate::attachment_routes::storage_quota_exceeded;
 use crate::auth_routes::CookieMode;
@@ -30,6 +31,7 @@ pub struct DriveState {
     drives: Arc<DriveRepository>,
     items: Arc<ItemRepository>,
     trash: Arc<TrashRepository>,
+    shares: Arc<ShareRepository>,
     cookie_mode: CookieMode,
 }
 
@@ -40,6 +42,7 @@ impl DriveState {
             drives: Arc::new(DriveRepository::new(identity.database().clone())),
             items: Arc::new(ItemRepository::new(identity.database().clone())),
             trash: Arc::new(TrashRepository::new(identity.database().clone())),
+            shares: Arc::new(ShareRepository::new(identity.database().clone())),
             identity,
             cookie_mode,
         }
@@ -107,6 +110,18 @@ pub fn drive_router(state: DriveState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/trash",
             get(list_trash).delete(empty_trash),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/access",
+            get(item_access),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/shares/{user_id}",
+            put(set_share).delete(remove_share),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/shared-with-me",
+            get(shared_with_me),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/search",
@@ -953,6 +968,133 @@ async fn starred_items(
     state
         .items
         .starred(workspace_id, &actor, query.limit.unwrap_or(0))
+        .await
+        .map(Json)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[derive(Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum ShareRoleBody {
+    Editor,
+    Commenter,
+    Viewer,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct SetShareBody {
+    role: ShareRoleBody,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SharedParams {
+    cursor: Option<String>,
+    limit: Option<usize>,
+}
+
+#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/access", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 200, body = AccessList)))]
+async fn item_access(
+    State(state): State<DriveState>,
+    Path((workspace, item)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<AccessList>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/access");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let item_id = parse_id(&item, &instance, request_id.as_ref())?;
+    state
+        .shares
+        .list(workspace_id, &actor, item_id)
+        .await
+        .map(Json)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(put, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/shares/{user_id}", params(("workspace_id" = String, Path), ("item_id" = String, Path), ("user_id" = String, Path)), request_body = SetShareBody, responses((status = 200, body = DriveShareRecord)))]
+async fn set_share(
+    State(state): State<DriveState>,
+    Path((workspace, item, user)): Path<(String, String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<SetShareBody>,
+) -> Result<Json<DriveShareRecord>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/shares/{user}");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let item_id = parse_id(&item, &instance, request_id.as_ref())?;
+    let user_id: Id = user
+        .parse()
+        .map_err(|_| validation("user_id", &instance, request_id.as_ref()))?;
+    let role = match body.role {
+        ShareRoleBody::Editor => ShareRole::Editor,
+        ShareRoleBody::Commenter => ShareRole::Commenter,
+        ShareRoleBody::Viewer => ShareRole::Viewer,
+    };
+    state
+        .shares
+        .set(
+            workspace_id,
+            &actor,
+            item_id,
+            user_id,
+            Some(role),
+            request_id_value(request_id.as_ref()),
+        )
+        .await
+        .and_then(|share| share.ok_or(DriveError::NotFound))
+        .map(Json)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/shares/{user_id}", params(("workspace_id" = String, Path), ("item_id" = String, Path), ("user_id" = String, Path)), responses((status = 204)))]
+async fn remove_share(
+    State(state): State<DriveState>,
+    Path((workspace, item, user)): Path<(String, String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<StatusCode, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/shares/{user}");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let item_id = parse_id(&item, &instance, request_id.as_ref())?;
+    let user_id = parse_id(&user, &instance, request_id.as_ref())?;
+    state
+        .shares
+        .set(
+            workspace_id,
+            &actor,
+            item_id,
+            user_id,
+            None,
+            request_id_value(request_id.as_ref()),
+        )
+        .await
+        .map(|_| StatusCode::NO_CONTENT)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/shared-with-me", params(("workspace_id" = String, Path)), responses((status = 200, body = ItemPage)))]
+async fn shared_with_me(
+    State(state): State<DriveState>,
+    Path(workspace): Path<String>,
+    ApiQuery(query): ApiQuery<SharedParams>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<ItemPage>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/shared-with-me");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    state
+        .shares
+        .shared_with_me(
+            workspace_id,
+            &actor,
+            query.cursor.as_deref(),
+            query.limit.unwrap_or(0),
+        )
         .await
         .map(Json)
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))

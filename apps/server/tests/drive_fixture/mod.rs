@@ -14,10 +14,11 @@ use orbit_platform::{
     AttachmentMutationCoordinator, AuthenticatedUser, Id, LocalBlobStore, PasswordService,
     TestDatabase, TimestampMillis, UploadLimits, UploadService,
 };
-use orbit_server::auth_routes::CookieMode;
+use orbit_server::auth_routes::{AuthState, CookieMode, auth_router};
 use orbit_server::drive::routes::{DriveState, drive_router};
 use orbit_server::page_routes::{PageState, page_router};
 use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
+use orbit_server::task_routes::{TaskState, task_router};
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -75,9 +76,19 @@ impl Fixture {
             AttachmentMutationCoordinator::default(),
             UploadLimits::default(),
         );
-        let app = page_router(PageState::new(Arc::clone(&identity), CookieMode::secure())).merge(
-            drive_router(DriveState::new(Arc::clone(&identity), CookieMode::secure())),
-        );
+        let app = page_router(PageState::new(Arc::clone(&identity), CookieMode::secure()))
+            .merge(drive_router(DriveState::new(
+                Arc::clone(&identity),
+                CookieMode::secure(),
+            )))
+            .merge(auth_router(AuthState::new(
+                Arc::clone(&identity),
+                CookieMode::secure(),
+            )))
+            .merge(task_router(TaskState::new(
+                Arc::clone(&identity),
+                CookieMode::secure(),
+            )));
         Self {
             _root: root,
             database,

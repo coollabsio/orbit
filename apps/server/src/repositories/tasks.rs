@@ -291,7 +291,8 @@ pub struct NotificationRecord {
     /// description), `page_comment_mentioned`, `page_mentioned` (an @mention in a page body) or
     /// `chat_mentioned` (a chat message), `import_finished` (a long import ended), `chat_reported` (a member
     /// reported a chat message), or a GitHub pull request notice: `github_review_requested`, `github_review`,
-    /// `github_merged`.
+    /// `github_merged`, or `drive_shared` (a Drive item shared with the recipient, or a shared drive they were
+    /// added to).
     pub kind: String,
     /// Set for task notifications.
     #[schema(value_type = Option<String>)]
@@ -333,6 +334,12 @@ pub struct NotificationRecord {
     /// The report of a `chat_reported` notification (a member reported a chat message).
     #[schema(value_type = Option<String>)]
     pub chat_report_id: Option<Id>,
+    /// The item of a `drive_shared` notification for an item shared with the recipient.
+    #[schema(value_type = Option<String>)]
+    pub drive_item_id: Option<Id>,
+    /// The shared drive of a `drive_shared` notification for a drive the recipient was added to.
+    #[schema(value_type = Option<String>)]
+    pub drive_id: Option<Id>,
     #[schema(value_type = Option<String>, format = DateTime)]
     pub read_at: Option<TimestampMillis>,
     #[schema(value_type = String, format = DateTime)]
@@ -3904,7 +3911,7 @@ impl TaskRepository {
         let after = cursor_i64_pair(cursor, &fingerprint)?;
         let mut query = SqlBuilder::new(
             "SELECT id, workspace_id, recipient_user_id, actor_user_id, kind, task_id, comment_id, page_id, \
-             page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, chat_report_id, read_at, created_at FROM notifications WHERE workspace_id = ",
+             page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, chat_report_id, drive_item_id, drive_id, read_at, created_at FROM notifications WHERE workspace_id = ",
         );
         query
             .push_bind(workspace_id.to_string())
@@ -3930,6 +3937,18 @@ impl TaskRepository {
             // Task notifications stay hidden once the recipient no longer sees the project.
             .push(" AND (task_id IS NULL OR ")
             .push(scope.task("notifications.task_id"))
+            .push(")")
+            // A Drive notice stays hidden once the recipient lost the item or the shared drive.
+            .push(" AND (drive_item_id IS NULL OR ")
+            .push(crate::drive::access::user_sees_item_sql(
+                "notifications.drive_item_id",
+                "notifications.recipient_user_id",
+            ))
+            .push(") AND (drive_id IS NULL OR ")
+            .push(crate::drive::access::user_in_drive_sql(
+                "notifications.drive_id",
+                "notifications.recipient_user_id",
+            ))
             .push(")");
         if unread_only {
             query.push(" AND read_at IS NULL");
@@ -3984,7 +4003,7 @@ impl TaskRepository {
         .await?;
         let row = sqlx::query(
             "SELECT id, workspace_id, recipient_user_id, actor_user_id, kind, task_id, comment_id, page_id, \
-             page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, chat_report_id, read_at, created_at FROM notifications WHERE id = $1 AND workspace_id = $2 AND recipient_user_id = $3",
+             page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, chat_report_id, drive_item_id, drive_id, read_at, created_at FROM notifications WHERE id = $1 AND workspace_id = $2 AND recipient_user_id = $3",
         )
         .bind(notification_id.to_string())
         .bind(workspace_id.to_string())
@@ -6027,6 +6046,8 @@ fn notification_from_row(row: sqlx::any::AnyRow) -> Result<NotificationRecord, T
         github_actor_login: row.get("github_actor_login"),
         github_review_state: row.get("github_review_state"),
         chat_report_id: optional_id(row.get("chat_report_id"))?,
+        drive_item_id: optional_id(row.get("drive_item_id"))?,
+        drive_id: optional_id(row.get("drive_id"))?,
         read_at: row
             .get::<Option<i64>, _>("read_at")
             .map(TimestampMillis::from_millis),

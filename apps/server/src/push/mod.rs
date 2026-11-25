@@ -82,10 +82,12 @@ pub enum PushKind {
     Mentions,
     /// Pull request notices: review requested, a review on your pull request, your pull request merged.
     Github,
+    /// A Drive item shared with the user, or a shared drive they were added to.
+    Drive,
 }
 
 impl PushKind {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::DirectMessages,
         Self::ChatMentions,
         Self::ThreadReplies,
@@ -93,6 +95,7 @@ impl PushKind {
         Self::TaskAssigned,
         Self::Mentions,
         Self::Github,
+        Self::Drive,
     ];
 
     #[must_use]
@@ -105,6 +108,7 @@ impl PushKind {
             Self::TaskAssigned => "task_assigned",
             Self::Mentions => "mentions",
             Self::Github => "github",
+            Self::Drive => "drive",
         }
     }
 
@@ -200,9 +204,17 @@ pub struct NotificationPrefs {
     /// GitHub pull request notices. Missing in a request from an older app: on.
     #[serde(default = "github_default")]
     pub github: bool,
+    /// Drive items shared with the user and shared drives they are added to. Missing in a request from an
+    /// older app: on.
+    #[serde(default = "drive_default")]
+    pub drive: bool,
 }
 
 const fn github_default() -> bool {
+    true
+}
+
+const fn drive_default() -> bool {
     true
 }
 
@@ -591,7 +603,7 @@ impl PushService {
     pub async fn prefs(&self, user_id: Id) -> Result<NotificationPrefs, sqlx::Error> {
         let row = sqlx::query(
             "SELECT direct_messages, chat_mentions, thread_replies, channel_messages, task_assigned, \
-             mentions, github FROM notification_prefs WHERE user_id = $1",
+             mentions, github, drive FROM notification_prefs WHERE user_id = $1",
         )
         .bind(user_id.to_string())
         .fetch_optional(self.database.pool())
@@ -608,6 +620,7 @@ impl PushService {
             task_assigned: on("task_assigned"),
             mentions: on("mentions"),
             github: on("github"),
+            drive: on("drive"),
         })
     }
 
@@ -619,11 +632,12 @@ impl PushService {
     ) -> Result<(), sqlx::Error> {
         sqlx::query(
             "INSERT INTO notification_prefs (user_id, direct_messages, chat_mentions, thread_replies, \
-             channel_messages, task_assigned, mentions, updated_at, github) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
+             channel_messages, task_assigned, mentions, updated_at, github, drive) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) \
              ON CONFLICT (user_id) DO UPDATE SET direct_messages = excluded.direct_messages, \
              chat_mentions = excluded.chat_mentions, thread_replies = excluded.thread_replies, \
              channel_messages = excluded.channel_messages, task_assigned = excluded.task_assigned, \
-             mentions = excluded.mentions, updated_at = excluded.updated_at, github = excluded.github",
+             mentions = excluded.mentions, updated_at = excluded.updated_at, github = excluded.github, \
+             drive = excluded.drive",
         )
         .bind(user_id.to_string())
         .bind(i64::from(prefs.direct_messages))
@@ -634,6 +648,7 @@ impl PushService {
         .bind(i64::from(prefs.mentions))
         .bind(now.as_millis())
         .bind(i64::from(prefs.github))
+        .bind(i64::from(prefs.drive))
         .execute(self.database.pool())
         .await?;
         Ok(())
@@ -1065,14 +1080,28 @@ impl PushService {
              notifications.actor_user_id, user_avatars.updated_at AS avatar_updated_at, \
              users.display_name AS actor, tasks.title AS task_title, pages.title AS page_title, \
              notifications.github_repository, notifications.github_pull_number, notifications.github_actor_login, \
-             notifications.github_review_state, \
-             CASE WHEN notifications.task_id IS NULL OR {} THEN 1 ELSE 0 END AS visible \
+             notifications.github_review_state, notifications.drive_item_id, notifications.drive_id, \
+             drive_items.name AS drive_item_name, drive_items.kind AS drive_item_kind, \
+             drives.name AS drive_name, \
+             CASE WHEN (notifications.task_id IS NULL OR {}) \
+             AND (notifications.drive_item_id IS NULL OR {}) \
+             AND (notifications.drive_id IS NULL OR {}) THEN 1 ELSE 0 END AS visible \
              FROM notifications JOIN users ON users.id = notifications.actor_user_id \
              LEFT JOIN user_avatars ON user_avatars.user_id = users.id \
              LEFT JOIN tasks ON tasks.id = notifications.task_id \
              LEFT JOIN pages ON pages.id = notifications.page_id \
+             LEFT JOIN drive_items ON drive_items.id = notifications.drive_item_id \
+             LEFT JOIN drives ON drives.id = notifications.drive_id \
              WHERE notifications.pushed_at IS NULL ORDER BY notifications.id LIMIT 100",
-            user_sees_project_sql("tasks.project_id", "notifications.recipient_user_id")
+            user_sees_project_sql("tasks.project_id", "notifications.recipient_user_id"),
+            crate::drive::access::user_sees_item_sql(
+                "notifications.drive_item_id",
+                "notifications.recipient_user_id"
+            ),
+            crate::drive::access::user_in_drive_sql(
+                "notifications.drive_id",
+                "notifications.recipient_user_id"
+            ),
         )))
         .fetch_all(self.database.pool())
         .await?;
@@ -1136,11 +1165,28 @@ impl PushService {
                     let number: i64 = row.get::<Option<i64>, _>("github_pull_number").unwrap_or_default();
                     (PushKind::Github, title, format!("{repository}#{number}"))
                 }
+                "drive_shared" => match row.get::<Option<String>, _>("drive_item_name") {
+                    Some(name) => (
+                        PushKind::Drive,
+                        format!("{actor} shared \u{201c}{name}\u{201d} with you"),
+                        "Shared in Drive".to_owned(),
+                    ),
+                    None => (
+                        PushKind::Drive,
+                        format!("{actor} added you to a shared drive"),
+                        subject("drive_name"),
+                    ),
+                },
                 _ => continue,
             };
             let url = match (row.get::<Option<String>, _>("github_repository"), row.get::<Option<i64>, _>("github_pull_number")) {
                 (Some(repository), Some(number)) => format!("/tasks/pulls/{repository}/{number}"),
-                _ => "/activity".to_owned(),
+                _ => match (row.get::<Option<String>, _>("drive_item_id"), row.get::<Option<String>, _>("drive_item_kind"), row.get::<Option<String>, _>("drive_id")) {
+                    (Some(item), Some(kind), _) if kind == "folder" => format!("/drive/folder/{item}"),
+                    (Some(item), _, _) => format!("/drive/file/{item}"),
+                    (None, _, Some(drive)) => format!("/drive/shared/{drive}"),
+                    _ => "/activity".to_owned(),
+                },
             };
             let Ok(user_id) = row.get::<String, _>("recipient_user_id").parse::<Id>() else {
                 continue;

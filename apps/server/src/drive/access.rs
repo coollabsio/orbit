@@ -62,8 +62,6 @@ impl DriveRole {
     }
 
     /// Share an item.
-    // Used by the share routes of a later step.
-    #[allow(dead_code)]
     #[must_use]
     pub(crate) fn can_share(self) -> bool {
         self >= Self::Editor
@@ -230,29 +228,16 @@ pub(crate) async fn share_root(
     let Some(drive_id) = item_drive(conn, workspace_id, item_id).await? else {
         return Ok(None);
     };
-    if role_on_drive(conn, workspace_id, actor, drive_id)
-        .await?
-        .is_some()
-    {
-        return Ok(None);
-    }
-    let root: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "{ITEM_CHAIN_CTE} SELECT chain.id FROM chain \
-         JOIN drive_shares ON drive_shares.item_id = chain.id AND drive_shares.user_id = $2 \
-         JOIN drives ON drives.id = $3 AND drives.deleted_at IS NULL \
-         ORDER BY chain.depth DESC LIMIT 1"
-    )))
-    .bind(item_id.to_string())
-    .bind(actor.user_id.to_string())
-    .bind(drive_id.to_string())
-    .fetch_optional(&mut *conn)
-    .await?;
-    Ok(root.and_then(|root| root.parse().ok()))
+    Ok(
+        share_roots(conn, workspace_id, actor, &[(item_id, drive_id)])
+            .await?
+            .remove(&item_id),
+    )
 }
 
 /// `share_root` for many items at once, in a bounded number of queries. `items` are `(item id, drive id)`.
 /// Returns the items that have a share root, with that root. An item is left out when the user has a role on
-/// its drive, or has no share on it or an ancestor.
+/// its drive, when its drive is in the trash, or when it has no share on it or an ancestor.
 pub(crate) async fn share_roots(
     conn: &mut AnyConnection,
     workspace_id: Id,
@@ -294,6 +279,9 @@ pub(crate) async fn share_roots(
              SELECT chain.origin, parent.id, parent.parent_id, chain.depth + 1 FROM drive_items AS parent \
              JOIN chain ON parent.id = chain.parent_id WHERE chain.depth < 1000) \
              SELECT chain.origin, chain.id FROM chain \
+             JOIN drive_items AS origin_item ON origin_item.id = chain.origin \
+             JOIN drives AS origin_drive ON origin_drive.id = origin_item.drive_id \
+             AND origin_drive.deleted_at IS NULL \
              JOIN drive_shares ON drive_shares.item_id = chain.id AND drive_shares.user_id = ",
         );
         sql.push_bind(actor.user_id.to_string());
@@ -388,4 +376,48 @@ pub(crate) async fn audience(
     .fetch_all(&mut *conn)
     .await?;
     Ok(rows.iter().filter_map(|id| id.parse().ok()).collect())
+}
+
+/// SQL condition for the Inbox: the user whose id is the expression `user_sql` still has access to the item
+/// whose id is the expression `item_sql` (a role on its drive, or a share on it or an ancestor). Both
+/// expressions are columns of the outer query; it binds nothing. Used to hide the notice of a share that was
+/// withdrawn.
+#[must_use]
+pub(crate) fn user_sees_item_sql(item_sql: &str, user_sql: &str) -> String {
+    let linked = user_sees_project_sql("notice_drive.project_id", user_sql);
+    format!(
+        "EXISTS (WITH RECURSIVE notice_chain(id, parent_id, depth) AS ( \
+         SELECT id, parent_id, 0 FROM drive_items WHERE id = {item_sql} \
+         UNION ALL \
+         SELECT parent.id, parent.parent_id, notice_chain.depth + 1 FROM drive_items AS parent \
+         JOIN notice_chain ON parent.id = notice_chain.parent_id WHERE notice_chain.depth < 1000) \
+         SELECT 1 FROM drive_items AS notice_item \
+         JOIN drives AS notice_drive ON notice_drive.id = notice_item.drive_id \
+         WHERE notice_item.id = {item_sql} AND notice_drive.deleted_at IS NULL \
+         AND EXISTS (SELECT 1 FROM memberships AS notice_member \
+         WHERE notice_member.workspace_id = notice_drive.workspace_id AND notice_member.user_id = {user_sql} \
+         AND notice_member.role <> 'guest') AND ( \
+         (notice_drive.kind = 'personal' AND notice_drive.owner_user_id = {user_sql}) \
+         OR (notice_drive.kind = 'shared' AND EXISTS (SELECT 1 FROM drive_members \
+         WHERE drive_members.drive_id = notice_drive.id AND drive_members.user_id = {user_sql})) \
+         OR (notice_drive.kind = 'shared' AND notice_drive.project_id IS NOT NULL AND {linked}) \
+         OR EXISTS (SELECT 1 FROM drive_shares JOIN notice_chain ON notice_chain.id = drive_shares.item_id \
+         WHERE drive_shares.user_id = {user_sql})))"
+    )
+}
+
+/// SQL condition for the Inbox: the user (`user_sql`) still has a role on the shared drive `drive_sql`.
+#[must_use]
+pub(crate) fn user_in_drive_sql(drive_sql: &str, user_sql: &str) -> String {
+    let linked = user_sees_project_sql("notice_drive.project_id", user_sql);
+    format!(
+        "EXISTS (SELECT 1 FROM drives AS notice_drive WHERE notice_drive.id = {drive_sql} \
+         AND notice_drive.kind = 'shared' AND notice_drive.deleted_at IS NULL \
+         AND EXISTS (SELECT 1 FROM memberships AS notice_member \
+         WHERE notice_member.workspace_id = notice_drive.workspace_id AND notice_member.user_id = {user_sql} \
+         AND notice_member.role <> 'guest') AND ( \
+         EXISTS (SELECT 1 FROM drive_members WHERE drive_members.drive_id = notice_drive.id \
+         AND drive_members.user_id = {user_sql}) \
+         OR (notice_drive.project_id IS NOT NULL AND {linked})))"
+    )
 }

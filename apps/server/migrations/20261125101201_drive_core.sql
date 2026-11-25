@@ -159,11 +159,14 @@ CREATE TABLE notifications (
     github_comment_id INTEGER,
     -- A drive item shared with the recipient.
     drive_item_id TEXT REFERENCES drive_items(id) ON DELETE CASCADE,
+    -- A shared drive the recipient was added to (`drive_item_id` stays empty then).
+    drive_id TEXT REFERENCES drives(id) ON DELETE CASCADE,
     CHECK ((kind LIKE 'github_%') = (github_repository IS NOT NULL)),
     CHECK ((github_repository IS NULL) = (github_pull_number IS NULL)),
     CHECK ((github_repository IS NULL) = (github_actor_login IS NULL)),
     CHECK ((kind = 'github_review') = (github_review_state IS NOT NULL)),
-    CHECK ((kind = 'drive_shared') = (drive_item_id IS NOT NULL)),
+    CHECK ((kind = 'drive_shared') = (drive_item_id IS NOT NULL OR drive_id IS NOT NULL)),
+    CHECK (drive_item_id IS NULL OR drive_id IS NULL),
     CHECK ((kind = 'chat_reported') = (chat_report_id IS NOT NULL)),
     CHECK ((kind = 'chat_mentioned') = (chat_conversation_id IS NOT NULL)),
     CHECK ((kind = 'import_finished') = (import_id IS NOT NULL)),
@@ -229,6 +232,7 @@ CREATE INDEX notifications_page_mentions ON notifications (page_id, recipient_us
 CREATE INDEX notifications_unpushed ON notifications (id) WHERE pushed_at IS NULL;
 CREATE INDEX notifications_chat_report ON notifications (chat_report_id);
 CREATE INDEX notifications_drive_item ON notifications (drive_item_id);
+CREATE INDEX notifications_drive ON notifications (drive_id);
 
 CREATE TRIGGER notifications_validate_scope_insert
 BEFORE INSERT ON notifications
