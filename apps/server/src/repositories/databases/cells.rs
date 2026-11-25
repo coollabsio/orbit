@@ -21,8 +21,8 @@ const BATCH: usize = 200;
 /// Item rows per multi-row insert (4 binds each).
 const ITEM_BATCH: usize = 500;
 /// A digit run of a text key is padded to this many digits.
-const DIGITS: usize = 20;
-const TEXT_KEY_CHARS: usize = 200;
+pub(super) const DIGITS: usize = 20;
+pub(super) const TEXT_KEY_CHARS: usize = 200;
 const COLUMNS: &str = "page_id, property_id, workspace_id, value_json, updated_by, updated_at, \
                        num_key, text_key, date_key, date_end_key, date_day, keys_version";
 
@@ -142,10 +142,29 @@ struct KeyColumns {
 /// Lower case, each digit run without its leading zeros and padded on the left to 20 digits,
 /// first 200 characters. Byte order of the keys is the order of `query::compare_text`.
 pub(super) fn text_key(text: &str) -> String {
+    key_of(text, TEXT_KEY_CHARS)
+}
+
+/// [`text_key`] without the cut, for a text the query binds rather than stores (a member's
+/// name); `None` when a digit run of more than 20 digits makes the key order differ from
+/// `compare_text`.
+pub(super) fn exact_text_key(text: &str) -> Option<String> {
+    let key = key_of(text, usize::MAX);
+    let mut run = 0;
+    for byte in key.bytes() {
+        run = if byte.is_ascii_digit() { run + 1 } else { 0 };
+        if run > DIGITS {
+            return None;
+        }
+    }
+    Some(key)
+}
+
+fn key_of(text: &str, limit: usize) -> String {
     let mut key = String::new();
     let mut length = 0;
     let mut chars = text.chars().peekable();
-    while length < TEXT_KEY_CHARS
+    while length < limit
         && let Some(next) = chars.next()
     {
         if next.is_ascii_digit() {
@@ -165,7 +184,7 @@ pub(super) fn text_key(text: &str) -> String {
             }
         }
     }
-    key.chars().take(TEXT_KEY_CHARS).collect()
+    key.chars().take(limit).collect()
 }
 
 fn unix_ms(point: &DatePoint) -> Option<i64> {

@@ -17,14 +17,14 @@ use super::super::{
 };
 use super::{QueryContext, Search, filter_rows, query_page, sort_page};
 
-struct Fixture {
-    properties: Vec<Property>,
-    rows: Vec<DatabaseRow>,
-    ctx: QueryContext,
-    cases: Vec<Value>,
+pub(in crate::repositories::databases) struct Fixture {
+    pub properties: Vec<Property>,
+    pub rows: Vec<DatabaseRow>,
+    pub ctx: QueryContext,
+    pub cases: Vec<Value>,
 }
 
-fn load(name: &str) -> Fixture {
+pub(in crate::repositories::databases) fn load(name: &str) -> Fixture {
     let path = format!(
         "{}/../../packages/database/cases/{name}.json",
         env!("CARGO_MANIFEST_DIR")

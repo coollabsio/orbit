@@ -12,6 +12,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use orbit_platform::Id;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -19,12 +20,16 @@ use utoipa::ToSchema;
 
 use super::agent::Names;
 use super::calculate::{CalculationResult, calculation_result};
-use super::query::{QueryContext, RowKey, Search, filter_rows, sort_page};
+use super::cells::keys_ready;
+use super::planner::{Facts, Plan, PlanInput, facts_needed, plan};
+use super::query::{QueryContext, Search, filter_rows, sort_page};
+use super::rows::rows_among;
+use super::sql_query::{self, SqlKey, sql_page};
 use super::window::{DaySpan, Placement, Window, bounds, window_rows};
 use super::{
-    ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, DatePoint, FilterGroup,
-    MAX_SORTS, Property, PropertyKind, PropertyType, RelatedPage, ViewConfig, ViewSort, ViewType,
-    board,
+    Calculation, ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, DatePoint,
+    FilterGroup, MAX_SORTS, Property, PropertyKind, PropertyType, RelatedPage, ViewConfig,
+    ViewSort, ViewType, Views, board, computed, gallery, links, open, views_in_tx,
 };
 
 const MAX_VIEW_QUERY_ROWS: usize = 200;
@@ -142,10 +147,12 @@ pub struct DatabaseRowPage {
     pub related_pages: BTreeMap<String, RelatedPage>,
 }
 
+/// A cursor: the hash of the query it was made for, and the key of the last row it returned (a
+/// [`super::query::RowKey`] of the memory engine or a [`SqlKey`] of the SQL engine).
 #[derive(Serialize, Deserialize)]
-struct Cursor {
+struct Cursor<K> {
     v: String,
-    k: RowKey,
+    k: K,
 }
 
 /// What a cursor was made for: a hash of the resolved query (SHA-256, the first 8 bytes in hex).
@@ -173,7 +180,7 @@ pub(super) fn query_hash(
         .collect()
 }
 
-pub(super) fn encode_cursor(hash: &str, key: RowKey) -> Result<String, DatabaseError> {
+pub(super) fn encode_cursor<K: Serialize>(hash: &str, key: K) -> Result<String, DatabaseError> {
     let cursor = Cursor {
         v: hash.to_owned(),
         k: key,
@@ -184,10 +191,10 @@ pub(super) fn encode_cursor(hash: &str, key: RowKey) -> Result<String, DatabaseE
 
 /// The row a cursor continues after; `InvalidCursor` when it does not decode or was made for
 /// another query.
-pub(super) fn decode_cursor(
+pub(super) fn decode_cursor<K: DeserializeOwned>(
     cursor: Option<&str>,
     hash: &str,
-) -> Result<Option<RowKey>, DatabaseError> {
+) -> Result<Option<K>, DatabaseError> {
     let Some(cursor) = cursor else {
         return Ok(None);
     };
@@ -197,7 +204,7 @@ pub(super) fn decode_cursor(
     URL_SAFE_NO_PAD
         .decode(cursor)
         .ok()
-        .and_then(|bytes| serde_json::from_slice::<Cursor>(&bytes).ok())
+        .and_then(|bytes| serde_json::from_slice::<Cursor<K>>(&bytes).ok())
         .filter(|cursor| cursor.v == hash)
         .map(|cursor| Some(cursor.k))
         .ok_or(DatabaseError::InvalidCursor)
@@ -223,7 +230,8 @@ pub(super) fn query_context(
 }
 
 impl DatabaseRepository {
-    /// One page of the rows of a view, filtered and sorted in memory.
+    /// One page of the rows of a view, from the SQL engine when the planner can compile every
+    /// term of the request, else filtered and sorted in memory.
     pub async fn query_view(
         &self,
         scope: &ComputeScope,
@@ -246,12 +254,20 @@ impl DatabaseRepository {
         let names = self
             .names(scope.workspace_id, database_id, scope.actor_id)
             .await?;
-        let detail = self.get_with(scope, database_id, input.link).await?;
+        let mut tx = self.database.transaction().await?;
+        open(&mut tx, scope.workspace_id, database_id, scope.actor_id).await?;
+        let set = match input.link {
+            Some(link_id) => {
+                links::require_link(&mut tx, database_id, link_id).await?;
+                Views::Link(link_id)
+            }
+            None => Views::Own,
+        };
+        let views = views_in_tx(&mut tx, database_id, set, &names.properties).await?;
         let view = input
             .view_id
             .map(|view_id| {
-                detail
-                    .views
+                views
                     .iter()
                     .find(|view| view.id == view_id)
                     .ok_or(DatabaseError::ViewNotFound)
@@ -280,6 +296,37 @@ impl DatabaseRepository {
                     .ok_or_else(|| DatabaseError::invalid(field))
             })
             .transpose()?;
+        let property = |id: Option<Id>| {
+            names
+                .properties
+                .iter()
+                .find(|property| Some(property.id) == id)
+        };
+        let group_by = (view_type == ViewType::Board)
+            .then(|| property(config.group_by))
+            .flatten();
+        let lane_property = group_by.and(property(config.sub_group_by));
+        let calculations = footer_calculations(&config, &names.properties);
+        let ctx = query_context(&names, scope.actor_id, time_zone.clone(), &BTreeMap::new());
+        let keys_ready = search.is_none() && keys_ready(&mut tx, database_id).await?;
+        let facts = if keys_ready {
+            let needed = facts_needed(&config, &names.properties);
+            sql_query::facts(&mut tx, self.database.backend(), &needed).await?
+        } else {
+            Facts::default()
+        };
+        let plan = plan(&PlanInput {
+            config: &config,
+            properties: &names.properties,
+            ctx: &ctx,
+            keys_ready,
+            facts: &facts,
+            search: search.is_some(),
+            board: group_by.is_some() || input.group.is_some(),
+            window: window.is_some(),
+            timeline: matches!(placement, Some(Placement::Timeline { .. })),
+            calculations: !calculations.is_empty(),
+        });
         let hash = query_hash(
             &config.filter,
             &config.sorts,
@@ -299,8 +346,49 @@ impl DatabaseRepository {
                     };
                     (days, placement.key())
                 }),
+                "engine": plan.engine(),
             }),
         );
+        let blocker = match plan {
+            Plan::Sql(plan) => {
+                let after: Option<SqlKey> = decode_cursor(input.cursor.as_deref(), &hash)?;
+                if after.as_ref().is_some_and(|after| !after.fits(&plan)) {
+                    return Err(DatabaseError::InvalidCursor);
+                }
+                let page = sql_page(
+                    &mut tx,
+                    self.database.backend(),
+                    scope.workspace_id,
+                    database_id,
+                    &plan,
+                    after.as_ref(),
+                    limit,
+                )
+                .await?;
+                let mut rows = rows_among(&mut tx, database_id, &page.ids).await?;
+                let order: HashMap<Id, usize> = rows_in_order(&page.ids);
+                rows.sort_by_key(|row| order.get(&row.id).copied());
+                let computed =
+                    computed::fill(&mut tx, scope, database_id, &names.properties, &mut rows)
+                        .await?;
+                gallery::fill(&mut tx, database_id, &views, &mut rows).await?;
+                tx.rollback().await?;
+                return Ok(DatabaseRowPage {
+                    next_cursor: page.next.map(|key| encode_cursor(&hash, key)).transpose()?,
+                    total: page.total,
+                    related_pages: related_of(&rows, &names.properties, &computed.related_pages),
+                    rows,
+                    groups: None,
+                    lanes: None,
+                    calculations: None,
+                    bounds: None,
+                });
+            }
+            Plan::Memory(blocker) => blocker,
+        };
+        tx.rollback().await?;
+        tracing::debug!(%database_id, %blocker, "view query runs on the memory engine");
+        let detail = self.get_with(scope, database_id, input.link).await?;
         let after = decode_cursor(input.cursor.as_deref(), &hash)?;
         let ctx = query_context(&names, scope.actor_id, time_zone, &detail.related_pages);
         let mut rows = filter_rows(detail.rows, &names.properties, &config.filter, &ctx);
@@ -319,16 +407,6 @@ impl DatabaseRepository {
         if let Some((placement, window)) = window {
             window_rows(&mut rows, placement, window, &ctx.time_zone);
         }
-        let property = |id: Option<Id>| {
-            names
-                .properties
-                .iter()
-                .find(|property| Some(property.id) == id)
-        };
-        let group_by = (view_type == ViewType::Board)
-            .then(|| property(config.group_by))
-            .flatten();
-        let lane_property = group_by.and(property(config.sub_group_by));
         let (mut groups, mut lanes) = (None, None);
         if let Some(group) = &input.group {
             let group_by = group_by.ok_or_else(|| DatabaseError::invalid("group"))?;
@@ -380,7 +458,7 @@ impl DatabaseRepository {
         }
         let calculations = after
             .is_none()
-            .then(|| footer(&rows, &config, &names.properties, &ctx.time_zone))
+            .then(|| footer(&rows, &calculations, &ctx.time_zone))
             .filter(|calculations| !calculations.is_empty());
         let page = sort_page(
             rows,
@@ -390,26 +468,7 @@ impl DatabaseRepository {
             after.as_ref(),
             limit,
         );
-        let relations: Vec<String> = names
-            .properties
-            .iter()
-            .filter(|property| matches!(property.kind, PropertyKind::Relation(_)))
-            .map(|property| property.id.to_string())
-            .collect();
-        let linked: HashSet<&str> = page
-            .rows
-            .iter()
-            .flat_map(|row| relations.iter().filter_map(|key| row.values.get(key)))
-            .filter_map(|value| value.as_array())
-            .flatten()
-            .filter_map(|id| id.as_str())
-            .collect();
-        let related_pages = detail
-            .related_pages
-            .iter()
-            .filter(|(id, _)| linked.contains(id.as_str()))
-            .map(|(id, page)| (id.clone(), page.clone()))
-            .collect();
+        let related_pages = related_of(&page.rows, &names.properties, &detail.related_pages);
         Ok(DatabaseRowPage {
             next_cursor: page.next.map(|key| encode_cursor(&hash, key)).transpose()?,
             total: page.total as u64,
@@ -440,23 +499,68 @@ fn day_span(range: &DayRange) -> Result<DaySpan, DatabaseError> {
     Ok(DaySpan { start, end })
 }
 
-/// The result of each calculation of `config` whose property exists and fits it.
-fn footer(
-    rows: &[DatabaseRow],
+/// The calculations of `config` whose property exists and fits them.
+fn footer_calculations<'a>(
     config: &ViewConfig,
-    properties: &[Property],
-    time_zone: &TimeZone,
-) -> BTreeMap<String, CalculationResult> {
+    properties: &'a [Property],
+) -> Vec<(&'a Property, Calculation)> {
     config
         .calculations
         .iter()
         .filter_map(|(id, calculation)| {
             let property = properties.iter().find(|property| property.id == *id)?;
-            calculation.fits(property.kind.filter_type()).then(|| {
-                let result = calculation_result(rows, property, *calculation, time_zone);
-                (id.to_string(), result)
-            })
+            calculation
+                .fits(property.kind.filter_type())
+                .then_some((property, *calculation))
         })
+        .collect()
+}
+
+/// The result of each calculation over `rows`, by property id.
+fn footer(
+    rows: &[DatabaseRow],
+    calculations: &[(&Property, Calculation)],
+    time_zone: &TimeZone,
+) -> BTreeMap<String, CalculationResult> {
+    calculations
+        .iter()
+        .map(|(property, calculation)| {
+            let result = calculation_result(rows, property, *calculation, time_zone);
+            (property.id.to_string(), result)
+        })
+        .collect()
+}
+
+/// Each id's place in `ids`.
+fn rows_in_order(ids: &[String]) -> HashMap<Id, usize> {
+    ids.iter()
+        .enumerate()
+        .filter_map(|(at, id)| Some((id.parse().ok()?, at)))
+        .collect()
+}
+
+/// The pages of `related` that a relation value of `rows` links to.
+fn related_of(
+    rows: &[DatabaseRow],
+    properties: &[Property],
+    related: &BTreeMap<String, RelatedPage>,
+) -> BTreeMap<String, RelatedPage> {
+    let relations: Vec<String> = properties
+        .iter()
+        .filter(|property| matches!(property.kind, PropertyKind::Relation(_)))
+        .map(|property| property.id.to_string())
+        .collect();
+    let linked: HashSet<&str> = rows
+        .iter()
+        .flat_map(|row| relations.iter().filter_map(|key| row.values.get(key)))
+        .filter_map(|value| value.as_array())
+        .flatten()
+        .filter_map(|id| id.as_str())
+        .collect();
+    related
+        .iter()
+        .filter(|(id, _)| linked.contains(id.as_str()))
+        .map(|(id, page)| (id.clone(), page.clone()))
         .collect()
 }
 

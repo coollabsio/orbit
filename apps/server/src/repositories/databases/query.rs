@@ -318,7 +318,7 @@ impl Point {
 /// How a property filters and sorts. Computed types follow their result, as `formulaBase` and
 /// `rollupBase` of `@orbit/database`.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Class {
+pub(super) enum Class {
     Text,
     Number,
     Choice,
@@ -332,7 +332,7 @@ enum Class {
     Inert,
 }
 
-fn class_of(kind: &PropertyKind) -> Class {
+pub(super) fn class_of(kind: &PropertyKind) -> Class {
     match kind {
         PropertyKind::Title
         | PropertyKind::Text
@@ -702,7 +702,7 @@ fn match_date(
 }
 
 /// The local day a rule names: a relative name counted from `ctx.now`, or a date or a time.
-fn rule_day(value: &str, ctx: &QueryContext) -> Option<Date> {
+pub(super) fn rule_day(value: &str, ctx: &QueryContext) -> Option<Date> {
     let today = || ctx.now.to_zoned(ctx.time_zone.clone()).date();
     // `checked_add` of months clamps to the month's last day (Jan 31 + 1 month = Feb 28).
     let shifted = |span: jiff::Span| today().checked_add(span).ok();
@@ -722,7 +722,7 @@ fn rule_day(value: &str, ctx: &QueryContext) -> Option<Date> {
 }
 
 /// Option or user ids of a rule, with `"me"` (alone or in the list) as the viewer.
-fn id_list(value: &Value, ctx: &QueryContext) -> Vec<String> {
+pub(super) fn id_list(value: &Value, ctx: &QueryContext) -> Vec<String> {
     let id = |item: &Value| {
         item.as_str().map(|id| {
             if id == "me" {
@@ -861,7 +861,7 @@ pub(super) fn compare_text(left: &str, right: &str) -> Ordering {
 
 #[cfg(test)]
 #[path = "query_cases.rs"]
-mod cases;
+pub(super) mod cases;
 
 #[cfg(test)]
 mod tests {

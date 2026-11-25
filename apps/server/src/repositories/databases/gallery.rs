@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use orbit_platform::{Id, Row};
+use orbit_platform::{Id, Row, SqlBuilder};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{Any, Transaction};
@@ -67,6 +67,8 @@ pub struct RowPreview {
 }
 
 const PREVIEW_CHARS: i64 = 300;
+/// Rows up to this many (a page of a view query) read their previews by id.
+const PAGE_ROWS: usize = 200;
 
 const fn holds_files(property: &Property) -> bool {
     matches!(property.kind, PropertyKind::Files)
@@ -116,13 +118,23 @@ pub(super) async fn fill(
         return Ok(());
     }
     let filter = Children::Rows.filter();
-    let found = sqlx::query(sqlx::AssertSqlSafe(format!(
+    let mut query = SqlBuilder::new(format!(
         "SELECT id, cover_url, cover_position, content_json, substr(content_text, 1, {PREVIEW_CHARS}) AS excerpt \
-         FROM pages WHERE parent_id = $1 AND deleted_at IS NULL AND {filter}"
-    )))
-    .bind(database_id.to_string())
-    .fetch_all(&mut **tx)
-    .await?;
+         FROM pages WHERE parent_id = "
+    ));
+    query
+        .push_bind(database_id.to_string())
+        .push(format_args!(" AND deleted_at IS NULL AND {filter}"));
+    // A page of a view query reads its own rows only.
+    if rows.len() <= PAGE_ROWS {
+        query.push(" AND id IN (");
+        let mut ids = query.separated(", ");
+        for row in rows.iter() {
+            ids.push_bind(row.id.to_string());
+        }
+        query.push(")");
+    }
+    let found = query.build().fetch_all(&mut **tx).await?;
     let mut previews: HashMap<String, RowPreview> = found
         .into_iter()
         .map(|row| {

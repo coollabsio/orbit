@@ -3,7 +3,7 @@
 use crate::database_fixture;
 
 use axum::http::StatusCode;
-use database_fixture::{Fixture, id_of, names, problem};
+use database_fixture::{Fixture, id_of, names, option_id, problem};
 use serde_json::{Value, json};
 
 /// A database with a number property "Score" and one row per score, in that manual order.
@@ -911,4 +911,196 @@ async fn a_range_or_undated_outside_a_dated_view_or_a_bad_range_is_refused() {
     )
     .await;
     assert_eq!(widest["total"], 3, "3,700 days apart is the widest range");
+}
+
+/// Marks the stored keys of the rows of `db` as written by an older key version (`ready: false`),
+/// so the planner keeps every query of `db` on the memory engine, or as current again.
+async fn set_keys_ready(fixture: &Fixture, db: &str, ready: bool) {
+    let version = if ready { "1" } else { "NULL" };
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE page_property_values SET keys_version = {version} \
+         WHERE page_id IN (SELECT id FROM pages WHERE parent_id = $1)"
+    )))
+    .bind(db)
+    .execute(fixture.database.pool())
+    .await
+    .unwrap();
+}
+
+/// Every page of `body` with `limit` rows: each page's response, and the cursor of the first.
+async fn all_pages(fixture: &Fixture, db: &str, body: &Value, limit: u64) -> Vec<Value> {
+    let mut pages = Vec::new();
+    let mut cursor = Value::Null;
+    loop {
+        let mut request = body.clone();
+        request["limit"] = json!(limit);
+        request["cursor"] = cursor;
+        let rows = page(fixture, db, request).await;
+        cursor = rows["next_cursor"].clone();
+        pages.push(rows);
+        if cursor.is_null() {
+            return pages;
+        }
+    }
+}
+
+/// A task database with a number, select, text, date and checkbox property, and a view with
+/// two sorts and three filters over them.
+async fn planned(fixture: &Fixture) -> (String, Value) {
+    let db = fixture.create_database("Tasks").await;
+    let score = fixture.property_id(&db, "Score", "number", None).await;
+    let tag = fixture
+        .add_property(
+            &db,
+            json!({"name": "Tag", "type": "select", "config": {"options": [
+                {"name": "High"}, {"name": "Low"}]}}),
+        )
+        .await;
+    let (high, low) = (option_id(&tag, "High"), option_id(&tag, "Low"));
+    let tag = id_of(&tag).to_owned();
+    let note = fixture.property_id(&db, "Note", "text", None).await;
+    let due = fixture.property_id(&db, "Due", "date", None).await;
+    let done = fixture.property_id(&db, "Done", "checkbox", None).await;
+    let rows = [
+        ("A", 5, Some(&high), "ok", "2026-10-25", true),
+        ("B", 3, Some(&low), "ok", "2026-10-24T22:30:00Z", false),
+        ("C", 9, None, "skip me", "2026-11-01", false),
+        ("D", 7, Some(&high), "Item 10", "2026-10-26T08:00:00Z", true),
+        ("E", 7, Some(&high), "item 2", "2026-10-25", false),
+        ("F", 1, Some(&low), "", "2025-12-31", false),
+        ("G", 4, None, "x", "2026-10-25T21:59:00Z", true),
+        ("H", 2, Some(&low), "ok", "2026-10-28", false),
+        ("I", 8, None, "ok", "2026-10-30", true),
+    ];
+    for (title, points, option, text, day, ticked) in rows {
+        let mut values = json!({&score: points, &note: text, &due: {"start": day}, &done: ticked});
+        if let Some(option) = option {
+            values[&tag] = json!(option);
+        }
+        fixture
+            .add_row(&db, json!({"title": title, "values": values}))
+            .await;
+    }
+    let config = json!({
+        "sorts": [
+            {"property_id": tag, "direction": "asc"},
+            {"property_id": score, "direction": "desc"},
+        ],
+        "filter": {"op": "and", "children": [
+            {"property_id": score, "operator": ">=", "value": 2},
+            {"property_id": note, "operator": "not_contains", "value": "SKIP"},
+            {"property_id": due, "operator": "on_or_after", "value": "2026-10-25"},
+        ]},
+    });
+    let view_id = id_of(
+        &fixture
+            .add_view(&db, "Planned", "table", Some(config))
+            .await,
+    )
+    .to_owned();
+    (db, json!({"view_id": view_id, "tz": "Europe/Budapest"}))
+}
+
+#[tokio::test]
+async fn the_sql_and_memory_engines_return_the_same_pages() {
+    let fixture = Fixture::new().await;
+    let (db, body) = planned(&fixture).await;
+
+    let sql = all_pages(&fixture, &db, &body, 2).await;
+    set_keys_ready(&fixture, &db, false).await;
+    let memory = all_pages(&fixture, &db, &body, 2).await;
+    let titles = |pages: &[Value]| -> Vec<Vec<String>> {
+        pages
+            .iter()
+            .map(|page| {
+                names(&page["rows"])
+                    .iter()
+                    .map(|name| (*name).to_owned())
+                    .collect()
+            })
+            .collect()
+    };
+    assert_eq!(
+        titles(&sql),
+        [vec!["D", "E"], vec!["A", "B"], vec!["H", "I"], vec!["G"]],
+        "High by score (D and E tie at 7: manual order), Low, then no Tag; B (Oct 24 22:30 UTC) \
+         is on Oct 25 in Budapest, F is too low and C is skipped"
+    );
+    assert_eq!(titles(&sql), titles(&memory));
+    for (sql, memory) in sql.iter().zip(&memory) {
+        assert_eq!(sql["total"], 7);
+        assert_eq!(memory["total"], 7);
+        assert_eq!(
+            sql["rows"], memory["rows"],
+            "the same rows, value for value"
+        );
+        assert_eq!(sql["related_pages"], memory["related_pages"]);
+    }
+}
+
+#[tokio::test]
+async fn a_cursor_of_one_engine_is_refused_by_the_other() {
+    let fixture = Fixture::new().await;
+    let (db, body) = planned(&fixture).await;
+    let mut first = body.clone();
+    first["limit"] = json!(2);
+
+    let sql_cursor = page(&fixture, &db, first.clone()).await["next_cursor"].clone();
+    set_keys_ready(&fixture, &db, false).await;
+    let memory_cursor = page(&fixture, &db, first.clone()).await["next_cursor"].clone();
+    let mut next = first.clone();
+    next["cursor"] = sql_cursor.clone();
+    assert_eq!(
+        problem(&query(&fixture, &db, next.clone()).await),
+        (StatusCode::BAD_REQUEST, Some("invalid_cursor")),
+        "an SQL cursor on the memory engine"
+    );
+
+    set_keys_ready(&fixture, &db, true).await;
+    let rows = page(&fixture, &db, next).await;
+    assert_eq!(
+        names(&rows["rows"]),
+        ["A", "B"],
+        "the SQL cursor on SQL again"
+    );
+    let mut next = first;
+    next["cursor"] = memory_cursor;
+    assert_eq!(
+        problem(&query(&fixture, &db, next).await),
+        (StatusCode::BAD_REQUEST, Some("invalid_cursor")),
+        "a memory cursor on the SQL engine"
+    );
+}
+
+#[tokio::test]
+async fn a_text_sort_whose_keys_were_cut_stays_on_the_memory_engine() {
+    let fixture = Fixture::new().await;
+    let db = fixture.create_database("Long").await;
+    let note = fixture.property_id(&db, "Note", "text", None).await;
+    let long = "x".repeat(250);
+    for (title, text) in [
+        ("B", format!("{long}b")),
+        ("A", format!("{long}a")),
+        ("S", "short".into()),
+    ] {
+        fixture
+            .add_row(&db, json!({"title": title, "values": {&note: text}}))
+            .await;
+    }
+    let body =
+        json!({"config": {"sorts": [{"property_id": note, "direction": "asc"}]}, "limit": 1});
+
+    let first = page(&fixture, &db, body.clone()).await;
+    assert_eq!(names(&first["rows"]), ["S"]);
+    set_keys_ready(&fixture, &db, false).await;
+    let mut next = body;
+    next["cursor"] = first["next_cursor"].clone();
+    next["limit"] = json!(5);
+    let rest = page(&fixture, &db, next).await;
+    assert_eq!(
+        names(&rest["rows"]),
+        ["A", "B"],
+        "the texts differ after the 200 characters of their key: the memory engine made the \
+         cursor, so it still pages once the keys are not ready"
+    );
 }
