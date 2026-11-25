@@ -471,3 +471,94 @@ async fn retention_purges_after_30_days_only() {
     assert_eq!(count(&fixture, child).await, 0);
     assert_eq!(count(&fixture, live).await, 1);
 }
+
+/// A folder with 3 subfolders of 400 files each: more than two chunks of 500 rows. Returns the root, the
+/// first subfolder and the number of rows.
+async fn big_tree(fixture: &Fixture, drive: Id) -> (Id, Id, i64) {
+    let root = fixture.item(drive, None, "Big", true).await;
+    let mut first = None;
+    for sub in 0..3 {
+        let folder = fixture
+            .item(drive, Some(root), &format!("sub{sub}"), true)
+            .await;
+        first.get_or_insert(folder);
+        for file in 0..400 {
+            fixture
+                .item(drive, Some(folder), &format!("f{file}.txt"), false)
+                .await;
+        }
+    }
+    (root, first.unwrap(), 1 + 3 + 1_200)
+}
+
+async fn rows(fixture: &Fixture) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM drive_items")
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn delete_forever_removes_a_big_subtree_in_chunks_and_resumes() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let (root, sub, total) = big_tree(&fixture, drive).await;
+    let keep = fixture.item(drive, None, "keep.txt", false).await;
+    trash(&fixture, &fixture.owner, &[root]).await;
+    assert_eq!(rows(&fixture).await, total + 1);
+
+    // An interrupted run: some descendants are already gone, the root is still a trash root.
+    sqlx::query("DELETE FROM drive_items WHERE parent_id = $1")
+        .bind(sub.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let (status, body) = delete_forever(&fixture, &fixture.owner, root).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert_eq!(rows(&fixture).await, 1);
+    assert_eq!(count(&fixture, keep).await, 1);
+    let audited: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM audit_events WHERE action = 'drive.item_deleted'")
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+    assert_eq!(audited, 1);
+    // Empty works the same way.
+    let (root, _, _) = big_tree(&fixture, drive).await;
+    trash(&fixture, &fixture.owner, &[root]).await;
+    let (status, _) = fixture
+        .request(
+            "DELETE",
+            &format!("{}/drives/{drive}/trash", base(&fixture)),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(rows(&fixture).await, 1);
+}
+
+#[tokio::test]
+async fn retention_removes_a_big_subtree_in_chunks_and_resumes() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let (root, sub, _) = big_tree(&fixture, drive).await;
+    let keep = fixture.item(drive, None, "keep.txt", false).await;
+    trash(&fixture, &fixture.owner, &[root]).await;
+    let trashed_at: i64 = sqlx::query_scalar("SELECT trashed_at FROM drive_items WHERE id = $1")
+        .bind(root.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM drive_items WHERE parent_id = $1")
+        .bind(sub.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    WorkspaceRepository::new((**fixture.db()).clone())
+        .purge_retention(TimestampMillis::from_millis(trashed_at + RETENTION_MILLIS))
+        .await
+        .unwrap();
+    assert_eq!(rows(&fixture).await, 1);
+    assert_eq!(count(&fixture, keep).await, 1);
+}

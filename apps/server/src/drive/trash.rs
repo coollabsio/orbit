@@ -22,6 +22,8 @@ use super::model::DriveItemRecord;
 
 /// Trash roots of one batch when a trash is emptied: each batch is one write transaction.
 const EMPTY_BATCH: usize = 200;
+/// Rows of a hard delete per write transaction.
+pub(crate) const DELETE_CHUNK: i64 = 500;
 /// The longest trash list.
 const MAX_LIST: i64 = 1_000;
 /// How long an item stays in the trash, in milliseconds.
@@ -268,7 +270,9 @@ impl TrashRepository {
     }
 
     /// Deletes a trashed item and its subtree for good. Managers and owners only. Files drop their blob
-    /// reference with the row; the blob store's cleanup deletes the bytes.
+    /// reference with the row; the blob store's cleanup deletes the bytes. The subtree goes in chunks of
+    /// `DELETE_CHUNK` rows, deepest first, one write transaction each; the root stays a trash root until its
+    /// last row is deleted, so a run that stops midway is finished by calling it again.
     pub(crate) async fn delete_forever(
         &self,
         workspace_id: Id,
@@ -276,37 +280,76 @@ impl TrashRepository {
         item_id: Id,
         request_id: &str,
     ) -> Result<(), DriveError> {
-        let now = TimestampMillis::now();
-        let mut tx = self.database.workspace_transaction(workspace_id).await?;
-        let role = access::role_on_item(&mut tx, workspace_id, actor, item_id)
-            .await?
-            .ok_or(DriveError::NotFound)?;
-        if !role.can_manage() {
-            return Err(DriveError::Forbidden);
-        }
-        let item = item_row(&mut tx, workspace_id, item_id)
-            .await?
-            .ok_or(DriveError::NotFound)?;
-        if item.trashed_at.is_none() {
-            return Err(DriveError::Unprocessable("not_trashed"));
-        }
-        let recipients = delete_item(&mut tx, workspace_id, actor, &item, request_id, now).await?;
-        tx.commit().await?;
-        events::publish(
-            &self.database,
-            workspace_id,
-            recipients,
-            DriveChange::ItemRemoved {
-                drive_id: item.drive_id,
-                item_id,
-            },
-        )
-        .await;
-        Ok(())
+        self.purge_root(workspace_id, actor, item_id, request_id, false)
+            .await
     }
 
-    /// Deletes every trash root of the drive for good, in batches of `EMPTY_BATCH` roots (one write
-    /// transaction each). A run that stops midway is finished by calling it again. Returns the number of roots.
+    /// Deletes one trash root in chunks. `skip_missing`: a root that is already gone is not an error.
+    async fn purge_root(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        item_id: Id,
+        request_id: &str,
+        skip_missing: bool,
+    ) -> Result<(), DriveError> {
+        let mut first = true;
+        loop {
+            let now = TimestampMillis::now();
+            let mut tx = self.database.workspace_transaction(workspace_id).await?;
+            // The role is read again in every transaction.
+            let role = access::role_on_item(&mut tx, workspace_id, actor, item_id).await?;
+            let item = item_row(&mut tx, workspace_id, item_id).await?;
+            let (Some(role), Some(item)) = (role, item) else {
+                // Gone: finished by an earlier chunk or by another run.
+                return if first && !skip_missing {
+                    Err(DriveError::NotFound)
+                } else {
+                    Ok(())
+                };
+            };
+            if !role.can_manage() {
+                return Err(DriveError::Forbidden);
+            }
+            if item.trashed_at.is_none() {
+                return Err(DriveError::Unprocessable("not_trashed"));
+            }
+            first = false;
+            let recipients = access::audience(&mut tx, workspace_id, item_id).await?;
+            delete_chunk(&mut tx, item_id, DELETE_CHUNK).await?;
+            let gone = item_row(&mut tx, workspace_id, item_id).await?.is_none();
+            if gone {
+                record(
+                    &mut tx,
+                    workspace_id,
+                    actor,
+                    "drive.item_deleted",
+                    item_id,
+                    request_id,
+                    json!({ "drive_id": item.drive_id, "name": item.name, "kind": item.kind }),
+                    now,
+                )
+                .await?;
+            }
+            tx.commit().await?;
+            if gone {
+                events::publish(
+                    &self.database,
+                    workspace_id,
+                    recipients,
+                    DriveChange::ItemRemoved {
+                        drive_id: item.drive_id,
+                        item_id,
+                    },
+                )
+                .await;
+                return Ok(());
+            }
+        }
+    }
+
+    /// Deletes every trash root of the drive for good, one root at a time in chunks (see `delete_forever`). A
+    /// run that stops midway is finished by calling it again. Returns the number of roots.
     pub(crate) async fn empty(
         &self,
         workspace_id: Id,
@@ -316,7 +359,6 @@ impl TrashRepository {
     ) -> Result<u64, DriveError> {
         let mut total = 0_u64;
         loop {
-            let now = TimestampMillis::now();
             let mut tx = self.database.workspace_transaction(workspace_id).await?;
             let role = access::role_on_drive(&mut tx, workspace_id, actor, drive_id)
                 .await?
@@ -333,25 +375,11 @@ impl TrashRepository {
             .bind(i64::try_from(EMPTY_BATCH).unwrap_or(i64::MAX))
             .fetch_all(&mut *tx)
             .await?;
-            let mut events = Vec::with_capacity(ids.len());
+            tx.commit().await?;
             for id in &ids {
                 let id = parse_id(id.clone())?;
-                let Some(item) = item_row(&mut tx, workspace_id, id).await? else {
-                    continue;
-                };
-                let recipients =
-                    delete_item(&mut tx, workspace_id, actor, &item, request_id, now).await?;
-                events.push((id, recipients));
-            }
-            tx.commit().await?;
-            for (item_id, recipients) in events {
-                events::publish(
-                    &self.database,
-                    workspace_id,
-                    recipients,
-                    DriveChange::ItemRemoved { drive_id, item_id },
-                )
-                .await;
+                self.purge_root(workspace_id, actor, id, request_id, true)
+                    .await?;
             }
             total += ids.len() as u64;
             if ids.len() < EMPTY_BATCH {
@@ -397,31 +425,20 @@ impl TrashRepository {
     }
 }
 
-/// Audits and deletes one item (its subtree goes by CASCADE); returns who saw it.
-async fn delete_item(
-    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
-    workspace_id: Id,
-    actor: &Actor,
-    item: &DriveItemRecord,
-    request_id: &str,
-    now: TimestampMillis,
-) -> Result<Vec<Id>, DriveError> {
-    let recipients = access::audience(tx, workspace_id, item.id).await?;
-    record(
-        tx,
-        workspace_id,
-        actor,
-        "drive.item_deleted",
-        item.id,
-        request_id,
-        json!({ "drive_id": item.drive_id, "name": item.name, "kind": item.kind }),
-        now,
-    )
-    .await?;
-    sqlx::query("DELETE FROM drive_items WHERE id = $1 AND workspace_id = $2")
-        .bind(item.id.to_string())
-        .bind(workspace_id.to_string())
-        .execute(&mut **tx)
-        .await?;
-    Ok(recipients)
+/// Deletes up to `limit` rows of the subtree of `root`, the deepest first, so each row goes after its
+/// children and the cascade of a `DELETE` stays small. The root is the last row.
+async fn delete_chunk(conn: &mut AnyConnection, root: Id, limit: i64) -> Result<u64, sqlx::Error> {
+    let sql = format!(
+        "DELETE FROM drive_items WHERE id IN (WITH RECURSIVE sub(id, depth) AS ( \
+         SELECT id, 0 FROM drive_items WHERE id = $1 \
+         UNION ALL SELECT child.id, sub.depth + 1 FROM drive_items AS child \
+         JOIN sub ON child.parent_id = sub.id WHERE sub.depth < 1000) \
+         SELECT id FROM sub ORDER BY depth DESC LIMIT $2)"
+    );
+    Ok(sqlx::query(sqlx::AssertSqlSafe(sql))
+        .bind(root.to_string())
+        .bind(limit)
+        .execute(&mut *conn)
+        .await?
+        .rows_affected())
 }

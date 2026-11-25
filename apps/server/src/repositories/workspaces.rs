@@ -39,7 +39,9 @@ const AUDIT_RETENTION_MILLIS: i64 = 365 * 24 * 60 * 60 * 1_000;
 /// Items deleted per write transaction of the retention purge when one item takes several statements or
 /// cascades: the transaction holds every writer of the cluster.
 const PURGE_BATCH: i64 = 200;
-/// The same for rows that go with one plain delete each.
+/// Drive rows per retention transaction.
+const PURGE_DRIVE_ROWS: i64 = 500;
+/// The same as `PURGE_BATCH` for rows that go with one plain delete each.
 const PURGE_ROW_BATCH: i64 = 2_000;
 
 /// The one parameter of a batched retention delete.
@@ -2350,18 +2352,29 @@ impl WorkspaceRepository {
             PURGE_BATCH,
         )
         .await?;
-        // Drive trash: a trash root expires with its subtree (the children go by CASCADE, which is also why the
-        // predicate names only roots). A batch deletes whole roots, so a run that stops midway is finished by the
-        // next one.
-        self.delete_in_batches(
-            "drive_items",
-            &format!(
-                "trashed_at <= $1 AND trashed_root_id = id AND workspace_id IN ({LIVE_WORKSPACES})"
-            ),
-            PurgeKey::Millis(trash_cutoff),
-            PURGE_BATCH,
-        )
-        .await?;
+        // Drive trash: a trash root expires with its subtree. Each transaction deletes up to
+        // PURGE_DRIVE_ROWS rows that have no children (the deepest first), so a cascade stays small and a run
+        // that stops midway is finished by the next one.
+        loop {
+            let mut transaction = self.database.immediate_transaction().await?;
+            let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM drive_items WHERE id IN (SELECT item.id FROM drive_items AS item \
+                 WHERE item.trashed_root_id IN (SELECT root.id FROM drive_items AS root \
+                 WHERE root.trashed_root_id = root.id AND root.trashed_at <= $1 \
+                 AND root.workspace_id IN ({LIVE_WORKSPACES})) \
+                 AND NOT EXISTS (SELECT 1 FROM drive_items AS child \
+                 WHERE child.drive_id = item.drive_id AND child.parent_id = item.id) LIMIT $2)"
+            )))
+            .bind(trash_cutoff)
+            .bind(PURGE_DRIVE_ROWS)
+            .execute(&mut *transaction)
+            .await?
+            .rows_affected();
+            transaction.commit().await?;
+            if rows == 0 {
+                break;
+            }
+        }
         // Page history: all of the last 30 days, then one per day up to a year, newest 20 always.
         let mut transaction = self.database.immediate_transaction().await?;
         page_versions::thin_versions(&mut transaction, now).await?;
