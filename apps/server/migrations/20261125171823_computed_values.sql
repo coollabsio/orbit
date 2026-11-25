@@ -68,6 +68,9 @@ CREATE TABLE page_computed_dirty (
 
 -- `INSERT INTO page_computed_marks` marks the stored values of the rows that link to the page and,
 -- with `own = 1`, the page's own stored values (when `database_id` is its database).
+-- Each mark reads the few sources first (`CROSS JOIN`), then the links of the page through an
+-- index that leads with it. In its own order the planner scans every link of the relation once
+-- per mark: a property delete over 50,000 rows took 192 s.
 CREATE VIEW page_computed_marks (page_id, database_id, own) AS SELECT NULL, NULL, NULL WHERE 0;
 CREATE TRIGGER page_computed_mark INSTEAD OF INSERT ON page_computed_marks
 BEGIN
@@ -78,14 +81,14 @@ BEGIN
         DO UPDATE SET generation = page_computed_dirty.generation + 1;
     INSERT INTO page_computed_dirty (property_id, page_id)
         SELECT s.property_id, r.page_id FROM page_computed_sources s
-        JOIN page_relations r ON r.property_id = s.relation_key AND r.related_page_id = NEW.page_id
-        WHERE s.side = 0
+        CROSS JOIN page_relations r INDEXED BY page_relations_related
+        WHERE s.side = 0 AND r.property_id = s.relation_key AND r.related_page_id = NEW.page_id
         ON CONFLICT (property_id, page_id)
         DO UPDATE SET generation = page_computed_dirty.generation + 1;
     INSERT INTO page_computed_dirty (property_id, page_id)
         SELECT s.property_id, r.related_page_id FROM page_computed_sources s
-        JOIN page_relations r ON r.property_id = s.relation_key AND r.page_id = NEW.page_id
-        WHERE s.side = 1
+        CROSS JOIN page_relations r
+        WHERE s.side = 1 AND r.property_id = s.relation_key AND r.page_id = NEW.page_id
         ON CONFLICT (property_id, page_id)
         DO UPDATE SET generation = page_computed_dirty.generation + 1;
 END;
