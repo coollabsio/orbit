@@ -224,28 +224,7 @@ impl ItemRepository {
             .await?
             .ok_or(DriveError::NotFound)?;
         item.role = Some(role);
-        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "{ITEM_CHAIN_CTE} SELECT drive_items.id, drive_items.name FROM chain \
-             JOIN drive_items ON drive_items.id = chain.id WHERE chain.depth > 0 \
-             ORDER BY chain.depth DESC"
-        )))
-        .bind(item_id.to_string())
-        .fetch_all(&mut *conn)
-        .await?;
-        let mut path = Vec::with_capacity(rows.len());
-        for row in &rows {
-            path.push(Crumb {
-                id: parse_id(row.get("id"))?,
-                name: row.get("name"),
-            });
-        }
-        if let Some(root) = access::share_root(&mut conn, workspace_id, actor, item_id).await? {
-            // The ancestors above the shared folder are never shown.
-            path = match path.iter().position(|crumb| crumb.id == root) {
-                Some(position) => path.split_off(position),
-                None => Vec::new(),
-            };
-        }
+        let path = path_of(&mut conn, workspace_id, actor, item_id).await?;
         let starred: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM drive_stars WHERE user_id = $1 AND item_id = $2",
         )
@@ -719,6 +698,117 @@ impl ItemRepository {
         Ok(())
     }
 
+    /// Items whose name contains `q`, among everything the caller sees (live items only), by name.
+    pub(crate) async fn search(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        query: SearchQuery,
+    ) -> Result<HitPage, DriveError> {
+        let limit = page_limit(query.limit);
+        let q = query.q.trim();
+        if q.chars().count() > NAME_LIMIT {
+            return Err(DriveError::Validation("q"));
+        }
+        let kind = query.kind.as_deref().map(kind_condition).transpose()?;
+        let cursor = query
+            .cursor
+            .as_deref()
+            .map(|cursor| decode_cursor(cursor).ok_or(DriveError::Validation("cursor")))
+            .transpose()?;
+        let mut conn = self.database.pool().acquire().await?;
+        let mut sql = visible_query(workspace_id, actor, "", "");
+        sql.push(" AND drive_items.name_key LIKE ")
+            .push_bind(format!("%{}%", escape_like(&name_key(q))));
+        sql.push(" ESCAPE '\\'");
+        if let Some(kind) = kind {
+            sql.push(format_args!(" AND ({kind})"));
+        }
+        if let Some(drive_id) = query.drive_id {
+            sql.push(" AND drive_items.drive_id = ")
+                .push_bind(drive_id.to_string());
+        }
+        if let Some((_, key, id)) = cursor {
+            sql.push(" AND (drive_items.name_key > ")
+                .push_bind(key.clone());
+            sql.push(" OR (drive_items.name_key = ").push_bind(key);
+            sql.push(" AND drive_items.id > ").push_bind(id);
+            sql.push("))");
+        }
+        sql.push(" ORDER BY drive_items.name_key ASC, drive_items.id ASC LIMIT ")
+            .push_bind(i64::try_from(limit + 1).unwrap_or(i64::MAX));
+        let rows = sql.build().fetch_all(&mut *conn).await?;
+        let overflow = rows.len() > limit;
+        let rows = &rows[..rows.len().min(limit)];
+        let next_cursor = match (overflow, rows.last()) {
+            (true, Some(last)) => Some(encode_cursor(
+                0,
+                &last.get::<String, _>("name_key"),
+                parse_id(last.get("id"))?,
+            )),
+            _ => None,
+        };
+        let items = hits_from_rows(&mut conn, workspace_id, actor, rows).await?;
+        Ok(HitPage { items, next_cursor })
+    }
+
+    /// The items the caller opened or created (files), newest activity first.
+    pub(crate) async fn recent(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        limit: usize,
+    ) -> Result<HitPage, DriveError> {
+        let limit = page_limit(limit);
+        let mut conn = self.database.pool().acquire().await?;
+        let activity = "(CASE WHEN drive_item_views.viewed_at IS NOT NULL \
+             AND drive_item_views.viewed_at > drive_items.created_at \
+             THEN drive_item_views.viewed_at ELSE drive_items.created_at END)";
+        let mut sql = visible_query(
+            workspace_id,
+            actor,
+            "",
+            " LEFT JOIN drive_item_views ON drive_item_views.item_id = drive_items.id \
+              AND drive_item_views.user_id = $1",
+        );
+        sql.push(" AND (drive_item_views.user_id IS NOT NULL OR (drive_items.created_by = $1 AND drive_items.kind = 'file'))");
+        sql.push(format_args!(
+            " ORDER BY {activity} DESC, drive_items.id DESC LIMIT "
+        ))
+        .push_bind(i64::try_from(limit).unwrap_or(i64::MAX));
+        let rows = sql.build().fetch_all(&mut *conn).await?;
+        let items = hits_from_rows(&mut conn, workspace_id, actor, &rows).await?;
+        Ok(HitPage {
+            items,
+            next_cursor: None,
+        })
+    }
+
+    /// The items the caller starred and still sees, the latest star first.
+    pub(crate) async fn starred(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        limit: usize,
+    ) -> Result<HitPage, DriveError> {
+        let limit = page_limit(limit);
+        let mut conn = self.database.pool().acquire().await?;
+        let mut sql = visible_query(
+            workspace_id,
+            actor,
+            "",
+            " JOIN drive_stars ON drive_stars.item_id = drive_items.id AND drive_stars.user_id = $1",
+        );
+        sql.push(" ORDER BY drive_stars.created_at DESC, drive_items.id DESC LIMIT ")
+            .push_bind(i64::try_from(limit).unwrap_or(i64::MAX));
+        let rows = sql.build().fetch_all(&mut *conn).await?;
+        let items = hits_from_rows(&mut conn, workspace_id, actor, &rows).await?;
+        Ok(HitPage {
+            items,
+            next_cursor: None,
+        })
+    }
+
     /// Notes that the caller opened the item (for Recent).
     pub(crate) async fn record_view(
         &self,
@@ -739,6 +829,163 @@ impl ItemRepository {
         .await?;
         tx.commit().await?;
         Ok(())
+    }
+}
+
+/// The ancestors of an item, top first (the item itself is not in it). For a user who reaches the item only
+/// through a share, the path starts at the shared folder, so the ancestors above it are never shown.
+async fn path_of(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    actor: &Actor,
+    item_id: Id,
+) -> Result<Vec<Crumb>, DriveError> {
+    let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "{ITEM_CHAIN_CTE} SELECT drive_items.id, drive_items.name FROM chain \
+         JOIN drive_items ON drive_items.id = chain.id WHERE chain.depth > 0 \
+         ORDER BY chain.depth DESC"
+    )))
+    .bind(item_id.to_string())
+    .fetch_all(&mut *conn)
+    .await?;
+    let mut path = Vec::with_capacity(rows.len());
+    for row in &rows {
+        path.push(Crumb {
+            id: parse_id(row.get("id"))?,
+            name: row.get("name"),
+        });
+    }
+    if let Some(root) = access::share_root(conn, workspace_id, actor, item_id).await? {
+        path = match path.iter().position(|crumb| crumb.id == root) {
+            Some(position) => path.split_off(position),
+            None => Vec::new(),
+        };
+    }
+    Ok(path)
+}
+
+/// `value` as a `LIKE` pattern that matches it literally (with `ESCAPE '\'`).
+fn escape_like(value: &str) -> String {
+    let mut pattern = String::with_capacity(value.len());
+    for character in value.chars() {
+        if matches!(character, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern
+}
+
+/// An item the caller sees, with the path they may see.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+pub(crate) struct ItemHit {
+    pub(crate) item: DriveItemRecord,
+    /// The ancestors the caller may see, top first.
+    pub(crate) path: Vec<Crumb>,
+}
+
+/// One page of hits. `next_cursor` is opaque; `null` on the last page (and always for Recent and Starred).
+#[derive(Clone, Debug, Serialize, ToSchema)]
+pub(crate) struct HitPage {
+    pub(crate) items: Vec<ItemHit>,
+    #[schema(required = true)]
+    pub(crate) next_cursor: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SearchQuery {
+    /// Part of a name, without regard to case. May be empty when `kind` is set.
+    pub(crate) q: String,
+    /// `folder`, `image`, `video`, `audio`, `pdf`, `text` or `other`.
+    pub(crate) kind: Option<String>,
+    pub(crate) drive_id: Option<Id>,
+    pub(crate) cursor: Option<String>,
+    /// 1 to 200; 0 means the default.
+    pub(crate) limit: usize,
+}
+
+/// The SQL that keeps the files of a type filter.
+fn kind_condition(kind: &str) -> Result<&'static str, DriveError> {
+    Ok(match kind {
+        "folder" => "drive_items.kind = 'folder'",
+        "image" => "drive_items.kind = 'file' AND drive_items.media_type LIKE 'image/%'",
+        "video" => "drive_items.kind = 'file' AND drive_items.media_type LIKE 'video/%'",
+        "audio" => "drive_items.kind = 'file' AND drive_items.media_type LIKE 'audio/%'",
+        "pdf" => "drive_items.kind = 'file' AND drive_items.media_type = 'application/pdf'",
+        "text" => "drive_items.kind = 'file' AND drive_items.media_type LIKE 'text/%'",
+        "other" => {
+            "drive_items.kind = 'file' AND NOT (COALESCE(drive_items.media_type, '') LIKE 'image/%' \
+             OR COALESCE(drive_items.media_type, '') LIKE 'video/%' \
+             OR COALESCE(drive_items.media_type, '') LIKE 'audio/%' \
+             OR COALESCE(drive_items.media_type, '') = 'application/pdf' \
+             OR COALESCE(drive_items.media_type, '') LIKE 'text/%')"
+        }
+        _ => return Err(DriveError::Validation("kind")),
+    })
+}
+
+/// The start of a query over the items the caller sees in the workspace, live only, one row for each item
+/// with the highest role. It binds the caller and the workspace, so the text that follows is a list of
+/// conditions joined with `AND`.
+fn visible_query(
+    workspace_id: Id,
+    actor: &Actor,
+    extra_columns: &str,
+    extra_join: &str,
+) -> SqlBuilder {
+    let columns: Vec<String> = ITEM_COLUMNS
+        .split(", ")
+        .map(|column| format!("drive_items.{column}"))
+        .collect();
+    let mut sql = SqlBuilder::new(format!(
+        "{} SELECT {}, drive_items.name_key, visible_rank.role_rank{extra_columns} FROM drive_items \
+         JOIN (SELECT item_id, CAST(MAX(CASE role WHEN 'viewer' THEN 1 WHEN 'commenter' THEN 2 \
+         WHEN 'editor' THEN 3 WHEN 'manager' THEN 4 ELSE 5 END) AS BIGINT) AS role_rank \
+         FROM visible GROUP BY item_id) AS visible_rank ON visible_rank.item_id = drive_items.id{extra_join} \
+         WHERE EXISTS (SELECT 1 FROM memberships AS hit_member WHERE hit_member.user_id = ",
+        access::visible_items_cte("$1"),
+        columns.join(", "),
+    ));
+    sql.push_bind(actor.user_id.to_string());
+    sql.push(" AND hit_member.workspace_id = ")
+        .push_bind(workspace_id.to_string());
+    sql.push(") AND drive_items.workspace_id = ")
+        .push_bind(workspace_id.to_string());
+    sql.push(" AND drive_items.trashed_at IS NULL");
+    sql
+}
+
+fn role_from_rank(rank: i64) -> DriveRole {
+    match rank {
+        1 => DriveRole::Viewer,
+        2 => DriveRole::Commenter,
+        3 => DriveRole::Editor,
+        4 => DriveRole::Manager,
+        _ => DriveRole::Owner,
+    }
+}
+
+async fn hits_from_rows(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    actor: &Actor,
+    rows: &[sqlx::any::AnyRow],
+) -> Result<Vec<ItemHit>, DriveError> {
+    let mut hits = Vec::with_capacity(rows.len());
+    for row in rows {
+        let mut item = item_from_row(row)?;
+        item.role = Some(role_from_rank(row.get::<i64, _>("role_rank")));
+        let path = path_of(conn, workspace_id, actor, item.id).await?;
+        hits.push(ItemHit { item, path });
+    }
+    Ok(hits)
+}
+
+fn page_limit(limit: usize) -> usize {
+    if limit == 0 {
+        DEFAULT_PAGE
+    } else {
+        limit.min(MAX_PAGE)
     }
 }
 
@@ -790,13 +1037,7 @@ pub(crate) async fn unique_name_with(
         .collect();
     let mut prefix: Vec<char> = name_key(&shared).chars().collect();
     prefix.pop();
-    let mut pattern = String::new();
-    for character in prefix {
-        if matches!(character, '%' | '_' | '\\') {
-            pattern.push('\\');
-        }
-        pattern.push(character);
-    }
+    let mut pattern = escape_like(&prefix.into_iter().collect::<String>());
     pattern.push('%');
     let taken: std::collections::HashSet<String> = sqlx::query_scalar(
         "SELECT name_key FROM drive_items WHERE drive_id = $1 AND COALESCE(parent_id, '') = $2 \

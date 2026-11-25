@@ -749,3 +749,254 @@ async fn compress_images_skips_drive_blobs() {
         drive_png
     );
 }
+
+async fn read(fixture: &Fixture, user: &TestUser, tail: &str) -> (StatusCode, Value) {
+    fixture
+        .request("GET", &format!("{}/{tail}", base(fixture)), user, None)
+        .await
+}
+
+fn hit_names(body: &Value) -> Vec<String> {
+    body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|hit| hit["item"]["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn drive_search_hides_unshared_ancestors() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let a = fixture.item(drive, None, "A", true).await;
+    let b = fixture.item(drive, Some(a), "B", true).await;
+    let report = fixture.item(drive, Some(b), "report.pdf", false).await;
+    fixture.item(drive, Some(b), "other.pdf", false).await;
+    let guest_of_one = fixture.member("Sharee", WorkspaceRole::Member).await;
+    fixture.share(report, &guest_of_one, "viewer").await;
+
+    let (status, body) = read(&fixture, &guest_of_one, "search?q=report").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(hit_names(&body), ["report.pdf"]);
+    assert_eq!(body["items"][0]["path"], json!([]));
+    assert_eq!(body["items"][0]["item"]["role"], "viewer");
+    let (_, body) = read(&fixture, &guest_of_one, "search?q=A").await;
+    assert_eq!(hit_names(&body), Vec::<String>::new());
+    let (_, body) = read(&fixture, &guest_of_one, "search?q=other").await;
+    assert_eq!(hit_names(&body), Vec::<String>::new());
+
+    // The owner sees the whole path.
+    let (_, body) = read(&fixture, &fixture.owner, "search?q=REPORT").await;
+    assert_eq!(hit_names(&body), ["report.pdf"]);
+    let path: Vec<&str> = body["items"][0]["path"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|crumb| crumb["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(path, ["A", "B"]);
+
+    // A share on a folder starts the path at that folder.
+    fixture.share(b, &guest_of_one, "editor").await;
+    let (_, body) = read(&fixture, &guest_of_one, "search?q=report").await;
+    assert_eq!(hit_names(&body), ["report.pdf"], "one row for two shares");
+    assert_eq!(body["items"][0]["item"]["role"], "editor");
+    assert_eq!(body["items"][0]["path"][0]["name"], "B");
+    assert_eq!(body["items"][0]["path"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn search_filters_pages_and_checks_the_workspace() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let other_drive = fixture.shared_drive("Team", None).await;
+    fixture
+        .drive_member(other_drive, &fixture.owner, "editor")
+        .await;
+    fixture.item(drive, None, "plan folder", true).await;
+    let image = fixture.item(drive, None, "plan.png", false).await;
+    let pdf = fixture.item(drive, None, "plan.pdf", false).await;
+    let text = fixture.item(drive, None, "plan.txt", false).await;
+    let blob = fixture.item(drive, None, "plan.bin", false).await;
+    fixture.item(other_drive, None, "plan in team", false).await;
+    for (id, media) in [
+        (image, "image/png"),
+        (pdf, "application/pdf"),
+        (text, "text/plain"),
+        (blob, "application/octet-stream"),
+    ] {
+        sqlx::query("UPDATE drive_items SET media_type = $1 WHERE id = $2")
+            .bind(media)
+            .bind(id.to_string())
+            .execute(fixture.db().pool())
+            .await
+            .unwrap();
+    }
+    for (kind, expected) in [
+        ("folder", vec!["plan folder"]),
+        ("image", vec!["plan.png"]),
+        ("pdf", vec!["plan.pdf"]),
+        ("text", vec!["plan.txt"]),
+        ("other", vec!["plan in team", "plan.bin"]),
+    ] {
+        let (status, body) = read(
+            &fixture,
+            &fixture.owner,
+            &format!("search?q=plan&kind={kind}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(hit_names(&body), expected, "{kind}");
+    }
+    let (status, _) = read(&fixture, &fixture.owner, "search?q=plan&kind=zip").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (_, body) = read(
+        &fixture,
+        &fixture.owner,
+        &format!("search?q=plan&drive_id={other_drive}"),
+    )
+    .await;
+    assert_eq!(hit_names(&body), ["plan in team"]);
+
+    let mut seen = Vec::new();
+    let mut cursor = String::new();
+    loop {
+        let (status, body) = read(
+            &fixture,
+            &fixture.owner,
+            &format!("search?q=plan&limit=2{cursor}"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        seen.extend(hit_names(&body));
+        match body["next_cursor"].as_str() {
+            Some(next) => cursor = format!("&cursor={next}"),
+            None => break,
+        }
+    }
+    assert_eq!(seen.len(), 6);
+    let mut sorted = seen.clone();
+    sorted.sort();
+    assert_eq!(seen, sorted);
+    let (status, _) = read(&fixture, &fixture.owner, "search?q=plan&cursor=zz").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let outsider = fixture.member("Guesty", WorkspaceRole::Guest).await;
+    let (status, _) = read(&fixture, &outsider, "search?q=plan").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn search_escapes_like_wildcards() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    for name in [
+        "100% done",
+        "100 percent",
+        "a_b",
+        "axb",
+        "back\\slash",
+        "backslash",
+    ] {
+        fixture.item(drive, None, name, false).await;
+    }
+    for (q, expected) in [
+        ("%25", vec!["100% done"]),
+        ("_", vec!["a_b"]),
+        ("a_b", vec!["a_b"]),
+        ("%5C", vec!["back\\slash"]),
+    ] {
+        let (status, body) = read(&fixture, &fixture.owner, &format!("search?q={q}")).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(hit_names(&body), expected, "{q}");
+    }
+}
+
+#[tokio::test]
+async fn recent_lists_viewed_and_uploaded_newest_first() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let other = fixture.member("Other", WorkspaceRole::Member).await;
+    let old = fixture.item(drive, None, "old.txt", false).await;
+    let viewed = fixture.item(drive, None, "viewed.txt", false).await;
+    let new = fixture.item(drive, None, "new.txt", false).await;
+    let unseen = fixture.item(drive, None, "unseen.txt", false).await;
+    for (id, created_at, created_by) in [
+        (old, 1_000_i64, &fixture.owner.id),
+        (viewed, 500, &other.id),
+        (new, 2_000, &fixture.owner.id),
+        (unseen, 4_000, &other.id),
+    ] {
+        sqlx::query("UPDATE drive_items SET created_at = $1, created_by = $2 WHERE id = $3")
+            .bind(created_at)
+            .bind(created_by)
+            .bind(id.to_string())
+            .execute(fixture.db().pool())
+            .await
+            .unwrap();
+    }
+    sqlx::query("INSERT INTO drive_item_views (user_id, item_id, viewed_at) VALUES ($1, $2, 3000)")
+        .bind(&fixture.owner.id)
+        .bind(viewed.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let (status, body) = read(&fixture, &fixture.owner, "recent").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(hit_names(&body), ["viewed.txt", "new.txt", "old.txt"]);
+    let (_, body) = read(&fixture, &fixture.owner, "recent?limit=2").await;
+    assert_eq!(hit_names(&body), ["viewed.txt", "new.txt"]);
+
+    // A trashed item and an item the user lost access to drop out.
+    sqlx::query("UPDATE drive_items SET trashed_at = 1 WHERE id = $1")
+        .bind(new.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let (_, body) = read(&fixture, &fixture.owner, "recent").await;
+    assert_eq!(hit_names(&body), ["viewed.txt", "old.txt"]);
+    let (_, body) = read(&fixture, &other, "recent").await;
+    assert_eq!(hit_names(&body), Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn starred_drops_items_after_access_lost() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let shared = fixture.item(drive, None, "shared.txt", false).await;
+    let mine = fixture.item(drive, None, "mine.txt", false).await;
+    let other = fixture.member("Other", WorkspaceRole::Member).await;
+    fixture.share(shared, &other, "viewer").await;
+    for (user, item) in [
+        (&other, shared),
+        (&fixture.owner, mine),
+        (&fixture.owner, shared),
+    ] {
+        let (status, _) = fixture
+            .request(
+                "PUT",
+                &format!("{}/items/{item}/star", base(&fixture)),
+                user,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    let (status, body) = read(&fixture, &other, "starred").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(hit_names(&body), ["shared.txt"]);
+    let (_, body) = read(&fixture, &fixture.owner, "starred").await;
+    assert_eq!(hit_names(&body).len(), 2);
+
+    sqlx::query("DELETE FROM drive_shares WHERE item_id = $1")
+        .bind(shared.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let (_, body) = read(&fixture, &other, "starred").await;
+    assert_eq!(hit_names(&body), Vec::<String>::new());
+    let (_, body) = read(&fixture, &fixture.owner, "starred").await;
+    assert_eq!(hit_names(&body).len(), 2);
+}

@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::drives::{CreateDrive, DriveError, DriveRepository, MemberRole, UpdateDrive};
-use super::items::{ItemPage, ItemRepository, ItemView, ListQuery, SortKey};
+use super::items::{HitPage, ItemPage, ItemRepository, ItemView, ListQuery, SearchQuery, SortKey};
 use super::model::{DriveItemRecord, DriveMemberRecord, DriveRecord};
 use super::trash::TrashRepository;
 use crate::attachment_routes::storage_quota_exceeded;
@@ -107,6 +107,18 @@ pub fn drive_router(state: DriveState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/trash",
             get(list_trash).delete(empty_trash),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/search",
+            get(search_items),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/recent",
+            get(recent_items),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/starred",
+            get(starred_items),
         )
         .with_state(state)
 }
@@ -861,4 +873,87 @@ pub(crate) fn drive_problem(
         )
         .cause(error),
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SearchParams {
+    q: Option<String>,
+    kind: Option<String>,
+    drive_id: Option<Id>,
+    cursor: Option<String>,
+    limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LimitParams {
+    limit: Option<usize>,
+}
+
+#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/search", params(("workspace_id" = String, Path)), responses((status = 200, body = HitPage)))]
+async fn search_items(
+    State(state): State<DriveState>,
+    Path(workspace): Path<String>,
+    ApiQuery(query): ApiQuery<SearchParams>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<HitPage>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/search");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    state
+        .items
+        .search(
+            workspace_id,
+            &actor,
+            SearchQuery {
+                q: query.q.unwrap_or_default(),
+                kind: query.kind,
+                drive_id: query.drive_id,
+                cursor: query.cursor,
+                limit: query.limit.unwrap_or(0),
+            },
+        )
+        .await
+        .map(Json)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/recent", params(("workspace_id" = String, Path)), responses((status = 200, body = HitPage)))]
+async fn recent_items(
+    State(state): State<DriveState>,
+    Path(workspace): Path<String>,
+    ApiQuery(query): ApiQuery<LimitParams>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<HitPage>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/recent");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    state
+        .items
+        .recent(workspace_id, &actor, query.limit.unwrap_or(0))
+        .await
+        .map(Json)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/starred", params(("workspace_id" = String, Path)), responses((status = 200, body = HitPage)))]
+async fn starred_items(
+    State(state): State<DriveState>,
+    Path(workspace): Path<String>,
+    ApiQuery(query): ApiQuery<LimitParams>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<HitPage>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/starred");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    state
+        .items
+        .starred(workspace_id, &actor, query.limit.unwrap_or(0))
+        .await
+        .map(Json)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }

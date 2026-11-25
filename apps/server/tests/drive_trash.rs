@@ -148,7 +148,25 @@ async fn trash_folder_hides_subtree_from_children_and_search() {
             .iter()
             .all(|(_, root)| root.as_deref() == Some(&*folder.to_string()))
     );
-    // search: covered in Task 7
+    let (status, body) = fixture
+        .request(
+            "GET",
+            &format!("{}/search?q=a.txt", base(&fixture)),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body["items"].as_array().unwrap().is_empty(), "{body}");
+    let (_, body) = fixture
+        .request(
+            "GET",
+            &format!("{}/search?q=txt", base(&fixture)),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(body["items"].as_array().unwrap().len(), 1, "{body}");
 
     // Only the trash root is listed in the trash.
     let (status, body) = trash_list(&fixture, &fixture.owner, drive).await;
