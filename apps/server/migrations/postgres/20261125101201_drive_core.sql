@@ -13,7 +13,8 @@ CREATE TABLE drives (
     updated_at BIGINT NOT NULL,
     deleted_at BIGINT,
     version BIGINT NOT NULL DEFAULT 0,
-    CHECK ((kind = 'personal') = (owner_user_id IS NOT NULL))
+    CHECK ((kind = 'personal') = (owner_user_id IS NOT NULL)),
+    CHECK (project_id IS NULL OR kind = 'shared')
 );
 -- One personal drive for each member of a workspace.
 CREATE UNIQUE INDEX drives_personal_owner ON drives (workspace_id, owner_user_id) WHERE kind = 'personal';

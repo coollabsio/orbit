@@ -216,22 +216,14 @@ pub(crate) async fn role_on_item(
 /// have a role on the drive, or no share on the item or an ancestor.
 pub(crate) async fn share_root(
     conn: &mut AnyConnection,
+    workspace_id: Id,
     actor: &Actor,
     item_id: Id,
 ) -> Result<Option<Id>, sqlx::Error> {
     if actor.is_guest() {
         return Ok(None);
     }
-    let found: Option<(String, String)> =
-        sqlx::query_as("SELECT workspace_id, drive_id FROM drive_items WHERE id = $1")
-            .bind(item_id.to_string())
-            .fetch_optional(&mut *conn)
-            .await?;
-    let Some((workspace_id, drive_id)) = found else {
-        return Ok(None);
-    };
-    let (Ok(workspace_id), Ok(drive_id)) = (workspace_id.parse::<Id>(), drive_id.parse::<Id>())
-    else {
+    let Some(drive_id) = item_drive(conn, workspace_id, item_id).await? else {
         return Ok(None);
     };
     if role_on_drive(conn, workspace_id, actor, drive_id)
@@ -287,14 +279,15 @@ pub(crate) fn visible_items_cte(user_id_bind: &str) -> String {
          SELECT drive_items.id, drive_members.role FROM drive_items \
          JOIN drives AS visible_drive ON visible_drive.id = drive_items.drive_id \
          JOIN drive_members ON drive_members.drive_id = visible_drive.id AND drive_members.user_id = {u} \
-         WHERE visible_drive.deleted_at IS NULL AND {member} \
+         WHERE visible_drive.kind = 'shared' AND visible_drive.deleted_at IS NULL AND {member} \
          UNION ALL \
          SELECT drive_items.id, (CASE WHEN EXISTS (SELECT 1 FROM memberships AS visible_admin \
          WHERE visible_admin.workspace_id = visible_drive.workspace_id AND visible_admin.user_id = {u} \
          AND visible_admin.role IN ('owner', 'admin')) THEN 'manager' ELSE 'editor' END) \
          FROM drive_items \
          JOIN drives AS visible_drive ON visible_drive.id = drive_items.drive_id \
-         WHERE visible_drive.project_id IS NOT NULL AND visible_drive.deleted_at IS NULL \
+         WHERE visible_drive.kind = 'shared' AND visible_drive.project_id IS NOT NULL \
+         AND visible_drive.deleted_at IS NULL \
          AND {member} AND {linked} \
          UNION ALL \
          SELECT item_id, role FROM visible_shared) "
@@ -317,11 +310,12 @@ pub(crate) async fn audience(
          WHERE memberships.workspace_id = $3 AND memberships.role <> 'guest' \
          AND drive_audience.workspace_id = $3 AND drive_audience.deleted_at IS NULL AND ( \
          (drive_audience.kind = 'personal' AND drive_audience.owner_user_id = memberships.user_id) \
-         OR EXISTS (SELECT 1 FROM drive_members WHERE drive_members.drive_id = drive_audience.id \
-         AND drive_members.user_id = memberships.user_id) \
+         OR (drive_audience.kind = 'shared' AND EXISTS (SELECT 1 FROM drive_members \
+         WHERE drive_members.drive_id = drive_audience.id \
+         AND drive_members.user_id = memberships.user_id)) \
          OR EXISTS (SELECT 1 FROM drive_shares JOIN chain ON chain.id = drive_shares.item_id \
          WHERE drive_shares.user_id = memberships.user_id) \
-         OR (drive_audience.project_id IS NOT NULL AND {linked}))"
+         OR (drive_audience.kind = 'shared' AND drive_audience.project_id IS NOT NULL AND {linked}))"
     )))
     .bind(item_id.to_string())
     .bind(drive_id.to_string())

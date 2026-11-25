@@ -62,7 +62,7 @@ pub mod testing {
         let Some(actor) = actor(conn, workspace_id, user_id).await? else {
             return Ok(None);
         };
-        access::share_root(conn, &actor, item_id).await
+        access::share_root(conn, workspace_id, &actor, item_id).await
     }
 
     pub async fn audience(

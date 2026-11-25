@@ -297,6 +297,18 @@ async fn visible_items_cte_matches_role_on_item() {
     fixture.share(folder, &gus, "viewer").await;
     fixture.share(hidden, &adam, "viewer").await;
 
+    // A stray member row on a personal drive must not open it.
+    fixture.drive_member(personal, &adam, "manager").await;
+    // A personal drive cannot be linked to a project.
+    assert!(
+        sqlx::query("UPDATE drives SET project_id = $1 WHERE id = $2")
+            .bind(&project)
+            .bind(personal.to_string())
+            .execute(fixture.db().pool())
+            .await
+            .is_err()
+    );
+
     let items = [folder, shared_file, hidden, team_file, linked_file];
     let mut conn = fixture.db().pool().acquire().await.unwrap();
     let mut some = 0;
@@ -354,4 +366,23 @@ async fn sibling_names_unique_at_root() {
         .await
         .unwrap();
     insert("report.TXT").execute(pool).await.unwrap();
+}
+
+#[tokio::test]
+async fn share_root_is_scoped_to_the_workspace() {
+    let fixture = Fixture::new().await;
+    let member = fixture.member("Maya", WorkspaceRole::Member).await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let item = fixture.item(drive, None, "A", true).await;
+    fixture.share(item, &member, "viewer").await;
+    let mut conn = fixture.db().pool().acquire().await.unwrap();
+    let other_workspace = Id::new_v7();
+    let root = access::share_root(&mut conn, other_workspace, id(&member), item)
+        .await
+        .unwrap();
+    assert_eq!(root, None);
+    let root = access::share_root(&mut conn, ws(&fixture), id(&member), item)
+        .await
+        .unwrap();
+    assert_eq!(root, Some(item));
 }
