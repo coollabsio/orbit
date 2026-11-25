@@ -19,7 +19,7 @@ use super::formula::FormulaType;
 use super::{
     CellValue, DatabaseRow, DateConfig, DatePoint, FilterGroup, FilterNode, FilterOperator,
     FilterRule, GroupOp, Property, PropertyKind, RollupFunction, SortDirection, StatusGroup,
-    ViewSort, parse_value,
+    ViewConfig, ViewSort, ViewType, parse_value, unique_id,
 };
 
 /// Who reads, and when and where: `"me"` is `user_id`, relative dates count from `now`, and
@@ -67,10 +67,35 @@ pub fn query_page(
     after: Option<&RowKey>,
     limit: usize,
 ) -> QueryPage {
-    let by_id: HashMap<Id, &Property> = properties
-        .iter()
-        .map(|property| (property.id, property))
-        .collect();
+    let rows = filter_rows(rows, properties, filter, ctx);
+    sort_page(rows, properties, sorts, ctx, after, limit)
+}
+
+/// The rows that pass `filter`, in their given order.
+#[must_use]
+pub fn filter_rows(
+    rows: Vec<DatabaseRow>,
+    properties: &[Property],
+    filter: &FilterGroup,
+    ctx: &QueryContext,
+) -> Vec<DatabaseRow> {
+    let by_id = by_id(properties);
+    rows.into_iter()
+        .filter(|row| matches_filter(row, filter, &by_id, ctx))
+        .collect()
+}
+
+/// `rows` ordered by `sorts`: at most `limit` of them, the first one strictly after `after`.
+#[must_use]
+pub fn sort_page(
+    rows: Vec<DatabaseRow>,
+    properties: &[Property],
+    sorts: &[ViewSort],
+    ctx: &QueryContext,
+    after: Option<&RowKey>,
+    limit: usize,
+) -> QueryPage {
+    let by_id = by_id(properties);
     let active: Vec<(&Property, bool)> = sorts
         .iter()
         .filter_map(|sort| {
@@ -81,7 +106,6 @@ pub fn query_page(
     let descending: Vec<bool> = active.iter().map(|(_, descending)| *descending).collect();
     let mut keyed: Vec<(RowKey, DatabaseRow)> = rows
         .into_iter()
-        .filter(|row| matches_filter(row, filter, &by_id, ctx))
         .map(|row| {
             let key = RowKey {
                 keys: active
@@ -110,6 +134,127 @@ pub fn query_page(
     QueryPage { rows, total, next }
 }
 
+fn by_id(properties: &[Property]) -> HashMap<Id, &Property> {
+    properties
+        .iter()
+        .map(|property| (property.id, property))
+        .collect()
+}
+
+/// The search of `applyView` (`view.ts`): a row matches when the display text of its title or
+/// of a property the view shows contains the term, ignoring case.
+pub struct Search<'a> {
+    term: String,
+    properties: Vec<&'a Property>,
+}
+
+impl<'a> Search<'a> {
+    /// `None` for a term that is empty after trimming. A board, a calendar and a gallery show
+    /// their `card_properties`; other views every column that is not hidden, and a property with
+    /// no column (`repairConfig` appends it as a visible one).
+    #[must_use]
+    pub fn new(
+        term: &str,
+        view_type: ViewType,
+        config: &ViewConfig,
+        properties: &'a [Property],
+    ) -> Option<Self> {
+        let term = term.trim().to_lowercase();
+        if term.is_empty() {
+            return None;
+        }
+        let cards = matches!(
+            view_type,
+            ViewType::Board | ViewType::Calendar | ViewType::Gallery
+        );
+        let shown = |property: &Property| {
+            if cards {
+                config.card_properties.contains(&property.id)
+            } else {
+                !config
+                    .columns
+                    .iter()
+                    .any(|column| column.property_id == property.id && column.hidden)
+            }
+        };
+        let properties = properties
+            .iter()
+            .filter(|property| property.kind == PropertyKind::Title || shown(property))
+            .collect();
+        Some(Self { term, properties })
+    }
+
+    /// The term and the searched properties, for a cursor's hash.
+    #[must_use]
+    pub fn key(&self) -> (&str, Vec<Id>) {
+        (
+            &self.term,
+            self.properties.iter().map(|property| property.id).collect(),
+        )
+    }
+
+    #[must_use]
+    pub fn matches(&self, row: &DatabaseRow, ctx: &QueryContext) -> bool {
+        self.properties.iter().any(|property| {
+            search_text(row, property, ctx)
+                .to_lowercase()
+                .contains(&self.term)
+        })
+    }
+}
+
+/// The text a search matches, as `displayText` of `values.ts`, except that numbers read as
+/// their plain text (`1234.5`) and dates as their ISO day or time (`2026-11-05 → 2026-11-07`):
+/// the server has no locale to format them.
+fn search_text(row: &DatabaseRow, property: &Property, ctx: &QueryContext) -> String {
+    let Some(cell) = cell_of(row, property) else {
+        return String::new();
+    };
+    let name = |id: &str| {
+        property
+            .kind
+            .options()
+            .into_iter()
+            .find(|(option, _)| *option == id)
+            .map_or("", |(_, name)| name)
+            .to_owned()
+    };
+    match cell {
+        Cell::Text(text) => text,
+        #[allow(clippy::cast_possible_truncation, reason = "unique IDs are integers")]
+        Cell::Number(number) if matches!(property.kind, PropertyKind::UniqueId(_)) => {
+            unique_id::text(&property.kind, number as i64)
+        }
+        Cell::Number(number) => number.to_string(),
+        Cell::Choice(id) => name(&id),
+        Cell::Choices(ids) => ids.iter().map(|id| name(id)).collect::<Vec<_>>().join(", "),
+        Cell::People(ids) => ids
+            .iter()
+            .filter_map(|id| ctx.members.get(id))
+            .filter(|name| !name.is_empty())
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
+        Cell::Date(start, end) => match end {
+            Some(end) => format!("{} → {}", start.text(), end.text()),
+            None => start.text(),
+        },
+        Cell::Checked => "true".to_owned(),
+        Cell::Pages(ids) => page_titles(&ids, ctx),
+        Cell::Files(names) => names.join(", "),
+    }
+}
+
+/// The titles of the related pages the reader can see, joined with ", "; an empty title reads
+/// "Untitled" (`relatedTitle` of `relations.ts`).
+fn page_titles(ids: &[String], ctx: &QueryContext) -> String {
+    ids.iter()
+        .filter_map(|id| ctx.related.get(id))
+        .map(|title| if title.is_empty() { "Untitled" } else { title })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// A day or a time of a date value.
 #[derive(Clone, Copy)]
 enum Point {
@@ -134,6 +279,14 @@ impl Point {
         match self {
             Self::Day(day) => day,
             Self::Moment(moment) => moment.to_zoned(time_zone.clone()).date(),
+        }
+    }
+
+    /// The ISO day (`2026-11-05`) or time (`2026-11-05T10:00:00Z`).
+    fn text(self) -> String {
+        match self {
+            Self::Day(day) => day.to_string(),
+            Self::Moment(moment) => moment.to_string(),
         }
     }
 
@@ -235,7 +388,8 @@ enum Cell {
     Date(Point, Option<Point>),
     Checked,
     Pages(Vec<String>),
-    Files(usize),
+    /// File names.
+    Files(Vec<String>),
 }
 
 fn cell_of(row: &DatabaseRow, property: &Property) -> Option<Cell> {
@@ -288,7 +442,7 @@ fn from_value(value: CellValue) -> Option<Cell> {
             date.end.as_ref().and_then(Point::parse),
         ),
         CellValue::Pages(ids) => Cell::Pages(ids.iter().map(Id::to_string).collect()),
-        CellValue::Files(files) => Cell::Files(files.len()),
+        CellValue::Files(files) => Cell::Files(files.into_iter().map(|file| file.name).collect()),
     })
 }
 
@@ -431,12 +585,7 @@ fn matches_rule(
         Class::Text | Class::Pages => value.as_str().is_none_or(|needle| {
             let text = match &cell {
                 Some(Cell::Text(text)) => text.clone(),
-                Some(Cell::Pages(ids)) => ids
-                    .iter()
-                    .filter_map(|id| ctx.related.get(id))
-                    .map(|title| if title.is_empty() { "Untitled" } else { title })
-                    .collect::<Vec<_>>()
-                    .join(", "),
+                Some(Cell::Pages(ids)) => page_titles(ids, ctx),
                 _ => String::new(),
             };
             match_text(&text, rule.operator, needle)
@@ -607,10 +756,10 @@ fn sort_key(row: &DatabaseRow, property: &Property, ctx: &QueryContext) -> Optio
     let cell = cell_of(row, property);
     match (class_of(&property.kind), cell) {
         (Class::Checkbox, cell) => Some(SortKey::Number(if cell.is_some() { 1.0 } else { 0.0 })),
-        (Class::Pages | Class::Inert, Some(Cell::Files(count))) =>
+        (Class::Pages | Class::Inert, Some(Cell::Files(names))) =>
         {
             #[allow(clippy::cast_precision_loss, reason = "at most 20 files")]
-            Some(SortKey::Number(count as f64))
+            Some(SortKey::Number(names.len() as f64))
         }
         (Class::Pages | Class::Inert, _) | (_, None) => None,
         (_, Some(Cell::Text(text))) => Some(SortKey::Text(text)),

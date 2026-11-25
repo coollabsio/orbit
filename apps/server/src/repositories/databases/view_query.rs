@@ -16,7 +16,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use super::agent::Names;
-use super::query::{QueryContext, RowKey, query_page};
+use super::query::{QueryContext, RowKey, Search, filter_rows, sort_page};
 use super::{
     ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, FilterGroup, MAX_SORTS,
     PropertyKind, PropertyType, RelatedPage, ViewConfig, ViewSort, ViewType,
@@ -25,6 +25,7 @@ use super::{
 const MAX_VIEW_QUERY_ROWS: usize = 200;
 const DEFAULT_VIEW_QUERY_ROWS: usize = 100;
 const MAX_CURSOR_CHARS: usize = 8_192;
+const MAX_SEARCH_CHARS: usize = 200;
 
 /// What a client pages through: a view, an unsaved config, both, or neither (all rows in manual
 /// order).
@@ -34,6 +35,8 @@ pub struct DatabaseQuery {
     pub view_id: Option<Id>,
     /// Replaces the view's saved config for this request.
     pub config: Option<ViewConfig>,
+    /// Keeps the rows whose title or a shown property contains it, ignoring case.
+    pub search: Option<String>,
     pub cursor: Option<String>,
     pub limit: Option<usize>,
     /// A linked view block of the database.
@@ -47,7 +50,7 @@ pub struct DatabaseRowPage {
     /// Send it as `cursor` with the same query for the next page; `null` on the last page.
     #[schema(required = true)]
     pub next_cursor: Option<String>,
-    /// Rows that match the filter.
+    /// Rows that match the filter and the search.
     pub total: u64,
     /// The pages that a relation value of `rows` links to, by page id.
     pub related_pages: BTreeMap<String, RelatedPage>,
@@ -60,12 +63,14 @@ struct Cursor {
 }
 
 /// What a cursor was made for: a hash of the resolved query (SHA-256, the first 8 bytes in hex).
+/// `extra` holds the other parts of a view query (its search), `null` for MCP and the token API.
 pub(super) fn query_hash(
     filter: &FilterGroup,
     sorts: &[ViewSort],
     view_id: Option<Id>,
     link_id: Option<Id>,
     tz: &str,
+    extra: &serde_json::Value,
 ) -> String {
     let input = json!({
         "filter": filter,
@@ -73,6 +78,7 @@ pub(super) fn query_hash(
         "view_id": view_id.map(|id| id.to_string()),
         "link_id": link_id.map(|id| id.to_string()),
         "tz": tz,
+        "extra": extra,
     });
     let digest = Sha256::digest(input.to_string().as_bytes());
     digest[..8]
@@ -142,6 +148,10 @@ impl DatabaseRepository {
         if !(1..=MAX_VIEW_QUERY_ROWS).contains(&limit) {
             return Err(DatabaseError::invalid("limit"));
         }
+        let term = input.search.as_deref().map_or("", str::trim);
+        if term.chars().count() > MAX_SEARCH_CHARS {
+            return Err(DatabaseError::invalid("search"));
+        }
         let time_zone = TimeZone::get(&scope.tz).map_err(|_| DatabaseError::invalid("tz"))?;
         let names = self
             .names(scope.workspace_id, database_id, scope.actor_id)
@@ -157,28 +167,33 @@ impl DatabaseRepository {
                     .ok_or(DatabaseError::ViewNotFound)
             })
             .transpose()?;
+        let view_type = view.map_or(ViewType::Table, |view| view.view_type);
         let config = match (input.config, view) {
-            (Some(mut config), view) => {
-                let view_type = view.map_or(ViewType::Table, |view| view.view_type);
+            (Some(mut config), _) => {
                 unsaved_config(&mut config, view_type, &names)?;
                 config
             }
             (None, Some(view)) => view.config.clone(),
             (None, None) => ViewConfig::default(),
         };
+        let search = Search::new(term, view_type, &config, &names.properties);
         let hash = query_hash(
             &config.filter,
             &config.sorts,
             input.view_id,
             input.link,
             &scope.tz,
+            &json!({"search": search.as_ref().map(Search::key)}),
         );
         let after = decode_cursor(input.cursor.as_deref(), &hash)?;
         let ctx = query_context(&names, scope.actor_id, time_zone, &detail.related_pages);
-        let page = query_page(
-            detail.rows,
+        let mut rows = filter_rows(detail.rows, &names.properties, &config.filter, &ctx);
+        if let Some(search) = &search {
+            rows.retain(|row| search.matches(row, &ctx));
+        }
+        let page = sort_page(
+            rows,
             &names.properties,
-            &config.filter,
             &config.sorts,
             &ctx,
             after.as_ref(),

@@ -285,6 +285,11 @@ struct DatabaseQueryBody {
     view_id: Option<String>,
     /// An unsaved view config that replaces the view's saved one for this request.
     config: Option<ViewConfig>,
+    /// Keeps the rows whose title, or the text of a property the view shows, contains it
+    /// (ignoring case and surrounding spaces): a board, calendar or gallery searches its card
+    /// properties, other views their visible columns. Numbers match as plain text (`1234.5`),
+    /// dates as ISO text (`2026-11-05`). At most 200 characters.
+    search: Option<String>,
     /// The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`).
     cursor: Option<String>,
     /// 1 to 200 rows; default 100.
@@ -318,6 +323,7 @@ async fn query_database(
     let input = DatabaseQuery {
         view_id,
         config: body.config,
+        search: body.search,
         cursor: body.cursor,
         limit: body.limit,
         link,

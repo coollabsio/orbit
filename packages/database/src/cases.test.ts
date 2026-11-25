@@ -1,13 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 import filterCases from '../cases/filter.json'
+import searchCases from '../cases/search.json'
 import sortCases from '../cases/sort.json'
 import { matchesFilter } from './filter'
 import { sortRows } from './sort'
+import { applyView } from './view'
 import type {
+  Database,
   DatabaseFilterGroup,
   DatabaseProperty,
   DatabaseRelatedPage,
   DatabaseRow,
+  DatabaseView,
   DatabaseViewSort,
   ViewContext,
 } from './types'
@@ -48,6 +52,16 @@ describe('sort cases shared with the server (cases/sort.json)', () => {
   const { properties, rows, ctx } = load(sortCases as Fixture)
   test.each(sortCases.cases.map((item) => [item.name, item] as const))('%s', (_, item) => {
     const ids = sortRows(rows, item.sorts as DatabaseViewSort[], properties, ctx).map((row) => row.id)
+    expect(ids).toEqual(item.expected_ids)
+  })
+})
+
+describe('search cases shared with the server (cases/search.json)', () => {
+  const { properties, rows, ctx } = load(searchCases as Fixture)
+  const database = { properties, rows } as unknown as Database
+  test.each(searchCases.cases.map((item) => [item.name, item] as const))('%s', (_, item) => {
+    const view = { type: item.view.type, config: item.view.config } as unknown as DatabaseView
+    const ids = applyView(database, view, item.search, ctx).map((row) => row.id)
     expect(ids).toEqual(item.expected_ids)
   })
 })

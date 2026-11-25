@@ -106330,6 +106330,13 @@
             ],
             "description": "A `database_links` id of this database."
           },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Keeps the rows whose title, or the text of a property the view shows, contains it\n(ignoring case and surrounding spaces): a board, calendar or gallery searches its card\nproperties, other views their visible columns. Numbers match as plain text (`1234.5`),\ndates as ISO text (`2026-11-05`). At most 200 characters."
+          },
           "tz": {
             "type": [
               "string",
@@ -106497,7 +106504,7 @@
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Rows that match the filter.",
+            "description": "Rows that match the filter and the search.",
             "minimum": 0
           }
         }

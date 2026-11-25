@@ -822,7 +822,14 @@ impl DatabaseRepository {
                 sorts.clone_from(&view.config.sorts);
             }
         }
-        let hash = query_hash(&filter, &sorts, input.view_id, None, &scope.tz);
+        let hash = query_hash(
+            &filter,
+            &sorts,
+            input.view_id,
+            None,
+            &scope.tz,
+            &serde_json::Value::Null,
+        );
         let after = decode_cursor(input.cursor.as_deref(), &hash)?;
         let ctx = query_context(&names, actor_id, time_zone, &detail.related_pages);
         let related = detail.related_pages;

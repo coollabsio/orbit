@@ -478,7 +478,7 @@ and timeline ranges exist only in `@orbit/database`. Step 3 therefore ships in u
 | Unit | Content | State |
 |---|---|---|
 | 3a | `query_page` with a keyset `RowKey` (sort keys, then `position`, `id`); `POST …/databases/{db}/query` (`view_id`, unsaved `config`, `link_id`, `tz`, `cursor`, `limit` 1..200); `query_database` (MCP, REST, token API) on the same cursor | Done |
-| 3b | Search | Open |
+| 3b | `search` (title and shown properties, as `applyView`; numbers match as plain text, dates as ISO text); shared cases `cases/search.json` | Done |
 | 3c | Board `group` and group counts | Open |
 | 3d | Footer calculations (raw values; the client formats them) | Open |
 | 3e | Calendar and timeline `range` | Open |

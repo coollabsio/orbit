@@ -9,8 +9,8 @@ use jiff::tz::TimeZone;
 use orbit_platform::{Id, TimestampMillis};
 use serde_json::Value;
 
-use super::super::{DatabaseRow, FilterGroup, Property, ViewSort};
-use super::{QueryContext, query_page};
+use super::super::{DatabaseRow, FilterGroup, Property, ViewConfig, ViewSort, ViewType};
+use super::{QueryContext, Search, filter_rows, query_page, sort_page};
 
 struct Fixture {
     properties: Vec<Property>,
@@ -148,5 +148,48 @@ fn the_sort_cases_pass() {
             serde_json::from_value(case["sorts"].clone()).unwrap(),
         )
     });
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// As `applyView`: the repaired config's filter, then the search, then its sorts.
+#[test]
+fn the_search_cases_pass() {
+    let fixture = load("search");
+    assert!(fixture.cases.len() > 20, "the cases load");
+    let failed: Vec<String> = fixture
+        .cases
+        .iter()
+        .filter_map(|case| {
+            let view_type: ViewType = serde_json::from_value(case["view"]["type"].clone()).unwrap();
+            let mut config: ViewConfig =
+                serde_json::from_value(case["view"]["config"].clone()).unwrap();
+            config.repair(view_type, &fixture.properties);
+            let mut rows = filter_rows(
+                fixture.rows.clone(),
+                &fixture.properties,
+                &config.filter,
+                &fixture.ctx,
+            );
+            let term = case["search"].as_str().unwrap();
+            if let Some(search) = Search::new(term, view_type, &config, &fixture.properties) {
+                rows.retain(|row| search.matches(row, &fixture.ctx));
+            }
+            let got: Vec<String> = sort_page(
+                rows,
+                &fixture.properties,
+                &config.sorts,
+                &fixture.ctx,
+                None,
+                usize::MAX,
+            )
+            .rows
+            .iter()
+            .map(|row| row.id.to_string())
+            .collect();
+            let expected: Vec<String> =
+                serde_json::from_value(case["expected_ids"].clone()).unwrap();
+            (got != expected).then(|| format!("{}: got {got:?}", case["name"]))
+        })
+        .collect();
     assert!(failed.is_empty(), "{failed:#?}");
 }

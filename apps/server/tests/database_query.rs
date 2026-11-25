@@ -337,3 +337,123 @@ async fn related_pages_are_those_the_returned_rows_link_to() {
         json!({&apollo: {"title": "Apollo", "icon": null, "database_id": projects}})
     );
 }
+
+async fn titled(fixture: &Fixture, titles: &[&str]) -> String {
+    let db = fixture.create_database("Fruit").await;
+    for title in titles {
+        fixture.add_row(&db, json!({"title": title})).await;
+    }
+    db
+}
+
+#[tokio::test]
+async fn a_search_pages_with_its_cursor_and_refuses_the_cursor_of_another_search() {
+    let fixture = Fixture::new().await;
+    let db = titled(&fixture, &["Apple pie", "Banana", "apple jam", "Pineapple"]).await;
+
+    let first = page(&fixture, &db, json!({"search": " APPLE ", "limit": 2})).await;
+    assert_eq!(names(&first["rows"]), ["Apple pie", "apple jam"]);
+    assert_eq!(
+        first["total"], 3,
+        "total counts the rows that match the search"
+    );
+    let cursor = first["next_cursor"].clone();
+    let rest = page(
+        &fixture,
+        &db,
+        json!({"search": "apple", "limit": 2, "cursor": cursor}),
+    )
+    .await;
+    assert_eq!(names(&rest["rows"]), ["Pineapple"]);
+    assert_eq!(rest["next_cursor"], Value::Null);
+
+    for body in [
+        json!({"search": "banana", "cursor": cursor}),
+        json!({"cursor": cursor}),
+    ] {
+        let response = query(&fixture, &db, body.clone()).await;
+        assert_eq!(
+            problem(&response),
+            (StatusCode::BAD_REQUEST, Some("invalid_cursor")),
+            "{body}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_search_matches_shown_columns_only() {
+    let fixture = Fixture::new().await;
+    let db = fixture.create_database("Tasks").await;
+    let notes = fixture.property_id(&db, "Notes", "text", None).await;
+    let priority = id_of(
+        &fixture
+            .add_property(
+                &db,
+                json!({"name": "Priority", "type": "select",
+                       "config": {"options": [{"name": "Urgent", "color": "red"}]}}),
+            )
+            .await,
+    )
+    .to_owned();
+    let database = fixture.database(&db).await;
+    let urgent =
+        database_fixture::option_id(database_fixture::property(&database, "Priority"), "Urgent");
+    fixture
+        .add_row(
+            &db,
+            json!({"title": "Ship", "values": {&notes: "secret plan", &priority: urgent}}),
+        )
+        .await;
+    let hidden = id_of(
+        &fixture
+            .add_view(
+                &db,
+                "No notes",
+                "table",
+                Some(json!({"columns": [{"property_id": notes, "width": 200, "hidden": true}]})),
+            )
+            .await,
+    )
+    .to_owned();
+
+    let all = page(&fixture, &db, json!({"search": "secret"})).await;
+    assert_eq!(names(&all["rows"]), ["Ship"], "no view: every column shows");
+    let none = page(
+        &fixture,
+        &db,
+        json!({"view_id": hidden, "search": "secret"}),
+    )
+    .await;
+    assert_eq!(
+        (names(&none["rows"]), none["total"].clone()),
+        (vec![], json!(0))
+    );
+    let option = page(&fixture, &db, json!({"view_id": hidden, "search": "urg"})).await;
+    assert_eq!(
+        names(&option["rows"]),
+        ["Ship"],
+        "a select matches its option name"
+    );
+}
+
+#[tokio::test]
+async fn a_search_over_200_characters_is_refused() {
+    let fixture = Fixture::new().await;
+    let db = titled(&fixture, &["Apple"]).await;
+    let (status, body) = query(&fixture, &db, json!({"search": "a".repeat(201)})).await;
+    assert_eq!(
+        (status, body["code"].as_str(), body["detail"].as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("validation_failed"),
+            Some("search")
+        )
+    );
+    let padded = page(
+        &fixture,
+        &db,
+        json!({"search": format!("  {}  ", "a".repeat(200))}),
+    )
+    .await;
+    assert_eq!(padded["total"], 0, "the limit counts the trimmed term");
+}

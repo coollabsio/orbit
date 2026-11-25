@@ -2361,6 +2361,13 @@ export type DatabaseQueryBody = {
      */
     link_id?: string | null;
     /**
+     * Keeps the rows whose title, or the text of a property the view shows, contains it
+     * (ignoring case and surrounding spaces): a board, calendar or gallery searches its card
+     * properties, other views their visible columns. Numbers match as plain text (`1234.5`),
+     * dates as ISO text (`2026-11-05`). At most 200 characters.
+     */
+    search?: string | null;
+    /**
      * The reader's IANA time zone for relative dates and computed values; default `UTC`.
      */
     tz?: string | null;
@@ -2436,7 +2443,7 @@ export type DatabaseRowPage = {
     };
     rows: Array<DatabaseRow>;
     /**
-     * Rows that match the filter.
+     * Rows that match the filter and the search.
      */
     total: number;
 };
