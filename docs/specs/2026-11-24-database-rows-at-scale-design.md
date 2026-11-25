@@ -545,3 +545,124 @@ Backfill of the 50,000-row benchmark database (739,285 values, release build, lo
 
 No `slow write transaction` warning. Known limit: two numbers in a text with more than 20 digits and different
 lengths sort by their first digit in the key, not by value.
+
+### 9.9 Step 9 result (2026-11-25)
+
+Built as 5.3: `databases/planner.rs` and `databases/sql_query.rs` behind `POST …/databases/{db}/query`.
+The planner is a pure function. It takes the resolved view config, the request (search, board pick, window,
+footer calculations) and facts read before planning, and returns `Plan::Sql` or `Plan::Memory(blocker)` with the
+first term that has no exact SQL form. The server logs that term at debug. The engine is part of the cursor hash,
+so a cursor of one engine is refused by the other. The SQL engine reads ids and sort keys only, then loads the page
+with `rows_among`, `computed::fill` and `gallery::fill`.
+
+**Planner rules.**
+
+- **Filter.**
+  - `AND` / `OR` map to SQL. A condition is never SQL `NULL`, so the memory engine's two-valued logic holds.
+  - Text rules read the stored value (`value_json`), not `text_key`, which is cut. A NUL reads as U+FFFD, and the
+    Kelvin sign and the dotted capital I are folded first, then `lower()`. Contains is `instr` / `strpos`. Starts
+    with is `substr`; ends with is `substr(…, -n)` / `right`.
+  - Dates, "me" and the time zone are resolved in Rust. A rule day becomes two pairs of bounds: UTC midnights for
+    day values, and the first instants of the local days for time values (`date_day` picks the pair).
+- **Sort.**
+  - Every key is bound: the option position by `CASE`, multi-select positions as three digits, and member name keys
+    for people and authors.
+  - A day value sorts at its local midnight: its UTC midnight plus the offset of the last zone change it reaches,
+    read from the `MIN` / `MAX` of the stored keys (at most 64 changes).
+  - Order: empty last, then `position`, then `id`. The keyset is OR expansion, with every value bound.
+- **Board.**
+  - Groups come from `GROUP BY`: `COALESCE(text_key, default)` for a status, the `page_property_items` item for a
+    multi-select or a person, and `'true'` / `'false'` for a checkbox. Three queries give columns, lanes and lane
+    cells.
+  - `board::ordered_groups` orders them as the memory engine does. A column pick is one more condition.
+- **Window.** `start day ≤ last` and (`end day ≥ first` or `start day ≥ first`), with the same day bounds as the
+  filter. Undated is a `NULL` start key.
+- **Bounds.** The `MIN` / `MAX` of the local-midnight keys over the view's filter become local days in Rust. This
+  holds only where the local date never steps back in the span of the dates.
+- **Footer.**
+  - Each `Tally` (rows, filled, values, unique) is one `COUNT` or `COUNT(DISTINCT …)`.
+  - Min, max and range read `MIN` / `MAX`. Sum, average and median read the numbers in stored order and reuse
+    `numeric_result`, so the floating-point sum is the same.
+  - Earliest, latest and date range read one row each, `ORDER BY` key then stored order, so the first row wins a
+    tie as in memory.
+
+**Memory-only terms**, each with the reason it has no exact SQL form:
+
+| Term | Why |
+|---|---|
+| Any search | Substring search over shown columns stays in memory (5.3 FTS is a later decision) |
+| A database with a value without current keys | Keys are not ready (`docs.cell_keys` fills them) |
+| Formula and rollup filters, sorts and footers | Not stored (step 8) |
+| Relation filters and footers | Linked titles and hidden links depend on the reader |
+| Text rule with a non-ASCII or NUL value | SQLite `lower()` folds ASCII only |
+| Title sort | Titles have no key |
+| Text sort when a stored key is ≥ 200 characters or has a digit run over 20 | The key order is not `compare_text` |
+| Person or author sort with more than 500 named members, or a name with a digit run over 20 | Too many binds, or no exact key |
+| A date rule or window day next to a zone change that steps the local date back | The local day has no single pair of bounds |
+| Date sort, footer or bounds with more than 64 offset changes in the span of the dates | Too many binds |
+| Timeline bounds where the local date steps back in the span of the dates | The day of the maximum is not the maximum of the days |
+| `count_unique` of files | Files are unique by their whole list, which no key holds |
+
+**Tests** (all pass on SQLite and Postgres):
+
+- `sql_query::cases`: the shared cases through SQL.
+  - Filter: 12 of the cases stay in memory (relation 4, rollup 6, formula 2).
+  - Sort: 6 stay in memory (title 2, rollup 3, formula 1).
+  - Board: every case runs through SQL, with counts and the rows of each column and lane cell picked.
+  - Calculate: 5 stay in memory (relation 2, rollup 2, files unique 1).
+  - Range: every case runs through SQL.
+  - Each count is pinned.
+- Two random differential tests over 40 rows of 12 kinds with dates around the Budapest DST changes:
+  - 400 filter and sort queries in pages of three: 350 on SQL.
+  - 300 board, footer, window and bounds queries: all on SQL.
+- HTTP tests in `database_query.rs`:
+  - `the_sql_and_memory_engines_return_the_same_pages`
+  - `…_same_counts_footers_and_bounds`
+  - `a_cursor_of_one_engine_is_refused_by_the_other`
+  - `a_text_sort_whose_keys_were_cut_stays_on_the_memory_engine`
+
+**Benchmark** (`database_scale_bench.rs`, 50,000 rows × 20 properties with 5 formulas and 2 rollups, release, HTTP
+`POST …/query`, limit 50, median of 5, load average about 4). SQL runs after the `docs.cell_keys` fill. Memory runs
+with one value whose key is not current. The responses of the two engines are equal.
+
+| Query (matching rows) | SQLite SQL | SQLite memory | Postgres SQL | Postgres memory |
+|---|---|---|---|---|
+| First page, 2 sorts + 3 filters (18,735) | 911 ms | 5,393 ms | 460 ms | 2,223 ms |
+| Next page (18,735) | 835 ms | 5,217 ms | 451 ms | 2,221 ms |
+| Board counts, 13 columns (18,735) | 831 ms | 5,151 ms | 481 ms | 2,157 ms |
+| Sum footer (18,735) | 721 ms | 5,196 ms | 705 ms | 2,149 ms |
+| Calendar window, June 15 to July 15 (2,144) | 551 ms | 6,292 ms | 427 ms | 2,740 ms |
+
+Where the SQLite first page spends its time (a second run with timing probes, 747 ms in all):
+
+| Part | Time |
+|---|---|
+| `keys_ready` | 75 ms |
+| Count and page query | 300 to 370 ms |
+| `computed::fill` of the 50 rows (formulas, rollups over the 50,000-row target) | 340 to 400 ms |
+| Everything else | under 5 ms |
+
+**EXPLAIN** (`sql_query::cases::explain_the_first_page_at_scale`, the same view over 50,000 rows of its shape,
+after `ANALYZE`):
+
+- SQLite drives the bench's view from `page_property_values_num_key` (`property_id=? AND num_key>?`). It reads the
+  other values by primary key, then sorts in a temporary B-tree. `sql_page` takes 184 to 203 ms.
+- Postgres scans `pages` and hashes the date property's values. It reads the other values by primary key, then does
+  a top-N heapsort. Execution takes 130 ms; `sql_page` takes 197 ms.
+- On a selective filter (`N0 = 5`), both use `page_property_values_num_key`. SQLite uses it as a covering index;
+  Postgres as an index-only scan. `sql_page` takes 1 to 2 ms.
+- So the key indexes serve the filters. No index can serve the sort, because the sort keys are `CASE` expressions
+  over joined rows: every query sorts all the matching rows. At 1,000,000 rows the gate in 5.5 (200 ms for the
+  first page) needs more than this step.
+
+**Findings.**
+
+- **SQLite runs without statistics.** The server never runs `ANALYZE` or `PRAGMA optimize`. Without statistics,
+  `keys_ready` takes 84 ms on 50,000 rows, against 4 ms after `ANALYZE`. Postgres is not affected, because
+  autovacuum analyzes. Next step: run `PRAGMA optimize` on connection open and from a periodic job.
+- **`computed::fill` is half of the page time.** It computes formulas and rollups for the 50 returned rows. Step 8
+  (stored formulas and rollups) removes it.
+- **A sum footer reads every matching number in stored order** (about 250 ms more than the page on Postgres), so
+  that the floating-point sum is the memory engine's. An exact SQL sum would need a decision on rounding.
+- **NUL in a text value (step 7 defect):** `cells.rs` stores the text in `text_key`, and Postgres refuses a NUL in a
+  text column. Writing such a value fails on Postgres. The random tests leave NUL out of text values on Postgres.

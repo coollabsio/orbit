@@ -390,6 +390,129 @@ async fn seed(fixture: &Fixture, count: usize) -> Seeded {
     }
 }
 
+/// `POST …/query` of five views, each on the SQL engine (every key written) and on the memory
+/// engine (one value without a current key): the median of `RUNS`, and the same response on
+/// both.
+async fn view_queries(fixture: &Fixture, main: &str) {
+    let detail = fixture.database(main).await;
+    let id = |name| id_of(property(&detail, name)).to_owned();
+    let (n0, n1, s0, done, d0) = (id("N0"), id("N1"), id("S0"), id("Done"), id("D0"));
+    drop(detail);
+    let filter = json!({"op": "and", "children": [
+        {"property_id": n0, "operator": ">=", "value": 100},
+        {"property_id": done, "operator": "is", "value": true},
+        {"property_id": d0, "operator": "on_or_after", "value": "2026-03-01"},
+    ]});
+    let sorts = json!([{"property_id": n1, "direction": "desc"},
+                       {"property_id": s0, "direction": "asc"}]);
+    let view = async |name, kind, config: Value| {
+        id_of(&fixture.add_view(main, name, kind, Some(config)).await).to_owned()
+    };
+    let table = view(
+        "Bench table",
+        "table",
+        json!({"filter": filter, "sorts": sorts}),
+    )
+    .await;
+    let board = view(
+        "Bench board",
+        "board",
+        json!({"filter": filter, "group_by": s0}),
+    )
+    .await;
+    let footer = view(
+        "Bench footer",
+        "table",
+        json!({"filter": filter, "calculations": {&n0: "sum"}}),
+    )
+    .await;
+    let calendar = view(
+        "Bench calendar",
+        "calendar",
+        json!({"filter": filter, "date_property_id": d0}),
+    )
+    .await;
+    let tz = "Europe/Budapest";
+    let first = json!({"view_id": table, "tz": tz, "limit": 50});
+    let cases = [
+        ("first page, 2 sorts + 3 filters", first.clone(), false),
+        ("next page", first, true),
+        (
+            "board counts",
+            json!({"view_id": board, "tz": tz, "limit": 50}),
+            false,
+        ),
+        (
+            "sum footer",
+            json!({"view_id": footer, "tz": tz, "limit": 50}),
+            false,
+        ),
+        (
+            "calendar window (June 15 to July 15)",
+            json!({"view_id": calendar, "tz": tz, "limit": 50,
+                   "range": {"from": "2026-06-15", "to": "2026-07-15"}}),
+            false,
+        ),
+    ];
+    let post = async |body: &Value| {
+        let (status, page) = fixture
+            .call(
+                "POST",
+                &format!("databases/{main}/query"),
+                Some(body.clone()),
+            )
+            .await;
+        assert!(status.is_success(), "{status} {page}");
+        page
+    };
+    let mut results: Vec<Vec<(String, Value)>> = Vec::new();
+    for engine in ["sql", "memory"] {
+        // One value without a current key keeps the database on the memory engine.
+        let version = if engine == "sql" { "1" } else { "NULL" };
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE page_property_values SET keys_version = {version} WHERE page_id = \
+             (SELECT id FROM pages WHERE parent_id = $1 ORDER BY position LIMIT 1) \
+             AND property_id = $2"
+        )))
+        .bind(main)
+        .bind(&n0)
+        .execute(fixture.database.pool())
+        .await
+        .unwrap();
+        let mut lines = Vec::new();
+        for (label, body, next) in &cases {
+            let mut body = body.clone();
+            if *next {
+                body["cursor"] = post(&body).await["next_cursor"].clone();
+                assert!(body["cursor"].is_string(), "the first page has a next page");
+            }
+            let mut times = Vec::new();
+            let mut page = Value::Null;
+            for _ in 0..RUNS {
+                let started = Instant::now();
+                page = post(&body).await;
+                times.push(started.elapsed().as_secs_f64() * 1000.0);
+            }
+            println!(
+                "view query {engine}: {label} (total {}, {} rows): {}",
+                page["total"],
+                page["rows"].as_array().map_or(0, Vec::len),
+                stats(times)
+            );
+            page["next_cursor"] = Value::Null;
+            lines.push((label.to_string(), page));
+        }
+        results.push(lines);
+    }
+    for ((label, sql), (_, memory)) in results[0].iter().zip(&results[1]) {
+        assert!(sql["total"].as_u64().unwrap() > 0, "{label}: rows matched");
+        assert_eq!(
+            sql, memory,
+            "{label}: the SQL engine answers as the memory engine"
+        );
+    }
+}
+
 #[tokio::test]
 #[ignore = "a benchmark; run it with --release --ignored --nocapture"]
 async fn full_load_engine_at_scale() {
@@ -539,6 +662,7 @@ async fn full_load_engine_at_scale() {
         "cell keys job: {keyed} values in {batches} transactions, {seconds:.1} s ({:.0} values/s), slowest {slowest:.0} ms",
         keyed as f64 / seconds
     );
+    view_queries(&fixture, &s.main).await;
 
     let started = Instant::now();
     let (status, created) = fixture

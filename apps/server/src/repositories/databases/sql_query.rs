@@ -100,30 +100,7 @@ pub(super) async fn sql_page(
     sql.matching_rows(&mut count, plan.filter_joins, &[], &plan.filter);
     let total: i64 = count.build().fetch_one(&mut **tx).await?.get(0);
 
-    let mut query = SqlBuilder::new("SELECT q.id AS id, q.position AS position");
-    for at in 0..plan.sorts.len() {
-        query.push(format_args!(", q.k{at} AS k{at}"));
-    }
-    query.push(" FROM (SELECT pages.id AS id, pages.position AS position");
-    for (at, sort) in plan.sorts.iter().enumerate() {
-        query.push(", ");
-        sql.sort_key(&mut query, &sort.key);
-        query.push(format_args!(" AS k{at}"));
-    }
-    query.push(" ");
-    sql.filtered(&mut query);
-    query.push(") q");
-    if let Some(after) = after {
-        query.push(" WHERE ");
-        sql.keyset(&mut query, after, 0);
-    }
-    query.push(" ORDER BY ");
-    for (at, sort) in plan.sorts.iter().enumerate() {
-        let direction = if sort.descending { " DESC" } else { "" };
-        query.push(format_args!("(q.k{at} IS NULL), q.k{at}{direction}, "));
-    }
-    query.push("q.position, q.id LIMIT ");
-    query.push_bind(i64::try_from(limit.saturating_add(1)).unwrap_or(i64::MAX));
+    let mut query = sql.page_query("", after, limit);
     let mut rows = query.build().fetch_all(&mut **tx).await?;
     let more = rows.len() > limit;
     rows.truncate(limit);
@@ -225,6 +202,37 @@ struct Sql<'a> {
 }
 
 impl Sql<'_> {
+    /// The ids, positions and sort keys of the page after `after`, with one row more than
+    /// `limit`; `prefix` goes first (`EXPLAIN`).
+    fn page_query(&self, prefix: &str, after: Option<&SqlKey>, limit: usize) -> SqlBuilder {
+        let mut query =
+            SqlBuilder::new(format!("{prefix}SELECT q.id AS id, q.position AS position"));
+        for at in 0..self.plan.sorts.len() {
+            query.push(format_args!(", q.k{at} AS k{at}"));
+        }
+        query.push(" FROM (SELECT pages.id AS id, pages.position AS position");
+        for (at, sort) in self.plan.sorts.iter().enumerate() {
+            query.push(", ");
+            self.sort_key(&mut query, &sort.key);
+            query.push(format_args!(" AS k{at}"));
+        }
+        query.push(" ");
+        self.filtered(&mut query);
+        query.push(") q");
+        if let Some(after) = after {
+            query.push(" WHERE ");
+            self.keyset(&mut query, after, 0);
+        }
+        query.push(" ORDER BY ");
+        for (at, sort) in self.plan.sorts.iter().enumerate() {
+            let direction = if sort.descending { " DESC" } else { "" };
+            query.push(format_args!("(q.k{at} IS NULL), q.k{at}{direction}, "));
+        }
+        query.push("q.position, q.id LIMIT ");
+        query.push_bind(i64::try_from(limit.saturating_add(1)).unwrap_or(i64::MAX));
+        query
+    }
+
     /// `FROM pages` with the first `joins` value joins and an item join `g0, g1, …` for each
     /// of `items`, and the rows of the database that pass `cond`.
     fn matching_rows(&self, query: &mut SqlBuilder, joins: usize, items: &[Id], cond: &Cond) {

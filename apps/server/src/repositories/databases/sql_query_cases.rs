@@ -1199,3 +1199,181 @@ async fn random_footers_boards_and_windows_match_the_memory_engine() {
     );
     assert!(checked > 200, "most random summaries run on SQL: {checked}");
 }
+
+/// The query plan of the first page of the scale bench's table view (`database_scale_bench.rs`)
+/// over `BENCH_ROWS` rows of its shape, and of a selective variant:
+/// `BENCH_ROWS=50000 cargo test --release -p orbit-server --lib explain_ -- --ignored --nocapture`.
+#[tokio::test]
+#[ignore = "a benchmark; run it with --release --ignored --nocapture"]
+async fn explain_the_first_page_at_scale() {
+    use std::collections::BTreeMap;
+
+    use orbit_platform::{Backend, Row};
+
+    use super::super::DatabaseRow;
+    use super::Sql;
+
+    let count: u32 = std::env::var("BENCH_ROWS")
+        .ok()
+        .and_then(|raw| raw.parse().ok())
+        .unwrap_or(50_000);
+    let (mut fixture, _) = random_fixture();
+    let options = json!({"options": (0..12)
+        .map(|n| json!({"id": format!("s{n}"), "name": format!("S{n}"), "color": "default"}))
+        .collect::<Vec<_>>()});
+    let kinds = [
+        ("number", json!({"format": "number"})),
+        ("number", json!({"format": "number"})),
+        ("select", options),
+        ("checkbox", json!({})),
+        (
+            "date",
+            json!({"date_format": "short", "time_format": "24h"}),
+        ),
+    ];
+    fixture.properties = kinds
+        .iter()
+        .zip(0..)
+        .map(|((kind, config), at)| {
+            Property::from_stored(
+                &id(200 + at).to_string(),
+                format!("P{at}"),
+                kind,
+                &config.to_string(),
+                i64::from(at),
+            )
+            .unwrap()
+        })
+        .collect();
+    let template = fixture.rows[0].clone();
+    fixture.rows = (0..count)
+        .map(|at| {
+            let n = at as usize;
+            let mut values = BTreeMap::new();
+            let mut put = |property: usize, value: Value| {
+                values.insert(fixture.properties[property].id.to_string(), value);
+            };
+            put(0, json!((n * 3) % 997));
+            put(1, json!((n * 4) % 997));
+            put(2, json!(format!("s{}", (n * 5) % 12)));
+            if n.is_multiple_of(2) {
+                put(3, json!(true));
+            }
+            put(
+                4,
+                json!({"start": format!("2026-{:02}-{:02}", n % 12 + 1, n % 28 + 1)}),
+            );
+            DatabaseRow {
+                id: Id::new_v7(),
+                title: format!("Row {at}"),
+                position: i64::from(at) * 65_536,
+                values,
+                ..template.clone()
+            }
+        })
+        .collect();
+    let database = TestDatabase::new().await.unwrap();
+    let (workspace, database_id) = seed(&database, &fixture).await;
+    let keys_ready_ms = async || {
+        let mut tx = database.transaction().await.unwrap();
+        let started = std::time::Instant::now();
+        assert!(keys_ready(&mut tx, database_id).await.unwrap());
+        let ms = started.elapsed().as_secs_f64() * 1000.0;
+        tx.rollback().await.unwrap();
+        ms
+    };
+    let before = keys_ready_ms().await;
+    sqlx::query("ANALYZE")
+        .execute(database.pool())
+        .await
+        .unwrap();
+    println!(
+        "keys_ready: {before:.1} ms before ANALYZE, {:.1} ms after",
+        keys_ready_ms().await
+    );
+    let ids: Vec<String> = fixture
+        .properties
+        .iter()
+        .map(|property| property.id.to_string())
+        .collect();
+    let views = [
+        (
+            "the bench's view: N0 >= 100, Done, D0 on or after March 1; N1 desc, S0",
+            json!({"op": "and", "children": [
+                {"property_id": ids[0], "operator": ">=", "value": 100},
+                {"property_id": ids[3], "operator": "is", "value": true},
+                {"property_id": ids[4], "operator": "on_or_after", "value": "2026-03-01"}]}),
+        ),
+        (
+            "selective: N0 = 5; N1 desc, S0",
+            json!({"op": "and", "children": [
+                {"property_id": ids[0], "operator": "=", "value": 5}]}),
+        ),
+    ];
+    for (label, filter) in views {
+        let config = ViewConfig {
+            filter: serde_json::from_value(filter).unwrap(),
+            sorts: serde_json::from_value(json!([
+                {"property_id": ids[1], "direction": "desc"},
+                {"property_id": ids[2], "direction": "asc"}]))
+            .unwrap(),
+            ..ViewConfig::default()
+        };
+        let mut tx = database.transaction().await.unwrap();
+        let needed = facts_needed(&config, &fixture.properties, &[], None);
+        let facts = facts(&mut tx, database.backend(), &needed).await.unwrap();
+        let Plan::Sql(plan) = plan(&input(&fixture, &config, &facts)) else {
+            panic!("the bench's view runs on SQL");
+        };
+        let sql = Sql {
+            backend: database.backend(),
+            workspace_id: workspace,
+            database_id,
+            plan: &plan,
+        };
+        let prefix = match database.backend() {
+            Backend::Sqlite => "EXPLAIN QUERY PLAN ",
+            Backend::Postgres => "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) ",
+        };
+        let rows = sql
+            .page_query(prefix, None, 50)
+            .build()
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+        tx.rollback().await.unwrap();
+        let lines: Vec<String> = rows
+            .iter()
+            .map(|row| match database.backend() {
+                Backend::Sqlite => row.get::<String, _>("detail"),
+                Backend::Postgres => row.get::<String, _>(0),
+            })
+            .collect();
+        let mut times = Vec::new();
+        let mut total = 0;
+        for _ in 0..5 {
+            let mut tx = database.transaction().await.unwrap();
+            let started = std::time::Instant::now();
+            let page = sql_page(
+                &mut tx,
+                database.backend(),
+                workspace,
+                database_id,
+                &plan,
+                None,
+                50,
+            )
+            .await
+            .unwrap();
+            times.push(started.elapsed().as_secs_f64() * 1000.0);
+            total = page.total;
+            tx.rollback().await.unwrap();
+        }
+        times.sort_by(f64::total_cmp);
+        println!(
+            "{count} rows, {label} (total {total}, sql_page median {:.0} ms):\n  {}",
+            times[2],
+            lines.join("\n  ")
+        );
+    }
+}
