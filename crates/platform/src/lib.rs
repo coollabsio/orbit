@@ -41,7 +41,7 @@ pub use db::{
     run_guarded_migrations, run_write_lock_monitor, testing_postgres, write_lock_sql,
 };
 #[cfg(any(test, feature = "test-support"))]
-pub use files::start_fake_s3;
+pub use files::{FakeS3Stats, start_fake_s3, start_fake_s3_with_stats};
 pub use files::{
     AuthorizedAttachment, BLOB_REFERENCE_COUNT, BlobDownload, BlobFuture, BlobMoveStatus,
     BlobObject, BlobReader, BlobStore, BlobStoreError, ContentDisposition, DownloadMetadata,

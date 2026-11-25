@@ -15,13 +15,45 @@ use super::S3Config;
 
 /// Starts the server on a free local port and returns a bucket configuration for it (access key `key`).
 pub async fn start_fake_s3() -> S3Config {
+    start_fake_s3_with_stats().await.0
+}
+
+/// What the fake saw, for tests that check how a client talked to it.
+#[derive(Clone)]
+pub struct FakeS3Stats(Store);
+
+impl FakeS3Stats {
+    /// Every UploadPartCopy so far as (destination key, first byte, last byte inclusive), in arrival order.
+    #[must_use]
+    pub fn part_copies(&self) -> Vec<(String, u64, u64)> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .part_copies
+            .clone()
+    }
+
+    /// Multipart uploads that were started and neither completed nor aborted.
+    #[must_use]
+    pub fn uploads_in_flight(&self) -> usize {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .uploads
+            .len()
+    }
+}
+
+/// [`start_fake_s3`] and a handle on the requests the server saw.
+pub async fn start_fake_s3_with_stats() -> (S3Config, FakeS3Stats) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind fake S3");
     let address = listener.local_addr().expect("fake S3 address");
-    let router = Router::new().fallback(fake_s3).with_state(Store::default());
+    let store = Store::default();
+    let router = Router::new().fallback(fake_s3).with_state(store.clone());
     tokio::spawn(async move { axum::serve(listener, router).await });
-    S3Config {
+    let config = S3Config {
         endpoint: format!("http://{address}"),
         region: "us-east-1".to_owned(),
         bucket: "orbit".to_owned(),
@@ -29,7 +61,8 @@ pub async fn start_fake_s3() -> S3Config {
         access_key_id: "key".to_owned(),
         secret_access_key: "secret".to_owned(),
         path_style: true,
-    }
+    };
+    (config, FakeS3Stats(store))
 }
 
 type Store = Arc<Mutex<Data>>;
@@ -38,6 +71,8 @@ type Store = Arc<Mutex<Data>>;
 struct Data {
     objects: BTreeMap<String, (Vec<u8>, chrono::DateTime<Utc>)>,
     uploads: BTreeMap<String, Upload>,
+    next_upload: u64,
+    part_copies: Vec<(String, u64, u64)>,
 }
 
 /// A multipart upload in progress: its target key and the parts uploaded so far, by part number (bytes, ETag).
@@ -132,7 +167,8 @@ async fn fake_s3(State(store): State<Store>, request: Request) -> Response {
     let upload_id = query_value(&query, "uploadId");
     match method {
         Method::POST if query.split('&').any(|pair| pair.starts_with("uploads")) => {
-            let id = format!("upload-{}", uploads.len() + 1);
+            data.next_upload += 1;
+            let id = format!("upload-{}", data.next_upload);
             uploads.insert(
                 id.clone(),
                 Upload {
@@ -144,7 +180,10 @@ async fn fake_s3(State(store): State<Store>, request: Request) -> Response {
                 .into_response()
         }
         Method::POST => {
-            let Some(upload) = upload_id.and_then(|id| uploads.remove(&id)) else {
+            let Some(upload_id) = upload_id else {
+                return no_such_upload();
+            };
+            let Some(upload) = uploads.get(&upload_id) else {
                 return no_such_upload();
             };
             let body = String::from_utf8_lossy(&body);
@@ -176,7 +215,10 @@ async fn fake_s3(State(store): State<Store>, request: Request) -> Response {
                     }
                 }
             }
-            objects.insert(upload.key, (assembled, Utc::now()));
+            // Like S3, a rejected part list leaves the upload open.
+            let key = upload.key.clone();
+            uploads.remove(&upload_id);
+            objects.insert(key, (assembled, Utc::now()));
             "<CompleteMultipartUploadResult/>".into_response()
         }
         Method::PUT if query.contains("partNumber=") => {
@@ -200,6 +242,10 @@ async fn fake_s3(State(store): State<Store>, request: Request) -> Response {
                     .get("x-amz-copy-source-range")
                     .and_then(|value| value.to_str().ok())
                     .and_then(parse_range);
+                if let Some((start, end)) = range {
+                    data.part_copies
+                        .push((upload.key.clone(), start as u64, end as u64));
+                }
                 let slice = objects.get(source).and_then(|(bytes, _)| match range {
                     Some((start, end)) => bytes.get(start..=end),
                     None => Some(bytes.as_slice()),

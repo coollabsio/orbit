@@ -623,7 +623,7 @@ impl S3Bucket {
         let source = format!(
             "/{}/{}",
             self.config.bucket,
-            uri_encode(&self.full_key(source_key), false)
+            uri_encode(&self.full_key(source_key), true)
         );
         let response = self
             .request(

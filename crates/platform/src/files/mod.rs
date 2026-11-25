@@ -14,7 +14,7 @@ use thiserror::Error;
 use tokio::io::AsyncRead;
 
 #[cfg(any(test, feature = "test-support"))]
-pub use fake_s3::start_fake_s3;
+pub use fake_s3::{FakeS3Stats, start_fake_s3, start_fake_s3_with_stats};
 pub use image_shrink::{SHRINK_MIN_BYTES, shrink_image};
 pub use local::LocalBlobStore;
 pub(crate) use local::TEMPORARY_DIRECTORY;

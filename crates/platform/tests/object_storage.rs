@@ -9,7 +9,7 @@ use orbit_platform::{
     AttachmentMutationCoordinator, BackupService, BlobStore, Database, DatabaseConfig, Id,
     LocalBlobStore, MigrationRunner, NewAttachmentReference, ObjectStorage, ObjectStorageState,
     S3Bucket, S3Config, TestDatabase, TieredBlobStore, UploadLimits, UploadService,
-    WorkspaceBucket, start_fake_s3,
+    WorkspaceBucket, start_fake_s3, start_fake_s3_with_stats,
 };
 use tokio::io::AsyncReadExt;
 
@@ -172,11 +172,7 @@ async fn the_mover_moves_blobs_to_s3_and_back_while_reads_keep_working() {
         ..Default::default()
     });
     assert_eq!(fixture.read(&key).await, b"first on disk");
-    assert_eq!(
-        fixture.store.status(),
-        None,
-        "not counted for the new switch yet"
-    );
+    assert_eq!(fixture.store.status(), None, "not counted for the new switch yet");
     assert_eq!(fixture.store.move_blobs().await.unwrap(), 1);
     assert!(fixture.local.blobs().await.unwrap().is_empty());
     assert!(fixture.in_bucket(&key).await);
@@ -712,21 +708,50 @@ async fn get_range_returns_requested_bytes() {
 
 #[tokio::test]
 async fn copy_large_copies_in_parts() {
-    let bucket = bucket().await;
-    // 11 MiB in 5 MiB parts: two full parts and a shorter last one.
-    let content: Vec<u8> = (0..(2 * FIVE_MIB + 1024 * 1024))
-        .map(|index| (index % 251) as u8)
-        .collect();
+    // Only the fake records which copy requests it saw.
+    let (config, stats) = start_fake_s3_with_stats().await;
+    let bucket = S3Bucket::new(config).unwrap();
+    // 12.5 MiB in 5 MiB parts: two full parts and a shorter last one.
+    let part = FIVE_MIB as u64;
+    let size = 2 * part + part / 2;
+    let content: Vec<u8> = (0..size).map(|index| (index % 251) as u8).collect();
     bucket.put_bytes("source", content.clone()).await.unwrap();
     bucket
-        .copy_large_in_parts("source", "copy", content.len() as u64, FIVE_MIB as u64)
+        .copy_large_in_parts("source", "copy", size, part)
         .await
         .unwrap();
     assert_eq!(bucket.get_bytes("copy").await.unwrap().unwrap(), content);
-    // The public entry point copies a small object as one (last) part.
+    assert_eq!(
+        stats.part_copies(),
+        vec![
+            ("copy".to_owned(), 0, part - 1),
+            ("copy".to_owned(), part, 2 * part - 1),
+            ("copy".to_owned(), 2 * part, size - 1),
+        ]
+    );
+    assert_eq!(stats.uploads_in_flight(), 0);
+    // The public entry point copies an object smaller than 1 GiB as one part.
+    bucket.copy_large("source", "copy-2", size).await.unwrap();
+    assert_eq!(bucket.get_bytes("copy-2").await.unwrap().unwrap(), content);
+    assert_eq!(stats.part_copies().len(), 4);
+    assert_eq!(stats.part_copies()[3], ("copy-2".to_owned(), 0, size - 1));
+}
+
+#[tokio::test]
+async fn copy_large_aborts_the_upload_when_a_part_fails() {
+    let (config, stats) = start_fake_s3_with_stats().await;
+    let bucket = S3Bucket::new(config).unwrap();
+    let part = FIVE_MIB as u64;
     bucket
-        .copy_large("source", "copy-2", content.len() as u64)
+        .put_bytes("source", vec![7; (2 * part) as usize])
         .await
         .unwrap();
-    assert_eq!(bucket.get_bytes("copy-2").await.unwrap().unwrap(), content);
+    // The size claims a third part that the source does not have: that part copy fails.
+    let result = bucket
+        .copy_large_in_parts("source", "copy", 3 * part, part)
+        .await;
+    assert!(result.is_err());
+    assert_eq!(stats.part_copies().len(), 3, "two parts copied, the third failed");
+    assert!(bucket.get_bytes("copy").await.unwrap().is_none());
+    assert_eq!(stats.uploads_in_flight(), 0, "the upload was aborted");
 }
