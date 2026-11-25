@@ -43,14 +43,14 @@ pub use db::{
 #[cfg(any(test, feature = "test-support"))]
 pub use files::{FakeS3Stats, start_fake_s3, start_fake_s3_with_stats};
 pub use files::{
-    AuthorizedAttachment, BLOB_REFERENCE_COUNT, BlobDownload, BlobFuture, BlobMoveStatus,
-    BlobObject, BlobReader, BlobStore, BlobStoreError, ContentDisposition, DownloadMetadata,
-    FinalizedAttachment, FinalizedBlob, INLINE_IMAGE_TYPES, LocalBlobStore, NewAttachmentReference,
-    ObjectStorage, ObjectStorageState, PreparedBlob, PreparedUpload, ReconcileResult,
-    S3_DELETE_DELAY_MILLIS, S3Bucket, S3Config, S3Error, S3Object, SHRINK_MIN_BYTES,
-    SigV4Credentials, SigV4Request, StagedUpload, StoredObject, TieredBlobStore, UploadError,
-    UploadFinalization, UploadLimitError, UploadLimits, UploadService, WORKSPACE_STORAGE_USED,
-    WorkspaceBucket, shrink_image, sigv4_authorization,
+    AdoptedObject, AuthorizedAttachment, BLOB_REFERENCE_COUNT, BlobDownload, BlobFuture,
+    BlobMoveStatus, BlobObject, BlobReader, BlobStore, BlobStoreError, ContentDisposition,
+    DownloadMetadata, FinalizedAttachment, FinalizedBlob, INLINE_IMAGE_TYPES, LocalBlobStore,
+    NewAttachmentReference, ObjectStorage, ObjectStorageState, PreparedBlob, PreparedUpload,
+    ReconcileResult, S3_DELETE_DELAY_MILLIS, S3Bucket, S3Config, S3Error, S3Object,
+    SHRINK_MIN_BYTES, SigV4Credentials, SigV4Request, StagedUpload, StoredObject, TieredBlobStore,
+    UploadError, UploadFinalization, UploadLimitError, UploadLimits, UploadService,
+    WORKSPACE_STORAGE_USED, WorkspaceBucket, shrink_image, sigv4_authorization,
 };
 pub use health::{HealthCheck, HealthCheckResult, HealthRegistry, ReadinessReport};
 pub use http::{

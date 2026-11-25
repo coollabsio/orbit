@@ -10,7 +10,7 @@ use tokio::fs;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 use super::image_shrink::{SHRINK_MIN_BYTES, shrink_image};
-use super::{BlobReader, BlobStore, BlobStoreError};
+use super::{BlobReader, BlobStore, BlobStoreError, S3Bucket};
 use crate::{
     AttachmentMutationCoordinator, AttachmentOperationGuard, Database, Id, TimestampMillis,
 };
@@ -169,6 +169,20 @@ pub struct PreparedBlob {
     claimed: ClaimedBlob,
 }
 
+/// An object staged in a bucket (a finished resumable upload), hashed for adoption as a blob of `workspace_id`.
+/// Only [`UploadService::adopt_s3_object`] makes one; [`UploadFinalization::prepare_adopted`] copies it into the
+/// blob store.
+#[derive(Clone, Debug)]
+pub struct AdoptedObject {
+    pub workspace_id: Id,
+    pub sha256: String,
+    pub size_bytes: u64,
+    /// Sniffed from the first bytes, as for an upload.
+    pub detected_media_type: String,
+    bucket: S3Bucket,
+    key: String,
+}
+
 /// A committed `attachment_blobs` row from [`UploadService::claim_blob`].
 #[derive(Debug)]
 struct ClaimedBlob {
@@ -314,6 +328,47 @@ impl UploadFinalization<'_> {
             .service
             .install_claimed_bytes(scope_id, bytes, Claim::UnmeteredBytes)
             .await?;
+        Ok(PreparedBlob { claimed })
+    }
+
+    /// [`Self::prepare_bytes`] for an object staged in a bucket: records the blob (within the workspace's storage
+    /// quota), then copies the object to the blob's key on the bucket's server, unless the bucket already has
+    /// it. The staging object stays; the caller deletes it once the reference is committed. Files never pass
+    /// through this server, and nothing is shrunk.
+    pub async fn prepare_adopted(
+        &self,
+        object: &AdoptedObject,
+    ) -> Result<PreparedBlob, UploadError> {
+        let staged = StagedUpload {
+            id: Id::new_v7(),
+            workspace_id: object.workspace_id,
+            owner_id: Id::new_v7(),
+            sha256: object.sha256.clone(),
+            size_bytes: object.size_bytes,
+            detected_media_type: object.detected_media_type.clone(),
+            display_name: String::new(),
+            temporary_path: PathBuf::new(),
+        };
+        let claimed = self
+            .service
+            .claim_blob(&staged, Claim::MeteredBytes)
+            .await?;
+        let storage_key = claimed.blob.storage_key.clone();
+        let copied = async {
+            // Copying an existing object onto itself refreshes its modified time, as an install does.
+            if !object.bucket.touch(&storage_key).await? {
+                object
+                    .bucket
+                    .copy(&object.key, &storage_key, object.size_bytes)
+                    .await?;
+            }
+            Ok::<_, super::S3Error>(())
+        }
+        .await;
+        if let Err(error) = copied {
+            self.service.unclaim(&claimed).await;
+            return Err(BlobStoreError::from(error).into());
+        }
         Ok(PreparedBlob { claimed })
     }
 
@@ -611,6 +666,108 @@ impl UploadService {
     {
         self.stage_with(workspace_id, owner_id, display_name, 0, reader, false)
             .await
+    }
+
+    /// Stages a file of the store's temporary directory as it is (a finished resumable upload): no image shrink
+    /// and no limit of [`UploadLimits`] (the caller has its own). The file is neither copied nor changed: a hard
+    /// link to it is staged, which finalizing consumes, so the file itself stays until the caller deletes it,
+    /// and a failed finalize can be run again. A missing file fails with a `NotFound` I/O error.
+    pub async fn stage_existing_file(
+        &self,
+        workspace_id: Id,
+        owner_id: Id,
+        display_name: &str,
+        path: &std::path::Path,
+    ) -> Result<StagedUpload, UploadError> {
+        let display_name = safe_display_name(display_name)?;
+        let _mutation = self.mutations.begin().await;
+        let directory = self
+            .store
+            .temporary_directory()
+            .ok_or(UploadError::InvalidState)?;
+        let temporary_path = directory.join(format!("upload-{}", Id::new_v7()));
+        fs::hard_link(path, &temporary_path)
+            .await
+            .map_err(|source| BlobStoreError::Io {
+                path: path.to_path_buf(),
+                source,
+            })?;
+        let mut temporary = TemporaryFile::new(self.store.clone(), temporary_path.clone());
+        let result = async {
+            let io = |source| BlobStoreError::Io {
+                path: temporary_path.clone(),
+                source,
+            };
+            let mut input = fs::File::open(&temporary_path).await.map_err(io)?;
+            let (sha256, size_bytes, sniffed) = digest_reader(&mut input).await.map_err(io)?;
+            let detected_media_type = detect_media_type(&sniffed).to_owned();
+            let id = Id::new_v7();
+            let now = self.database.database_now().await?.as_millis();
+            let size_i64 = i64::try_from(size_bytes).map_err(|_| UploadError::SizeOverflow)?;
+            sqlx::query(
+                "INSERT INTO pending_uploads (\
+                    id, workspace_id, user_id, temporary_path, original_name, media_type,\
+                    byte_size, sha256, state, created_at, expires_at\
+                 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'staged', $9, $10)",
+            )
+            .bind(id.to_string())
+            .bind(workspace_id.to_string())
+            .bind(owner_id.to_string())
+            .bind(temporary_path.to_string_lossy().as_ref())
+            .bind(&display_name)
+            .bind(&detected_media_type)
+            .bind(size_i64)
+            .bind(&sha256)
+            .bind(now)
+            .bind(now.saturating_add(QUARANTINE_MILLIS))
+            .execute(self.database.pool())
+            .await?;
+            Ok(StagedUpload {
+                id,
+                workspace_id,
+                owner_id,
+                sha256,
+                size_bytes,
+                detected_media_type,
+                display_name,
+                temporary_path: temporary_path.clone(),
+            })
+        }
+        .await;
+        if result.is_ok() {
+            temporary.disarm();
+        } else {
+            temporary.cleanup().await;
+        }
+        result
+    }
+
+    /// Hashes the object `key` of `bucket` (streaming it, nothing is kept) for adoption as a blob of
+    /// `workspace_id` with [`UploadFinalization::prepare_adopted`]. `None` when the object does not exist.
+    pub async fn adopt_s3_object(
+        &self,
+        workspace_id: Id,
+        bucket: &S3Bucket,
+        key: &str,
+    ) -> Result<Option<AdoptedObject>, UploadError> {
+        let Some(mut reader) = bucket.get(key).await.map_err(BlobStoreError::from)? else {
+            return Ok(None);
+        };
+        let (sha256, size_bytes, sniffed) =
+            digest_reader(&mut reader)
+                .await
+                .map_err(|source| BlobStoreError::Io {
+                    path: PathBuf::from(key),
+                    source,
+                })?;
+        Ok(Some(AdoptedObject {
+            workspace_id,
+            sha256,
+            size_bytes,
+            detected_media_type: detect_media_type(&sniffed).to_owned(),
+            bucket: bucket.clone(),
+            key: key.to_owned(),
+        }))
     }
 
     /// Stages one file of a request. A large JPEG, PNG or WebP is stored as a smaller WebP ([`shrink_image`]),
@@ -1363,6 +1520,28 @@ impl UploadService {
             deleted: false,
         })
     }
+}
+
+/// The SHA-256 (hex), the length and the first [`SNIFF_BYTES`] of everything `reader` gives.
+async fn digest_reader<R>(reader: &mut R) -> std::io::Result<(String, u64, Vec<u8>)>
+where
+    R: AsyncRead + Unpin + ?Sized,
+{
+    let mut digest = Sha256::new();
+    let mut size_bytes = 0_u64;
+    let mut sniffed = Vec::with_capacity(SNIFF_BYTES);
+    let mut buffer = vec![0_u8; 64 * 1024];
+    loop {
+        let count = reader.read(&mut buffer).await?;
+        if count == 0 {
+            break;
+        }
+        size_bytes = size_bytes.saturating_add(count as u64);
+        let sniff_count = count.min(SNIFF_BYTES.saturating_sub(sniffed.len()));
+        sniffed.extend_from_slice(&buffer[..sniff_count]);
+        digest.update(&buffer[..count]);
+    }
+    Ok((format!("{:x}", digest.finalize()), size_bytes, sniffed))
 }
 
 fn safe_display_name(value: &str) -> Result<String, UploadError> {

@@ -5,7 +5,11 @@ use axum::http::{HeaderMap, Request, StatusCode, header};
 use base64::Engine;
 use drive_fixture::{Fixture, TestUser};
 use orbit_domain::WorkspaceRole;
-use orbit_platform::{Id, ObjectStorageState, S3Bucket, TimestampMillis, start_fake_s3_with_stats};
+use orbit_platform::{
+    Id, NewAttachmentReference, ObjectStorageState, S3Bucket, TimestampMillis,
+    WORKSPACE_STORAGE_USED, start_fake_s3_with_stats,
+};
+use orbit_server::drive::finalize::finalize_upload;
 use orbit_server::drive::uploads::DriveUploads;
 use serde_json::Value;
 use tower::ServiceExt;
@@ -1043,4 +1047,398 @@ async fn head_while_completion_runs_is_423() {
     assert_eq!(healed.status, StatusCode::OK);
     assert!(healed.header("orbit-item-id").is_some());
     assert!(item_of(&fixture, id).await.is_some());
+}
+
+// Finalize (`drive.finalize`)
+
+/// Uploads `bytes` as `name` in one PATCH and returns the upload and its item.
+async fn upload_file(
+    fixture: &Fixture,
+    user: &TestUser,
+    drive: Id,
+    name: &str,
+    bytes: &[u8],
+) -> (Id, Id) {
+    let size = bytes.len() as u64;
+    let (path, id) = location(&create(fixture, user, drive, None, name, size).await);
+    let reply = patch(fixture, user, &path, 0, bytes.to_vec()).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
+    let item = reply
+        .header("orbit-item-id")
+        .expect("item")
+        .parse()
+        .unwrap();
+    (id, item)
+}
+
+async fn finalize(fixture: &Fixture, id: Id) {
+    finalize_upload(&drive_uploads(fixture), id).await.unwrap();
+}
+
+/// `(status, blob_id, media_type, byte_size)` of an item.
+async fn item_state(fixture: &Fixture, item: Id) -> (String, Option<String>, Option<String>, i64) {
+    sqlx::query_as("SELECT status, blob_id, media_type, byte_size FROM drive_items WHERE id = $1")
+        .bind(item.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+async fn blob_key(fixture: &Fixture, blob_id: &str) -> String {
+    sqlx::query_scalar("SELECT storage_key FROM attachment_blobs WHERE id = $1")
+        .bind(blob_id)
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+/// The stored bytes of a blob, read through the blob store.
+async fn blob_bytes(fixture: &Fixture, blob_id: &str) -> Vec<u8> {
+    let key = blob_key(fixture, blob_id).await;
+    fixture.uploads.read_blob(&key).await.unwrap()
+}
+
+async fn blob_count(fixture: &Fixture) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM attachment_blobs")
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+async fn storage_used(fixture: &Fixture) -> i64 {
+    sqlx::query_scalar(sqlx::AssertSqlSafe(WORKSPACE_STORAGE_USED))
+        .bind(&fixture.workspace_id)
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+/// Files left in the blob store's temporary directory.
+fn temporary_files(fixture: &Fixture) -> usize {
+    std::fs::read_dir(fixture.store.root().join("temporary")).map_or(0, Iterator::count)
+}
+
+/// A noisy PNG wider than the 2560 px limit: over 512 KiB, and smaller once shrunk.
+fn large_png(seed: u32) -> Vec<u8> {
+    use image::ImageEncoder;
+    let mut state = seed;
+    let pixels: Vec<u8> = (0..3000 * 600 * 3)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 24) as u8
+        })
+        .collect();
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(&pixels, 3000, 600, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    png
+}
+
+const PNG_START: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+#[tokio::test]
+async fn finalize_marks_item_ready_with_sniffed_type() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    // The client declares application/pdf (see `create`); the bytes are a PNG.
+    let mut png = PNG_START.to_vec();
+    png.extend_from_slice(b"rest of the image");
+    let (id, item) = upload_file(&fixture, &owner, drive, "picture.pdf", &png).await;
+    let staging = fixture.uploads.temporary_path_for(id).unwrap();
+    assert!(staging.exists());
+
+    finalize(&fixture, id).await;
+    let (status, blob, media, size) = item_state(&fixture, item).await;
+    assert_eq!(status, "ready");
+    assert_eq!(media.as_deref(), Some("image/png"));
+    assert_eq!(size, png.len() as i64);
+    assert_eq!(blob_bytes(&fixture, &blob.unwrap()).await, png);
+    // The staging, its hard link and the upload row are gone.
+    assert!(!staging.exists());
+    assert_eq!(temporary_files(&fixture), 0);
+    assert_eq!(uploads_count(&fixture).await, 0);
+    let pending: Vec<String> = sqlx::query_scalar("SELECT state FROM pending_uploads")
+        .fetch_all(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(pending, vec!["complete".to_owned()]);
+
+    // Bytes the sniffer does not know keep the declared type.
+    let (id, item) = upload_file(&fixture, &owner, drive, "notes.pdf", b"just some words").await;
+    finalize(&fixture, id).await;
+    let (status, _, media, _) = item_state(&fixture, item).await;
+    assert_eq!(status, "ready");
+    assert_eq!(media.as_deref(), Some("application/pdf"));
+}
+
+#[tokio::test]
+async fn identical_bytes_reuse_existing_blob() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let workspace: Id = fixture.workspace_id.parse().unwrap();
+    let project = fixture.project_id().await;
+    let status_id: String = sqlx::query_scalar(
+        "SELECT id FROM task_statuses WHERE project_id = $1 ORDER BY position, id LIMIT 1",
+    )
+    .bind(&project)
+    .fetch_one(fixture.db().pool())
+    .await
+    .unwrap();
+    let (created, body) = fixture
+        .request(
+            "POST",
+            &format!("/api/v1/workspaces/{}/tasks", fixture.workspace_id),
+            &owner,
+            Some(serde_json::json!({ "project_id": project, "status_id": status_id, "title": "Numbers" })),
+        )
+        .await;
+    assert_eq!(created, StatusCode::CREATED, "{body}");
+    let task: String = sqlx::query_scalar("SELECT id FROM tasks WHERE workspace_id = $1")
+        .bind(&fixture.workspace_id)
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    let bytes = b"quarterly numbers, the same in a task and in Drive".repeat(20);
+    let staged = fixture
+        .uploads
+        .stage(
+            workspace,
+            owner.id.parse().unwrap(),
+            "numbers.csv",
+            &bytes[..],
+        )
+        .await
+        .unwrap();
+    let attachment = fixture
+        .uploads
+        .finalize(
+            &staged,
+            NewAttachmentReference::new(task.parse().unwrap(), None),
+        )
+        .await
+        .unwrap();
+    let used = storage_used(&fixture).await;
+    let blobs = blob_count(&fixture).await;
+
+    let (id, item) = upload_file(&fixture, &owner, drive, "numbers.csv", &bytes).await;
+    // Full now: only bytes the workspace stores already still fit.
+    set_instance(&fixture, "workspace_storage_quota_bytes", used).await;
+    finalize(&fixture, id).await;
+    let (status, blob, _, _) = item_state(&fixture, item).await;
+    assert_eq!(status, "ready");
+    assert_eq!(blob, Some(attachment.id.to_string()));
+    assert_eq!(storage_used(&fixture).await, used);
+    assert_eq!(blob_count(&fixture).await, blobs);
+    assert_eq!(uploads_count(&fixture).await, 0);
+}
+
+#[tokio::test]
+async fn large_png_is_not_shrunk() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let png = large_png(7);
+    // A task attachment of these bytes would be stored smaller.
+    assert!(orbit_platform::shrink_image(&png).is_some());
+
+    let (id, item) = upload_file(&fixture, &owner, drive, "big.png", &png).await;
+    finalize(&fixture, id).await;
+    let (status, blob, media, size) = item_state(&fixture, item).await;
+    assert_eq!(status, "ready");
+    assert_eq!(media.as_deref(), Some("image/png"));
+    assert_eq!(size, png.len() as i64);
+    assert!(
+        blob_bytes(&fixture, &blob.unwrap()).await == png,
+        "the stored bytes differ from the upload"
+    );
+}
+
+#[tokio::test]
+async fn quota_exceeded_at_finalize_marks_failed() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    set_instance(&fixture, "workspace_storage_quota_bytes", 1000).await;
+    // Both fit when they are created: uploads in progress do not count.
+    let (first, first_item) = upload_file(&fixture, &owner, drive, "a.bin", &[1; 600]).await;
+    let (second, second_item) = upload_file(&fixture, &owner, drive, "b.bin", &[2; 600]).await;
+    let staging = fixture.uploads.temporary_path_for(second).unwrap();
+
+    finalize(&fixture, first).await;
+    assert_eq!(item_state(&fixture, first_item).await.0, "ready");
+    finalize(&fixture, second).await;
+    let (status, blob, _, _) = item_state(&fixture, second_item).await;
+    assert_eq!(status, "failed");
+    assert_eq!(blob, None);
+    assert_eq!(blob_count(&fixture).await, 1);
+    assert_eq!(storage_used(&fixture).await, 600);
+    assert!(!staging.exists());
+    assert_eq!(temporary_files(&fixture), 0);
+    assert_eq!(uploads_count(&fixture).await, 0);
+    let recorded: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events WHERE action = 'drive.file_upload_failed' AND resource_id = $1",
+    )
+    .bind(second_item.to_string())
+    .fetch_one(fixture.db().pool())
+    .await
+    .unwrap();
+    assert_eq!(recorded, 1);
+}
+
+#[tokio::test]
+async fn missing_staging_marks_failed() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (id, item) = upload_file(&fixture, &owner, drive, "gone.bin", b"bytes that go").await;
+    // Reconcile removed the staging file of an upload that waited too long.
+    std::fs::remove_file(fixture.uploads.temporary_path_for(id).unwrap()).unwrap();
+
+    finalize(&fixture, id).await;
+    let (status, blob, _, _) = item_state(&fixture, item).await;
+    assert_eq!(status, "failed");
+    assert_eq!(blob, None);
+    assert_eq!(uploads_count(&fixture).await, 0);
+    // Once more is a no-op.
+    finalize(&fixture, id).await;
+    assert_eq!(item_state(&fixture, item).await.0, "failed");
+}
+
+#[tokio::test]
+async fn finalize_is_idempotent() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (id, item) = upload_file(&fixture, &owner, drive, "a.txt", b"first file").await;
+    finalize(&fixture, id).await;
+    let ready = item_state(&fixture, item).await;
+    assert_eq!(ready.0, "ready");
+    finalize(&fixture, id).await;
+    assert_eq!(item_state(&fixture, item).await, ready);
+    assert_eq!(blob_count(&fixture).await, 1);
+
+    // A run that committed but stopped before its cleanup: the next run only cleans up.
+    let (crashed, crashed_item) =
+        upload_file(&fixture, &owner, drive, "b.txt", b"second file").await;
+    sqlx::query("UPDATE drive_items SET status = 'ready', blob_id = $1 WHERE id = $2")
+        .bind(ready.1.as_deref())
+        .bind(crashed_item.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let staging = fixture.uploads.temporary_path_for(crashed).unwrap();
+    assert!(staging.exists());
+    finalize(&fixture, crashed).await;
+    assert!(!staging.exists());
+    assert_eq!(uploads_count(&fixture).await, 0);
+    assert_eq!(item_state(&fixture, crashed_item).await.1, ready.1);
+    assert_eq!(blob_count(&fixture).await, 1);
+
+    // Such a row that nothing runs again goes with the expiry job, with its staging.
+    let (left, left_item) = upload_file(&fixture, &owner, drive, "c.txt", b"third file").await;
+    sqlx::query("UPDATE drive_items SET status = 'failed' WHERE id = $1")
+        .bind(left_item.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE drive_uploads SET expires_at = 0 WHERE id = $1")
+        .bind(left.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let staging = fixture.uploads.temporary_path_for(left).unwrap();
+    assert_eq!(
+        drive_uploads(&fixture)
+            .expire(TimestampMillis::now())
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(!staging.exists());
+    assert_eq!(uploads_count(&fixture).await, 0);
+}
+
+#[tokio::test]
+async fn trashed_item_still_gets_its_file() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (id, item) = upload_file(&fixture, &owner, drive, "kept.txt", b"restore me later").await;
+    set_trashed(&fixture, item, true).await;
+    finalize(&fixture, id).await;
+    let (status, blob, _, _) = item_state(&fixture, item).await;
+    assert_eq!(status, "ready");
+    assert_eq!(
+        blob_bytes(&fixture, &blob.unwrap()).await,
+        b"restore me later"
+    );
+}
+
+#[tokio::test]
+async fn s3_finalize_copies_staging_into_blob() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (config, stats) = start_fake_s3_with_stats().await;
+    let bucket = S3Bucket::new(config).unwrap();
+    fixture.storage.configure(ObjectStorageState {
+        bucket: Some(bucket.clone()),
+        attachments: true,
+        ..ObjectStorageState::default()
+    });
+    let mut bytes = PNG_START.to_vec();
+    bytes.extend_from_slice(&[9; 4096]);
+
+    let (id, item) = upload_file(&fixture, &owner, drive, "photo.png", &bytes).await;
+    let staging: String = sqlx::query_scalar("SELECT staging_key FROM drive_uploads WHERE id = $1")
+        .bind(id.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert!(bucket.get_bytes(&staging).await.unwrap().is_some());
+    let parts = stats.part_uploads().len();
+    finalize(&fixture, id).await;
+    let (status, blob, media, _) = item_state(&fixture, item).await;
+    assert_eq!(status, "ready");
+    assert_eq!(media.as_deref(), Some("image/png"));
+    let blob = blob.unwrap();
+    let key = blob_key(&fixture, &blob).await;
+    // Copied on the bucket's server: no bytes were uploaded again.
+    assert_eq!(stats.object_copies(), vec![(staging.clone(), key.clone())]);
+    assert_eq!(stats.part_uploads().len(), parts);
+    assert_eq!(bucket.get_bytes(&key).await.unwrap(), Some(bytes.clone()));
+    assert_eq!(bucket.get_bytes(&staging).await.unwrap(), None);
+    assert_eq!(blob_bytes(&fixture, &blob).await, bytes);
+    assert_eq!(uploads_count(&fixture).await, 0);
+
+    // The same bytes again: the blob is reused, nothing is copied, the staging object goes.
+    let (again, again_item) = upload_file(&fixture, &owner, drive, "copy.png", &bytes).await;
+    let again_staging: String =
+        sqlx::query_scalar("SELECT staging_key FROM drive_uploads WHERE id = $1")
+            .bind(again.to_string())
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+    finalize(&fixture, again).await;
+    let (status, again_blob, _, _) = item_state(&fixture, again_item).await;
+    assert_eq!(status, "ready");
+    assert_eq!(again_blob, Some(blob));
+    assert_eq!(stats.object_copies().len(), 1);
+    assert_eq!(bucket.get_bytes(&again_staging).await.unwrap(), None);
+
+    // A staging object that is gone fails the item.
+    let (gone, gone_item) = upload_file(&fixture, &owner, drive, "gone.png", b"lost bytes").await;
+    let gone_staging: String =
+        sqlx::query_scalar("SELECT staging_key FROM drive_uploads WHERE id = $1")
+            .bind(gone.to_string())
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+    bucket.delete(&gone_staging).await.unwrap();
+    finalize(&fixture, gone).await;
+    assert_eq!(item_state(&fixture, gone_item).await.0, "failed");
+    assert_eq!(uploads_count(&fixture).await, 0);
 }

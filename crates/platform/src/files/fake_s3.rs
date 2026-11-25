@@ -43,6 +43,16 @@ impl FakeS3Stats {
             .clone()
     }
 
+    /// Every CopyObject from another key so far as (source key, destination key), in arrival order.
+    #[must_use]
+    pub fn object_copies(&self) -> Vec<(String, String)> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .object_copies
+            .clone()
+    }
+
     /// Multipart uploads that were completed.
     #[must_use]
     pub fn completed_uploads(&self) -> usize {
@@ -94,6 +104,7 @@ struct Data {
     part_copies: Vec<(String, u64, u64)>,
     part_uploads: Vec<(String, u32, usize)>,
     completed_uploads: usize,
+    object_copies: Vec<(String, String)>,
 }
 
 /// A multipart upload in progress: its target key and the parts uploaded so far, by part number (bytes, ETag).
@@ -343,13 +354,27 @@ async fn fake_s3(State(store): State<Store>, request: Request) -> Response {
             )
             .into_response()
         }
-        Method::PUT if headers.contains_key("x-amz-copy-source") => match objects.get_mut(&key) {
-            Some(object) => {
-                object.1 = Utc::now();
-                "<CopyObjectResult/>".into_response()
+        Method::PUT if headers.contains_key("x-amz-copy-source") => {
+            let source = headers
+                .get("x-amz-copy-source")
+                .and_then(|value| value.to_str().ok())
+                .map(percent_decode)
+                .unwrap_or_default();
+            let source = source
+                .trim_start_matches('/')
+                .split_once('/')
+                .map_or(String::new(), |(_, key)| key.to_owned());
+            let Some((bytes, _)) = objects.get(&source) else {
+                return no_such_key();
+            };
+            // A copy onto itself only refreshes the modified time.
+            let bytes = bytes.clone();
+            if source != key {
+                data.object_copies.push((source, key.clone()));
             }
-            None => no_such_key(),
-        },
+            objects.insert(key, (bytes, Utc::now()));
+            "<CopyObjectResult/>".into_response()
+        }
         Method::PUT => {
             objects.insert(key, (body.to_vec(), Utc::now()));
             StatusCode::OK.into_response()

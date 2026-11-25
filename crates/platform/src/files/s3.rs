@@ -32,6 +32,8 @@ const SMALL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const QUICK_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// The size assumed for a download without a Content-Length: the largest single PUT S3 accepts.
 const UNKNOWN_OBJECT_BYTES: u64 = 5 * 1024 * 1024 * 1024;
+/// The largest object that one copy request takes.
+const SINGLE_COPY_BYTES: u64 = 5 * 1024 * 1024 * 1024;
 /// The size of one part of [`S3Bucket::copy_large`].
 const COPY_PART_BYTES: u64 = 1024 * 1024 * 1024;
 /// Reading an error body of a file transfer.
@@ -768,6 +770,28 @@ impl S3Bucket {
             return Ok(());
         }
         expect_success(response).await.map(drop)
+    }
+
+    /// Copies the object `source_key` of `size` bytes to `dest_key` inside the bucket, on the server: one copy
+    /// request up to 5 GiB, a multipart copy ([`Self::copy_large`]) above.
+    pub async fn copy(&self, source_key: &str, dest_key: &str, size: u64) -> Result<(), S3Error> {
+        if size > SINGLE_COPY_BYTES {
+            return self.copy_large(source_key, dest_key, size).await;
+        }
+        let source = format!(
+            "/{}/{}",
+            self.config.bucket,
+            uri_encode(&self.full_key(source_key), true)
+        );
+        let response = self
+            .request(Method::PUT, dest_key, &[], &[("x-amz-copy-source", source)])
+            .header(CONTENT_LENGTH, 0)
+            .timeout(transfer_timeout(size))
+            .send()
+            .await?;
+        let body = read_text(expect_success(response).await?, SMALL_BODY_BYTES).await?;
+        // S3 can report a failed copy with 200 and an <Error> body.
+        error_in_ok_body(&body)
     }
 
     /// Copies an object of `size` bytes inside the bucket as a multipart copy in 1 GiB parts (a single

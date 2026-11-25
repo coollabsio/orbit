@@ -1301,6 +1301,7 @@ async fn initialize_production_services(
     let store = JobStore::new(database.clone());
     let scheduler = Scheduler::new(store.clone());
     let failure = CancellationToken::new();
+    let finalize_uploads = drive_uploads.clone();
     let retention_repository = Arc::clone(&workspaces);
     let retention_database = database.clone();
     let retention_exports = workspace_exports.clone();
@@ -1561,9 +1562,11 @@ async fn initialize_production_services(
                 },
             )
         })
-        // Task 13 replaces this with the handler that moves a finished upload into the blob store.
         .and_then(|worker| {
-            worker.with_handler(crate::drive::uploads::finalize_kind(), |_| async { Ok(()) })
+            worker.with_handler(crate::drive::uploads::finalize_kind(), move |context| {
+                let uploads = finalize_uploads.clone();
+                async move { crate::drive::finalize::run_job(&uploads, &context).await }
+            })
         })
         .and_then(|worker| match billing {
             Some(billing) => crate::billing::register_jobs(worker, billing),

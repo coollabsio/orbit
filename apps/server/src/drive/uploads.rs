@@ -59,8 +59,8 @@ pub(crate) const S3_MIN_PART: u64 = 5 * 1024 * 1024;
 const S3_MAX_PARTS: usize = 10_000;
 /// Rows that one expiry transaction deletes.
 const EXPIRE_BATCH: i64 = 200;
-const UPLOAD_COLUMNS: &str = "id, workspace_id, drive_id, parent_id, name, declared_media_type, size, \
-     upload_offset, storage, staging_key, s3_upload_id, parts, item_id, expires_at";
+pub(super) const UPLOAD_COLUMNS: &str = "id, workspace_id, user_id, drive_id, parent_id, name, \
+     declared_media_type, size, upload_offset, storage, staging_key, s3_upload_id, parts, item_id, expires_at";
 /// A header that names the drive item of a finished upload.
 const ITEM_HEADER: &str = "orbit-item-id";
 
@@ -72,7 +72,7 @@ pub fn finalize_kind() -> JobKind {
 
 /// Where the bytes of an upload are staged until they are finalized.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Storage {
+pub(super) enum Storage {
     /// A file in the blob store's temporary directory (one server).
     Local,
     /// A multipart upload in the installation's bucket.
@@ -110,24 +110,26 @@ struct Part {
 }
 
 #[derive(Clone, Debug)]
-struct UploadRow {
-    id: Id,
-    workspace_id: Id,
-    drive_id: Id,
+pub(super) struct UploadRow {
+    pub(super) id: Id,
+    pub(super) workspace_id: Id,
+    /// The uploader.
+    pub(super) user_id: Id,
+    pub(super) drive_id: Id,
     parent_id: Option<Id>,
-    name: String,
-    declared_media_type: Option<String>,
-    size: u64,
+    pub(super) name: String,
+    pub(super) declared_media_type: Option<String>,
+    pub(super) size: u64,
     upload_offset: u64,
-    storage: Storage,
-    staging_key: String,
+    pub(super) storage: Storage,
+    pub(super) staging_key: String,
     s3_upload_id: Option<String>,
     parts: Vec<Part>,
-    item_id: Option<Id>,
+    pub(super) item_id: Option<Id>,
     expires_at: i64,
 }
 
-fn upload_from_row(row: &sqlx::any::AnyRow) -> Result<UploadRow, sqlx::Error> {
+pub(super) fn upload_from_row(row: &sqlx::any::AnyRow) -> Result<UploadRow, sqlx::Error> {
     let id = |value: String| super::items::parse_id(value);
     let count =
         |value: i64| u64::try_from(value).map_err(|error| sqlx::Error::Decode(Box::new(error)));
@@ -135,6 +137,7 @@ fn upload_from_row(row: &sqlx::any::AnyRow) -> Result<UploadRow, sqlx::Error> {
     Ok(UploadRow {
         id: id(row.get("id"))?,
         workspace_id: id(row.get("workspace_id"))?,
+        user_id: id(row.get("user_id"))?,
         drive_id: id(row.get("drive_id"))?,
         parent_id: row
             .get::<Option<String>, _>("parent_id")
@@ -235,8 +238,8 @@ impl Drop for TempFile {
 /// The `drive_uploads` repository: create, write, complete, end and expire uploads.
 #[derive(Clone)]
 pub struct DriveUploads {
-    database: Database,
-    uploads: UploadService,
+    pub(super) database: Database,
+    pub(super) uploads: UploadService,
     storage: ObjectStorage,
 }
 
@@ -267,7 +270,7 @@ impl DriveUploads {
     }
 
     /// The bucket of an S3 upload, while it is still configured.
-    fn bucket(&self, storage: Storage, workspace_id: Id) -> Option<S3Bucket> {
+    pub(super) fn bucket(&self, storage: Storage, workspace_id: Id) -> Option<S3Bucket> {
         let state = self.storage.current();
         match storage {
             Storage::Local => None,
@@ -1089,7 +1092,7 @@ impl DriveUploads {
     }
 
     /// Removes the staged bytes: the local staging file, or the S3 multipart upload and staging object.
-    async fn discard(&self, staged: &StagedBytes) -> Result<(), TusError> {
+    pub(super) async fn discard(&self, staged: &StagedBytes) -> Result<(), TusError> {
         match staged.storage {
             Storage::Local => {
                 let path = self
@@ -1122,16 +1125,27 @@ impl DriveUploads {
     }
 
     /// Removes the uploads that expired unfinished (`expires_at` passed, no item), in batches: the staging
-    /// first, then the rows. Safe to run again: a row whose staging could not be removed stays for the next run.
-    /// Returns how many uploads went.
+    /// first, then the rows. Also removes the expired rows of finished uploads whose item is no longer
+    /// `processing`, which the finalize job left when its cleanup failed. Safe to run again: a row whose staging
+    /// could not be removed stays for the next run. Returns how many uploads went.
     pub async fn expire(&self, now: TimestampMillis) -> Result<u64, sqlx::Error> {
         let now = now.as_millis();
+        Ok(self.expire_pass(now, false).await? + self.expire_pass(now, true).await?)
+    }
+
+    async fn expire_pass(&self, now: i64, finished: bool) -> Result<u64, sqlx::Error> {
+        let which = if finished {
+            "item_id IS NOT NULL AND EXISTS (SELECT 1 FROM drive_items i \
+             WHERE i.id = drive_uploads.item_id AND i.status <> 'processing')"
+        } else {
+            "item_id IS NULL AND (lease_until IS NULL OR lease_until < $1)"
+        };
         let mut removed = 0;
         let mut after = String::new();
         loop {
             let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-                "SELECT {UPLOAD_COLUMNS} FROM drive_uploads WHERE expires_at <= $1 AND item_id IS NULL \
-                 AND (lease_until IS NULL OR lease_until < $1) AND id > $2 ORDER BY id LIMIT $3"
+                "SELECT {UPLOAD_COLUMNS} FROM drive_uploads WHERE expires_at <= $1 AND {which} \
+                 AND id > $2 ORDER BY id LIMIT $3"
             )))
             .bind(now)
             .bind(&after)
@@ -1156,15 +1170,19 @@ impl DriveUploads {
             if !gone.is_empty() {
                 // The rows can belong to several workspaces.
                 let mut tx = self.database.immediate_transaction().await?;
-                // A row that is leased or no longer expired stays (defence in depth: an expired row cannot be
-                // leased, and a late offset commit cannot revive it).
-                let mut sql = orbit_platform::SqlBuilder::new(
-                    "DELETE FROM drive_uploads WHERE item_id IS NULL AND expires_at <= ",
-                );
-                sql.push_bind(now);
-                sql.push(" AND (lease_until IS NULL OR lease_until < ");
-                sql.push_bind(now);
-                sql.push(") AND id IN (");
+                let mut sql = orbit_platform::SqlBuilder::new("DELETE FROM drive_uploads WHERE ");
+                if finished {
+                    sql.push("item_id IS NOT NULL");
+                } else {
+                    // A row that is leased or no longer expired stays (defence in depth: an expired row cannot be
+                    // leased, and a late offset commit cannot revive it).
+                    sql.push("item_id IS NULL AND expires_at <= ");
+                    sql.push_bind(now);
+                    sql.push(" AND (lease_until IS NULL OR lease_until < ");
+                    sql.push_bind(now);
+                    sql.push(")");
+                }
+                sql.push(" AND id IN (");
                 {
                     let mut list = sql.separated(", ");
                     for id in &gone {
@@ -1184,7 +1202,7 @@ impl DriveUploads {
 }
 
 /// What [`DriveUploads::discard`] needs of an upload.
-struct StagedBytes {
+pub(super) struct StagedBytes {
     id: Id,
     workspace_id: Id,
     storage: Storage,
@@ -1193,7 +1211,7 @@ struct StagedBytes {
 }
 
 impl StagedBytes {
-    fn of(upload: &UploadRow) -> Self {
+    pub(super) fn of(upload: &UploadRow) -> Self {
         Self {
             id: upload.id,
             workspace_id: upload.workspace_id,

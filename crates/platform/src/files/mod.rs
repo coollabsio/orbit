@@ -26,10 +26,11 @@ pub use tiered::{
     WorkspaceBucket,
 };
 pub use upload::{
-    AuthorizedAttachment, BLOB_REFERENCE_COUNT, BlobDownload, ContentDisposition, DownloadMetadata,
-    FinalizedAttachment, FinalizedBlob, INLINE_IMAGE_TYPES, NewAttachmentReference, PreparedBlob,
-    PreparedUpload, ReconcileResult, StagedUpload, UploadError, UploadFinalization,
-    UploadLimitError, UploadLimits, UploadService, WORKSPACE_STORAGE_USED,
+    AdoptedObject, AuthorizedAttachment, BLOB_REFERENCE_COUNT, BlobDownload, ContentDisposition,
+    DownloadMetadata, FinalizedAttachment, FinalizedBlob, INLINE_IMAGE_TYPES,
+    NewAttachmentReference, PreparedBlob, PreparedUpload, ReconcileResult, StagedUpload,
+    UploadError, UploadFinalization, UploadLimitError, UploadLimits, UploadService,
+    WORKSPACE_STORAGE_USED,
 };
 
 pub type BlobFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, BlobStoreError>> + Send + 'a>>;
