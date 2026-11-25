@@ -49,8 +49,6 @@ impl DriveRole {
     }
 
     /// Upload, create, rename, move, trash and restore.
-    // Used by the item routes of a later step.
-    #[allow(dead_code)]
     #[must_use]
     pub(crate) fn can_edit(self) -> bool {
         self >= Self::Editor
@@ -163,12 +161,13 @@ async fn drive_role(
     Ok(role)
 }
 
-/// The item and its ancestors, from the item (depth 0) up to the drive root.
-const ITEM_CHAIN_CTE: &str = "WITH RECURSIVE chain(id, parent_id, depth) AS ( \
+/// The item and its ancestors, from the item (depth 0) up to the drive root. The depth cap is defence in
+/// depth: a `parent_id` cycle (which a move refuses) must not hang a query.
+pub(crate) const ITEM_CHAIN_CTE: &str = "WITH RECURSIVE chain(id, parent_id, depth) AS ( \
      SELECT id, parent_id, 0 FROM drive_items WHERE id = $1 \
      UNION ALL \
      SELECT parent.id, parent.parent_id, chain.depth + 1 FROM drive_items AS parent \
-     JOIN chain ON parent.id = chain.parent_id)";
+     JOIN chain ON parent.id = chain.parent_id WHERE chain.depth < 1000)";
 
 async fn item_drive(
     conn: &mut AnyConnection,

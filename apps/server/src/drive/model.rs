@@ -59,8 +59,6 @@ pub struct DriveMemberRecord {
 }
 
 /// A folder or a file of a drive.
-// Returned by the item routes of a later step.
-#[allow(dead_code)]
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[schema(as = DriveItem)]
 pub struct DriveItemRecord {

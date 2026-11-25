@@ -1,4 +1,4 @@
-//! The Drive API under `/api/v1/workspaces/{workspace_id}/drive`: drives and their members.
+//! The Drive API under `/api/v1/workspaces/{workspace_id}/drive`: drives, their members and their items.
 
 use std::sync::Arc;
 
@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::drives::{CreateDrive, DriveError, DriveRepository, MemberRole, UpdateDrive};
-use super::model::{DriveMemberRecord, DriveRecord};
+use super::items::{ItemPage, ItemRepository, ItemView, ListQuery, SortKey};
+use super::model::{DriveItemRecord, DriveMemberRecord, DriveRecord};
 use crate::attachment_routes::storage_quota_exceeded;
 use crate::auth_routes::CookieMode;
 use crate::repositories::identity::IdentityRepository;
@@ -26,6 +27,7 @@ use crate::task_routes::{
 pub struct DriveState {
     identity: Arc<IdentityRepository>,
     drives: Arc<DriveRepository>,
+    items: Arc<ItemRepository>,
     cookie_mode: CookieMode,
 }
 
@@ -34,6 +36,7 @@ impl DriveState {
     pub fn new(identity: Arc<IdentityRepository>, cookie_mode: CookieMode) -> Self {
         Self {
             drives: Arc::new(DriveRepository::new(identity.database().clone())),
+            items: Arc::new(ItemRepository::new(identity.database().clone())),
             identity,
             cookie_mode,
         }
@@ -61,6 +64,34 @@ pub fn drive_router(state: DriveState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/members/{user_id}",
             put(set_member).delete(remove_member),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/items",
+            get(list_items),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/folders",
+            axum::routing::post(create_folder),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/items/move",
+            axum::routing::post(move_items),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}",
+            get(get_item).patch(rename_item),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/copy",
+            axum::routing::post(copy_item),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/star",
+            put(star_item).delete(unstar_item),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/view",
+            axum::routing::post(view_item),
         )
         .with_state(state)
 }
@@ -321,6 +352,279 @@ async fn remove_member(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ItemsQuery {
+    parent_id: Option<Id>,
+    cursor: Option<String>,
+    sort: Option<SortKey>,
+    desc: Option<bool>,
+    limit: Option<usize>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct ItemList {
+    items: Vec<DriveItemRecord>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct CreateFolderBody {
+    #[schema(value_type = String)]
+    drive_id: Id,
+    /// `null`: the drive root.
+    #[schema(value_type = Option<String>)]
+    parent_id: Option<Id>,
+    /// 1 to 255 characters, no `/`. A name that is taken gets a ` (1)` suffix.
+    name: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct RenameBody {
+    expected_version: u64,
+    /// 1 to 255 characters, no `/`. A name that a sibling holds is a 409 `name_taken`.
+    name: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct MoveBody {
+    /// 1 to 200 items.
+    #[schema(value_type = Vec<String>)]
+    item_ids: Vec<Id>,
+    #[schema(value_type = String)]
+    drive_id: Id,
+    /// `null`: the drive root.
+    #[schema(value_type = Option<String>)]
+    parent_id: Option<Id>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct CopyBody {
+    #[schema(value_type = String)]
+    drive_id: Id,
+    /// `null`: the drive root.
+    #[schema(value_type = Option<String>)]
+    parent_id: Option<Id>,
+}
+
+#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/items", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), responses((status = 200, body = ItemPage)))]
+async fn list_items(
+    State(state): State<DriveState>,
+    Path((workspace, drive)): Path<(String, String)>,
+    ApiQuery(query): ApiQuery<ItemsQuery>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<ItemPage>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}/items");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let drive_id = parse_id(&drive, &instance, request_id.as_ref())?;
+    let defaults = ListQuery::default();
+    state
+        .items
+        .children(
+            workspace_id,
+            &actor,
+            drive_id,
+            query.parent_id,
+            ListQuery {
+                cursor: query.cursor,
+                limit: query.limit.unwrap_or(defaults.limit),
+                sort: query.sort.unwrap_or(defaults.sort),
+                desc: query.desc.unwrap_or(false),
+            },
+        )
+        .await
+        .map(Json)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 200, body = ItemView)))]
+async fn get_item(
+    State(state): State<DriveState>,
+    Path((workspace, item)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<ItemView>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let item_id = parse_id(&item, &instance, request_id.as_ref())?;
+    state
+        .items
+        .get(workspace_id, &actor, item_id)
+        .await
+        .map(Json)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/folders", params(("workspace_id" = String, Path)), request_body = CreateFolderBody, responses((status = 201, body = DriveItemRecord)))]
+async fn create_folder(
+    State(state): State<DriveState>,
+    Path(workspace): Path<String>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<CreateFolderBody>,
+) -> Result<Response, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/folders");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    state
+        .items
+        .create_folder(
+            workspace_id,
+            &actor,
+            body.drive_id,
+            body.parent_id,
+            body.name,
+            request_id_value(request_id.as_ref()),
+        )
+        .await
+        .map(|item| (StatusCode::CREATED, Json(item)).into_response())
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(patch, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}", params(("workspace_id" = String, Path), ("item_id" = String, Path)), request_body = RenameBody, responses((status = 200, body = DriveItemRecord)))]
+async fn rename_item(
+    State(state): State<DriveState>,
+    Path((workspace, item)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<RenameBody>,
+) -> Result<Json<DriveItemRecord>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let item_id = parse_id(&item, &instance, request_id.as_ref())?;
+    state
+        .items
+        .rename(
+            workspace_id,
+            &actor,
+            item_id,
+            body.expected_version,
+            body.name,
+            request_id_value(request_id.as_ref()),
+        )
+        .await
+        .map(Json)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/items/move", params(("workspace_id" = String, Path)), request_body = MoveBody, responses((status = 200, body = ItemList)))]
+async fn move_items(
+    State(state): State<DriveState>,
+    Path(workspace): Path<String>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<MoveBody>,
+) -> Result<Json<ItemList>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/move");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    state
+        .items
+        .move_items(
+            workspace_id,
+            &actor,
+            body.item_ids,
+            body.drive_id,
+            body.parent_id,
+            request_id_value(request_id.as_ref()),
+        )
+        .await
+        .map(|items| Json(ItemList { items }))
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/copy", params(("workspace_id" = String, Path), ("item_id" = String, Path)), request_body = CopyBody, responses((status = 201, body = DriveItemRecord)))]
+async fn copy_item(
+    State(state): State<DriveState>,
+    Path((workspace, item)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<CopyBody>,
+) -> Result<Response, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/copy");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let item_id = parse_id(&item, &instance, request_id.as_ref())?;
+    state
+        .items
+        .copy(
+            workspace_id,
+            &actor,
+            item_id,
+            body.drive_id,
+            body.parent_id,
+            request_id_value(request_id.as_ref()),
+        )
+        .await
+        .map(|item| (StatusCode::CREATED, Json(item)).into_response())
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(put, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/star", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 204)))]
+async fn star_item(
+    state: State<DriveState>,
+    path: Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<StatusCode, ApiError> {
+    star(state, path, headers, request_id, true).await
+}
+
+#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/star", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 204)))]
+async fn unstar_item(
+    state: State<DriveState>,
+    path: Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<StatusCode, ApiError> {
+    star(state, path, headers, request_id, false).await
+}
+
+async fn star(
+    State(state): State<DriveState>,
+    Path((workspace, item)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    on: bool,
+) -> Result<StatusCode, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/star");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let item_id = parse_id(&item, &instance, request_id.as_ref())?;
+    state
+        .items
+        .star(workspace_id, &actor, item_id, on)
+        .await
+        .map(|()| StatusCode::NO_CONTENT)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/view", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 204)))]
+async fn view_item(
+    State(state): State<DriveState>,
+    Path((workspace, item)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<StatusCode, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/view");
+    let (workspace_id, actor) =
+        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let item_id = parse_id(&item, &instance, request_id.as_ref())?;
+    state
+        .items
+        .record_view(workspace_id, &actor, item_id)
+        .await
+        .map(|()| StatusCode::NO_CONTENT)
+        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
 /// The workspace id of the path and the non-guest member who sends the request.
 async fn scope(
     state: &DriveState,
@@ -391,6 +695,14 @@ pub(crate) fn drive_problem(
         DriveError::VersionConflict { current } => {
             ApiError::version_conflict(*current, instance, request_id)
         }
+        DriveError::Unprocessable(code) => ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            code,
+            "Drive request cannot be done",
+            "The request cannot be done with the current state of the drive.",
+            instance,
+            request_id,
+        ),
         DriveError::Validation(field) => validation(field, &instance, request_id),
         DriveError::QuotaExceeded => storage_quota_exceeded(&instance, request_id),
         DriveError::TooLarge => ApiError::new(

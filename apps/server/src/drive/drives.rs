@@ -32,6 +32,9 @@ pub(crate) enum DriveError {
     Conflict(&'static str),
     #[error("stale version")]
     VersionConflict { current: Box<Value> },
+    /// The request is well formed but cannot be done; the text is the problem code.
+    #[error("unprocessable: {0}")]
+    Unprocessable(&'static str),
     /// The named field is invalid.
     #[error("invalid {0}")]
     Validation(&'static str),

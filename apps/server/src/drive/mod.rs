@@ -5,6 +5,7 @@
 pub(crate) mod access;
 pub(crate) mod drives;
 pub(crate) mod events;
+pub(crate) mod items;
 pub(crate) mod model;
 pub mod routes;
 
