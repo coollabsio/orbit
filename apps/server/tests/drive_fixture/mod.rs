@@ -143,6 +143,105 @@ impl Fixture {
         }
     }
 
+    /// Inserts a personal drive of `owner` and returns its id.
+    pub async fn personal_drive(&self, owner: &TestUser) -> Id {
+        self.insert_drive("personal", Some(&owner.id), None, None)
+            .await
+    }
+
+    /// Inserts a shared drive named `name`, linked to `project_id` when given.
+    pub async fn shared_drive(&self, name: &str, project_id: Option<&str>) -> Id {
+        self.insert_drive("shared", None, Some(name), project_id)
+            .await
+    }
+
+    async fn insert_drive(
+        &self,
+        kind: &str,
+        owner: Option<&str>,
+        name: Option<&str>,
+        project_id: Option<&str>,
+    ) -> Id {
+        let id = Id::new_v7();
+        let now = TimestampMillis::now().as_millis();
+        sqlx::query(
+            "INSERT INTO drives (id, workspace_id, kind, owner_user_id, name, project_id, created_by, created_at, \
+             updated_at, version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, 0)",
+        )
+        .bind(id.to_string())
+        .bind(&self.workspace_id)
+        .bind(kind)
+        .bind(owner)
+        .bind(name)
+        .bind(project_id)
+        .bind(&self.owner.id)
+        .bind(now)
+        .execute(self.database.pool())
+        .await
+        .unwrap();
+        id
+    }
+
+    pub async fn drive_member(&self, drive: Id, user: &TestUser, role: &str) {
+        sqlx::query(
+            "INSERT INTO drive_members (drive_id, user_id, role, added_by, created_at) VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(drive.to_string())
+        .bind(&user.id)
+        .bind(role)
+        .bind(&self.owner.id)
+        .bind(TimestampMillis::now().as_millis())
+        .execute(self.database.pool())
+        .await
+        .unwrap();
+    }
+
+    /// Inserts a folder (`file` when `folder` is false) and returns its id.
+    pub async fn item(&self, drive: Id, parent: Option<Id>, name: &str, folder: bool) -> Id {
+        let id = Id::new_v7();
+        let now = TimestampMillis::now().as_millis();
+        sqlx::query(
+            "INSERT INTO drive_items (id, workspace_id, drive_id, parent_id, kind, name, name_key, created_by, \
+             updated_by, created_at, updated_at, version) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $9, 0)",
+        )
+        .bind(id.to_string())
+        .bind(&self.workspace_id)
+        .bind(drive.to_string())
+        .bind(parent.map(|parent| parent.to_string()))
+        .bind(if folder { "folder" } else { "file" })
+        .bind(name)
+        .bind(name.to_lowercase())
+        .bind(&self.owner.id)
+        .bind(now)
+        .execute(self.database.pool())
+        .await
+        .unwrap();
+        id
+    }
+
+    pub async fn share(&self, item: Id, user: &TestUser, role: &str) {
+        sqlx::query(
+            "INSERT INTO drive_shares (item_id, user_id, role, shared_by, created_at) VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(item.to_string())
+        .bind(&user.id)
+        .bind(role)
+        .bind(&self.owner.id)
+        .bind(TimestampMillis::now().as_millis())
+        .execute(self.database.pool())
+        .await
+        .unwrap();
+    }
+
+    /// The id of the workspace's first project.
+    pub async fn project_id(&self) -> String {
+        sqlx::query_scalar("SELECT id FROM projects WHERE workspace_id = $1 ORDER BY id LIMIT 1")
+            .bind(&self.workspace_id)
+            .fetch_one(self.database.pool())
+            .await
+            .unwrap()
+    }
+
     /// Sends a request as `user`. An empty response body comes back as `Value::Null`.
     pub async fn request(
         &self,

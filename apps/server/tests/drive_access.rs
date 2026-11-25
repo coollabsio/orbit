@@ -1,7 +1,10 @@
 mod drive_fixture;
 
 use drive_fixture::Fixture;
+use drive_fixture::TestUser;
+use orbit_domain::WorkspaceRole;
 use orbit_platform::{Id, TimestampMillis};
+use orbit_server::drive::testing as access;
 
 async fn count(fixture: &Fixture, table: &str) -> i64 {
     let sql = match table {
@@ -64,4 +67,291 @@ async fn migration_creates_drive_tables() {
     .await
     .unwrap();
     assert_eq!(count(&fixture, "drives").await, 1);
+}
+
+fn id(user: &TestUser) -> Id {
+    user.id.parse().unwrap()
+}
+
+fn ws(fixture: &Fixture) -> Id {
+    fixture.workspace_id.parse().unwrap()
+}
+
+async fn item_role(fixture: &Fixture, user: &TestUser, item: Id) -> Option<&'static str> {
+    let mut conn = fixture.db().pool().acquire().await.unwrap();
+    access::role_on_item(&mut conn, ws(fixture), id(user), item)
+        .await
+        .unwrap()
+}
+
+async fn drive_role(fixture: &Fixture, user: &TestUser, drive: Id) -> Option<&'static str> {
+    let mut conn = fixture.db().pool().acquire().await.unwrap();
+    access::role_on_drive(&mut conn, ws(fixture), id(user), drive)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn owner_has_owner_role_on_personal_drive() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let item = fixture.item(drive, None, "a.txt", false).await;
+    assert_eq!(
+        drive_role(&fixture, &fixture.owner, drive).await,
+        Some("owner")
+    );
+    assert_eq!(
+        item_role(&fixture, &fixture.owner, item).await,
+        Some("owner")
+    );
+}
+
+#[tokio::test]
+async fn other_member_has_none_on_personal_drive() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let item = fixture.item(drive, None, "a.txt", false).await;
+    let member = fixture.member("Maya", WorkspaceRole::Member).await;
+    let admin = fixture.member("Adam", WorkspaceRole::Admin).await;
+    for user in [&member, &admin] {
+        assert_eq!(drive_role(&fixture, user, drive).await, None);
+        assert_eq!(item_role(&fixture, user, item).await, None);
+    }
+}
+
+#[tokio::test]
+async fn shared_drive_member_role_applies_to_all_items() {
+    let fixture = Fixture::new().await;
+    let member = fixture.member("Maya", WorkspaceRole::Member).await;
+    let admin = fixture.member("Adam", WorkspaceRole::Admin).await;
+    let drive = fixture.shared_drive("Marketing", None).await;
+    fixture.drive_member(drive, &member, "viewer").await;
+    let folder = fixture.item(drive, None, "A", true).await;
+    let file = fixture.item(drive, Some(folder), "c.txt", false).await;
+    assert_eq!(drive_role(&fixture, &member, drive).await, Some("viewer"));
+    assert_eq!(item_role(&fixture, &member, file).await, Some("viewer"));
+    // A workspace admin gets no automatic role on a shared drive that is not linked to a project.
+    assert_eq!(item_role(&fixture, &admin, file).await, None);
+}
+
+#[tokio::test]
+async fn share_on_folder_covers_descendants() {
+    let fixture = Fixture::new().await;
+    let member = fixture.member("Maya", WorkspaceRole::Member).await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let a = fixture.item(drive, None, "A", true).await;
+    let b = fixture.item(drive, Some(a), "B", true).await;
+    let c = fixture.item(drive, Some(b), "c.txt", false).await;
+    let sibling = fixture.item(drive, None, "S", true).await;
+    let sibling_file = fixture.item(drive, Some(sibling), "s.txt", false).await;
+    fixture.share(a, &member, "editor").await;
+    assert_eq!(item_role(&fixture, &member, a).await, Some("editor"));
+    assert_eq!(item_role(&fixture, &member, c).await, Some("editor"));
+    assert_eq!(item_role(&fixture, &member, sibling).await, None);
+    assert_eq!(item_role(&fixture, &member, sibling_file).await, None);
+    // The share gives no role on the drive itself.
+    assert_eq!(drive_role(&fixture, &member, drive).await, None);
+
+    let mut conn = fixture.db().pool().acquire().await.unwrap();
+    let root = access::share_root(&mut conn, ws(&fixture), id(&member), c)
+        .await
+        .unwrap();
+    assert_eq!(root, Some(a));
+    // The drive owner has a drive role, so there is no share root.
+    let root = access::share_root(&mut conn, ws(&fixture), id(&fixture.owner), c)
+        .await
+        .unwrap();
+    assert_eq!(root, None);
+}
+
+#[tokio::test]
+async fn share_root_is_the_highest_shared_ancestor() {
+    let fixture = Fixture::new().await;
+    let member = fixture.member("Maya", WorkspaceRole::Member).await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let a = fixture.item(drive, None, "A", true).await;
+    let b = fixture.item(drive, Some(a), "B", true).await;
+    let c = fixture.item(drive, Some(b), "c.txt", false).await;
+    fixture.share(b, &member, "viewer").await;
+    fixture.share(a, &member, "viewer").await;
+    let mut conn = fixture.db().pool().acquire().await.unwrap();
+    let root = access::share_root(&mut conn, ws(&fixture), id(&member), c)
+        .await
+        .unwrap();
+    assert_eq!(root, Some(a));
+}
+
+#[tokio::test]
+async fn highest_role_wins() {
+    let fixture = Fixture::new().await;
+    let member = fixture.member("Maya", WorkspaceRole::Member).await;
+    let drive = fixture.shared_drive("Marketing", None).await;
+    fixture.drive_member(drive, &member, "viewer").await;
+    let folder = fixture.item(drive, None, "A", true).await;
+    let file = fixture.item(drive, Some(folder), "c.txt", false).await;
+    let other = fixture.item(drive, None, "o.txt", false).await;
+    fixture.share(folder, &member, "editor").await;
+    assert_eq!(item_role(&fixture, &member, file).await, Some("editor"));
+    assert_eq!(item_role(&fixture, &member, other).await, Some("viewer"));
+    // A lower share does not lower the drive role.
+    let low = fixture.member("Lou", WorkspaceRole::Member).await;
+    fixture.drive_member(drive, &low, "manager").await;
+    fixture.share(file, &low, "viewer").await;
+    assert_eq!(item_role(&fixture, &low, file).await, Some("manager"));
+}
+
+#[tokio::test]
+async fn project_linked_drive_follows_project_access() {
+    let fixture = Fixture::new().await;
+    let member = fixture.member("Maya", WorkspaceRole::Member).await;
+    let admin = fixture.member("Adam", WorkspaceRole::Admin).await;
+    let project = fixture.project_id().await;
+    let drive = fixture.shared_drive("Orbit", Some(&project)).await;
+    let file = fixture.item(drive, None, "a.txt", false).await;
+    assert_eq!(item_role(&fixture, &member, file).await, Some("editor"));
+    assert_eq!(item_role(&fixture, &admin, file).await, Some("manager"));
+
+    sqlx::query("UPDATE projects SET private = 1 WHERE id = $1")
+        .bind(&project)
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(item_role(&fixture, &member, file).await, None);
+    assert_eq!(item_role(&fixture, &admin, file).await, Some("manager"));
+
+    // An explicit membership still applies and can raise a role.
+    fixture.drive_member(drive, &member, "viewer").await;
+    assert_eq!(item_role(&fixture, &member, file).await, Some("viewer"));
+    sqlx::query("UPDATE projects SET private = 0 WHERE id = $1")
+        .bind(&project)
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(item_role(&fixture, &member, file).await, Some("editor"));
+}
+
+#[tokio::test]
+async fn guest_has_no_role_even_with_share_row() {
+    let fixture = Fixture::new().await;
+    let guest = fixture.member("Gus", WorkspaceRole::Guest).await;
+    let drive = fixture.shared_drive("Marketing", None).await;
+    fixture.drive_member(drive, &guest, "manager").await;
+    let file = fixture.item(drive, None, "a.txt", false).await;
+    fixture.share(file, &guest, "editor").await;
+    assert_eq!(drive_role(&fixture, &guest, drive).await, None);
+    assert_eq!(item_role(&fixture, &guest, file).await, None);
+    let mut conn = fixture.db().pool().acquire().await.unwrap();
+    assert!(
+        access::visible_item_ids(&mut conn, id(&guest))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let audience = access::audience(&mut conn, ws(&fixture), file)
+        .await
+        .unwrap();
+    assert!(!audience.contains(&id(&guest)));
+}
+
+#[tokio::test]
+async fn deleted_drive_gives_no_role() {
+    let fixture = Fixture::new().await;
+    let member = fixture.member("Maya", WorkspaceRole::Member).await;
+    let drive = fixture.shared_drive("Old", None).await;
+    fixture.drive_member(drive, &member, "manager").await;
+    let file = fixture.item(drive, None, "a.txt", false).await;
+    sqlx::query("UPDATE drives SET deleted_at = 1 WHERE id = $1")
+        .bind(drive.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(item_role(&fixture, &member, file).await, None);
+    let mut conn = fixture.db().pool().acquire().await.unwrap();
+    assert!(
+        access::visible_item_ids(&mut conn, id(&member))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn visible_items_cte_matches_role_on_item() {
+    let fixture = Fixture::new().await;
+    let maya = fixture.member("Maya", WorkspaceRole::Member).await;
+    let adam = fixture.member("Adam", WorkspaceRole::Admin).await;
+    let gus = fixture.member("Gus", WorkspaceRole::Guest).await;
+    let owner = fixture.owner.clone();
+    let project = fixture.project_id().await;
+
+    let personal = fixture.personal_drive(&owner).await;
+    let folder = fixture.item(personal, None, "A", true).await;
+    let shared_file = fixture.item(personal, Some(folder), "c.txt", false).await;
+    let hidden = fixture.item(personal, None, "h.txt", false).await;
+    let team = fixture.shared_drive("Team", None).await;
+    fixture.drive_member(team, &maya, "viewer").await;
+    let team_file = fixture.item(team, None, "t.txt", false).await;
+    let linked = fixture.shared_drive("Orbit", Some(&project)).await;
+    let linked_file = fixture.item(linked, None, "l.txt", false).await;
+    fixture.share(folder, &maya, "viewer").await;
+    fixture.share(folder, &gus, "viewer").await;
+    fixture.share(hidden, &adam, "viewer").await;
+
+    let items = [folder, shared_file, hidden, team_file, linked_file];
+    let mut conn = fixture.db().pool().acquire().await.unwrap();
+    let mut some = 0;
+    for user in [&owner, &maya, &adam, &gus] {
+        let visible = access::visible_item_ids(&mut conn, id(user)).await.unwrap();
+        for item in items {
+            let role = access::role_on_item(&mut conn, ws(&fixture), id(user), item)
+                .await
+                .unwrap();
+            assert_eq!(
+                role.is_some(),
+                visible.contains(&item),
+                "{} {item}",
+                user.id
+            );
+            some += usize::from(role.is_some());
+        }
+    }
+    assert!(some >= 10, "the sample must exercise both outcomes");
+
+    let audience = access::audience(&mut conn, ws(&fixture), shared_file)
+        .await
+        .unwrap();
+    let mut expected = vec![id(&owner), id(&maya)];
+    expected.sort_by_key(ToString::to_string);
+    let mut audience = audience;
+    audience.sort_by_key(ToString::to_string);
+    assert_eq!(audience, expected);
+}
+
+#[tokio::test]
+async fn sibling_names_unique_at_root() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let first = fixture.item(drive, None, "Report.txt", false).await;
+    let now = TimestampMillis::now().as_millis();
+    let insert = |name: &'static str| {
+        let sql = "INSERT INTO drive_items (id, workspace_id, drive_id, kind, name, name_key, created_by, \
+                   updated_by, created_at, updated_at, version) VALUES ($1, $2, $3, 'file', $4, $5, $6, $6, $7, $7, 0)";
+        sqlx::query(sql)
+            .bind(Id::new_v7().to_string())
+            .bind(fixture.workspace_id.clone())
+            .bind(drive.to_string())
+            .bind(name)
+            .bind(name.to_lowercase())
+            .bind(fixture.owner.id.clone())
+            .bind(now)
+    };
+    let pool = fixture.db().pool();
+    assert!(insert("report.TXT").execute(pool).await.is_err());
+    sqlx::query("UPDATE drive_items SET trashed_at = $1 WHERE id = $2")
+        .bind(now)
+        .bind(first.to_string())
+        .execute(pool)
+        .await
+        .unwrap();
+    insert("report.TXT").execute(pool).await.unwrap();
 }

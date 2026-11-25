@@ -1,0 +1,332 @@
+//! Who may do what in a drive. All Drive access checks live here: one Rust function for "role of a user on an
+//! item" and one SQL fragment for "the items a user sees", the same pattern as `project_access`.
+//!
+//! A user's role on an item is the highest of: the owner of a personal drive (`Owner`); an explicit
+//! `drive_members` role; for a drive linked to a project, `Editor` for whoever sees the project (`Manager` for
+//! workspace owners and admins who see it); and a `drive_shares` role on the item or an ancestor folder.
+//! Guests have no role. Workspace owners and admins get no role on other drives. A drive in the trash
+//! (`deleted_at` set) gives nobody a role.
+
+use orbit_domain::{Actor, WorkspaceRole};
+use orbit_platform::{Flag, Id};
+use serde::{Serialize, Serializer};
+use sqlx::AnyConnection;
+
+use crate::repositories::project_access::user_sees_project_sql;
+
+/// A role on a drive or an item, lowest first.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub(crate) enum DriveRole {
+    Viewer,
+    Commenter,
+    Editor,
+    Manager,
+    Owner,
+}
+
+impl DriveRole {
+    #[must_use]
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Viewer => "viewer",
+            Self::Commenter => "commenter",
+            Self::Editor => "editor",
+            Self::Manager => "manager",
+            Self::Owner => "owner",
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "viewer" => Some(Self::Viewer),
+            "commenter" => Some(Self::Commenter),
+            "editor" => Some(Self::Editor),
+            "manager" => Some(Self::Manager),
+            "owner" => Some(Self::Owner),
+            _ => None,
+        }
+    }
+
+    /// Upload, create, rename, move, trash and restore.
+    #[must_use]
+    pub(crate) fn can_edit(self) -> bool {
+        self >= Self::Editor
+    }
+
+    /// Delete forever, empty the trash, drive settings and members.
+    #[must_use]
+    pub(crate) fn can_manage(self) -> bool {
+        self >= Self::Manager
+    }
+
+    /// Share an item.
+    #[must_use]
+    pub(crate) fn can_share(self) -> bool {
+        self >= Self::Editor
+    }
+}
+
+impl Serialize for DriveRole {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+/// A drive row as far as access needs it.
+struct DriveAccess {
+    kind: String,
+    owner_user_id: Option<String>,
+    project_id: Option<String>,
+}
+
+async fn drive_access(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    drive_id: Id,
+) -> Result<Option<DriveAccess>, sqlx::Error> {
+    let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT kind, owner_user_id, project_id FROM drives \
+         WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL",
+    )
+    .bind(drive_id.to_string())
+    .bind(workspace_id.to_string())
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(row.map(|(kind, owner_user_id, project_id)| DriveAccess {
+        kind,
+        owner_user_id,
+        project_id,
+    }))
+}
+
+/// The actor's role on the drive itself (not counting item shares), or `None`.
+pub(crate) async fn role_on_drive(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    actor: &Actor,
+    drive_id: Id,
+) -> Result<Option<DriveRole>, sqlx::Error> {
+    if actor.is_guest() {
+        return Ok(None);
+    }
+    match drive_access(conn, workspace_id, drive_id).await? {
+        Some(drive) => drive_role(conn, actor, drive_id, &drive).await,
+        None => Ok(None),
+    }
+}
+
+async fn drive_role(
+    conn: &mut AnyConnection,
+    actor: &Actor,
+    drive_id: Id,
+    drive: &DriveAccess,
+) -> Result<Option<DriveRole>, sqlx::Error> {
+    let user_id = actor.user_id.to_string();
+    if drive.kind == "personal" {
+        return Ok(
+            (drive.owner_user_id.as_deref() == Some(user_id.as_str())).then_some(DriveRole::Owner)
+        );
+    }
+    let mut role: Option<DriveRole> = None;
+    let member: Option<String> =
+        sqlx::query_scalar("SELECT role FROM drive_members WHERE drive_id = $1 AND user_id = $2")
+            .bind(drive_id.to_string())
+            .bind(&user_id)
+            .fetch_optional(&mut *conn)
+            .await?;
+    if let Some(member) = member.as_deref().and_then(DriveRole::parse) {
+        role = Some(member);
+    }
+    if let Some(project_id) = &drive.project_id {
+        let Flag(sees) = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT EXISTS (SELECT 1 FROM users WHERE users.id = $1 AND {})",
+            user_sees_project_sql("$2", "users.id")
+        )))
+        .bind(&user_id)
+        .bind(project_id)
+        .fetch_one(&mut *conn)
+        .await?;
+        if sees {
+            let linked = if matches!(actor.role, WorkspaceRole::Owner | WorkspaceRole::Admin) {
+                DriveRole::Manager
+            } else {
+                DriveRole::Editor
+            };
+            role = role.max(Some(linked));
+        }
+    }
+    Ok(role)
+}
+
+/// The item and its ancestors, from the item (depth 0) up to the drive root.
+const ITEM_CHAIN_CTE: &str = "WITH RECURSIVE chain(id, parent_id, depth) AS ( \
+     SELECT id, parent_id, 0 FROM drive_items WHERE id = $1 \
+     UNION ALL \
+     SELECT parent.id, parent.parent_id, chain.depth + 1 FROM drive_items AS parent \
+     JOIN chain ON parent.id = chain.parent_id)";
+
+async fn item_drive(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    item_id: Id,
+) -> Result<Option<Id>, sqlx::Error> {
+    let drive: Option<String> =
+        sqlx::query_scalar("SELECT drive_id FROM drive_items WHERE id = $1 AND workspace_id = $2")
+            .bind(item_id.to_string())
+            .bind(workspace_id.to_string())
+            .fetch_optional(&mut *conn)
+            .await?;
+    Ok(drive.and_then(|drive| drive.parse().ok()))
+}
+
+/// The actor's role on the item: the highest of the drive role and every share on the item or an ancestor.
+pub(crate) async fn role_on_item(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    actor: &Actor,
+    item_id: Id,
+) -> Result<Option<DriveRole>, sqlx::Error> {
+    if actor.is_guest() {
+        return Ok(None);
+    }
+    let Some(drive_id) = item_drive(conn, workspace_id, item_id).await? else {
+        return Ok(None);
+    };
+    let Some(drive) = drive_access(conn, workspace_id, drive_id).await? else {
+        return Ok(None);
+    };
+    let mut role = drive_role(conn, actor, drive_id, &drive).await?;
+    let shares: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "{ITEM_CHAIN_CTE} SELECT drive_shares.role FROM drive_shares \
+         JOIN chain ON chain.id = drive_shares.item_id WHERE drive_shares.user_id = $2"
+    )))
+    .bind(item_id.to_string())
+    .bind(actor.user_id.to_string())
+    .fetch_all(&mut *conn)
+    .await?;
+    for share in shares.iter().filter_map(|share| DriveRole::parse(share)) {
+        role = role.max(Some(share));
+    }
+    Ok(role)
+}
+
+/// For a user who reaches the item only through shares (no role on its drive): the highest ancestor, or the
+/// item itself, that is shared with them. Their path starts there, and they may not move it. `None` when they
+/// have a role on the drive, or no share on the item or an ancestor.
+pub(crate) async fn share_root(
+    conn: &mut AnyConnection,
+    actor: &Actor,
+    item_id: Id,
+) -> Result<Option<Id>, sqlx::Error> {
+    if actor.is_guest() {
+        return Ok(None);
+    }
+    let found: Option<(String, String)> =
+        sqlx::query_as("SELECT workspace_id, drive_id FROM drive_items WHERE id = $1")
+            .bind(item_id.to_string())
+            .fetch_optional(&mut *conn)
+            .await?;
+    let Some((workspace_id, drive_id)) = found else {
+        return Ok(None);
+    };
+    let (Ok(workspace_id), Ok(drive_id)) = (workspace_id.parse::<Id>(), drive_id.parse::<Id>())
+    else {
+        return Ok(None);
+    };
+    if role_on_drive(conn, workspace_id, actor, drive_id)
+        .await?
+        .is_some()
+    {
+        return Ok(None);
+    }
+    let root: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "{ITEM_CHAIN_CTE} SELECT chain.id FROM chain \
+         JOIN drive_shares ON drive_shares.item_id = chain.id AND drive_shares.user_id = $2 \
+         JOIN drives ON drives.id = $3 AND drives.deleted_at IS NULL \
+         ORDER BY chain.depth DESC LIMIT 1"
+    )))
+    .bind(item_id.to_string())
+    .bind(actor.user_id.to_string())
+    .bind(drive_id.to_string())
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(root.and_then(|root| root.parse().ok()))
+}
+
+/// SQL: a `WITH RECURSIVE` clause that defines `visible(item_id, role)`: every item the user sees, with a role
+/// they have on it. An item can appear in several rows (one per source of access); take the highest role.
+/// `user_id_bind` is the SQL for the user's id, usually a placeholder such as `$1`; the caller binds it. Append
+/// a `SELECT` that reads `visible`. Guests, users outside the drive's workspace and drives in the trash see
+/// nothing. A folder's items come in through the drive roles or the share rows, as in `role_on_item`.
+#[must_use]
+pub(crate) fn visible_items_cte(user_id_bind: &str) -> String {
+    let u = user_id_bind;
+    let linked = user_sees_project_sql("visible_drive.project_id", u);
+    // The user is a non-guest member of the drive's workspace.
+    let member = format!(
+        "EXISTS (SELECT 1 FROM memberships AS visible_member \
+         WHERE visible_member.workspace_id = visible_drive.workspace_id \
+         AND visible_member.user_id = {u} AND visible_member.role <> 'guest')"
+    );
+    format!(
+        "WITH RECURSIVE visible_shared(item_id, role) AS ( \
+         SELECT drive_shares.item_id, drive_shares.role FROM drive_shares \
+         JOIN drive_items AS visible_root ON visible_root.id = drive_shares.item_id \
+         JOIN drives AS visible_drive ON visible_drive.id = visible_root.drive_id \
+         WHERE drive_shares.user_id = {u} AND visible_drive.deleted_at IS NULL AND {member} \
+         UNION \
+         SELECT child.id, visible_shared.role FROM drive_items AS child \
+         JOIN visible_shared ON child.parent_id = visible_shared.item_id), \
+         visible(item_id, role) AS ( \
+         SELECT drive_items.id, 'owner' FROM drive_items \
+         JOIN drives AS visible_drive ON visible_drive.id = drive_items.drive_id \
+         WHERE visible_drive.kind = 'personal' AND visible_drive.owner_user_id = {u} \
+         AND visible_drive.deleted_at IS NULL AND {member} \
+         UNION ALL \
+         SELECT drive_items.id, drive_members.role FROM drive_items \
+         JOIN drives AS visible_drive ON visible_drive.id = drive_items.drive_id \
+         JOIN drive_members ON drive_members.drive_id = visible_drive.id AND drive_members.user_id = {u} \
+         WHERE visible_drive.deleted_at IS NULL AND {member} \
+         UNION ALL \
+         SELECT drive_items.id, (CASE WHEN EXISTS (SELECT 1 FROM memberships AS visible_admin \
+         WHERE visible_admin.workspace_id = visible_drive.workspace_id AND visible_admin.user_id = {u} \
+         AND visible_admin.role IN ('owner', 'admin')) THEN 'manager' ELSE 'editor' END) \
+         FROM drive_items \
+         JOIN drives AS visible_drive ON visible_drive.id = drive_items.drive_id \
+         WHERE visible_drive.project_id IS NOT NULL AND visible_drive.deleted_at IS NULL \
+         AND {member} AND {linked} \
+         UNION ALL \
+         SELECT item_id, role FROM visible_shared) "
+    )
+}
+
+/// Every non-guest member of the workspace who has any role on the item.
+pub(crate) async fn audience(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    item_id: Id,
+) -> Result<Vec<Id>, sqlx::Error> {
+    let Some(drive_id) = item_drive(conn, workspace_id, item_id).await? else {
+        return Ok(Vec::new());
+    };
+    let linked = user_sees_project_sql("drive_audience.project_id", "memberships.user_id");
+    let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "{ITEM_CHAIN_CTE} SELECT DISTINCT memberships.user_id FROM memberships \
+         JOIN drives AS drive_audience ON drive_audience.id = $2 \
+         WHERE memberships.workspace_id = $3 AND memberships.role <> 'guest' \
+         AND drive_audience.workspace_id = $3 AND drive_audience.deleted_at IS NULL AND ( \
+         (drive_audience.kind = 'personal' AND drive_audience.owner_user_id = memberships.user_id) \
+         OR EXISTS (SELECT 1 FROM drive_members WHERE drive_members.drive_id = drive_audience.id \
+         AND drive_members.user_id = memberships.user_id) \
+         OR EXISTS (SELECT 1 FROM drive_shares JOIN chain ON chain.id = drive_shares.item_id \
+         WHERE drive_shares.user_id = memberships.user_id) \
+         OR (drive_audience.project_id IS NOT NULL AND {linked}))"
+    )))
+    .bind(item_id.to_string())
+    .bind(drive_id.to_string())
+    .bind(workspace_id.to_string())
+    .fetch_all(&mut *conn)
+    .await?;
+    Ok(rows.iter().filter_map(|id| id.parse().ok()).collect())
+}

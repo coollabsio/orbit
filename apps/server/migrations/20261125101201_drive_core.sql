@@ -227,6 +227,7 @@ CREATE INDEX notifications_page_mentions ON notifications (page_id, recipient_us
 
 CREATE INDEX notifications_unpushed ON notifications (id) WHERE pushed_at IS NULL;
 CREATE INDEX notifications_chat_report ON notifications (chat_report_id);
+CREATE INDEX notifications_drive_item ON notifications (drive_item_id);
 
 CREATE TRIGGER notifications_validate_scope_insert
 BEFORE INSERT ON notifications
