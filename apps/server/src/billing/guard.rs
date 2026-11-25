@@ -49,6 +49,7 @@ const ALLOWED_WRITES: &[(Method, &str)] = &[
     (Method::DELETE, "api-tokens/*"),
     // Reads sent as POST, and the reader's own read markers and list preferences.
     (Method::POST, "tasks/query"),
+    (Method::POST, "databases/*/query"),
     (Method::POST, "notifications/read-all"),
     (Method::POST, "notifications/*/read"),
     (Method::POST, "chat/read-all"),
@@ -393,6 +394,7 @@ mod tests {
             (Method::DELETE, ""),
             (Method::DELETE, "/members/m1"),
             (Method::POST, "/tasks/query"),
+            (Method::POST, "/databases/d1/query"),
             (Method::POST, "/notifications/n1/read"),
             (Method::POST, "/chat/conversations/c1/read"),
             (Method::PUT, "/view-preferences/tasks"),

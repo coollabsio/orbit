@@ -1446,6 +1446,7 @@ fn database_detail(error: DatabaseError) -> String {
             format!("Invalid database input {field}. {}", invalid_detail(&field))
         }
         DatabaseError::ViewNotFound => "Database view is not available".to_owned(),
+        DatabaseError::InvalidCursor => "Invalid pagination cursor. Send the previous page's next_cursor with the same filter, sorts, view_id and tz.".to_owned(),
         DatabaseError::TemplateNotFound => "Database template is not available".to_owned(),
         DatabaseError::RowLimit => "A database holds at most 5,000 rows".to_owned(),
         DatabaseError::Locked => "Database is locked".to_owned(),

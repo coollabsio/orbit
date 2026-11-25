@@ -17,10 +17,10 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::auth_routes::CookieMode;
 use crate::repositories::databases::{
-    ComputeScope, DatabaseDetail, DatabaseError, DatabaseProperty, DatabaseRepository, DatabaseRow,
-    DatabaseView, LinkedViews, MAX_CELL_ITEMS, MAX_NAME_CHARS, MAX_TRASH_ROWS, NewProperty, NewRow,
-    NewView, PropertyChanges, PropertyType, PropertyUpdate, RowPlacement, ViewChanges, ViewConfig,
-    ViewType,
+    ComputeScope, DatabaseDetail, DatabaseError, DatabaseProperty, DatabaseQuery,
+    DatabaseRepository, DatabaseRow, DatabaseRowPage, DatabaseView, LinkedViews, MAX_CELL_ITEMS,
+    MAX_NAME_CHARS, MAX_TRASH_ROWS, NewProperty, NewRow, NewView, PropertyChanges, PropertyType,
+    PropertyUpdate, RowPlacement, ViewChanges, ViewConfig, ViewType,
 };
 use crate::repositories::identity::IdentityRepository;
 use crate::task_routes::{
@@ -59,6 +59,7 @@ const BASE: &str = "/api/v1/workspaces/{workspace_id}/databases/{database_id}";
 pub fn database_router(state: DatabaseState) -> Router {
     Router::new()
         .route(BASE, get(get_database))
+        .route(&format!("{BASE}/query"), post(query_database))
         .route(
             &format!("{BASE}/properties"),
             post(create_database_property),
@@ -270,6 +271,60 @@ async fn get_database(
     state
         .databases
         .get_with(&scope, database_id, link)
+        .await
+        .map(Json)
+        .map_err(|error| database_problem(error, instance, request))
+}
+
+/// What `POST …/query` pages through.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct DatabaseQueryBody {
+    /// The view whose filter and sorts apply (a view of `link_id` when it is set). Without it and
+    /// `config`, all rows in manual order.
+    view_id: Option<String>,
+    /// An unsaved view config that replaces the view's saved one for this request.
+    config: Option<ViewConfig>,
+    /// The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`).
+    cursor: Option<String>,
+    /// 1 to 200 rows; default 100.
+    limit: Option<usize>,
+    /// The reader's IANA time zone for relative dates and computed values; default `UTC`.
+    tz: Option<String>,
+    /// A `database_links` id of this database.
+    link_id: Option<String>,
+}
+
+/// One page of the rows of a view, filtered and sorted on the server.
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/databases/{database_id}/query", params(("workspace_id" = String, Path), ("database_id" = String, Path)), request_body = DatabaseQueryBody, responses((status = 200, body = DatabaseRowPage)))]
+async fn query_database(
+    State(state): State<DatabaseState>,
+    Path((workspace, database)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<DatabaseQueryBody>,
+) -> Result<Json<DatabaseRowPage>, ApiError> {
+    let request = request_id.as_ref();
+    let instance = format!("/api/v1/workspaces/{workspace}/databases/{database}/query");
+    let (workspace_id, database_id, actor_id) =
+        scope(&state, &headers, &workspace, &database, &instance, request).await?;
+    let link = link_id(body.link_id, &instance, request)?;
+    let view_id = body
+        .view_id
+        .map(|value| child_id(&value, DatabaseError::ViewNotFound, &instance, request))
+        .transpose()?;
+    let scope = ComputeScope::with_tz(workspace_id, actor_id, body.tz.as_deref())
+        .ok_or_else(|| validation("tz", &instance, request))?;
+    let input = DatabaseQuery {
+        view_id,
+        config: body.config,
+        cursor: body.cursor,
+        limit: body.limit,
+        link,
+    };
+    state
+        .databases
+        .query_view(&scope, database_id, input)
         .await
         .map(Json)
         .map_err(|error| database_problem(error, instance, request))
@@ -940,6 +995,12 @@ fn database_problem(
             "database_template_not_found",
             "Database template not found",
             "The requested template was not found in this database.",
+        ),
+        DatabaseError::InvalidCursor => (
+            StatusCode::BAD_REQUEST,
+            "invalid_cursor",
+            "Invalid cursor",
+            "The cursor does not match this database query.",
         ),
         DatabaseError::TemplateLimit => (
             StatusCode::CONFLICT,

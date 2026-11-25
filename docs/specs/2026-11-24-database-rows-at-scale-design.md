@@ -469,3 +469,23 @@ Follow-up fixes (same day):
 - A relation cell write read the ids of every row of the target database to check access
   (`readable_rows`). It now checks only the pages of the write and the cell's current links
   (`readable_among`, batches of 500): linking a row to 3 target rows at 50k, Postgres, 118 ms → 21 ms.
+
+### 9.7 Step 3 progress (2026-11-25)
+
+The Rust engine (`query.rs`) only filtered and sorted. Search, board groups, footer calculations and the calendar
+and timeline ranges exist only in `@orbit/database`. Step 3 therefore ships in units:
+
+| Unit | Content | State |
+|---|---|---|
+| 3a | `query_page` with a keyset `RowKey` (sort keys, then `position`, `id`); `POST …/databases/{db}/query` (`view_id`, unsaved `config`, `link_id`, `tz`, `cursor`, `limit` 1..200); `query_database` (MCP, REST, token API) on the same cursor | Done |
+| 3b | Search | Open |
+| 3c | Board `group` and group counts | Open |
+| 3d | Footer calculations (raw values; the client formats them) | Open |
+| 3e | Calendar and timeline `range` | Open |
+
+- The cursor error is 400 `invalid_cursor` (as the task cursor), not `cursor_mismatch`. It covers a cursor that
+  does not decode, is longer than 8,192 characters, or was made for another query. The old `"{offset}.{hash}"`
+  cursor of `query_database` and its 422 are gone.
+- Each page is a full load (no cache), about 0.4 s of server time at 5,000 rows. One `GET` today costs the same
+  and then the client filters for free, so clients should not move to paging (step 4) before the SQL engine makes
+  a page cheap.

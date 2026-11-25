@@ -1,5 +1,5 @@
 //! Runs the cases that `@orbit/database` also runs (`packages/database/cases/`, spec P3 14.4)
-//! against `query_rows`, so the two engines cannot drift apart.
+//! against `query_page`, so the two engines cannot drift apart.
 
 use std::collections::{BTreeMap, HashMap};
 use std::str::FromStr;
@@ -10,7 +10,7 @@ use orbit_platform::{Id, TimestampMillis};
 use serde_json::Value;
 
 use super::super::{DatabaseRow, FilterGroup, Property, ViewSort};
-use super::{QueryContext, query_rows};
+use super::{QueryContext, query_page};
 
 struct Fixture {
     properties: Vec<Property>,
@@ -105,13 +105,16 @@ fn failures(
         .iter()
         .filter_map(|case| {
             let (filter, sorts) = query(case);
-            let got: Vec<String> = query_rows(
+            let got: Vec<String> = query_page(
                 fixture.rows.clone(),
                 &fixture.properties,
                 &filter,
                 &sorts,
                 &fixture.ctx,
+                None,
+                usize::MAX,
             )
+            .rows
             .iter()
             .map(|row| row.id.to_string())
             .collect();

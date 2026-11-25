@@ -12,6 +12,7 @@ use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan};
 use orbit_platform::Id;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::formula::FormulaType;
@@ -34,24 +35,79 @@ pub struct QueryContext {
     pub related: HashMap<String, String>,
 }
 
-/// The rows that pass `filter`, ordered by `sorts`.
+/// The place of a row in the sorted order: its sort keys, then the manual order (`position`,
+/// then `id`) that breaks ties. A cursor holds it rather than an offset, so rows edited or
+/// deleted between two pages do not make the next page skip or repeat the others.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RowKey {
+    keys: Vec<Option<SortKey>>,
+    position: i64,
+    id: Id,
+}
+
+/// One page of the rows that pass a filter, in sort order.
+#[derive(Debug)]
+pub struct QueryPage {
+    pub rows: Vec<DatabaseRow>,
+    /// Rows that pass the filter, on every page.
+    pub total: usize,
+    /// The key of the last row of `rows`, when more rows follow it.
+    pub next: Option<RowKey>,
+}
+
+/// The rows that pass `filter`, ordered by `sorts`: at most `limit` of them, the first one
+/// strictly after `after`.
 #[must_use]
-pub fn query_rows(
+pub fn query_page(
     rows: Vec<DatabaseRow>,
     properties: &[Property],
     filter: &FilterGroup,
     sorts: &[ViewSort],
     ctx: &QueryContext,
-) -> Vec<DatabaseRow> {
+    after: Option<&RowKey>,
+    limit: usize,
+) -> QueryPage {
     let by_id: HashMap<Id, &Property> = properties
         .iter()
         .map(|property| (property.id, property))
         .collect();
-    let rows = rows
+    let active: Vec<(&Property, bool)> = sorts
+        .iter()
+        .filter_map(|sort| {
+            let property = by_id.get(&sort.property_id)?;
+            Some((*property, sort.direction == SortDirection::Desc))
+        })
+        .collect();
+    let descending: Vec<bool> = active.iter().map(|(_, descending)| *descending).collect();
+    let mut keyed: Vec<(RowKey, DatabaseRow)> = rows
         .into_iter()
         .filter(|row| matches_filter(row, filter, &by_id, ctx))
+        .map(|row| {
+            let key = RowKey {
+                keys: active
+                    .iter()
+                    .map(|(property, _)| sort_key(&row, property, ctx))
+                    .collect(),
+                position: row.position,
+                id: row.id,
+            };
+            (key, row)
+        })
         .collect();
-    sort_rows(rows, sorts, &by_id, ctx)
+    keyed.sort_by(|(left, _), (right, _)| compare_rows(left, right, &descending));
+    let total = keyed.len();
+    let start = after.map_or(0, |after| {
+        keyed.partition_point(|(key, _)| compare_rows(key, after, &descending) != Ordering::Greater)
+    });
+    let end = start.saturating_add(limit).min(total);
+    let next = (end < total && end > start).then(|| keyed[end - 1].0.clone());
+    let rows = keyed
+        .into_iter()
+        .skip(start)
+        .take(end - start)
+        .map(|(_, row)| row)
+        .collect();
+    QueryPage { rows, total, next }
 }
 
 /// A day or a time of a date value.
@@ -517,6 +573,7 @@ fn id_list(value: &Value, ctx: &QueryContext) -> Vec<String> {
 }
 
 /// A sort key; `None` (an empty value) sorts last in both directions.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 enum SortKey {
     Number(f64),
     Text(String),
@@ -528,49 +585,22 @@ enum SortKey {
 /// config, people by display name, unticked checkboxes before ticked ones, dates by their start,
 /// files by their count; relations do not sort.
 /// Ties fall back to the manual order (`position`, then `id`). Sorts on unknown properties are
-/// skipped.
-fn sort_rows(
-    rows: Vec<DatabaseRow>,
-    sorts: &[ViewSort],
-    properties: &HashMap<Id, &Property>,
-    ctx: &QueryContext,
-) -> Vec<DatabaseRow> {
-    let active: Vec<(&Property, bool)> = sorts
-        .iter()
-        .filter_map(|sort| {
-            let property = properties.get(&sort.property_id)?;
-            Some((*property, sort.direction == SortDirection::Desc))
-        })
-        .collect();
-    let mut keyed: Vec<(Vec<Option<SortKey>>, DatabaseRow)> = rows
-        .into_iter()
-        .map(|row| {
-            let keys = active
-                .iter()
-                .map(|(property, _)| sort_key(&row, property, ctx))
-                .collect();
-            (keys, row)
-        })
-        .collect();
-    keyed.sort_by(|(left_keys, left), (right_keys, right)| {
-        for ((left_key, right_key), (_, descending)) in
-            left_keys.iter().zip(right_keys).zip(&active)
-        {
-            let order = match (left_key, right_key) {
-                (None, None) => Ordering::Equal,
-                (None, Some(_)) => return Ordering::Greater,
-                (Some(_), None) => return Ordering::Less,
-                (Some(left_key), Some(right_key)) => compare_keys(left_key, right_key),
-            };
-            if order != Ordering::Equal {
-                return if *descending { order.reverse() } else { order };
-            }
+/// skipped (they have no key).
+fn compare_rows(left: &RowKey, right: &RowKey, descending: &[bool]) -> Ordering {
+    for ((left_key, right_key), descending) in left.keys.iter().zip(&right.keys).zip(descending) {
+        let order = match (left_key, right_key) {
+            (None, None) => Ordering::Equal,
+            (None, Some(_)) => return Ordering::Greater,
+            (Some(_), None) => return Ordering::Less,
+            (Some(left_key), Some(right_key)) => compare_keys(left_key, right_key),
+        };
+        if order != Ordering::Equal {
+            return if *descending { order.reverse() } else { order };
         }
-        left.position
-            .cmp(&right.position)
-            .then_with(|| left.id.to_string().cmp(&right.id.to_string()))
-    });
-    keyed.into_iter().map(|(_, row)| row).collect()
+    }
+    left.position
+        .cmp(&right.position)
+        .then_with(|| left.id.to_string().cmp(&right.id.to_string()))
 }
 
 fn sort_key(row: &DatabaseRow, property: &Property, ctx: &QueryContext) -> Option<SortKey> {
@@ -665,3 +695,147 @@ fn compare_text(left: &str, right: &str) -> Ordering {
 #[cfg(test)]
 #[path = "query_cases.rs"]
 mod cases;
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use orbit_platform::TimestampMillis;
+    use serde_json::json;
+
+    use super::*;
+
+    const SCORE: &str = "00000000-0000-7000-8000-000000000101";
+
+    fn id(n: u32) -> Id {
+        Id::from_str(&format!("00000000-0000-7000-8000-{n:012}")).unwrap()
+    }
+
+    fn row(n: u32, position: i64, score: Option<f64>) -> DatabaseRow {
+        let mut values = BTreeMap::new();
+        if let Some(score) = score {
+            values.insert(SCORE.to_owned(), json!(score));
+        }
+        DatabaseRow {
+            id: id(n),
+            title: format!("Row {n}"),
+            icon: None,
+            position,
+            version: 1,
+            created_at: TimestampMillis::from_millis(0),
+            created_by: id(900),
+            updated_at: TimestampMillis::from_millis(0),
+            updated_by: id(900),
+            has_content: false,
+            values,
+            hidden_links: BTreeMap::new(),
+            preview: None,
+        }
+    }
+
+    fn properties() -> Vec<Property> {
+        vec![Property::from_stored(SCORE, "Score".to_owned(), "number", "{}", 0).unwrap()]
+    }
+
+    fn ctx() -> QueryContext {
+        QueryContext {
+            user_id: id(900),
+            now: Timestamp::UNIX_EPOCH,
+            time_zone: TimeZone::UTC,
+            members: HashMap::new(),
+            related: HashMap::new(),
+        }
+    }
+
+    fn by_score(direction: SortDirection) -> Vec<ViewSort> {
+        vec![ViewSort {
+            property_id: Id::from_str(SCORE).unwrap(),
+            direction,
+        }]
+    }
+
+    fn page(
+        rows: &[DatabaseRow],
+        sorts: &[ViewSort],
+        after: Option<&RowKey>,
+        limit: usize,
+    ) -> (Vec<u32>, usize, Option<RowKey>) {
+        let page = query_page(
+            rows.to_vec(),
+            &properties(),
+            &FilterGroup::default(),
+            sorts,
+            &ctx(),
+            after,
+            limit,
+        );
+        let ids = page
+            .rows
+            .iter()
+            .map(|row| {
+                let text = row.id.to_string();
+                text[text.len() - 3..].parse().unwrap()
+            })
+            .collect();
+        (ids, page.total, page.next)
+    }
+
+    #[test]
+    fn pages_return_each_row_once_in_order() {
+        let rows: Vec<DatabaseRow> = (1..=5)
+            .map(|n| row(n, i64::from(n), Some(f64::from(10 - n))))
+            .collect();
+        let sorts = by_score(SortDirection::Asc);
+        let (first, total, next) = page(&rows, &sorts, None, 2);
+        assert_eq!((first, total), (vec![5, 4], 5));
+        let (second, _, next) = page(&rows, &sorts, next.as_ref(), 2);
+        assert_eq!(second, vec![3, 2]);
+        let (third, total, next) = page(&rows, &sorts, next.as_ref(), 2);
+        assert_eq!((third, total, next), (vec![1], 5, None));
+    }
+
+    #[test]
+    fn descending_keeps_empty_values_last() {
+        let rows = vec![
+            row(1, 1, None),
+            row(2, 2, Some(1.0)),
+            row(3, 3, Some(3.0)),
+            row(4, 4, None),
+            row(5, 5, Some(2.0)),
+        ];
+        let sorts = by_score(SortDirection::Desc);
+        let (first, _, next) = page(&rows, &sorts, None, 3);
+        assert_eq!(first, vec![3, 5, 2]);
+        let (rest, _, next) = page(&rows, &sorts, next.as_ref(), 3);
+        assert_eq!((rest, next), (vec![1, 4], None));
+    }
+
+    #[test]
+    fn rows_changed_between_pages_do_not_shift_the_others() {
+        let mut rows: Vec<DatabaseRow> = (1..=5)
+            .map(|n| row(n, i64::from(n), Some(f64::from(n))))
+            .collect();
+        let sorts = by_score(SortDirection::Asc);
+        let (first, _, next) = page(&rows, &sorts, None, 2);
+        assert_eq!(first, vec![1, 2]);
+        rows.retain(|row| row.id != id(1));
+        rows[2] = row(4, 4, Some(0.5));
+        let (rest, total, next) = page(&rows, &sorts, next.as_ref(), 10);
+        assert_eq!((rest, total, next), (vec![3, 5], 4, None));
+    }
+
+    #[test]
+    fn equal_keys_break_on_position_then_id() {
+        let rows = vec![
+            row(3, 2, Some(1.0)),
+            row(1, 2, Some(1.0)),
+            row(2, 1, Some(1.0)),
+            row(4, 0, Some(0.0)),
+        ];
+        let sorts = by_score(SortDirection::Asc);
+        let (first, _, next) = page(&rows, &sorts, None, 2);
+        assert_eq!(first, vec![4, 2]);
+        let (rest, _, _) = page(&rows, &sorts, next.as_ref(), 2);
+        assert_eq!(rest, vec![1, 3]);
+    }
+}

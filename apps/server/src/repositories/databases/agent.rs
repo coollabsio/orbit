@@ -4,16 +4,15 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use orbit_platform::{Id, Row, TimestampMillis};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
-use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use super::formula::FormulaType;
-use super::query::{QueryContext, query_rows};
+use super::query::query_page;
+use super::view_query::{decode_cursor, encode_cursor, query_context, query_hash};
 use super::{
     CellValue, ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, DateValue,
     FilterGroup, FilterNode, FilterOperator, FilterRule, GroupOp, MAX_SORTS, Property,
@@ -208,6 +207,14 @@ pub(super) fn property_by_key<'a>(
 }
 
 impl Names {
+    /// Display names by member id, which person sorts compare.
+    pub(super) fn member_names(&self) -> HashMap<Id, String> {
+        self.members
+            .iter()
+            .map(|member| (member.id, member.name.clone()))
+            .collect()
+    }
+
     pub(super) fn new(properties: Vec<Property>, members: Vec<Member>, actor_id: Id) -> Self {
         Self {
             properties,
@@ -580,9 +587,6 @@ impl Names {
 pub fn invalid_detail(field: &str) -> &'static str {
     match field {
         "limit" => "Send a limit from 1 to 100.",
-        "cursor" => {
-            "The cursor is not a next_cursor of this query. Send the previous page's next_cursor with the same filter, sorts, view_id and tz."
-        }
         "tz" => "Send an IANA time zone name, such as Europe/Budapest.",
         "row_ids" => "Send 1 to 100 row ids.",
         "values" => "Send at most 50 values.",
@@ -666,27 +670,6 @@ fn unique_id_number(kind: &PropertyKind, text: &str) -> Option<i64> {
 
 fn row_url(origin: &str, row_id: Id, workspace_id: Id) -> String {
     format!("{origin}/docs/{row_id}?workspace={workspace_id}")
-}
-
-/// The opaque cursor of a query: the next offset and a hash of what the query matches.
-fn query_hash(filter: &FilterGroup, sorts: &[ViewSort], view_id: Option<Id>, tz: &str) -> String {
-    let input = json!({ "filter": filter, "sorts": sorts, "view_id": view_id.map(|id| id.to_string()), "tz": tz });
-    let digest = Sha256::digest(input.to_string().as_bytes());
-    digest[..8]
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
-fn cursor_offset(cursor: Option<&str>, hash: &str) -> Result<usize, DatabaseError> {
-    let Some(cursor) = cursor else {
-        return Ok(0);
-    };
-    cursor
-        .split_once('.')
-        .filter(|(_, rest)| *rest == hash)
-        .and_then(|(offset, _)| offset.parse().ok())
-        .ok_or_else(|| DatabaseError::invalid("cursor"))
 }
 
 impl DatabaseRepository {
@@ -839,37 +822,27 @@ impl DatabaseRepository {
                 sorts.clone_from(&view.config.sorts);
             }
         }
-        let hash = query_hash(&filter, &sorts, input.view_id, &scope.tz);
-        let offset = cursor_offset(input.cursor.as_deref(), &hash)?;
-        let ctx = QueryContext {
-            user_id: actor_id,
-            now: Timestamp::now(),
-            time_zone,
-            members: names
-                .members
-                .iter()
-                .map(|member| (member.id, member.name.clone()))
-                .collect(),
-            related: detail
-                .related_pages
-                .iter()
-                .map(|(id, page)| (id.clone(), page.title.clone()))
-                .collect(),
-        };
+        let hash = query_hash(&filter, &sorts, input.view_id, None, &scope.tz);
+        let after = decode_cursor(input.cursor.as_deref(), &hash)?;
+        let ctx = query_context(&names, actor_id, time_zone, &detail.related_pages);
         let related = detail.related_pages;
-        let rows = query_rows(detail.rows, &names.properties, &filter, &sorts, &ctx);
-        let total = rows.len();
-        let end = offset.saturating_add(limit).min(total);
-        let items = rows
-            .into_iter()
-            .skip(offset)
-            .take(end.saturating_sub(offset))
-            .map(|row| names.row(row, &related, origin, workspace_id))
-            .collect();
+        let page = query_page(
+            detail.rows,
+            &names.properties,
+            &filter,
+            &sorts,
+            &ctx,
+            after.as_ref(),
+            limit,
+        );
         Ok(AgentRowPage {
-            items,
-            next_cursor: (end < total).then(|| format!("{end}.{hash}")),
-            total: total as u64,
+            items: page
+                .rows
+                .into_iter()
+                .map(|row| names.row(row, &related, origin, workspace_id))
+                .collect(),
+            next_cursor: page.next.map(|key| encode_cursor(&hash, key)).transpose()?,
+            total: page.total as u64,
         })
     }
 

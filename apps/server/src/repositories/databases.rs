@@ -51,6 +51,7 @@ mod timeline;
 mod unique_id;
 mod values;
 mod view_config;
+mod view_query;
 mod views;
 pub use agent::{
     AgentDatabase, AgentQuery, AgentRow, AgentRowPage, AgentTemplate, invalid_detail,
@@ -104,6 +105,7 @@ pub use view_config::{
     Calculation, FilterGroup, FilterNode, FilterOperator, FilterRule, SortDirection, ViewColumn,
     ViewConfig, ViewSort, ViewType,
 };
+pub use view_query::{DatabaseQuery, DatabaseRowPage};
 use views::{insert_view, raw_views, views_in_tx, write_view_config};
 
 pub const MAX_ROWS: i64 = 5_000;
@@ -334,6 +336,9 @@ pub enum DatabaseError {
     LinkNotFound,
     #[error("database template was not found")]
     TemplateNotFound,
+    /// A query cursor that does not decode or was made for another query.
+    #[error("database query cursor is invalid")]
+    InvalidCursor,
     #[error("database holds the most templates allowed")]
     TemplateLimit,
     #[error("database input is invalid: {field}")]

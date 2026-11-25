@@ -2344,6 +2344,34 @@ export type DatabasePropertyUpdate = {
 };
 
 /**
+ * What `POST …/query` pages through.
+ */
+export type DatabaseQueryBody = {
+    config?: null | DatabaseViewConfig;
+    /**
+     * The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`).
+     */
+    cursor?: string | null;
+    /**
+     * 1 to 200 rows; default 100.
+     */
+    limit?: number | null;
+    /**
+     * A `database_links` id of this database.
+     */
+    link_id?: string | null;
+    /**
+     * The reader's IANA time zone for relative dates and computed values; default `UTC`.
+     */
+    tz?: string | null;
+    /**
+     * The view whose filter and sorts apply (a view of `link_id` when it is set). Without it and
+     * `config`, all rows in manual order.
+     */
+    view_id?: string | null;
+};
+
+/**
  * A page that a relation cell of the response links to, and the reader can read.
  */
 export type DatabaseRelatedPage = {
@@ -2390,6 +2418,27 @@ export type DatabaseRow = {
      * The row page's version (`expected_version` of its title and icon edits).
      */
     version: number;
+};
+
+/**
+ * One page of the rows of a view.
+ */
+export type DatabaseRowPage = {
+    /**
+     * Send it as `cursor` with the same query for the next page; `null` on the last page.
+     */
+    next_cursor: string | null;
+    /**
+     * The pages that a relation value of `rows` links to, by page id.
+     */
+    related_pages: {
+        [key: string]: DatabaseRelatedPage;
+    };
+    rows: Array<DatabaseRow>;
+    /**
+     * Rows that match the filter.
+     */
+    total: number;
 };
 
 /**
@@ -9476,7 +9525,7 @@ export type PublicPutMailVacationBody = {
  */
 export type PublicQueryDatabaseBody = {
     /**
-     * The `next_cursor` of the previous page, with the same query (else `422`).
+     * The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`).
      */
     cursor?: string | null;
     /**
@@ -14801,7 +14850,7 @@ export type PublicQueryDatabaseData = {
 
 export type PublicQueryDatabaseErrors = {
     /**
-     * invalid_proxy_headers, invalid_request
+     * invalid_proxy_headers, invalid_request, invalid_cursor
      */
     400: Problem;
     /**
@@ -38468,6 +38517,69 @@ export type UpdateDatabasePropertyResponses = {
 };
 
 export type UpdateDatabasePropertyResponse = UpdateDatabasePropertyResponses[keyof UpdateDatabasePropertyResponses];
+
+export type QueryDatabaseData = {
+    body: DatabaseQueryBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        database_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/databases/{database_id}/query';
+};
+
+export type QueryDatabaseErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request, invalid_cursor
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * page_not_found, database_view_not_found, database_link_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type QueryDatabaseError = QueryDatabaseErrors[keyof QueryDatabaseErrors];
+
+export type QueryDatabaseResponses = {
+    200: DatabaseRowPage;
+};
+
+export type QueryDatabaseResponse = QueryDatabaseResponses[keyof QueryDatabaseResponses];
 
 export type CreateDatabaseRowData = {
     body: CreateDatabaseRowBody;

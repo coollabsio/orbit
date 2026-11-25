@@ -34,7 +34,7 @@ pub(super) struct QueryDatabaseBody {
     view_id: Option<Id>,
     /// 1 to 100; default 50.
     limit: Option<usize>,
-    /// The `next_cursor` of the previous page, with the same query (else `422`).
+    /// The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`).
     cursor: Option<String>,
     /// IANA zone for relative dates and computed values; default `UTC`.
     tz: Option<String>,
@@ -142,6 +142,12 @@ impl Responder {
                     [(field.as_str(), invalid_detail(&field))],
                 );
             }
+            DatabaseError::InvalidCursor => (
+                StatusCode::BAD_REQUEST,
+                "invalid_cursor",
+                "Invalid cursor",
+                "The cursor does not match this database query.",
+            ),
             DatabaseError::RowLimit => (
                 StatusCode::CONFLICT,
                 "database_row_limit",

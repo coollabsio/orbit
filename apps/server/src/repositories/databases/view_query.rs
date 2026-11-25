@@ -1,0 +1,237 @@
+//! Keyset pages of a database view (spec 2026-11-24 "database rows at scale", 3 and 3.1): the
+//! view's filter and sorts run in memory ([`super::query`]), and a cursor holds the sort keys of
+//! the last row it returned, so rows edited between pages do not shift the others. MCP and the
+//! token API page their queries with the same cursor.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use orbit_platform::Id;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use utoipa::ToSchema;
+
+use super::agent::Names;
+use super::query::{QueryContext, RowKey, query_page};
+use super::{
+    ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, FilterGroup, MAX_SORTS,
+    PropertyKind, PropertyType, RelatedPage, ViewConfig, ViewSort, ViewType,
+};
+
+const MAX_VIEW_QUERY_ROWS: usize = 200;
+const DEFAULT_VIEW_QUERY_ROWS: usize = 100;
+const MAX_CURSOR_CHARS: usize = 8_192;
+
+/// What a client pages through: a view, an unsaved config, both, or neither (all rows in manual
+/// order).
+#[derive(Debug, Default)]
+pub struct DatabaseQuery {
+    /// A view of the database, or of `link` when it is set.
+    pub view_id: Option<Id>,
+    /// Replaces the view's saved config for this request.
+    pub config: Option<ViewConfig>,
+    pub cursor: Option<String>,
+    pub limit: Option<usize>,
+    /// A linked view block of the database.
+    pub link: Option<Id>,
+}
+
+/// One page of the rows of a view.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+pub struct DatabaseRowPage {
+    pub rows: Vec<DatabaseRow>,
+    /// Send it as `cursor` with the same query for the next page; `null` on the last page.
+    #[schema(required = true)]
+    pub next_cursor: Option<String>,
+    /// Rows that match the filter.
+    pub total: u64,
+    /// The pages that a relation value of `rows` links to, by page id.
+    pub related_pages: BTreeMap<String, RelatedPage>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Cursor {
+    v: String,
+    k: RowKey,
+}
+
+/// What a cursor was made for: a hash of the resolved query (SHA-256, the first 8 bytes in hex).
+pub(super) fn query_hash(
+    filter: &FilterGroup,
+    sorts: &[ViewSort],
+    view_id: Option<Id>,
+    link_id: Option<Id>,
+    tz: &str,
+) -> String {
+    let input = json!({
+        "filter": filter,
+        "sorts": sorts,
+        "view_id": view_id.map(|id| id.to_string()),
+        "link_id": link_id.map(|id| id.to_string()),
+        "tz": tz,
+    });
+    let digest = Sha256::digest(input.to_string().as_bytes());
+    digest[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+pub(super) fn encode_cursor(hash: &str, key: RowKey) -> Result<String, DatabaseError> {
+    let cursor = Cursor {
+        v: hash.to_owned(),
+        k: key,
+    };
+    let bytes = serde_json::to_vec(&cursor).map_err(|_| DatabaseError::Corrupt)?;
+    Ok(URL_SAFE_NO_PAD.encode(bytes))
+}
+
+/// The row a cursor continues after; `InvalidCursor` when it does not decode or was made for
+/// another query.
+pub(super) fn decode_cursor(
+    cursor: Option<&str>,
+    hash: &str,
+) -> Result<Option<RowKey>, DatabaseError> {
+    let Some(cursor) = cursor else {
+        return Ok(None);
+    };
+    if cursor.len() > MAX_CURSOR_CHARS {
+        return Err(DatabaseError::InvalidCursor);
+    }
+    URL_SAFE_NO_PAD
+        .decode(cursor)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Cursor>(&bytes).ok())
+        .filter(|cursor| cursor.v == hash)
+        .map(|cursor| Some(cursor.k))
+        .ok_or(DatabaseError::InvalidCursor)
+}
+
+/// Who reads the rows, for the filters and sorts of a query.
+pub(super) fn query_context(
+    names: &Names,
+    actor_id: Id,
+    time_zone: TimeZone,
+    related: &BTreeMap<String, RelatedPage>,
+) -> QueryContext {
+    QueryContext {
+        user_id: actor_id,
+        now: Timestamp::now(),
+        time_zone,
+        members: names.member_names(),
+        related: related
+            .iter()
+            .map(|(id, page)| (id.clone(), page.title.clone()))
+            .collect(),
+    }
+}
+
+impl DatabaseRepository {
+    /// One page of the rows of a view, filtered and sorted in memory.
+    pub async fn query_view(
+        &self,
+        scope: &ComputeScope,
+        database_id: Id,
+        input: DatabaseQuery,
+    ) -> Result<DatabaseRowPage, DatabaseError> {
+        let limit = input.limit.unwrap_or(DEFAULT_VIEW_QUERY_ROWS);
+        if !(1..=MAX_VIEW_QUERY_ROWS).contains(&limit) {
+            return Err(DatabaseError::invalid("limit"));
+        }
+        let time_zone = TimeZone::get(&scope.tz).map_err(|_| DatabaseError::invalid("tz"))?;
+        let names = self
+            .names(scope.workspace_id, database_id, scope.actor_id)
+            .await?;
+        let detail = self.get_with(scope, database_id, input.link).await?;
+        let view = input
+            .view_id
+            .map(|view_id| {
+                detail
+                    .views
+                    .iter()
+                    .find(|view| view.id == view_id)
+                    .ok_or(DatabaseError::ViewNotFound)
+            })
+            .transpose()?;
+        let config = match (input.config, view) {
+            (Some(mut config), view) => {
+                let view_type = view.map_or(ViewType::Table, |view| view.view_type);
+                unsaved_config(&mut config, view_type, &names)?;
+                config
+            }
+            (None, Some(view)) => view.config.clone(),
+            (None, None) => ViewConfig::default(),
+        };
+        let hash = query_hash(
+            &config.filter,
+            &config.sorts,
+            input.view_id,
+            input.link,
+            &scope.tz,
+        );
+        let after = decode_cursor(input.cursor.as_deref(), &hash)?;
+        let ctx = query_context(&names, scope.actor_id, time_zone, &detail.related_pages);
+        let page = query_page(
+            detail.rows,
+            &names.properties,
+            &config.filter,
+            &config.sorts,
+            &ctx,
+            after.as_ref(),
+            limit,
+        );
+        let relations: Vec<String> = names
+            .properties
+            .iter()
+            .filter(|property| matches!(property.kind, PropertyKind::Relation(_)))
+            .map(|property| property.id.to_string())
+            .collect();
+        let linked: HashSet<&str> = page
+            .rows
+            .iter()
+            .flat_map(|row| relations.iter().filter_map(|key| row.values.get(key)))
+            .filter_map(|value| value.as_array())
+            .flatten()
+            .filter_map(|id| id.as_str())
+            .collect();
+        let related_pages = detail
+            .related_pages
+            .iter()
+            .filter(|(id, _)| linked.contains(id.as_str()))
+            .map(|(id, page)| (id.clone(), page.clone()))
+            .collect();
+        Ok(DatabaseRowPage {
+            next_cursor: page.next.map(|key| encode_cursor(&hash, key)).transpose()?,
+            total: page.total as u64,
+            rows: page.rows,
+            related_pages,
+        })
+    }
+}
+
+/// A view config the client holds but has not saved: what names a deleted property or no longer
+/// fits its type is dropped, as on a saved view's read, and the limits of a saved view apply.
+fn unsaved_config(
+    config: &mut ViewConfig,
+    view_type: ViewType,
+    names: &Names,
+) -> Result<(), DatabaseError> {
+    config.repair(view_type, &names.properties);
+    config.drop_unfit_rules(&names.properties);
+    if config.sorts.len() > MAX_SORTS {
+        return Err(DatabaseError::invalid("config.sorts"));
+    }
+    let types: HashMap<Id, PropertyType> = names
+        .properties
+        .iter()
+        .map(|property| (property.id, property.kind.filter_type()))
+        .collect();
+    config
+        .filter
+        .check("config.filter", 1, &types, &mut 0)
+        .map_err(DatabaseError::invalid)
+}

@@ -140,16 +140,6 @@ impl Authorized<'_> {
 
     pub async fn query_database(&self, database_id: Id, query: AgentQuery) -> Result<AgentRowPage> {
         let databases = self.databases(ApiTokenScope::DocsRead)?;
-        if query
-            .cursor
-            .as_ref()
-            .is_some_and(|cursor| cursor.len() > 200)
-        {
-            return Err(DatabaseError::Invalid {
-                field: "cursor".to_owned(),
-            }
-            .into());
-        }
         let p = self.principal;
         Ok(databases
             .agent_query(

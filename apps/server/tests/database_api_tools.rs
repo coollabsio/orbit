@@ -1030,15 +1030,14 @@ async fn cursors_page_one_query_and_bad_inputs_name_their_field() {
         json!({"sorts": sorts, "limit": 2, "cursor": old, "filter": {"property_id": "Points", "operator": "is_not_empty"}}),
     ] {
         let (status, problem) = f.api(&write, "POST", &path, Some(changed.clone())).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{changed}");
-        assert_eq!(
-            problem["errors"]
-                .as_object()
-                .unwrap()
-                .keys()
-                .collect::<Vec<_>>(),
-            ["cursor"],
-            "{changed}"
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{changed}");
+        assert_eq!(problem["code"], "invalid_cursor", "{changed}");
+        let mut arguments = changed.clone();
+        arguments["database_id"] = json!(s.db);
+        let refused = f.tool(&write, "query_database", arguments).await;
+        assert!(
+            tool_error(&refused).starts_with("Invalid pagination cursor"),
+            "{changed}: {refused}"
         );
     }
     // A different limit is the same query: the cursor continues.

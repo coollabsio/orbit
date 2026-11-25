@@ -4734,7 +4734,7 @@
             }
           },
           "400": {
-            "description": "invalid_proxy_headers, invalid_request",
+            "description": "invalid_proxy_headers, invalid_request, invalid_cursor",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -56324,6 +56324,159 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/databases/{database_id}/query": {
+      "post": {
+        "tags": [
+          "crate::database_routes"
+        ],
+        "summary": "One page of the rows of a view, filtered and sorted on the server.",
+        "operationId": "query_database",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "database_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatabaseQueryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseRowPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers, invalid_request, invalid_cursor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "origin_forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "page_not_found, database_view_not_found, database_link_not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/databases/{database_id}/rows": {
       "post": {
         "tags": [
@@ -106140,6 +106293,60 @@
           }
         }
       },
+      "DatabaseQueryBody": {
+        "type": "object",
+        "description": "What `POST …/query` pages through.",
+        "properties": {
+          "config": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatabaseViewConfig",
+                "description": "An unsaved view config that replaces the view's saved one for this request."
+              }
+            ]
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`)."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "1 to 200 rows; default 100.",
+            "minimum": 0
+          },
+          "link_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A `database_links` id of this database."
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reader's IANA time zone for relative dates and computed values; default `UTC`."
+          },
+          "view_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The view whose filter and sorts apply (a view of `link_id` when it is set). Without it and\n`config`, all rows in manual order."
+          }
+        },
+        "additionalProperties": false
+      },
       "DatabaseRelatedPage": {
         "type": "object",
         "description": "A page that a relation cell of the response links to, and the reader can read.",
@@ -106250,6 +106457,47 @@
             "type": "integer",
             "format": "int64",
             "description": "The row page's version (`expected_version` of its title and icon edits).",
+            "minimum": 0
+          }
+        }
+      },
+      "DatabaseRowPage": {
+        "type": "object",
+        "description": "One page of the rows of a view.",
+        "required": [
+          "rows",
+          "next_cursor",
+          "total",
+          "related_pages"
+        ],
+        "properties": {
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Send it as `cursor` with the same query for the next page; `null` on the last page."
+          },
+          "related_pages": {
+            "type": "object",
+            "description": "The pages that a relation value of `rows` links to, by page id.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DatabaseRelatedPage"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows that match the filter.",
             "minimum": 0
           }
         }
@@ -123038,7 +123286,7 @@
               "string",
               "null"
             ],
-            "description": "The `next_cursor` of the previous page, with the same query (else `422`)."
+            "description": "The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`)."
           },
           "filter": {
             "type": [

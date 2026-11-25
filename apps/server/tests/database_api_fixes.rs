@@ -174,11 +174,6 @@ async fn each_invalid_query_field_says_what_it_needs() {
     let cases = [
         (json!({"limit": 0}), "limit", "Send a limit from 1 to 100."),
         (
-            json!({"cursor": "50.nope"}),
-            "cursor",
-            "The cursor is not a next_cursor of this query. Send the previous page's next_cursor with the same filter, sorts, view_id and tz.",
-        ),
-        (
             json!({"tz": "Nowhere/Land"}),
             "tz",
             "Send an IANA time zone name, such as Europe/Budapest.",
@@ -194,6 +189,9 @@ async fn each_invalid_query_field_says_what_it_needs() {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{problem}");
         assert_eq!(problem["errors"], json!({ field: [message] }));
     }
+    let (status, problem) = f.query(&db, json!({"cursor": "50.nope"})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+    assert_eq!(problem["code"], "invalid_cursor");
     let (status, problem) = f
         .api(
             "POST",

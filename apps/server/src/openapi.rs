@@ -461,6 +461,7 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::page_routes::record_page_visit,
         crate::page_routes::list_recent_pages,
         crate::database_routes::get_database,
+        crate::database_routes::query_database,
         crate::database_routes::create_database_property,
         crate::database_routes::update_database_property,
         crate::database_routes::delete_database_property,
@@ -964,6 +965,7 @@ fn public_api_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
             | "public_list_tasks"
             | "public_list_comments"
             | "public_list_doc_versions"
+            | "public_query_database"
             | "public_list_task_trash"
             | "public_list_task_activity"
     ) {
@@ -2712,6 +2714,7 @@ fn database_operation(operation_id: &str) -> bool {
     matches!(
         operation_id,
         "get_database"
+            | "query_database"
             | "create_database_property"
             | "update_database_property"
             | "delete_database_property"
@@ -2737,8 +2740,14 @@ fn database_errors(operation_id: &str, responses: &mut BTreeMap<&'static str, Ve
         return;
     }
     add_code(responses, "400", "invalid_request");
-    add_code(responses, "402", "workspace_read_only");
     add_code(responses, "422", "validation_failed");
+    if operation_id == "query_database" {
+        add_code(responses, "400", "invalid_cursor");
+        add_code(responses, "404", "database_view_not_found");
+        add_code(responses, "404", "database_link_not_found");
+        return;
+    }
+    add_code(responses, "402", "workspace_read_only");
     if operation_id.contains("property") || operation_id.contains("view") {
         add_code(responses, "423", "page_locked");
     }

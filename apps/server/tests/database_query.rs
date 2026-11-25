@@ -1,0 +1,339 @@
+//! `POST …/databases/{id}/query`: keyset pages of a view, its filter and sorts run on the server.
+
+use crate::database_fixture;
+
+use axum::http::StatusCode;
+use database_fixture::{Fixture, id_of, names, problem};
+use serde_json::{Value, json};
+
+/// A database with a number property "Score" and one row per score, in that manual order.
+struct Scored {
+    db: String,
+    score: String,
+}
+
+async fn scored(fixture: &Fixture, scores: &[i64]) -> Scored {
+    let db = fixture.create_database("Scores").await;
+    let score = fixture.property_id(&db, "Score", "number", None).await;
+    for value in scores {
+        add(fixture, &db, &score, *value).await;
+    }
+    Scored { db, score }
+}
+
+async fn add(fixture: &Fixture, db: &str, score: &str, value: i64) -> String {
+    let row = fixture
+        .add_row(
+            db,
+            json!({"title": format!("R{value}"), "values": {score: value}}),
+        )
+        .await;
+    id_of(&row).to_owned()
+}
+
+fn sort(score: &str, direction: &str) -> Value {
+    json!([{"property_id": score, "direction": direction}])
+}
+
+async fn view(fixture: &Fixture, s: &Scored, name: &str, config: Value) -> String {
+    id_of(&fixture.add_view(&s.db, name, "table", Some(config)).await).to_owned()
+}
+
+async fn query(fixture: &Fixture, db: &str, body: Value) -> (StatusCode, Value) {
+    fixture
+        .call("POST", &format!("databases/{db}/query"), Some(body))
+        .await
+}
+
+async fn page(fixture: &Fixture, db: &str, body: Value) -> Value {
+    let (status, page) = query(fixture, db, body).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    page
+}
+
+#[tokio::test]
+async fn a_view_pages_its_filter_and_sort_with_each_row_once() {
+    let fixture = Fixture::new().await;
+    let s = scored(&fixture, &[3, 1, 7, 5, 2, 6, 4]).await;
+    let filter =
+        json!({"op": "and", "children": [{"property_id": s.score, "operator": ">", "value": 1}]});
+    let view_id = view(
+        &fixture,
+        &s,
+        "Top",
+        json!({"filter": filter, "sorts": sort(&s.score, "desc")}),
+    )
+    .await;
+
+    let mut cursor = Value::Null;
+    for expected in [["R7", "R6"], ["R5", "R4"], ["R3", "R2"]] {
+        let rows = page(
+            &fixture,
+            &s.db,
+            json!({"view_id": view_id, "limit": 2, "cursor": cursor}),
+        )
+        .await;
+        assert_eq!(names(&rows["rows"]), expected);
+        assert_eq!(rows["total"], 6);
+        cursor = rows["next_cursor"].clone();
+    }
+    assert_eq!(cursor, Value::Null, "the last page has no next_cursor");
+
+    let all = page(&fixture, &s.db, json!({})).await;
+    assert_eq!(
+        names(&all["rows"]),
+        ["R3", "R1", "R7", "R5", "R2", "R6", "R4"],
+        "no view: every row in manual order"
+    );
+    assert_eq!(
+        (all["total"].clone(), all["next_cursor"].clone()),
+        (json!(7), Value::Null)
+    );
+}
+
+#[tokio::test]
+async fn rows_added_between_pages_keep_their_place_in_the_order() {
+    let fixture = Fixture::new().await;
+    let s = scored(&fixture, &[10, 20, 30, 40]).await;
+    let view_id = view(&fixture, &s, "Up", json!({"sorts": sort(&s.score, "asc")})).await;
+
+    let first = page(&fixture, &s.db, json!({"view_id": view_id, "limit": 2})).await;
+    assert_eq!(names(&first["rows"]), ["R10", "R20"]);
+    add(&fixture, &s.db, &s.score, 5).await;
+    add(&fixture, &s.db, &s.score, 35).await;
+
+    let rest = page(
+        &fixture,
+        &s.db,
+        json!({"view_id": view_id, "limit": 10, "cursor": first["next_cursor"]}),
+    )
+    .await;
+    assert_eq!(
+        names(&rest["rows"]),
+        ["R30", "R35", "R40"],
+        "the row after the cursor shows, the one before it does not repeat the first page"
+    );
+    assert_eq!(
+        (rest["total"].clone(), rest["next_cursor"].clone()),
+        (json!(6), Value::Null)
+    );
+}
+
+#[tokio::test]
+async fn a_cursor_of_another_query_or_garbage_is_refused() {
+    let fixture = Fixture::new().await;
+    let s = scored(&fixture, &[1, 2, 3]).await;
+    let up = view(&fixture, &s, "Up", json!({"sorts": sort(&s.score, "asc")})).await;
+    let down = view(
+        &fixture,
+        &s,
+        "Down",
+        json!({"sorts": sort(&s.score, "desc")}),
+    )
+    .await;
+    let first = page(&fixture, &s.db, json!({"view_id": up, "limit": 1})).await;
+    let cursor = first["next_cursor"].as_str().unwrap().to_owned();
+
+    for body in [
+        json!({"view_id": down, "cursor": cursor}),
+        json!({"view_id": up, "cursor": cursor, "tz": "Europe/Budapest"}),
+        json!({"view_id": up, "cursor": cursor, "config": {"sorts": sort(&s.score, "desc")}}),
+        json!({"cursor": cursor}),
+        json!({"view_id": up, "cursor": "nope"}),
+        json!({"view_id": up, "cursor": "a".repeat(8_193)}),
+    ] {
+        let response = query(&fixture, &s.db, body.clone()).await;
+        assert_eq!(
+            problem(&response),
+            (StatusCode::BAD_REQUEST, Some("invalid_cursor")),
+            "{body}"
+        );
+    }
+    let next = page(
+        &fixture,
+        &s.db,
+        json!({"view_id": up, "cursor": cursor, "limit": 5}),
+    )
+    .await;
+    assert_eq!(
+        names(&next["rows"]),
+        ["R2", "R3"],
+        "another limit continues"
+    );
+}
+
+#[tokio::test]
+async fn a_limit_outside_1_to_200_is_refused() {
+    let fixture = Fixture::new().await;
+    let s = scored(&fixture, &[1]).await;
+    for limit in [0, 201] {
+        let (status, body) = query(&fixture, &s.db, json!({"limit": limit})).await;
+        assert_eq!(
+            (status, body["code"].as_str(), body["detail"].as_str()),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Some("validation_failed"),
+                Some("limit")
+            ),
+            "{limit}"
+        );
+    }
+    let rows = page(&fixture, &s.db, json!({"limit": 200})).await;
+    assert_eq!(names(&rows["rows"]), ["R1"]);
+}
+
+#[tokio::test]
+async fn an_unsaved_config_replaces_the_saved_one() {
+    let fixture = Fixture::new().await;
+    let s = scored(&fixture, &[2, 3, 1]).await;
+    let up = view(&fixture, &s, "Up", json!({"sorts": sort(&s.score, "asc")})).await;
+    let saved = page(&fixture, &s.db, json!({"view_id": up})).await;
+    assert_eq!(names(&saved["rows"]), ["R1", "R2", "R3"]);
+
+    let unsaved = page(
+        &fixture,
+        &s.db,
+        json!({"view_id": up, "config": {"sorts": sort(&s.score, "desc")}}),
+    )
+    .await;
+    assert_eq!(names(&unsaved["rows"]), ["R3", "R2", "R1"]);
+
+    let deleted = "00000000-0000-7000-8000-000000000001";
+    let local = page(
+        &fixture,
+        &s.db,
+        json!({"config": {"sorts": [{"property_id": deleted, "direction": "asc"}, sort(&s.score, "desc")[0]],
+                          "filter": {"op": "and", "children": [{"property_id": s.score, "operator": "<", "value": 3}]}},
+               "limit": 1}),
+    )
+    .await;
+    assert_eq!(
+        names(&local["rows"]),
+        ["R2"],
+        "a config without a view: a sort on a deleted property is dropped"
+    );
+    let rest = page(
+        &fixture,
+        &s.db,
+        json!({"config": {"sorts": sort(&s.score, "desc"),
+                          "filter": {"op": "and", "children": [{"property_id": s.score, "operator": "<", "value": 3}]}},
+               "cursor": local["next_cursor"]}),
+    )
+    .await;
+    assert_eq!(
+        (names(&rest["rows"]), rest["total"].clone()),
+        (vec!["R1"], json!(2))
+    );
+}
+
+#[tokio::test]
+async fn a_linked_view_queries_its_own_views() {
+    let fixture = Fixture::new().await;
+    let s = scored(&fixture, &[1, 2]).await;
+    let own_view = id_of(&fixture.database(&s.db).await["views"][0]).to_owned();
+    let host = id_of(&fixture.create_page(json!({"title": "Host"})).await).to_owned();
+    let linked = fixture
+        .ok(
+            "POST",
+            &format!("databases/{}/links", s.db),
+            Some(json!({"host_page_id": host})),
+        )
+        .await;
+    let link = id_of(&linked["link"]).to_owned();
+    let link_view = id_of(&linked["views"][0]).to_owned();
+    fixture
+        .ok(
+            "PATCH",
+            &format!("databases/{}/views/{link_view}?link_id={link}", s.db),
+            Some(json!({"config": {"sorts": sort(&s.score, "desc")}})),
+        )
+        .await;
+
+    let rows = page(
+        &fixture,
+        &s.db,
+        json!({"view_id": link_view, "link_id": link}),
+    )
+    .await;
+    assert_eq!(names(&rows["rows"]), ["R2", "R1"]);
+    for (body, code) in [
+        (
+            json!({"view_id": own_view, "link_id": link}),
+            "database_view_not_found",
+        ),
+        (json!({"view_id": link_view}), "database_view_not_found"),
+        (
+            json!({"link_id": "00000000-0000-7000-8000-000000000001"}),
+            "database_link_not_found",
+        ),
+    ] {
+        let response = query(&fixture, &s.db, body.clone()).await;
+        assert_eq!(
+            problem(&response),
+            (StatusCode::NOT_FOUND, Some(code)),
+            "{body}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_member_without_access_gets_not_found() {
+    let fixture = Fixture::new().await;
+    let (_, member) = fixture.add_member("member@example.com").await;
+    let db = id_of(
+        &fixture
+            .create_page(json!({"kind": "database", "title": "Diary", "private": true}))
+            .await,
+    )
+    .to_owned();
+    fixture.add_row(&db, json!({"title": "Entry"})).await;
+
+    let response = fixture
+        .call_as(
+            &member,
+            "POST",
+            &format!("databases/{db}/query"),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(
+        problem(&response),
+        (StatusCode::NOT_FOUND, Some("page_not_found"))
+    );
+    let own = page(&fixture, &db, json!({})).await;
+    assert_eq!(names(&own["rows"]), ["Entry"]);
+}
+
+#[tokio::test]
+async fn related_pages_are_those_the_returned_rows_link_to() {
+    let fixture = Fixture::new().await;
+    let tasks = fixture.create_database("Tasks").await;
+    let projects = fixture.create_database("Projects").await;
+    let relation = id_of(
+        &fixture
+            .add_property(
+                &tasks,
+                json!({"name": "Project", "type": "relation",
+                       "config": {"database_id": projects, "limit": "none", "two_way": false}}),
+            )
+            .await,
+    )
+    .to_owned();
+    let apollo = id_of(&fixture.add_row(&projects, json!({"title": "Apollo"})).await).to_owned();
+    let gemini = id_of(&fixture.add_row(&projects, json!({"title": "Gemini"})).await).to_owned();
+    for (title, project) in [("Write", &apollo), ("Ship", &gemini)] {
+        fixture
+            .add_row(
+                &tasks,
+                json!({"title": title, "values": {&relation: [project]}}),
+            )
+            .await;
+    }
+
+    let first = page(&fixture, &tasks, json!({"limit": 1})).await;
+    assert_eq!(names(&first["rows"]), ["Write"]);
+    assert_eq!(
+        first["related_pages"],
+        json!({&apollo: {"title": "Apollo", "icon": null, "database_id": projects}})
+    );
+}
