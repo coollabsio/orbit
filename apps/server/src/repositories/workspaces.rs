@@ -260,7 +260,7 @@ pub enum StorageFileUseKind {
     Channel,
     Emoji,
     Sticker,
-    /// A personal page, a private channel, a direct message or an unsent chat upload. Its names stay hidden.
+    /// A personal page, a private channel, a direct message, an unsent chat upload or a Drive file. Its names stay hidden.
     Private,
 }
 
@@ -281,6 +281,7 @@ const LARGEST_FILE_USES: &str = "SELECT b.id AS blob_id, b.byte_size, u.kind, u.
          WHERE f.workspace_id = $1 \
        UNION ALL SELECT blob_id, 'emoji', name, NULL FROM custom_emoji WHERE workspace_id = $1 AND blob_id IS NOT NULL \
        UNION ALL SELECT blob_id, 'sticker', name, NULL FROM custom_stickers WHERE workspace_id = $1 AND blob_id IS NOT NULL \
+       UNION ALL SELECT blob_id, 'private', NULL, NULL FROM drive_items WHERE workspace_id = $1 AND blob_id IS NOT NULL \
      ) u ON u.blob_id = b.id \
      WHERE b.id IN (SELECT id FROM attachment_blobs WHERE workspace_id = $1 AND deleted_at IS NULL \
        ORDER BY byte_size DESC, id LIMIT $2 OFFSET $3) \
@@ -2435,6 +2436,8 @@ impl WorkspaceRepository {
                 ("mail_receipts", PURGE_BATCH),
                 ("mail_file_links", PURGE_ROW_BATCH),
                 ("mail_draft_files", PURGE_ROW_BATCH),
+                // Drive files hold their blobs with ON DELETE RESTRICT too; a folder takes its children along.
+                ("drive_items", PURGE_ROW_BATCH),
             ] {
                 summary.attachment_references_purged += self
                     .delete_in_batches(table, "workspace_id = $1", of_workspace, batch)

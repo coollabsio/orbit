@@ -21,7 +21,7 @@ static SHRINKING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 const QUARANTINE_MILLIS: i64 = 24 * HOUR_MILLIS;
 const SNIFF_BYTES: usize = 8 * 1024;
 /// References to one blob (bind its id twice): task/comment attachments, docs page files, chat
-/// files, profile pictures, project icons, custom emoji, stickers, received mail and the files of outgoing mail. The second parameter is used
+/// files, profile pictures, project icons, custom emoji, stickers, received mail, the files of outgoing mail and Drive files. The second parameter is used
 /// for all of the newer tables.
 pub const BLOB_REFERENCE_COUNT: &str = "SELECT (SELECT COUNT(*) FROM attachment_references WHERE blob_id = $1) \
      + (SELECT COUNT(*) FROM page_files WHERE blob_id = $2) \
@@ -32,9 +32,10 @@ pub const BLOB_REFERENCE_COUNT: &str = "SELECT (SELECT COUNT(*) FROM attachment_
      + (SELECT COUNT(*) FROM custom_stickers WHERE blob_id = $2) \
      + (SELECT COUNT(*) FROM mail_receipts WHERE blob_id = $2) \
      + (SELECT COUNT(*) FROM mail_file_links WHERE blob_id = $2) \
-     + (SELECT COUNT(*) FROM mail_draft_files WHERE blob_id = $2)";
+     + (SELECT COUNT(*) FROM mail_draft_files WHERE blob_id = $2) \
+     + (SELECT COUNT(*) FROM drive_items WHERE blob_id = $2)";
 /// Every table that references blobs by `blob_id`.
-const BLOB_REFERENCE_TABLES: [&str; 10] = [
+const BLOB_REFERENCE_TABLES: [&str; 11] = [
     "attachment_references",
     "page_files",
     "chat_message_files",
@@ -45,6 +46,7 @@ const BLOB_REFERENCE_TABLES: [&str; 10] = [
     "mail_receipts",
     "mail_file_links",
     "mail_draft_files",
+    "drive_items",
 ];
 /// Raster image types that are served inline. Video, audio and plain text are inline too
 /// (`serves_inline`). SVG, HTML and PDF stay attachments: a same-origin viewer could run their content.

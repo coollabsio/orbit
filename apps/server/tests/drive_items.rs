@@ -2,6 +2,7 @@ mod drive_fixture;
 
 use axum::http::StatusCode;
 use drive_fixture::{Fixture, TestUser};
+use image::ImageEncoder;
 use orbit_domain::WorkspaceRole;
 use orbit_platform::{Id, TimestampMillis};
 use serde_json::{Value, json};
@@ -605,4 +606,146 @@ async fn control_characters_in_names_are_422() {
         )
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+/// Stores `bytes` as a blob of the fixture workspace (no reference yet) and returns its id and storage key.
+async fn store_blob(fixture: &Fixture, bytes: &[u8]) -> (String, String) {
+    let finalization = fixture.uploads.begin_finalization().await;
+    let prepared = finalization
+        .prepare_bytes(fixture.workspace_id.parse().unwrap(), bytes)
+        .await
+        .unwrap();
+    let mut transaction = fixture.db().immediate_transaction().await.unwrap();
+    let blob = finalization
+        .finalize_bytes_in_transaction(&mut transaction, &prepared)
+        .await
+        .unwrap();
+    transaction.commit().await.unwrap();
+    (blob.id.to_string(), blob.storage_key)
+}
+
+/// Makes `item` a file that holds `blob_id`.
+async fn attach_blob(fixture: &Fixture, item: Id, blob_id: &str, media_type: &str, size: usize) {
+    sqlx::query(
+        "UPDATE drive_items SET blob_id = $1, media_type = $2, byte_size = $3 WHERE id = $4",
+    )
+    .bind(blob_id)
+    .bind(media_type)
+    .bind(i64::try_from(size).unwrap())
+    .bind(item.to_string())
+    .execute(fixture.db().pool())
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn blob_referenced_only_by_drive_item_survives_reconcile() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let item = fixture.item(drive, None, "report.bin", false).await;
+    let bytes = b"drive file bytes".to_vec();
+    let (blob_id, storage_key) = store_blob(&fixture, &bytes).await;
+    attach_blob(
+        &fixture,
+        item,
+        &blob_id,
+        "application/octet-stream",
+        bytes.len(),
+    )
+    .await;
+    sqlx::query("UPDATE attachment_blobs SET quarantine_until = 0")
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let later = TimestampMillis::now().as_millis() + 48 * 60 * 60 * 1000;
+
+    let kept = fixture.uploads.reconcile(later).await.unwrap();
+    assert_eq!(kept.deleted_blobs, 0);
+    assert!(fixture.store.path(&storage_key).unwrap().exists());
+
+    sqlx::query("DELETE FROM drive_items WHERE id = $1")
+        .bind(item.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let deleted = fixture.uploads.reconcile(later).await.unwrap();
+    assert_eq!(deleted.deleted_blobs, 1);
+    assert!(!fixture.store.path(&storage_key).unwrap().exists());
+}
+
+/// A noisy PNG wider than the 2560 px limit: over 512 KiB, and smaller once shrunk.
+fn large_png(seed: u32) -> Vec<u8> {
+    let mut state = seed;
+    let pixels: Vec<u8> = (0..3000 * 600 * 3)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 24) as u8
+        })
+        .collect();
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(&pixels, 3000, 600, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    png
+}
+
+#[tokio::test]
+async fn compress_images_skips_drive_blobs() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let item = fixture.item(drive, None, "photo.png", false).await;
+    let drive_png = large_png(1);
+    let task_png = large_png(2);
+    let (drive_blob, drive_key) = store_blob(&fixture, &drive_png).await;
+    let (task_blob, task_key) = store_blob(&fixture, &task_png).await;
+    attach_blob(&fixture, item, &drive_blob, "image/png", drive_png.len()).await;
+    sqlx::query(
+        "INSERT INTO attachment_references (id, workspace_id, task_id, owner_id, blob_id, display_name, \
+         media_type, byte_size, created_at) VALUES ($1, $2, $3, $4, $5, 'task.png', 'image/png', $6, 1)",
+    )
+    .bind(Id::new_v7().to_string())
+    .bind(&fixture.workspace_id)
+    .bind(Id::new_v7().to_string())
+    .bind(&fixture.owner.id)
+    .bind(&task_blob)
+    .bind(i64::try_from(task_png.len()).unwrap())
+    .execute(fixture.db().pool())
+    .await
+    .unwrap();
+
+    let dry = orbit_server::image_compression::compress_images(
+        fixture.db(),
+        &fixture.uploads,
+        true,
+        |_| {},
+    )
+    .await
+    .unwrap();
+    assert_eq!((dry.compressed, dry.skipped), (1, 0));
+
+    let done = orbit_server::image_compression::compress_images(
+        fixture.db(),
+        &fixture.uploads,
+        false,
+        |_| {},
+    )
+    .await
+    .unwrap();
+    assert_eq!(done.compressed, 1);
+    let keys: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, storage_key FROM attachment_blobs ORDER BY id")
+            .fetch_all(fixture.db().pool())
+            .await
+            .unwrap();
+    let key_of = |id: &str| keys.iter().find(|(blob, _)| blob == id).unwrap().1.clone();
+    assert_eq!(
+        key_of(&drive_blob),
+        drive_key,
+        "Drive bytes are never recompressed"
+    );
+    assert_ne!(key_of(&task_blob), task_key);
+    assert_eq!(
+        fixture.uploads.read_blob(&drive_key).await.unwrap(),
+        drive_png
+    );
 }
