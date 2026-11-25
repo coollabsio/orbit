@@ -11,8 +11,8 @@ use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
 use orbit_domain::WorkspaceRole;
 use orbit_platform::{
-    AttachmentMutationCoordinator, AuthenticatedUser, Id, LocalBlobStore, PasswordService,
-    TestDatabase, TimestampMillis, UploadLimits, UploadService,
+    AttachmentMutationCoordinator, AuthenticatedUser, Id, LocalBlobStore, ObjectStorage,
+    PasswordService, TestDatabase, TieredBlobStore, TimestampMillis, UploadLimits, UploadService,
 };
 use orbit_server::auth_routes::{AuthState, CookieMode, auth_router};
 use orbit_server::drive::routes::{DriveState, drive_router};
@@ -34,6 +34,8 @@ pub struct Fixture {
     database: TestDatabase,
     identity: Arc<IdentityRepository>,
     pub store: LocalBlobStore,
+    /// No bucket until a test configures one; the uploads then go to it.
+    pub storage: ObjectStorage,
     pub uploads: UploadService,
     pub app: axum::Router,
     pub workspace_id: String,
@@ -70,17 +72,23 @@ impl Fixture {
             .await
             .unwrap();
         let store = LocalBlobStore::new(root.path().join("attachments"));
+        let storage = ObjectStorage::default();
+        let mutations = AttachmentMutationCoordinator::default();
         let uploads = UploadService::new(
             (*database).clone(),
-            Arc::new(store.clone()),
-            AttachmentMutationCoordinator::default(),
+            Arc::new(TieredBlobStore::new(
+                store.clone(),
+                storage.clone(),
+                mutations.clone(),
+            )),
+            mutations,
             UploadLimits::default(),
         );
         let app = page_router(PageState::new(Arc::clone(&identity), CookieMode::secure()))
-            .merge(drive_router(DriveState::new(
-                Arc::clone(&identity),
-                CookieMode::secure(),
-            )))
+            .merge(drive_router(
+                DriveState::new(Arc::clone(&identity), CookieMode::secure())
+                    .with_uploads(uploads.clone(), storage.clone()),
+            ))
             .merge(auth_router(AuthState::new(
                 Arc::clone(&identity),
                 CookieMode::secure(),
@@ -94,6 +102,7 @@ impl Fixture {
             database,
             identity,
             store,
+            storage,
             uploads,
             app,
             workspace_id: setup.workspace_id.to_string(),

@@ -39,11 +39,8 @@ pub(crate) enum DriveError {
     /// The named field is invalid.
     #[error("invalid {0}")]
     Validation(&'static str),
-    // Raised by the upload routes of a later step.
-    #[allow(dead_code)]
     #[error("storage quota exceeded")]
     QuotaExceeded,
-    #[allow(dead_code)]
     #[error("file too large")]
     TooLarge,
     #[error("drive repository is unavailable")]

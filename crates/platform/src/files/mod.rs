@@ -119,6 +119,12 @@ pub trait BlobStore: Send + Sync {
 
     fn delete_temporary<'a>(&'a self, path: &'a Path) -> BlobFuture<'a, ()>;
 
+    /// The directory of [`Self::create_temporary`], for a staging file with a fixed name. `None` for a store
+    /// without one (test doubles).
+    fn temporary_directory(&self) -> Option<PathBuf> {
+        None
+    }
+
     fn blob_modified_at<'a>(&'a self, storage_key: &'a str) -> BlobFuture<'a, Option<i64>>;
 
     fn blobs(&self) -> BlobFuture<'_, Vec<BlobObject>>;

@@ -1,0 +1,737 @@
+mod drive_fixture;
+
+use axum::body::{Body, Bytes, to_bytes};
+use axum::http::{HeaderMap, Request, StatusCode, header};
+use base64::Engine;
+use drive_fixture::{Fixture, TestUser};
+use orbit_domain::WorkspaceRole;
+use orbit_platform::{Id, ObjectStorageState, S3Bucket, TimestampMillis, start_fake_s3_with_stats};
+use orbit_server::drive::uploads::DriveUploads;
+use serde_json::Value;
+use tower::ServiceExt;
+
+const TUS: &str = "1.0.0";
+const OFFSET_TYPE: &str = "application/offset+octet-stream";
+
+fn uploads_path(fixture: &Fixture) -> String {
+    format!("/api/v1/workspaces/{}/drive/uploads", fixture.workspace_id)
+}
+
+fn metadata(pairs: &[(&str, &str)]) -> String {
+    pairs
+        .iter()
+        .map(|(key, value)| {
+            format!(
+                "{key} {}",
+                base64::engine::general_purpose::STANDARD.encode(value)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+struct Reply {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: Value,
+}
+
+impl Reply {
+    fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).and_then(|value| value.to_str().ok())
+    }
+}
+
+async fn send(
+    fixture: &Fixture,
+    method: &str,
+    path: &str,
+    user: Option<&TestUser>,
+    headers: &[(&str, String)],
+    body: Body,
+) -> Reply {
+    let mut builder = Request::builder().method(method).uri(path);
+    if let Some(user) = user {
+        builder = builder.header(header::COOKIE, &user.cookie);
+    }
+    for (name, value) in headers {
+        builder = builder.header(*name, value);
+    }
+    let response = fixture
+        .app
+        .clone()
+        .oneshot(builder.body(body).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    Reply {
+        status,
+        headers,
+        body,
+    }
+}
+
+/// Creates an upload of `size` bytes named `name` in `drive` (under `parent`).
+async fn create(
+    fixture: &Fixture,
+    user: &TestUser,
+    drive: Id,
+    parent: Option<Id>,
+    name: &str,
+    size: u64,
+) -> Reply {
+    let drive = drive.to_string();
+    let parent = parent.map(|parent| parent.to_string());
+    let mut pairs = vec![
+        ("drive_id", drive.as_str()),
+        ("name", name),
+        ("type", "application/pdf"),
+    ];
+    if let Some(parent) = parent.as_deref() {
+        pairs.push(("parent_id", parent));
+    }
+    send(
+        fixture,
+        "POST",
+        &uploads_path(fixture),
+        Some(user),
+        &[
+            ("tus-resumable", TUS.to_owned()),
+            ("upload-length", size.to_string()),
+            ("upload-metadata", metadata(&pairs)),
+        ],
+        Body::empty(),
+    )
+    .await
+}
+
+/// The upload path and id from a create reply.
+fn location(reply: &Reply) -> (String, Id) {
+    assert_eq!(reply.status, StatusCode::CREATED, "{}", reply.body);
+    let location = reply.header("location").expect("Location").to_owned();
+    let id = location.rsplit('/').next().unwrap().parse().unwrap();
+    (location, id)
+}
+
+async fn patch(
+    fixture: &Fixture,
+    user: &TestUser,
+    path: &str,
+    offset: u64,
+    bytes: Vec<u8>,
+) -> Reply {
+    send(
+        fixture,
+        "PATCH",
+        path,
+        Some(user),
+        &[
+            ("tus-resumable", TUS.to_owned()),
+            ("content-type", OFFSET_TYPE.to_owned()),
+            ("upload-offset", offset.to_string()),
+            ("content-length", bytes.len().to_string()),
+        ],
+        Body::from(bytes),
+    )
+    .await
+}
+
+async fn head(fixture: &Fixture, user: &TestUser, path: &str) -> Reply {
+    send(
+        fixture,
+        "HEAD",
+        path,
+        Some(user),
+        &[("tus-resumable", TUS.to_owned())],
+        Body::empty(),
+    )
+    .await
+}
+
+async fn upload_offset(fixture: &Fixture, id: Id) -> i64 {
+    sqlx::query_scalar("SELECT upload_offset FROM drive_uploads WHERE id = $1")
+        .bind(id.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+async fn uploads_count(fixture: &Fixture) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM drive_uploads")
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+async fn set_instance(fixture: &Fixture, column: &str, value: i64) {
+    let sql = match column {
+        "drive_max_file_bytes" => "UPDATE instance_settings SET drive_max_file_bytes = $1",
+        "workspace_storage_quota_bytes" => {
+            "UPDATE instance_settings SET workspace_storage_quota_bytes = $1"
+        }
+        other => panic!("no update for {other}"),
+    };
+    sqlx::query(sql)
+        .bind(value)
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+}
+
+fn drive_uploads(fixture: &Fixture) -> DriveUploads {
+    DriveUploads::new(
+        (**fixture.db()).clone(),
+        fixture.uploads.clone(),
+        fixture.storage.clone(),
+    )
+}
+
+#[tokio::test]
+async fn create_head_patch_complete_creates_processing_item() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let folder = fixture.item(drive, None, "Reports", true).await;
+    fixture.item(drive, Some(folder), "Report.pdf", false).await;
+    set_instance(&fixture, "drive_max_file_bytes", 1_000_000).await;
+
+    let options = send(
+        &fixture,
+        "OPTIONS",
+        &uploads_path(&fixture),
+        Some(&owner),
+        &[],
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(options.status, StatusCode::NO_CONTENT);
+    assert_eq!(options.header("tus-resumable"), Some(TUS));
+    assert_eq!(options.header("tus-version"), Some(TUS));
+    assert_eq!(
+        options.header("tus-extension"),
+        Some("creation,termination,expiration")
+    );
+    assert_eq!(options.header("tus-max-size"), Some("1000000"));
+
+    let created = create(&fixture, &owner, drive, Some(folder), "report.pdf", 11).await;
+    assert_eq!(created.header("tus-resumable"), Some(TUS));
+    assert!(created.header("upload-expires").is_some());
+    let (path, id) = location(&created);
+    assert!(path.ends_with(&format!("/drive/uploads/{id}")));
+
+    let state = head(&fixture, &owner, &path).await;
+    assert_eq!(state.status, StatusCode::OK);
+    assert_eq!(state.header("upload-offset"), Some("0"));
+    assert_eq!(state.header("upload-length"), Some("11"));
+    assert_eq!(state.header("cache-control"), Some("no-store"));
+    assert_eq!(state.header("tus-resumable"), Some(TUS));
+
+    let first = patch(&fixture, &owner, &path, 0, b"hello ".to_vec()).await;
+    assert_eq!(first.status, StatusCode::NO_CONTENT, "{}", first.body);
+    assert_eq!(first.header("upload-offset"), Some("6"));
+    assert!(first.header("orbit-item-id").is_none());
+    assert_eq!(
+        head(&fixture, &owner, &path).await.header("upload-offset"),
+        Some("6")
+    );
+
+    let last = patch(&fixture, &owner, &path, 6, b"world".to_vec()).await;
+    assert_eq!(last.status, StatusCode::NO_CONTENT, "{}", last.body);
+    assert_eq!(last.header("upload-offset"), Some("11"));
+    let item: Id = last.header("orbit-item-id").unwrap().parse().unwrap();
+
+    let (name, kind, status, blob, size, media, parent): (
+        String,
+        String,
+        String,
+        Option<String>,
+        i64,
+        Option<String>,
+        Option<String>,
+    ) = sqlx::query_as(
+        "SELECT name, kind, status, blob_id, byte_size, media_type, parent_id FROM drive_items WHERE id = $1",
+    )
+    .bind(item.to_string())
+    .fetch_one(fixture.db().pool())
+    .await
+    .unwrap();
+    // A sibling holds the name (in another case), so the upload gets a suffix.
+    assert_eq!(name, "report (1).pdf");
+    assert_eq!(kind, "file");
+    assert_eq!(status, "processing");
+    assert_eq!(blob, None);
+    assert_eq!(size, 11);
+    assert_eq!(media.as_deref(), Some("application/pdf"));
+    assert_eq!(parent, Some(folder.to_string()));
+
+    let linked: Option<String> =
+        sqlx::query_scalar("SELECT item_id FROM drive_uploads WHERE id = $1")
+            .bind(id.to_string())
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+    assert_eq!(linked, Some(item.to_string()));
+    let jobs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM jobs WHERE kind = 'drive.finalize'")
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(jobs, 1);
+    let staged = std::fs::read(fixture.uploads.temporary_path_for(id).unwrap()).unwrap();
+    assert_eq!(staged, b"hello world");
+
+    // HEAD of the finished upload names the item, for a client that lost the last reply.
+    let done = head(&fixture, &owner, &path).await;
+    assert_eq!(done.header("upload-offset"), Some("11"));
+    assert_eq!(
+        done.header("orbit-item-id"),
+        Some(item.to_string().as_str())
+    );
+}
+
+#[tokio::test]
+async fn patch_at_wrong_offset_is_409() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "a.bin", 10).await);
+
+    let ahead = patch(&fixture, &owner, &path, 4, b"abcd".to_vec()).await;
+    assert_eq!(ahead.status, StatusCode::CONFLICT);
+    assert_eq!(ahead.header("tus-resumable"), Some(TUS));
+    assert_eq!(upload_offset(&fixture, id).await, 0);
+
+    assert_eq!(
+        patch(&fixture, &owner, &path, 0, b"abcd".to_vec())
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    // The same chunk again: the offset moved on.
+    let again = patch(&fixture, &owner, &path, 0, b"abcd".to_vec()).await;
+    assert_eq!(again.status, StatusCode::CONFLICT);
+    assert_eq!(upload_offset(&fixture, id).await, 4);
+
+    // A body past the declared length is refused.
+    let long = patch(&fixture, &owner, &path, 4, b"0123456789".to_vec()).await;
+    assert_eq!(long.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(upload_offset(&fixture, id).await, 4);
+
+    // Without the offset content type: 415.
+    let wrong_type = send(
+        &fixture,
+        "PATCH",
+        &path,
+        Some(&owner),
+        &[
+            ("tus-resumable", TUS.to_owned()),
+            ("content-type", "application/json".to_owned()),
+            ("upload-offset", "4".to_owned()),
+        ],
+        Body::from("{}"),
+    )
+    .await;
+    assert_eq!(wrong_type.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+}
+
+#[tokio::test]
+async fn cut_patch_leaves_offset_unchanged() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "a.bin", 100).await);
+
+    // The connection drops after 10 of the 50 announced bytes.
+    let chunks: Vec<Result<Bytes, std::io::Error>> = vec![
+        Ok(Bytes::from_static(b"0123456789")),
+        Err(std::io::Error::new(
+            std::io::ErrorKind::ConnectionReset,
+            "client went away",
+        )),
+    ];
+    let cut = send(
+        &fixture,
+        "PATCH",
+        &path,
+        Some(&owner),
+        &[
+            ("tus-resumable", TUS.to_owned()),
+            ("content-type", OFFSET_TYPE.to_owned()),
+            ("upload-offset", "0".to_owned()),
+            ("content-length", "50".to_owned()),
+        ],
+        Body::from_stream(futures_util::stream::iter(chunks)),
+    )
+    .await;
+    assert!(cut.status.is_client_error(), "{}", cut.status);
+    assert_eq!(upload_offset(&fixture, id).await, 0);
+
+    // A body that ends early without an error is cut too.
+    let short = send(
+        &fixture,
+        "PATCH",
+        &path,
+        Some(&owner),
+        &[
+            ("tus-resumable", TUS.to_owned()),
+            ("content-type", OFFSET_TYPE.to_owned()),
+            ("upload-offset", "0".to_owned()),
+            ("content-length", "50".to_owned()),
+        ],
+        Body::from_stream(futures_util::stream::iter(vec![Ok::<_, std::io::Error>(
+            Bytes::from_static(b"0123456789"),
+        )])),
+    )
+    .await;
+    assert!(short.status.is_client_error(), "{}", short.status);
+    assert_eq!(upload_offset(&fixture, id).await, 0);
+    let staged = std::fs::read(fixture.uploads.temporary_path_for(id).unwrap()).unwrap();
+    assert!(staged.is_empty());
+
+    // The client resumes from 0.
+    let resumed = patch(&fixture, &owner, &path, 0, vec![7; 50]).await;
+    assert_eq!(resumed.status, StatusCode::NO_CONTENT);
+    assert_eq!(upload_offset(&fixture, id).await, 50);
+    // No request temp file is left behind: only the staging file.
+    let temporary = fixture.store.root().join("temporary");
+    let names: Vec<String> = std::fs::read_dir(&temporary)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, vec![format!("upload-drive-{id}")]);
+}
+
+#[tokio::test]
+async fn over_drive_limit_is_413() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    set_instance(&fixture, "drive_max_file_bytes", 10).await;
+
+    let reply = create(&fixture, &owner, drive, None, "big.bin", 11).await;
+    assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(reply.body["code"], "drive_file_too_large");
+    assert_eq!(reply.header("tus-resumable"), Some(TUS));
+    assert_eq!(uploads_count(&fixture).await, 0);
+    assert_eq!(
+        create(&fixture, &owner, drive, None, "fits.bin", 10)
+            .await
+            .status,
+        StatusCode::CREATED
+    );
+}
+
+#[tokio::test]
+async fn over_quota_is_507() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    set_instance(&fixture, "workspace_storage_quota_bytes", 10).await;
+
+    let reply = create(&fixture, &owner, drive, None, "big.bin", 11).await;
+    assert_eq!(reply.status, StatusCode::INSUFFICIENT_STORAGE);
+    assert_eq!(reply.body["code"], "storage_quota_exceeded");
+    assert_eq!(uploads_count(&fixture).await, 0);
+}
+
+#[tokio::test]
+async fn other_user_head_is_404() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let other = fixture.member("Other", WorkspaceRole::Member).await;
+    let guest = fixture.member("Guest", WorkspaceRole::Guest).await;
+    let drive = fixture.shared_drive("Team", None).await;
+    fixture.drive_member(drive, &owner, "manager").await;
+    fixture.drive_member(drive, &other, "editor").await;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "a.bin", 4).await);
+
+    // Even an editor of the same drive cannot see or touch someone else's upload.
+    assert_eq!(
+        head(&fixture, &other, &path).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        patch(&fixture, &other, &path, 0, b"abcd".to_vec())
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let delete = send(
+        &fixture,
+        "DELETE",
+        &path,
+        Some(&other),
+        &[("tus-resumable", TUS.to_owned())],
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(delete.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        head(&fixture, &guest, &path).await.status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        create(&fixture, &guest, drive, None, "g.bin", 4)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(upload_offset(&fixture, id).await, 0);
+
+    // The creator ends it (termination): the row and the staging file go.
+    let staging = fixture.uploads.temporary_path_for(id).unwrap();
+    assert!(staging.exists());
+    let delete = send(
+        &fixture,
+        "DELETE",
+        &path,
+        Some(&owner),
+        &[("tus-resumable", TUS.to_owned())],
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(delete.status, StatusCode::NO_CONTENT);
+    assert_eq!(delete.header("tus-resumable"), Some(TUS));
+    assert_eq!(uploads_count(&fixture).await, 0);
+    assert!(!staging.exists());
+    assert_eq!(
+        head(&fixture, &owner, &path).await.status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn expired_upload_is_removed_by_job() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "a.bin", 8).await);
+    let (_, fresh) = location(&create(&fixture, &owner, drive, None, "b.bin", 8).await);
+    assert_eq!(
+        patch(&fixture, &owner, &path, 0, b"abcd".to_vec())
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let now = TimestampMillis::now().as_millis();
+    let expires: i64 =
+        sqlx::query_scalar("SELECT expires_at - created_at FROM drive_uploads WHERE id = $1")
+            .bind(id.to_string())
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+    assert_eq!(expires, 24 * 60 * 60 * 1000);
+    sqlx::query("UPDATE drive_uploads SET expires_at = $1 WHERE id = $2")
+        .bind(now - 1)
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    // An expired upload answers 404 before the job runs.
+    assert_eq!(
+        head(&fixture, &owner, &path).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let staging = fixture.uploads.temporary_path_for(id).unwrap();
+    assert!(staging.exists());
+
+    let removed = drive_uploads(&fixture)
+        .expire(TimestampMillis::now())
+        .await
+        .unwrap();
+    assert_eq!(removed, 1);
+    assert!(!staging.exists());
+    let left: Vec<String> = sqlx::query_scalar("SELECT id FROM drive_uploads")
+        .fetch_all(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(left, vec![fresh.to_string()]);
+    // Running again is harmless.
+    assert_eq!(
+        drive_uploads(&fixture)
+            .expire(TimestampMillis::now())
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+#[tokio::test]
+async fn viewer_cannot_create_upload_404_or_403() {
+    let fixture = Fixture::new().await;
+    let viewer = fixture.member("Viewer", WorkspaceRole::Member).await;
+    let stranger = fixture.member("Stranger", WorkspaceRole::Member).await;
+    let drive = fixture.shared_drive("Team", None).await;
+    fixture.drive_member(drive, &viewer, "viewer").await;
+    let folder = fixture.item(drive, None, "Docs", true).await;
+
+    let root = create(&fixture, &viewer, drive, None, "a.bin", 4).await;
+    assert_eq!(root.status, StatusCode::FORBIDDEN);
+    let inside = create(&fixture, &viewer, drive, Some(folder), "a.bin", 4).await;
+    assert_eq!(inside.status, StatusCode::FORBIDDEN);
+    let hidden = create(&fixture, &stranger, drive, Some(folder), "a.bin", 4).await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND);
+    let unknown = create(&fixture, &stranger, Id::new_v7(), None, "a.bin", 4).await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+    assert_eq!(uploads_count(&fixture).await, 0);
+
+    // A share as editor on the folder is enough.
+    fixture.share(folder, &stranger, "editor").await;
+    let shared = create(&fixture, &stranger, drive, Some(folder), "a.bin", 4).await;
+    assert_eq!(shared.status, StatusCode::CREATED, "{}", shared.body);
+
+    // A bad name is a validation error.
+    let bad = create(&fixture, &stranger, drive, Some(folder), "a/b", 4).await;
+    assert_eq!(bad.status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
+async fn concurrent_patch_one_wins_other_409() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "a.bin", 8).await);
+
+    // Another server holds the upload while it writes the chunk at offset 0.
+    let held = TimestampMillis::now().as_millis() + 60_000;
+    sqlx::query("UPDATE drive_uploads SET lease_until = $1 WHERE id = $2")
+        .bind(held)
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let busy = patch(&fixture, &owner, &path, 0, b"abcd".to_vec()).await;
+    assert_eq!(busy.status, StatusCode::CONFLICT);
+    assert_eq!(busy.body["code"], "upload_busy");
+    assert_eq!(upload_offset(&fixture, id).await, 0);
+    let staged = std::fs::read(fixture.uploads.temporary_path_for(id).unwrap()).unwrap();
+    assert!(staged.is_empty());
+
+    // A stale lease (its server died) does not block the upload.
+    sqlx::query("UPDATE drive_uploads SET lease_until = $1 WHERE id = $2")
+        .bind(TimestampMillis::now().as_millis() - 1)
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+
+    // Two PATCHes at the same offset at once: one writes, the other gets 409.
+    let (left, right) = tokio::join!(
+        patch(&fixture, &owner, &path, 0, b"abcd".to_vec()),
+        patch(&fixture, &owner, &path, 0, b"wxyz".to_vec()),
+    );
+    let mut statuses = [left.status, right.status];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::NO_CONTENT, StatusCode::CONFLICT]);
+    assert_eq!(upload_offset(&fixture, id).await, 4);
+    let lease: Option<i64> =
+        sqlx::query_scalar("SELECT lease_until FROM drive_uploads WHERE id = $1")
+            .bind(id.to_string())
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+    assert_eq!(lease, None);
+    let staged = std::fs::read(fixture.uploads.temporary_path_for(id).unwrap()).unwrap();
+    assert!(staged == b"abcd" || staged == b"wxyz", "{staged:?}");
+}
+
+#[tokio::test]
+async fn other_tus_version_is_412() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let reply = send(
+        &fixture,
+        "POST",
+        &uploads_path(&fixture),
+        Some(&owner),
+        &[
+            ("tus-resumable", "0.2.2".to_owned()),
+            ("upload-length", "4".to_owned()),
+        ],
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::PRECONDITION_FAILED);
+    assert_eq!(reply.header("tus-version"), Some(TUS));
+    assert_eq!(reply.header("tus-resumable"), Some(TUS));
+}
+
+#[tokio::test]
+async fn s3_upload_parts_complete_on_last_patch() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (config, stats) = start_fake_s3_with_stats().await;
+    let bucket = S3Bucket::new(config).unwrap();
+    fixture.storage.configure(ObjectStorageState {
+        bucket: Some(bucket.clone()),
+        attachments: true,
+        ..ObjectStorageState::default()
+    });
+
+    let part = 5 * 1024 * 1024;
+    let size = part as u64 + 3;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "movie.mp4", size).await);
+    let (storage, key): (String, String) =
+        sqlx::query_as("SELECT storage, staging_key FROM drive_uploads WHERE id = $1")
+            .bind(id.to_string())
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+    assert_eq!(storage, "s3");
+    assert_eq!(stats.uploads_in_flight(), 1);
+
+    // A part below S3's 5 MiB minimum that is not the last one is refused.
+    let small = patch(&fixture, &owner, &path, 0, vec![1; 1024]).await;
+    assert_eq!(small.status, StatusCode::BAD_REQUEST);
+    assert_eq!(small.body["code"], "part_too_small");
+    assert_eq!(upload_offset(&fixture, id).await, 0);
+
+    let mut bytes: Vec<u8> = (0..part).map(|index| (index % 251) as u8).collect();
+    let first = patch(&fixture, &owner, &path, 0, bytes.clone()).await;
+    assert_eq!(first.status, StatusCode::NO_CONTENT, "{}", first.body);
+    assert_eq!(stats.completed_uploads(), 0);
+    let last = patch(&fixture, &owner, &path, part as u64, b"end".to_vec()).await;
+    assert_eq!(last.status, StatusCode::NO_CONTENT, "{}", last.body);
+    assert!(last.header("orbit-item-id").is_some());
+
+    let uploads = stats.part_uploads();
+    assert_eq!(uploads.len(), 2);
+    assert_eq!((uploads[0].1, uploads[0].2), (1, part));
+    assert_eq!((uploads[1].1, uploads[1].2), (2, 3));
+    // The last PATCH joins the parts into the staging object.
+    assert_eq!(stats.completed_uploads(), 1);
+    assert_eq!(stats.uploads_in_flight(), 0);
+    bytes.extend_from_slice(b"end");
+    assert_eq!(bucket.get_bytes(&key).await.unwrap(), Some(bytes));
+    let parts: String = sqlx::query_scalar("SELECT parts FROM drive_uploads WHERE id = $1")
+        .bind(id.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    let parts: Value = serde_json::from_str(&parts).unwrap();
+    assert_eq!(parts.as_array().unwrap().len(), 2);
+    // No request temp file is left on the disk.
+    let temporary = fixture.store.root().join("temporary");
+    let left = std::fs::read_dir(&temporary).map_or(0, Iterator::count);
+    assert_eq!(left, 0);
+
+    // An expired S3 upload is aborted.
+    let (_, other) = location(&create(&fixture, &owner, drive, None, "b.bin", size).await);
+    assert_eq!(stats.uploads_in_flight(), 1);
+    sqlx::query("UPDATE drive_uploads SET expires_at = 0 WHERE id = $1")
+        .bind(other.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(
+        drive_uploads(&fixture)
+            .expire(TimestampMillis::now())
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(stats.uploads_in_flight(), 0);
+}

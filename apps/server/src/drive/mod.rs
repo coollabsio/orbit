@@ -10,6 +10,7 @@ pub(crate) mod model;
 pub mod routes;
 pub(crate) mod shares;
 pub(crate) mod trash;
+pub mod uploads;
 
 /// Tests only: `access` for integration tests, which cannot reach `pub(crate)` items. Each function takes
 /// a user id and applies `membership::actor` first, as the routes do.

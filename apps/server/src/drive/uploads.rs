@@ -1,0 +1,1370 @@
+//! Resumable uploads into a drive: tus 1.0 (core, creation, termination, expiration) under
+//! `/api/v1/workspaces/{workspace_id}/drive/uploads`.
+//!
+//! A client creates an upload (drive, folder, name, size), then sends the bytes in PATCH chunks. A chunk goes to
+//! a temp file first, and only a complete chunk is written on: appended to a staging file in the blob store's
+//! temporary directory, or sent as a part of an S3 multipart upload when new files go to S3. The state (offset,
+//! part ETags) lives in `drive_uploads`, so with S3 any server can continue an upload. A PATCH leases the upload
+//! while it writes, so two requests (on any servers) never write the same offset. When the offset reaches the
+//! length, the last PATCH joins the S3 parts into the staging object, creates the `drive_items` row
+//! (`processing`, no blob yet) and queues `drive.finalize`, which moves the bytes into the blob store.
+//!
+//! No transaction holds a network call or a file write: each one only takes or moves the lease and the offset.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use axum::body::Body;
+use axum::extract::{Extension, Path as UrlPath, Request, State};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use base64::Engine;
+use futures_util::StreamExt;
+use orbit_domain::Actor;
+use orbit_platform::{
+    Database, Id, Job, JobKind, JobStore, ObjectStorage, RequestId, Row, S3Bucket, TimestampMillis,
+    UploadService, WorkspaceBucket,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+
+use super::access;
+use super::drives::DriveError;
+use super::items::{
+    MAX_DEPTH, chain_stats, item_name, name_key, publish_changed, record, target_role, unique_name,
+};
+use super::routes::{DriveState, drive_problem};
+use crate::task_routes::{ApiError, authenticate_session, request_id_value};
+
+/// The only protocol version.
+pub(crate) const TUS_VERSION: &str = "1.0.0";
+const TUS_EXTENSIONS: &str = "creation,termination,expiration";
+/// The job that moves a finished upload into the blob store.
+pub const FINALIZE_JOB: &str = "drive.finalize";
+/// The hourly job that removes uploads nobody finished.
+pub const EXPIRE_JOB: &str = "drive.uploads.expire";
+/// An upload nobody finished is removed this long after it was created.
+const EXPIRY_MILLIS: i64 = 24 * 60 * 60 * 1000;
+/// How long a PATCH holds the upload while it writes a chunk. A server that dies keeps it this long.
+const LEASE_MILLIS: i64 = 5 * 60 * 1000;
+/// S3's smallest part (all but the last).
+pub(crate) const S3_MIN_PART: u64 = 5 * 1024 * 1024;
+/// S3's largest part number.
+const S3_MAX_PARTS: usize = 10_000;
+/// Rows that one expiry transaction deletes.
+const EXPIRE_BATCH: i64 = 200;
+const UPLOAD_COLUMNS: &str = "id, workspace_id, drive_id, parent_id, name, declared_media_type, size, \
+     upload_offset, storage, staging_key, s3_upload_id, parts, item_id, expires_at, lease_until";
+/// A header that names the drive item of a finished upload.
+const ITEM_HEADER: &str = "orbit-item-id";
+
+/// The job kind of [`FINALIZE_JOB`].
+#[must_use]
+pub fn finalize_kind() -> JobKind {
+    JobKind::new(FINALIZE_JOB).with_concurrency_limit(2)
+}
+
+/// Where the bytes of an upload are staged until they are finalized.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Storage {
+    /// A file in the blob store's temporary directory (one server).
+    Local,
+    /// A multipart upload in the installation's bucket.
+    S3,
+    /// A multipart upload in the workspace's own bucket.
+    WorkspaceS3,
+}
+
+impl Storage {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::S3 => "s3",
+            Self::WorkspaceS3 => "workspace_s3",
+        }
+    }
+
+    fn parse(value: &str) -> Result<Self, sqlx::Error> {
+        match value {
+            "local" => Ok(Self::Local),
+            "s3" => Ok(Self::S3),
+            "workspace_s3" => Ok(Self::WorkspaceS3),
+            other => Err(sqlx::Error::Protocol(format!(
+                "unknown drive upload storage {other}"
+            ))),
+        }
+    }
+}
+
+/// An uploaded S3 part.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct Part {
+    n: u32,
+    etag: String,
+}
+
+#[derive(Clone, Debug)]
+struct UploadRow {
+    id: Id,
+    workspace_id: Id,
+    drive_id: Id,
+    parent_id: Option<Id>,
+    name: String,
+    declared_media_type: Option<String>,
+    size: u64,
+    upload_offset: u64,
+    storage: Storage,
+    staging_key: String,
+    s3_upload_id: Option<String>,
+    parts: Vec<Part>,
+    item_id: Option<Id>,
+    expires_at: i64,
+    lease_until: Option<i64>,
+}
+
+fn upload_from_row(row: &sqlx::any::AnyRow) -> Result<UploadRow, sqlx::Error> {
+    let id = |value: String| super::items::parse_id(value);
+    let count =
+        |value: i64| u64::try_from(value).map_err(|error| sqlx::Error::Decode(Box::new(error)));
+    let parts: String = row.get("parts");
+    Ok(UploadRow {
+        id: id(row.get("id"))?,
+        workspace_id: id(row.get("workspace_id"))?,
+        drive_id: id(row.get("drive_id"))?,
+        parent_id: row
+            .get::<Option<String>, _>("parent_id")
+            .map(id)
+            .transpose()?,
+        name: row.get("name"),
+        declared_media_type: row.get("declared_media_type"),
+        size: count(row.get("size"))?,
+        upload_offset: count(row.get("upload_offset"))?,
+        storage: Storage::parse(&row.get::<String, _>("storage"))?,
+        staging_key: row.get("staging_key"),
+        s3_upload_id: row.get("s3_upload_id"),
+        parts: serde_json::from_str(&parts)
+            .map_err(|error| sqlx::Error::Decode(Box::new(error)))?,
+        item_id: row
+            .get::<Option<String>, _>("item_id")
+            .map(id)
+            .transpose()?,
+        expires_at: row.get("expires_at"),
+        lease_until: row.get("lease_until"),
+    })
+}
+
+/// Why a tus request failed.
+#[derive(Debug)]
+pub(crate) enum TusError {
+    Drive(DriveError),
+    /// 400 with this problem code.
+    BadRequest(&'static str),
+    /// 413: the bytes go past the declared length.
+    TooLong,
+    /// 415: a PATCH without `application/offset+octet-stream`.
+    UnsupportedType,
+    /// 500: the disk or the bucket failed.
+    Storage(String),
+}
+
+impl From<DriveError> for TusError {
+    fn from(error: DriveError) -> Self {
+        Self::Drive(error)
+    }
+}
+
+impl From<sqlx::Error> for TusError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Drive(DriveError::Unavailable(error))
+    }
+}
+
+fn storage_error(error: impl std::fmt::Display) -> TusError {
+    TusError::Storage(error.to_string())
+}
+
+/// A new upload, as the client described it.
+pub(crate) struct NewUpload {
+    pub(crate) drive_id: Id,
+    pub(crate) parent_id: Option<Id>,
+    pub(crate) name: String,
+    pub(crate) media_type: Option<String>,
+    pub(crate) size: u64,
+}
+
+pub(crate) struct Created {
+    pub(crate) id: Id,
+    pub(crate) expires_at: i64,
+    /// Set for an empty file, which is complete at once.
+    pub(crate) item: Option<Id>,
+}
+
+/// Where an upload stands after a PATCH.
+pub(crate) struct Written {
+    pub(crate) offset: u64,
+    /// The drive item, once the upload is complete.
+    pub(crate) item: Option<Id>,
+}
+
+/// The `drive_uploads` repository: create, write, complete, end and expire uploads.
+#[derive(Clone)]
+pub struct DriveUploads {
+    database: Database,
+    uploads: UploadService,
+    storage: ObjectStorage,
+}
+
+impl DriveUploads {
+    #[must_use]
+    pub fn new(database: Database, uploads: UploadService, storage: ObjectStorage) -> Self {
+        Self {
+            database,
+            uploads,
+            storage,
+        }
+    }
+
+    /// Where a new upload of the workspace is staged: the tier that new blobs go to first.
+    fn target_storage(&self, workspace_id: Id) -> (Storage, Option<S3Bucket>) {
+        let state = self.storage.current();
+        if let Some(WorkspaceBucket {
+            bucket,
+            active: true,
+        }) = state.workspace_buckets.get(&workspace_id.to_string())
+        {
+            return (Storage::WorkspaceS3, Some(bucket.clone()));
+        }
+        match state.bucket {
+            Some(bucket) if state.attachments => (Storage::S3, Some(bucket)),
+            _ => (Storage::Local, None),
+        }
+    }
+
+    /// The bucket of an S3 upload, while it is still configured.
+    fn bucket(&self, storage: Storage, workspace_id: Id) -> Option<S3Bucket> {
+        let state = self.storage.current();
+        match storage {
+            Storage::Local => None,
+            Storage::S3 => state.bucket,
+            Storage::WorkspaceS3 => state
+                .workspace_buckets
+                .get(&workspace_id.to_string())
+                .map(|own| own.bucket.clone()),
+        }
+    }
+
+    pub(crate) async fn max_file_bytes(&self) -> Result<u64, DriveError> {
+        let max: i64 =
+            sqlx::query_scalar("SELECT drive_max_file_bytes FROM instance_settings WHERE id = 1")
+                .fetch_one(self.database.pool())
+                .await?;
+        Ok(u64::try_from(max).unwrap_or(0))
+    }
+
+    /// Creates an upload: the caller needs `Editor` on the folder (or drive root), the size must be within the
+    /// Drive limit and the storage quota. An empty file is complete at once.
+    pub(crate) async fn create(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        new: NewUpload,
+        request_id: &str,
+    ) -> Result<Created, TusError> {
+        let name = item_name(&new.name)?;
+        if new.size > self.max_file_bytes().await? {
+            return Err(DriveError::TooLarge.into());
+        }
+        {
+            let mut connection = self.database.pool().acquire().await?;
+            target_role(
+                &mut connection,
+                workspace_id,
+                actor,
+                new.drive_id,
+                new.parent_id,
+            )
+            .await?;
+            if let Some(parent) = new.parent_id
+                && chain_stats(&mut connection, parent, parent).await?.1 + 1 > MAX_DEPTH
+            {
+                return Err(DriveError::Unprocessable("too_deep").into());
+            }
+        }
+        if !self
+            .uploads
+            .quota_allows(workspace_id, new.size)
+            .await
+            .map_err(storage_error)?
+        {
+            return Err(DriveError::QuotaExceeded.into());
+        }
+        let size = i64::try_from(new.size).map_err(|_| DriveError::TooLarge)?;
+
+        let id = Id::new_v7();
+        let (storage, bucket) = self.target_storage(workspace_id);
+        let staging_key = match storage {
+            Storage::Local => format!("upload-drive-{id}"),
+            Storage::S3 | Storage::WorkspaceS3 => format!("drive-uploads/{workspace_id}/{id}"),
+        };
+        // Stage first: no network or disk work inside the transaction.
+        let s3_upload_id = match &bucket {
+            Some(bucket) if new.size > 0 => Some(
+                bucket
+                    .create_multipart(&staging_key)
+                    .await
+                    .map_err(storage_error)?,
+            ),
+            // S3 cannot join zero parts: an empty file is a plain empty object.
+            Some(bucket) => {
+                bucket
+                    .put_bytes(&staging_key, Vec::new())
+                    .await
+                    .map_err(storage_error)?;
+                None
+            }
+            None => {
+                let path = self.uploads.temporary_path_for(id).map_err(storage_error)?;
+                tokio::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&path)
+                    .await
+                    .map_err(storage_error)?;
+                None
+            }
+        };
+        let now = TimestampMillis::now().as_millis();
+        let expires_at = now.saturating_add(EXPIRY_MILLIS);
+        let inserted = async {
+            let mut tx = self.database.workspace_transaction(workspace_id).await?;
+            sqlx::query(
+                "INSERT INTO drive_uploads (id, workspace_id, user_id, drive_id, parent_id, name, \
+                 declared_media_type, size, upload_offset, storage, staging_key, s3_upload_id, parts, \
+                 created_at, expires_at) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, '[]', $12, $13)",
+            )
+            .bind(id.to_string())
+            .bind(workspace_id.to_string())
+            .bind(actor.user_id.to_string())
+            .bind(new.drive_id.to_string())
+            .bind(new.parent_id.map(|parent| parent.to_string()))
+            .bind(&name)
+            .bind(new.media_type.as_deref())
+            .bind(size)
+            .bind(storage.as_str())
+            .bind(&staging_key)
+            .bind(s3_upload_id.as_deref())
+            .bind(now)
+            .bind(expires_at)
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await
+        }
+        .await;
+        if let Err(error) = inserted {
+            let staged = StagedBytes {
+                id,
+                workspace_id,
+                storage,
+                staging_key,
+                s3_upload_id,
+            };
+            if let Err(cleanup) = self.discard(&staged).await {
+                tracing::warn!(error = ?cleanup, upload_id = %id, "could not remove the staging of a failed drive upload");
+            }
+            return Err(error.into());
+        }
+        let item = if new.size == 0 {
+            Some(self.complete(workspace_id, actor, id, request_id).await?)
+        } else {
+            None
+        };
+        Ok(Created {
+            id,
+            expires_at,
+            item,
+        })
+    }
+
+    /// The caller's live upload: `NotFound` for someone else's, an unknown or an expired one.
+    async fn find(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        upload_id: Id,
+    ) -> Result<UploadRow, DriveError> {
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {UPLOAD_COLUMNS} FROM drive_uploads WHERE id = $1 AND workspace_id = $2 AND user_id = $3"
+        )))
+        .bind(upload_id.to_string())
+        .bind(workspace_id.to_string())
+        .bind(actor.user_id.to_string())
+        .fetch_optional(self.database.pool())
+        .await?;
+        let upload = row
+            .as_ref()
+            .map(upload_from_row)
+            .transpose()?
+            .ok_or(DriveError::NotFound)?;
+        if upload.item_id.is_none() && upload.expires_at <= TimestampMillis::now().as_millis() {
+            return Err(DriveError::NotFound);
+        }
+        Ok(upload)
+    }
+
+    /// The state of an upload for HEAD: offset, length, expiry and the item once it is complete.
+    pub(crate) async fn status(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        upload_id: Id,
+    ) -> Result<(u64, u64, i64, Option<Id>), DriveError> {
+        let upload = self.find(workspace_id, actor, upload_id).await?;
+        Ok((
+            upload.upload_offset,
+            upload.size,
+            upload.expires_at,
+            upload.item_id,
+        ))
+    }
+
+    /// Writes one PATCH body at `offset`. The body goes to a temp file; only a complete body (all of
+    /// `Content-Length`) moves the offset. `declared` is the `Content-Length`.
+    pub(crate) async fn write(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        upload_id: Id,
+        offset: u64,
+        declared: Option<u64>,
+        body: Body,
+        request_id: &str,
+    ) -> Result<Written, TusError> {
+        let upload = self.find(workspace_id, actor, upload_id).await?;
+        if let Some(item) = upload.item_id {
+            // Done already: a repeat of the last request learns the item again.
+            return if offset == upload.size && declared.unwrap_or(0) == 0 {
+                Ok(Written {
+                    offset: upload.size,
+                    item: Some(item),
+                })
+            } else {
+                Err(DriveError::Conflict("upload_offset_mismatch").into())
+            };
+        }
+        if offset != upload.upload_offset {
+            return Err(DriveError::Conflict("upload_offset_mismatch").into());
+        }
+        let room = upload.size - offset;
+        if declared.is_some_and(|declared| declared > room) {
+            return Err(TusError::TooLong);
+        }
+        if room == 0 {
+            // Every byte is in, but the completion failed: an empty PATCH tries it again.
+            let item = self
+                .complete(workspace_id, actor, upload_id, request_id)
+                .await?;
+            return Ok(Written {
+                offset: upload.size,
+                item: Some(item),
+            });
+        }
+        let s3 = upload.storage != Storage::Local;
+        let too_small = |length: u64| s3 && length < S3_MIN_PART && offset + length < upload.size;
+        if declared.is_some_and(too_small) {
+            return Err(TusError::BadRequest("part_too_small"));
+        }
+        let (temporary, received) = self.receive(body, declared, room).await?;
+        let written = if received == 0 {
+            Ok(offset)
+        } else if too_small(received) {
+            Err(TusError::BadRequest("part_too_small"))
+        } else {
+            self.write_chunk(&upload, &temporary, received).await
+        };
+        if let Err(error) = self.uploads.delete_temporary(&temporary).await {
+            tracing::warn!(%error, "could not delete the temp file of a drive upload chunk");
+        }
+        let offset = written?;
+        let item = if offset == upload.size {
+            Some(
+                self.complete(workspace_id, actor, upload_id, request_id)
+                    .await?,
+            )
+        } else {
+            None
+        };
+        Ok(Written { offset, item })
+    }
+
+    /// Streams a PATCH body into a new temp file and returns it with its length. A body that breaks off, or
+    /// ends before `declared`, is refused and its file deleted.
+    async fn receive(
+        &self,
+        body: Body,
+        declared: Option<u64>,
+        room: u64,
+    ) -> Result<(PathBuf, u64), TusError> {
+        let path = self.uploads.create_temporary().map_err(storage_error)?;
+        let received = async {
+            let mut file = tokio::fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .await
+                .map_err(storage_error)?;
+            let mut stream = body.into_data_stream();
+            let mut received = 0_u64;
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk.map_err(|_| TusError::BadRequest("upload_body_incomplete"))?;
+                received = received.saturating_add(chunk.len() as u64);
+                if received > room {
+                    return Err(TusError::TooLong);
+                }
+                file.write_all(&chunk).await.map_err(storage_error)?;
+            }
+            file.flush().await.map_err(storage_error)?;
+            if declared.is_some_and(|declared| declared != received) {
+                return Err(TusError::BadRequest("upload_body_incomplete"));
+            }
+            Ok(received)
+        }
+        .await;
+        match received {
+            Ok(received) => Ok((path, received)),
+            Err(error) => {
+                if let Err(cleanup) = self.uploads.delete_temporary(&path).await {
+                    tracing::warn!(error = %cleanup, "could not delete the temp file of a cut drive upload chunk");
+                }
+                Err(error)
+            }
+        }
+    }
+
+    /// Leases the upload at its offset, writes the chunk (outside any transaction) and moves the offset.
+    async fn write_chunk(
+        &self,
+        upload: &UploadRow,
+        temporary: &Path,
+        received: u64,
+    ) -> Result<u64, TusError> {
+        let expected = i64::try_from(upload.upload_offset).map_err(|_| DriveError::TooLarge)?;
+        let now = TimestampMillis::now().as_millis();
+        let lease = now.saturating_add(LEASE_MILLIS);
+        let mut tx = self
+            .database
+            .workspace_transaction(upload.workspace_id)
+            .await?;
+        let leased = sqlx::query(
+            "UPDATE drive_uploads SET lease_until = $1 WHERE id = $2 AND upload_offset = $3 \
+             AND item_id IS NULL AND expires_at > $4 AND (lease_until IS NULL OR lease_until < $4)",
+        )
+        .bind(lease)
+        .bind(upload.id.to_string())
+        .bind(expected)
+        .bind(now)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        tx.commit().await?;
+        if leased == 0 {
+            let current: Option<i64> =
+                sqlx::query_scalar("SELECT upload_offset FROM drive_uploads WHERE id = $1")
+                    .bind(upload.id.to_string())
+                    .fetch_optional(self.database.pool())
+                    .await?;
+            return Err(match current {
+                None => DriveError::NotFound,
+                Some(current) if current != expected => {
+                    DriveError::Conflict("upload_offset_mismatch")
+                }
+                Some(_) => DriveError::Conflict("upload_busy"),
+            }
+            .into());
+        }
+
+        let parts = match self.store_chunk(upload, temporary).await {
+            Ok(parts) => parts,
+            Err(error) => {
+                self.release(upload, lease).await;
+                return Err(error);
+            }
+        };
+        let offset = upload.upload_offset + received;
+        let new_offset = i64::try_from(offset).map_err(|_| DriveError::TooLarge)?;
+        let parts = serde_json::to_string(&parts).map_err(storage_error)?;
+        let moved = async {
+            let mut tx = self
+                .database
+                .workspace_transaction(upload.workspace_id)
+                .await?;
+            // Only the holder of this lease moves the offset: a request whose lease ran out lost the chunk.
+            let moved = sqlx::query(
+                "UPDATE drive_uploads SET upload_offset = $1, parts = $2, lease_until = NULL \
+                 WHERE id = $3 AND upload_offset = $4 AND lease_until = $5",
+            )
+            .bind(new_offset)
+            .bind(parts)
+            .bind(upload.id.to_string())
+            .bind(expected)
+            .bind(lease)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+            tx.commit().await?;
+            Ok::<_, sqlx::Error>(moved)
+        }
+        .await;
+        match moved {
+            Ok(0) => Err(DriveError::Conflict("upload_offset_mismatch").into()),
+            Ok(_) => Ok(offset),
+            Err(error) => {
+                self.release(upload, lease).await;
+                Err(error.into())
+            }
+        }
+    }
+
+    /// Ends a lease after a failed write, so the client can retry at once. A failure is logged: the lease runs
+    /// out by itself.
+    async fn release(&self, upload: &UploadRow, lease: i64) {
+        let released = async {
+            let mut tx = self
+                .database
+                .workspace_transaction(upload.workspace_id)
+                .await?;
+            sqlx::query(
+                "UPDATE drive_uploads SET lease_until = NULL WHERE id = $1 AND lease_until = $2",
+            )
+            .bind(upload.id.to_string())
+            .bind(lease)
+            .execute(&mut *tx)
+            .await?;
+            tx.commit().await
+        }
+        .await;
+        if let Err(error) = released {
+            tracing::warn!(%error, upload_id = %upload.id, "could not release the lease of a drive upload");
+        }
+    }
+
+    /// Writes the chunk at the upload's offset and returns the S3 parts with it.
+    async fn store_chunk(
+        &self,
+        upload: &UploadRow,
+        temporary: &Path,
+    ) -> Result<Vec<Part>, TusError> {
+        let mut parts = upload.parts.clone();
+        match upload.storage {
+            Storage::Local => {
+                let staging = self
+                    .uploads
+                    .temporary_path_for(upload.id)
+                    .map_err(storage_error)?;
+                let mut file = tokio::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&staging)
+                    .await
+                    .map_err(storage_error)?;
+                // Bytes past the offset are from a write whose offset never moved: drop them.
+                file.set_len(upload.upload_offset)
+                    .await
+                    .map_err(storage_error)?;
+                file.seek(std::io::SeekFrom::Start(upload.upload_offset))
+                    .await
+                    .map_err(storage_error)?;
+                let mut chunk = tokio::fs::File::open(temporary)
+                    .await
+                    .map_err(storage_error)?;
+                tokio::io::copy(&mut chunk, &mut file)
+                    .await
+                    .map_err(storage_error)?;
+                file.sync_data().await.map_err(storage_error)?;
+            }
+            Storage::S3 | Storage::WorkspaceS3 => {
+                if parts.len() >= S3_MAX_PARTS {
+                    return Err(TusError::BadRequest("too_many_parts"));
+                }
+                let number = u32::try_from(parts.len() + 1).map_err(storage_error)?;
+                let (Some(bucket), Some(s3_upload_id)) = (
+                    self.bucket(upload.storage, upload.workspace_id),
+                    upload.s3_upload_id.as_deref(),
+                ) else {
+                    return Err(TusError::Storage(
+                        "the bucket of the upload is no longer configured".to_owned(),
+                    ));
+                };
+                let etag = bucket
+                    .upload_part(&upload.staging_key, s3_upload_id, number, temporary)
+                    .await
+                    .map_err(storage_error)?;
+                parts.push(Part { n: number, etag });
+            }
+        }
+        Ok(parts)
+    }
+
+    /// Finishes an upload whose bytes are all in: joins the S3 parts, then creates the `processing` drive item,
+    /// links it and queues `drive.finalize`, in one transaction. The caller still needs `Editor` on the folder,
+    /// which must still be there; otherwise the upload stays until it expires. Returns the item; a repeat finds
+    /// the item of the first run.
+    async fn complete(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        upload_id: Id,
+        request_id: &str,
+    ) -> Result<Id, TusError> {
+        let upload = self.find(workspace_id, actor, upload_id).await?;
+        if let Some(item) = upload.item_id {
+            return Ok(item);
+        }
+        if upload.upload_offset != upload.size {
+            return Err(DriveError::Conflict("upload_offset_mismatch").into());
+        }
+        if let Some(s3_upload_id) = &upload.s3_upload_id {
+            let bucket = self
+                .bucket(upload.storage, workspace_id)
+                .ok_or_else(|| storage_error("the bucket of the upload is no longer configured"))?;
+            let parts: Vec<(u32, String)> = upload
+                .parts
+                .iter()
+                .map(|part| (part.n, part.etag.clone()))
+                .collect();
+            if let Err(error) = bucket
+                .complete_multipart(&upload.staging_key, s3_upload_id, &parts)
+                .await
+            {
+                // A join that ran before (its transaction failed after) left the object in place.
+                let joined = bucket
+                    .last_modified(&upload.staging_key)
+                    .await
+                    .ok()
+                    .flatten()
+                    .is_some();
+                if !joined {
+                    return Err(storage_error(error));
+                }
+            }
+        }
+
+        let now = TimestampMillis::now();
+        let item_id = Id::new_v7();
+        let mut tx = self.database.workspace_transaction(workspace_id).await?;
+        // The transaction is serialized per workspace: a parallel completion that won is seen here.
+        let linked: Option<Option<String>> =
+            sqlx::query_scalar("SELECT item_id FROM drive_uploads WHERE id = $1")
+                .bind(upload_id.to_string())
+                .fetch_optional(&mut *tx)
+                .await?;
+        match linked {
+            None => return Err(DriveError::NotFound.into()),
+            Some(Some(item)) => return Ok(super::items::parse_id(item)?),
+            Some(None) => {}
+        }
+        target_role(
+            &mut tx,
+            workspace_id,
+            actor,
+            upload.drive_id,
+            upload.parent_id,
+        )
+        .await?;
+        if let Some(parent) = upload.parent_id
+            && chain_stats(&mut tx, parent, parent).await?.1 + 1 > MAX_DEPTH
+        {
+            return Err(DriveError::Unprocessable("too_deep").into());
+        }
+        let name = unique_name(&mut tx, upload.drive_id, upload.parent_id, &upload.name).await?;
+        let size = i64::try_from(upload.size).map_err(|_| DriveError::TooLarge)?;
+        sqlx::query(
+            "INSERT INTO drive_items (id, workspace_id, drive_id, parent_id, kind, name, name_key, media_type, \
+             byte_size, status, created_by, updated_by, created_at, updated_at, version) \
+             VALUES ($1, $2, $3, $4, 'file', $5, $6, $7, $8, 'processing', $9, $9, $10, $10, 0)",
+        )
+        .bind(item_id.to_string())
+        .bind(workspace_id.to_string())
+        .bind(upload.drive_id.to_string())
+        .bind(upload.parent_id.map(|parent| parent.to_string()))
+        .bind(&name)
+        .bind(name_key(&name))
+        .bind(upload.declared_media_type.as_deref())
+        .bind(size)
+        .bind(actor.user_id.to_string())
+        .bind(now.as_millis())
+        .execute(&mut *tx)
+        .await?;
+        // The S3 parts are joined now: no multipart upload is left to abort.
+        sqlx::query(
+            "UPDATE drive_uploads SET item_id = $1, s3_upload_id = NULL, lease_until = NULL WHERE id = $2",
+        )
+        .bind(item_id.to_string())
+        .bind(upload_id.to_string())
+        .execute(&mut *tx)
+        .await?;
+        let job = Job::new(
+            finalize_kind(),
+            json!({ "upload_id": upload_id.to_string() }),
+            now,
+        )
+        .with_workspace(workspace_id.to_string());
+        JobStore::enqueue_in(&mut tx, &job)
+            .await
+            .map_err(|error| sqlx::Error::Protocol(error.to_string()))?;
+        record(
+            &mut tx,
+            workspace_id,
+            actor,
+            "drive.file_uploaded",
+            item_id,
+            request_id,
+            json!({
+                "drive_id": upload.drive_id,
+                "parent_id": upload.parent_id,
+                "name": name,
+                "byte_size": size,
+            }),
+            now,
+        )
+        .await?;
+        let recipients = access::audience(&mut tx, workspace_id, item_id).await?;
+        tx.commit().await?;
+        publish_changed(
+            &self.database,
+            workspace_id,
+            recipients,
+            upload.drive_id,
+            item_id,
+        )
+        .await;
+        Ok(item_id)
+    }
+
+    /// Ends an unfinished upload (tus termination): its staging goes, then its row.
+    pub(crate) async fn terminate(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        upload_id: Id,
+    ) -> Result<(), TusError> {
+        let upload = self.find(workspace_id, actor, upload_id).await?;
+        if upload.item_id.is_some() {
+            return Err(DriveError::Conflict("upload_complete").into());
+        }
+        if upload
+            .lease_until
+            .is_some_and(|lease| lease >= TimestampMillis::now().as_millis())
+        {
+            return Err(DriveError::Conflict("upload_busy").into());
+        }
+        self.discard(&StagedBytes::of(&upload)).await?;
+        let mut tx = self.database.workspace_transaction(workspace_id).await?;
+        sqlx::query("DELETE FROM drive_uploads WHERE id = $1 AND item_id IS NULL")
+            .bind(upload_id.to_string())
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Removes the staged bytes: the local staging file, or the S3 multipart upload and staging object.
+    async fn discard(&self, staged: &StagedBytes) -> Result<(), TusError> {
+        match staged.storage {
+            Storage::Local => {
+                let path = self
+                    .uploads
+                    .temporary_path_for(staged.id)
+                    .map_err(storage_error)?;
+                self.uploads
+                    .delete_temporary(&path)
+                    .await
+                    .map_err(storage_error)
+            }
+            Storage::S3 | Storage::WorkspaceS3 => {
+                let Some(bucket) = self.bucket(staged.storage, staged.workspace_id) else {
+                    // Nothing can reach the bucket any more; its lifecycle rules have to clean up.
+                    tracing::warn!(upload_id = %staged.id, "the bucket of a drive upload is gone; leaving its parts");
+                    return Ok(());
+                };
+                if let Some(s3_upload_id) = &staged.s3_upload_id {
+                    bucket
+                        .abort_multipart(&staged.staging_key, s3_upload_id)
+                        .await
+                        .map_err(storage_error)?;
+                }
+                bucket
+                    .delete(&staged.staging_key)
+                    .await
+                    .map_err(storage_error)
+            }
+        }
+    }
+
+    /// Removes the uploads that expired unfinished (`expires_at` passed, no item), in batches: the staging
+    /// first, then the rows. Safe to run again: a row whose staging could not be removed stays for the next run.
+    /// Returns how many uploads went.
+    pub async fn expire(&self, now: TimestampMillis) -> Result<u64, sqlx::Error> {
+        let now = now.as_millis();
+        let mut removed = 0;
+        let mut after = String::new();
+        loop {
+            let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "SELECT {UPLOAD_COLUMNS} FROM drive_uploads WHERE expires_at <= $1 AND item_id IS NULL \
+                 AND (lease_until IS NULL OR lease_until < $1) AND id > $2 ORDER BY id LIMIT $3"
+            )))
+            .bind(now)
+            .bind(&after)
+            .bind(EXPIRE_BATCH)
+            .fetch_all(self.database.pool())
+            .await?;
+            let Some(last) = rows.last() else {
+                break;
+            };
+            after = last.get("id");
+            let full = rows.len() as i64 == EXPIRE_BATCH;
+            let mut gone = Vec::new();
+            for row in &rows {
+                let upload = upload_from_row(row)?;
+                match self.discard(&StagedBytes::of(&upload)).await {
+                    Ok(()) => gone.push(upload.id),
+                    Err(error) => {
+                        tracing::warn!(?error, upload_id = %upload.id, "could not remove an expired drive upload; retrying on the next run");
+                    }
+                }
+            }
+            if !gone.is_empty() {
+                // The rows can belong to several workspaces.
+                let mut tx = self.database.immediate_transaction().await?;
+                let mut sql = orbit_platform::SqlBuilder::new(
+                    "DELETE FROM drive_uploads WHERE item_id IS NULL AND id IN (",
+                );
+                {
+                    let mut list = sql.separated(", ");
+                    for id in &gone {
+                        list.push_bind(id.to_string());
+                    }
+                }
+                sql.push(")");
+                removed += sql.build().execute(&mut *tx).await?.rows_affected();
+                tx.commit().await?;
+            }
+            if !full {
+                break;
+            }
+        }
+        Ok(removed)
+    }
+}
+
+/// What [`DriveUploads::discard`] needs of an upload.
+struct StagedBytes {
+    id: Id,
+    workspace_id: Id,
+    storage: Storage,
+    staging_key: String,
+    s3_upload_id: Option<String>,
+}
+
+impl StagedBytes {
+    fn of(upload: &UploadRow) -> Self {
+        Self {
+            id: upload.id,
+            workspace_id: upload.workspace_id,
+            storage: upload.storage,
+            staging_key: upload.staging_key.clone(),
+            s3_upload_id: upload.s3_upload_id.clone(),
+        }
+    }
+}
+
+// HTTP
+
+/// The tus routes. Every response carries `Tus-Resumable`; a request (other than OPTIONS) for another protocol
+/// version gets 412.
+pub(crate) fn router() -> axum::Router<DriveState> {
+    axum::Router::new()
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/uploads",
+            post(create_upload).options(upload_options),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}",
+            axum::routing::head(head_upload)
+                .patch(patch_upload)
+                .delete(delete_upload),
+        )
+        .layer(middleware::from_fn(tus_protocol))
+}
+
+async fn tus_protocol(request: Request, next: Next) -> Response {
+    let version_ok = request.method() == Method::OPTIONS
+        || request
+            .headers()
+            .get("tus-resumable")
+            .is_some_and(|version| version.as_bytes() == TUS_VERSION.as_bytes());
+    let mut response = if version_ok {
+        next.run(request).await
+    } else {
+        let mut response = StatusCode::PRECONDITION_FAILED.into_response();
+        response
+            .headers_mut()
+            .insert("tus-version", HeaderValue::from_static(TUS_VERSION));
+        response
+    };
+    response
+        .headers_mut()
+        .insert("tus-resumable", HeaderValue::from_static(TUS_VERSION));
+    response
+}
+
+/// Who is calling, as a member of the workspace. The session for now; API tokens with `drive:write` come in
+/// here later. Guests and outsiders get 404: Drive does not exist for them.
+async fn authenticate(
+    state: &DriveState,
+    headers: &HeaderMap,
+    workspace: &str,
+    instance: &str,
+    request_id: Option<&Extension<RequestId>>,
+) -> Result<(Id, Actor, DriveUploads), Response> {
+    let session = authenticate_session(
+        &state.identity,
+        state.cookie_mode,
+        headers,
+        instance,
+        request_id,
+    )
+    .await
+    .map_err(IntoResponse::into_response)?;
+    let not_found =
+        || drive_problem(DriveError::NotFound, instance.to_owned(), request_id).into_response();
+    let workspace_id: Id = workspace.parse().map_err(|_| not_found())?;
+    let actor = match state.drives.actor(workspace_id, session.user.id).await {
+        Ok(actor) => actor,
+        Err(DriveError::Forbidden | DriveError::NotFound) => return Err(not_found()),
+        Err(error) => {
+            return Err(drive_problem(error, instance.to_owned(), request_id).into_response());
+        }
+    };
+    let uploads = state.uploads.clone().ok_or_else(not_found)?;
+    Ok((workspace_id, actor, uploads))
+}
+
+fn tus_problem(
+    error: TusError,
+    instance: String,
+    request_id: Option<&Extension<RequestId>>,
+) -> Response {
+    match error {
+        TusError::Drive(DriveError::QuotaExceeded) => ApiError::new(
+            StatusCode::INSUFFICIENT_STORAGE,
+            "storage_quota_exceeded",
+            "Storage quota exceeded",
+            "This file does not fit in the workspace's storage quota.",
+            instance,
+            request_id,
+        ),
+        TusError::Drive(error) => drive_problem(error, instance, request_id),
+        TusError::BadRequest(code) => ApiError::new(
+            StatusCode::BAD_REQUEST,
+            code,
+            "Upload request not accepted",
+            "The upload request is not valid for this upload.",
+            instance,
+            request_id,
+        ),
+        TusError::TooLong => ApiError::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "upload_length_exceeded",
+            "Upload too long",
+            "The bytes go past the length declared for this upload.",
+            instance,
+            request_id,
+        ),
+        TusError::UnsupportedType => ApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "unsupported_media_type",
+            "Unsupported media type",
+            "Upload chunks use the content type application/offset+octet-stream.",
+            instance,
+            request_id,
+        ),
+        TusError::Storage(error) => ApiError::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal_error",
+            "Internal server error",
+            "An unexpected error occurred. Use the request ID when contacting support.",
+            instance,
+            request_id,
+        )
+        .cause(error),
+    }
+    .into_response()
+}
+
+/// A header that holds a whole number of bytes.
+fn number_header(headers: &HeaderMap, name: &str) -> Result<Option<u64>, TusError> {
+    let Some(value) = headers.get(name) else {
+        return Ok(None);
+    };
+    let value = value
+        .to_str()
+        .map_err(|_| TusError::BadRequest("invalid_header"))?;
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(TusError::BadRequest("invalid_header"));
+    }
+    value
+        .parse()
+        .map(Some)
+        .map_err(|_| TusError::BadRequest("invalid_header"))
+}
+
+/// `Upload-Metadata`: `key base64,key2 base64`. A key without a value is empty.
+fn parse_metadata(value: &str) -> Result<HashMap<String, String>, TusError> {
+    let mut pairs = HashMap::new();
+    for pair in value.split(',') {
+        let pair = pair.trim();
+        if pair.is_empty() {
+            continue;
+        }
+        let (key, encoded) = pair.split_once(' ').unwrap_or((pair, ""));
+        let decoded = base64::engine::general_purpose::STANDARD
+            .decode(encoded.trim())
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .ok_or(TusError::BadRequest("invalid_upload_metadata"))?;
+        pairs.insert(key.to_owned(), decoded);
+    }
+    Ok(pairs)
+}
+
+fn http_date(millis: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(millis)
+        .unwrap_or_default()
+        .format("%a, %d %b %Y %H:%M:%S GMT")
+        .to_string()
+}
+
+fn set_header(response: &mut Response, name: &'static str, value: String) {
+    if let Ok(value) = HeaderValue::from_str(&value) {
+        response.headers_mut().insert(name, value);
+    }
+}
+
+async fn upload_options(State(state): State<DriveState>) -> Response {
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response
+        .headers_mut()
+        .insert("tus-version", HeaderValue::from_static(TUS_VERSION));
+    response
+        .headers_mut()
+        .insert("tus-extension", HeaderValue::from_static(TUS_EXTENSIONS));
+    if let Some(uploads) = &state.uploads {
+        match uploads.max_file_bytes().await {
+            Ok(max) => set_header(&mut response, "tus-max-size", max.to_string()),
+            Err(error) => tracing::warn!(%error, "could not read the Drive file size limit"),
+        }
+    }
+    response
+}
+
+async fn create_upload(
+    State(state): State<DriveState>,
+    UrlPath(workspace): UrlPath<String>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Response {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/uploads");
+    let (workspace_id, actor, uploads) =
+        match authenticate(&state, &headers, &workspace, &instance, request_id.as_ref()).await {
+            Ok(scope) => scope,
+            Err(response) => return response,
+        };
+    let created = async {
+        if headers.contains_key("upload-defer-length") {
+            return Err(TusError::BadRequest("upload_defer_length_unsupported"));
+        }
+        let size = number_header(&headers, "upload-length")?
+            .ok_or(TusError::BadRequest("upload_length_required"))?;
+        let metadata = headers
+            .get("upload-metadata")
+            .map(|value| {
+                value
+                    .to_str()
+                    .map_err(|_| TusError::BadRequest("invalid_upload_metadata"))
+                    .and_then(parse_metadata)
+            })
+            .transpose()?
+            .unwrap_or_default();
+        let id = |key: &str| -> Result<Option<Id>, TusError> {
+            metadata
+                .get(key)
+                .filter(|value| !value.is_empty())
+                .map(|value| value.parse().map_err(|_| DriveError::NotFound.into()))
+                .transpose()
+        };
+        let drive_id = id("drive_id")?.ok_or(DriveError::Validation("drive_id"))?;
+        let parent_id = id("parent_id")?;
+        let name = metadata
+            .get("name")
+            .cloned()
+            .ok_or(DriveError::Validation("name"))?;
+        let media_type = match metadata.get("type").map(|value| value.trim()) {
+            None | Some("") => None,
+            Some(value) if value.len() <= 255 && !value.chars().any(char::is_control) => {
+                Some(value.to_owned())
+            }
+            Some(_) => return Err(DriveError::Validation("type").into()),
+        };
+        uploads
+            .create(
+                workspace_id,
+                &actor,
+                NewUpload {
+                    drive_id,
+                    parent_id,
+                    name,
+                    media_type,
+                    size,
+                },
+                request_id_value(request_id.as_ref()),
+            )
+            .await
+    }
+    .await;
+    match created {
+        Ok(created) => {
+            let mut response = StatusCode::CREATED.into_response();
+            set_header(
+                &mut response,
+                "location",
+                format!("{instance}/{}", created.id),
+            );
+            set_header(
+                &mut response,
+                "upload-expires",
+                http_date(created.expires_at),
+            );
+            if let Some(item) = created.item {
+                set_header(&mut response, "upload-offset", "0".to_owned());
+                set_header(&mut response, ITEM_HEADER, item.to_string());
+            }
+            response
+        }
+        Err(error) => tus_problem(error, instance, request_id.as_ref()),
+    }
+}
+
+async fn head_upload(
+    State(state): State<DriveState>,
+    UrlPath((workspace, upload)): UrlPath<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Response {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/uploads/{upload}");
+    let (workspace_id, actor, uploads) =
+        match authenticate(&state, &headers, &workspace, &instance, request_id.as_ref()).await {
+            Ok(scope) => scope,
+            Err(response) => return response,
+        };
+    let status = match upload.parse() {
+        Ok(upload_id) => uploads.status(workspace_id, &actor, upload_id).await,
+        Err(_) => Err(DriveError::NotFound),
+    };
+    match status {
+        Ok((offset, length, expires_at, item)) => {
+            let mut response = StatusCode::OK.into_response();
+            set_header(&mut response, "upload-offset", offset.to_string());
+            set_header(&mut response, "upload-length", length.to_string());
+            set_header(&mut response, "upload-expires", http_date(expires_at));
+            response
+                .headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+            if let Some(item) = item {
+                set_header(&mut response, ITEM_HEADER, item.to_string());
+            }
+            response
+        }
+        Err(error) => drive_problem(error, instance, request_id.as_ref()).into_response(),
+    }
+}
+
+async fn patch_upload(
+    State(state): State<DriveState>,
+    UrlPath((workspace, upload)): UrlPath<(String, String)>,
+    request_id: Option<Extension<RequestId>>,
+    request: Request,
+) -> Response {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/uploads/{upload}");
+    let (parts, body) = request.into_parts();
+    let headers = parts.headers;
+    let (workspace_id, actor, uploads) =
+        match authenticate(&state, &headers, &workspace, &instance, request_id.as_ref()).await {
+            Ok(scope) => scope,
+            Err(response) => return response,
+        };
+    let written = async {
+        let upload_id: Id = upload.parse().map_err(|_| DriveError::NotFound)?;
+        let offset_type = headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| {
+                value
+                    .trim()
+                    .to_ascii_lowercase()
+                    .starts_with("application/offset+octet-stream")
+            });
+        if !offset_type {
+            return Err(TusError::UnsupportedType);
+        }
+        let offset = number_header(&headers, "upload-offset")?
+            .ok_or(TusError::BadRequest("upload_offset_required"))?;
+        let declared = number_header(&headers, header::CONTENT_LENGTH.as_str())?;
+        uploads
+            .write(
+                workspace_id,
+                &actor,
+                upload_id,
+                offset,
+                declared,
+                body,
+                request_id_value(request_id.as_ref()),
+            )
+            .await
+    }
+    .await;
+    match written {
+        Ok(written) => {
+            let mut response = StatusCode::NO_CONTENT.into_response();
+            set_header(&mut response, "upload-offset", written.offset.to_string());
+            if let Some(item) = written.item {
+                set_header(&mut response, ITEM_HEADER, item.to_string());
+            }
+            response
+        }
+        Err(error) => tus_problem(error, instance, request_id.as_ref()),
+    }
+}
+
+async fn delete_upload(
+    State(state): State<DriveState>,
+    UrlPath((workspace, upload)): UrlPath<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Response {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/uploads/{upload}");
+    let (workspace_id, actor, uploads) =
+        match authenticate(&state, &headers, &workspace, &instance, request_id.as_ref()).await {
+            Ok(scope) => scope,
+            Err(response) => return response,
+        };
+    let ended = match upload.parse() {
+        Ok(upload_id) => uploads.terminate(workspace_id, &actor, upload_id).await,
+        Err(_) => Err(DriveError::NotFound.into()),
+    };
+    match ended {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(error) => tus_problem(error, instance, request_id.as_ref()),
+    }
+}

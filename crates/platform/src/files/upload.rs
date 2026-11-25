@@ -802,6 +802,53 @@ impl UploadService {
         Ok(finalized.blob)
     }
 
+    /// The staging file of the resumable upload `upload_id`: a fixed name in the store's temporary directory, so
+    /// every request of the upload finds it. The file is not created. Reconcile deletes a temporary file a day
+    /// after its last change, so the upload must append to it (or expire) within a day.
+    pub fn temporary_path_for(&self, upload_id: Id) -> Result<PathBuf, UploadError> {
+        let directory = self
+            .store
+            .temporary_directory()
+            .ok_or(UploadError::InvalidState)?;
+        std::fs::create_dir_all(&directory).map_err(|source| {
+            UploadError::BlobStore(BlobStoreError::Io {
+                path: directory.clone(),
+                source,
+            })
+        })?;
+        Ok(directory.join(format!("upload-drive-{upload_id}")))
+    }
+
+    /// A new empty file in the store's temporary directory, for bytes on their way in.
+    pub fn create_temporary(&self) -> Result<PathBuf, UploadError> {
+        Ok(self.store.create_temporary()?)
+    }
+
+    /// Deletes a file of the store's temporary directory; a missing file is not an error.
+    pub async fn delete_temporary(&self, path: &std::path::Path) -> Result<(), UploadError> {
+        Ok(self.store.delete_temporary(path).await?)
+    }
+
+    /// Whether `extra_bytes` more still fit in the workspace's storage quota (0 is unlimited). An early check for
+    /// a large upload; the write transaction that records the blob checks again.
+    pub async fn quota_allows(
+        &self,
+        workspace_id: Id,
+        extra_bytes: u64,
+    ) -> Result<bool, UploadError> {
+        let extra = i64::try_from(extra_bytes).map_err(|_| UploadError::SizeOverflow)?;
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT workspace_storage_quota_bytes AS quota, ({WORKSPACE_STORAGE_USED}) AS used \
+             FROM instance_settings WHERE id = 1"
+        )))
+        .bind(workspace_id.to_string())
+        .fetch_one(self.database.pool())
+        .await?;
+        let quota: i64 = row.try_get("quota")?;
+        let used: i64 = row.try_get("used")?;
+        Ok(quota <= 0 || used.saturating_add(extra) <= quota)
+    }
+
     /// Abandons a staged upload that will not be finalized, removing its temporary bytes now.
     pub async fn discard(&self, upload: &StagedUpload) -> Result<(), UploadError> {
         let _operation = self.mutations.begin_operation().await;

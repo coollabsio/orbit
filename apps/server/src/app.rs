@@ -540,6 +540,11 @@ impl App {
                 app_key,
                 config.environment == orbit_platform::EnvironmentMode::Development,
             ),
+            crate::drive::uploads::DriveUploads::new(
+                database.clone(),
+                attachment_state.uploads.clone(),
+                object_storage.clone(),
+            ),
             config.jobs.concurrency,
         )
         .await?;
@@ -672,7 +677,8 @@ impl App {
                     cookie_mode,
                 ),
                 teamspaces: TeamspaceState::new(Arc::clone(&identity), cookie_mode),
-                drive: crate::drive::routes::DriveState::new(Arc::clone(&identity), cookie_mode),
+                drive: crate::drive::routes::DriveState::new(Arc::clone(&identity), cookie_mode)
+                    .with_uploads(attachment_state.uploads.clone(), object_storage.clone()),
                 attachments: attachment_state.clone(),
                 integrations: IntegrationState::new(
                     Arc::new(ApiTokenRepository::new(database.clone())),
@@ -1289,6 +1295,7 @@ async fn initialize_production_services(
     workspace_exports: WorkspaceExportService,
     billing: Option<crate::billing::Billing>,
     webhooks: crate::webhooks::Deliverer,
+    drive_uploads: crate::drive::uploads::DriveUploads,
     concurrency: usize,
 ) -> Result<ProductionServices, AppError> {
     let store = JobStore::new(database.clone());
@@ -1535,6 +1542,29 @@ async fn initialize_production_services(
         .and_then(|worker| crate::workspace_export::register_job(worker, workspace_exports))
         .and_then(|worker| crate::import_people::register_job(worker, database.clone()))
         .and_then(|worker| crate::webhooks::delivery::register_job(worker, webhooks))
+        .and_then(|worker| {
+            worker.with_handler(
+                maintenance_kind(crate::drive::uploads::EXPIRE_JOB),
+                move |_| {
+                    let uploads = drive_uploads.clone();
+                    async move {
+                        uploads
+                            .expire(TimestampMillis::now())
+                            .await
+                            .map(drop)
+                            .map_err(|error| {
+                                JobError::Retryable(format!(
+                                    "expiring drive uploads failed: {error}"
+                                ))
+                            })
+                    }
+                },
+            )
+        })
+        // Task 13 replaces this with the handler that moves a finished upload into the blob store.
+        .and_then(|worker| {
+            worker.with_handler(crate::drive::uploads::finalize_kind(), |_| async { Ok(()) })
+        })
         .and_then(|worker| match billing {
             Some(billing) => crate::billing::register_jobs(worker, billing),
             None => Ok(worker),
@@ -1622,6 +1652,13 @@ async fn initialize_production_services(
     ensure_schedule(
         &scheduler,
         SEARCH_TEXT_FILL,
+        Duration::from_secs(60 * 60),
+        now,
+    )
+    .await?;
+    ensure_schedule(
+        &scheduler,
+        crate::drive::uploads::EXPIRE_JOB,
         Duration::from_secs(60 * 60),
         now,
     )

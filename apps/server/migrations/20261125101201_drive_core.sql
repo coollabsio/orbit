@@ -101,14 +101,19 @@ CREATE TABLE drive_uploads (
     declared_media_type TEXT,
     size INTEGER NOT NULL CHECK (size >= 0),
     upload_offset INTEGER NOT NULL DEFAULT 0 CHECK (upload_offset >= 0),
-    storage TEXT NOT NULL CHECK (storage IN ('local', 's3')),
+    -- Where the bytes are staged: a file in the blob store's temporary directory, a multipart upload in the
+    -- installation's bucket, or one in the workspace's own bucket.
+    storage TEXT NOT NULL CHECK (storage IN ('local', 's3', 'workspace_s3')),
     staging_key TEXT NOT NULL,
     s3_upload_id TEXT,
     -- A JSON array of {n, etag} for the S3 parts uploaded so far.
     parts TEXT NOT NULL DEFAULT '[]',
     item_id TEXT REFERENCES drive_items(id) ON DELETE SET NULL,
     created_at INTEGER NOT NULL,
-    expires_at INTEGER NOT NULL
+    expires_at INTEGER NOT NULL,
+    -- A PATCH holds the upload until this time while it writes a chunk, so two servers never write the same
+    -- offset. NULL: free.
+    lease_until INTEGER
 );
 CREATE INDEX drive_uploads_user ON drive_uploads (user_id);
 CREATE INDEX drive_uploads_expiry ON drive_uploads (expires_at);

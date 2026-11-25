@@ -551,6 +551,10 @@ impl BlobStore for TieredBlobStore {
         self.local.create_temporary()
     }
 
+    fn temporary_directory(&self) -> Option<PathBuf> {
+        self.local.temporary_directory()
+    }
+
     fn install<'a>(&'a self, upload: &'a StagedUpload) -> BlobFuture<'a, StoredObject> {
         Box::pin(async move {
             let state = self.storage.current();

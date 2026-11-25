@@ -95,6 +95,10 @@ impl BlobStore for LocalBlobStore {
         Ok(path)
     }
 
+    fn temporary_directory(&self) -> Option<PathBuf> {
+        Some(self.root.join(TEMPORARY_DIRECTORY))
+    }
+
     fn install<'a>(&'a self, upload: &'a StagedUpload) -> BlobFuture<'a, StoredObject> {
         Box::pin(async move {
             if !self.temporary_path_is_safe(&upload.temporary_path) {

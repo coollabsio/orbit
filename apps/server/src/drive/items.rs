@@ -1046,8 +1046,6 @@ struct CopyRow {
 /// The first of `name`, `name (1)`, `name (2)`, … that no live sibling holds (compared without regard to
 /// case). The suffix goes before the extension: `report (1).pdf`. For create, upload, move, copy and restore.
 /// A name of the full length loses the end of its stem, so the result never exceeds `NAME_LIMIT` characters.
-// Used by the upload step of a later task.
-#[allow(dead_code)]
 pub(super) async fn unique_name(
     conn: &mut AnyConnection,
     drive_id: Id,
@@ -1129,7 +1127,7 @@ pub(super) fn parent_key(parent: Option<Id>) -> String {
     parent.map(|parent| parent.to_string()).unwrap_or_default()
 }
 
-fn item_name(value: &str) -> Result<String, DriveError> {
+pub(super) fn item_name(value: &str) -> Result<String, DriveError> {
     let value = value.trim();
     if value.is_empty()
         || value.chars().count() > NAME_LIMIT
@@ -1194,7 +1192,7 @@ pub(super) async fn subtree_height(conn: &mut AnyConnection, item: Id) -> Result
 
 /// The role on a folder or drive root that receives new items: it must exist (else `NotFound`), the folder
 /// must be live and in `drive_id`, and the role must allow editing (else `Forbidden`).
-async fn target_role(
+pub(super) async fn target_role(
     conn: &mut AnyConnection,
     workspace_id: Id,
     actor: &Actor,

@@ -8,7 +8,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use orbit_domain::Actor;
-use orbit_platform::{Id, RequestId};
+use orbit_platform::{Id, ObjectStorage, RequestId, UploadService};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -17,6 +17,7 @@ use super::items::{HitPage, ItemPage, ItemRepository, ItemView, ListQuery, Searc
 use super::model::{DriveItemRecord, DriveMemberRecord, DriveRecord, DriveShareRecord};
 use super::shares::{AccessList, ShareRepository, ShareRole};
 use super::trash::TrashRepository;
+use super::uploads::DriveUploads;
 use crate::attachment_routes::storage_quota_exceeded;
 use crate::auth_routes::CookieMode;
 use crate::repositories::identity::IdentityRepository;
@@ -27,12 +28,14 @@ use crate::task_routes::{
 
 #[derive(Clone)]
 pub struct DriveState {
-    identity: Arc<IdentityRepository>,
-    drives: Arc<DriveRepository>,
+    pub(super) identity: Arc<IdentityRepository>,
+    pub(super) drives: Arc<DriveRepository>,
     items: Arc<ItemRepository>,
     trash: Arc<TrashRepository>,
     shares: Arc<ShareRepository>,
-    cookie_mode: CookieMode,
+    pub(super) cookie_mode: CookieMode,
+    /// Resumable uploads; without them the upload routes answer 404.
+    pub(super) uploads: Option<DriveUploads>,
 }
 
 impl DriveState {
@@ -45,7 +48,20 @@ impl DriveState {
             shares: Arc::new(ShareRepository::new(identity.database().clone())),
             identity,
             cookie_mode,
+            uploads: None,
         }
+    }
+
+    /// Turns on resumable uploads: chunks are staged in the blob store of `uploads`, or in S3 when `storage`
+    /// sends new files there.
+    #[must_use]
+    pub fn with_uploads(mut self, uploads: UploadService, storage: ObjectStorage) -> Self {
+        self.uploads = Some(DriveUploads::new(
+            self.identity.database().clone(),
+            uploads,
+            storage,
+        ));
+        self
     }
 }
 
@@ -135,6 +151,7 @@ pub fn drive_router(state: DriveState) -> Router {
             "/api/v1/workspaces/{workspace_id}/drive/starred",
             get(starred_items),
         )
+        .merge(super::uploads::router())
         .with_state(state)
 }
 
