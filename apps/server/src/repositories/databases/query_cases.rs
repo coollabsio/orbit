@@ -10,7 +10,10 @@ use orbit_platform::{Id, TimestampMillis};
 use serde_json::{Value, json};
 
 use super::super::board::{BoardGroup, group_rows, lane_rows};
-use super::super::{DatabaseRow, FilterGroup, Property, ViewConfig, ViewSort, ViewType};
+use super::super::calculate::{CalculationResult, calculation_result};
+use super::super::{
+    Calculation, DatabaseRow, FilterGroup, Property, ViewConfig, ViewSort, ViewType,
+};
 use super::{QueryContext, Search, filter_rows, query_page, sort_page};
 
 struct Fixture {
@@ -245,6 +248,49 @@ fn the_board_cases_pass() {
             let got = json!({"groups": groups, "lanes": lanes});
             let expected = json!({"groups": case["groups"], "lanes": case.get("lanes")});
             (got != expected).then(|| format!("{}: got {got}", case["name"]))
+        })
+        .collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// As `calculationResult` of `calculate.ts`, over the case's rows (all rows when it names none).
+#[test]
+fn the_calculate_cases_pass() {
+    let fixture = load("calculate");
+    assert!(fixture.cases.len() > 40, "the cases load");
+    let failed: Vec<String> = fixture
+        .cases
+        .iter()
+        .filter_map(|case| {
+            let property = fixture
+                .properties
+                .iter()
+                .find(|property| property.id.to_string() == case["property_id"].as_str().unwrap())
+                .unwrap();
+            let function: Calculation =
+                serde_json::from_value(case["calculation"].clone()).unwrap();
+            let rows: Vec<DatabaseRow> = match case["row_ids"].as_array() {
+                Some(ids) => ids
+                    .iter()
+                    .map(|id| {
+                        fixture
+                            .rows
+                            .iter()
+                            .find(|row| row.id.to_string() == id.as_str().unwrap())
+                            .unwrap()
+                            .clone()
+                    })
+                    .collect(),
+                None => fixture.rows.clone(),
+            };
+            let got = calculation_result(&rows, property, function, &fixture.ctx.time_zone);
+            let expected = &case["expected"];
+            let expected = CalculationResult {
+                raw: expected["raw"].as_f64(),
+                date: expected["date"].as_str().map(str::to_owned),
+                days_only: expected["days_only"].as_bool(),
+            };
+            (got != expected).then(|| format!("{}: got {got:?}", case["name"]))
         })
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");

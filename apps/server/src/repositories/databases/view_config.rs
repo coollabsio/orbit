@@ -252,7 +252,7 @@ pub enum Calculation {
 
 impl Calculation {
     /// Whether the function applies to a property of `property_type`.
-    const fn fits(self, property_type: PropertyType) -> bool {
+    pub(super) const fn fits(self, property_type: PropertyType) -> bool {
         use Calculation as C;
         use PropertyType as Type;
         match self {

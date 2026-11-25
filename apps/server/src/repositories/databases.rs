@@ -25,6 +25,7 @@ mod agent_schema;
 mod agent_views;
 mod board;
 mod buttons;
+mod calculate;
 mod calendar;
 mod computed;
 mod contact;

@@ -105698,6 +105698,37 @@
           "percent_unchecked"
         ]
       },
+      "DatabaseCalculationResult": {
+        "type": "object",
+        "description": "A footer result before formatting.",
+        "required": [
+          "raw"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Earliest and latest date: the point `raw` comes from, a day (`2026-11-05`) or a UTC time\nto the second (`2026-11-05T10:00:00Z`)."
+          },
+          "days_only": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Date range: no value has a time, so the span counts whole days."
+          },
+          "raw": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The count, the percentage (one decimal), the number, the epoch ms of the earliest or\nlatest date (a day counts from its local midnight), or the span of a date range in ms;\n`null` when there is none (the average of no values)."
+          }
+        }
+      },
       "DatabaseCalendarMode": {
         "type": "string",
         "enum": [
@@ -106594,6 +106625,19 @@
           "related_pages"
         ],
         "properties": {
+          "calculations": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The footer of each of the config's `calculations` (by property id), over every row that\nmatches the filter, the search and `group`, on a request without `cursor`. The client\nformats `raw` (`formatCalculation` of `@orbit/database`).",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DatabaseCalculationResult"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "groups": {
             "type": [
               "array",

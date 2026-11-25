@@ -1,14 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 import boardCases from '../cases/board.json'
+import calculateCases from '../cases/calculate.json'
 import filterCases from '../cases/filter.json'
 import searchCases from '../cases/search.json'
 import sortCases from '../cases/sort.json'
 import { groupRows, laneRows, type BoardGroup } from './board'
+import { calculate, calculationResult, type CalculationResult } from './calculate'
 import { matchesFilter } from './filter'
 import { sortRows } from './sort'
 import { applyView } from './view'
 import type {
   Database,
+  DatabaseCalculation,
   DatabaseFilterGroup,
   DatabaseProperty,
   DatabaseRelatedPage,
@@ -93,5 +96,25 @@ describe('board cases shared with the server (cases/board.json)', () => {
     if (!laneProperty) return
     const lanes = laneRows(rows, columns, laneProperty, config, ctx.members)
     expect(lanes.map((lane) => ({ ...group(lane), columns: lane.columns.map(group) })) as unknown).toEqual(item.lanes)
+  })
+})
+
+type CalculateCase = {
+  name: string
+  property_id: string
+  calculation: DatabaseCalculation
+  row_ids?: string[]
+  expected: CalculationResult
+  expected_text: string
+}
+
+describe('calculate cases shared with the server (cases/calculate.json)', () => {
+  const { properties, rows, ctx } = load(calculateCases as Fixture)
+  const cases = calculateCases.cases as CalculateCase[]
+  test.each(cases.map((item) => [item.name, item] as const))('%s', (_, item) => {
+    const property = properties.find((candidate) => candidate.id === item.property_id)!
+    const over = item.row_ids ? item.row_ids.map((id) => rows.find((row) => row.id === id)!) : rows
+    expect(calculationResult(over, property, item.calculation, ctx)).toEqual(item.expected)
+    expect(calculate(over, property, item.calculation, ctx).value).toBe(item.expected_text)
   })
 })

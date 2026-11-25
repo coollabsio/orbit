@@ -2106,6 +2106,27 @@ export type DatabaseButtonPress = {
  */
 export type DatabaseCalculation = 'count_all' | 'count_values' | 'count_unique' | 'count_empty' | 'count_not_empty' | 'percent_empty' | 'percent_not_empty' | 'sum' | 'average' | 'median' | 'min' | 'max' | 'range' | 'earliest_date' | 'latest_date' | 'date_range' | 'checked' | 'unchecked' | 'percent_checked' | 'percent_unchecked';
 
+/**
+ * A footer result before formatting.
+ */
+export type DatabaseCalculationResult = {
+    /**
+     * Earliest and latest date: the point `raw` comes from, a day (`2026-11-05`) or a UTC time
+     * to the second (`2026-11-05T10:00:00Z`).
+     */
+    date?: string | null;
+    /**
+     * Date range: no value has a time, so the span counts whole days.
+     */
+    days_only?: boolean | null;
+    /**
+     * The count, the percentage (one decimal), the number, the epoch ms of the earliest or
+     * latest date (a day counts from its local midnight), or the span of a date range in ms;
+     * `null` when there is none (the average of no values).
+     */
+    raw: number | null;
+};
+
 export type DatabaseCalendarMode = 'month' | 'week';
 
 /**
@@ -2484,6 +2505,14 @@ export type DatabaseRow = {
  * One page of the rows of a view.
  */
 export type DatabaseRowPage = {
+    /**
+     * The footer of each of the config's `calculations` (by property id), over every row that
+     * matches the filter, the search and `group`, on a request without `cursor`. The client
+     * formats `raw` (`formatCalculation` of `@orbit/database`).
+     */
+    calculations?: {
+        [key: string]: DatabaseCalculationResult;
+    } | null;
     /**
      * Board with a group property, on a request without `cursor` and `group`: its columns in
      * board order, hidden ones included (`hide_empty_groups` leaves out the empty ones).

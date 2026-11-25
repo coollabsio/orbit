@@ -17,9 +17,9 @@ use serde_json::Value;
 
 use super::formula::FormulaType;
 use super::{
-    CellValue, DatabaseRow, DateConfig, DatePoint, FilterGroup, FilterNode, FilterOperator,
-    FilterRule, GroupOp, Property, PropertyKind, RollupFunction, SortDirection, StatusGroup,
-    ViewConfig, ViewSort, ViewType, parse_value, unique_id,
+    CellValue, DatabaseRow, DateConfig, DatePoint, FileRef, FilterGroup, FilterNode,
+    FilterOperator, FilterRule, GroupOp, Property, PropertyKind, RollupFunction, SortDirection,
+    StatusGroup, ViewConfig, ViewSort, ViewType, parse_value, unique_id,
 };
 
 /// Who reads, and when and where: `"me"` is `user_id`, relative dates count from `now`, and
@@ -221,6 +221,7 @@ fn search_text(row: &DatabaseRow, property: &Property, ctx: &QueryContext) -> St
     };
     match cell {
         Cell::Text(text) => text,
+        Cell::List(items) => items.join(", "),
         #[allow(clippy::cast_possible_truncation, reason = "unique IDs are integers")]
         Cell::Number(number) if matches!(property.kind, PropertyKind::UniqueId(_)) => {
             unique_id::text(&property.kind, number as i64)
@@ -241,7 +242,11 @@ fn search_text(row: &DatabaseRow, property: &Property, ctx: &QueryContext) -> St
         },
         Cell::Checked => "true".to_owned(),
         Cell::Pages(ids) => page_titles(&ids, ctx),
-        Cell::Files(names) => names.join(", "),
+        Cell::Files(files) => files
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", "),
     }
 }
 
@@ -283,15 +288,23 @@ impl Point {
     }
 
     /// The ISO day (`2026-11-05`) or time (`2026-11-05T10:00:00Z`).
-    fn text(self) -> String {
+    pub(super) fn text(self) -> String {
         match self {
             Self::Day(day) => day.to_string(),
             Self::Moment(moment) => moment.to_string(),
         }
     }
 
+    /// As `text`, with a time to the second, as stored date values are.
+    pub(super) fn second_text(self) -> String {
+        match self {
+            Self::Day(day) => day.to_string(),
+            Self::Moment(moment) => moment.strftime("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        }
+    }
+
     /// Milliseconds since the epoch; a day counts from its local midnight.
-    fn millis(self, time_zone: &TimeZone) -> Option<i64> {
+    pub(super) fn millis(self, time_zone: &TimeZone) -> Option<i64> {
         match self {
             Self::Moment(moment) => Some(moment.as_millisecond()),
             Self::Day(day) => day
@@ -388,8 +401,10 @@ pub(super) enum Cell {
     Date(Point, Option<Point>),
     Checked,
     Pages(Vec<String>),
-    /// File names.
-    Files(Vec<String>),
+    Files(Vec<FileRef>),
+    /// A rollup's `show_original` or `show_unique` result: the texts of the related values;
+    /// filters, sorts and search read them joined with ", ".
+    List(Vec<String>),
 }
 
 pub(super) fn cell_of(row: &DatabaseRow, property: &Property) -> Option<Cell> {
@@ -442,7 +457,7 @@ fn from_value(value: CellValue) -> Option<Cell> {
             date.end.as_ref().and_then(Point::parse),
         ),
         CellValue::Pages(ids) => Cell::Pages(ids.iter().map(Id::to_string).collect()),
-        CellValue::Files(files) => Cell::Files(files.into_iter().map(|file| file.name).collect()),
+        CellValue::Files(files) => Cell::Files(files),
     })
 }
 
@@ -512,17 +527,18 @@ fn item_text(raw: &Value) -> String {
     }
 }
 
-/// A rollup result: a list reads as its texts joined with ", ", the others as a number or date.
+/// A rollup result: a list of texts, a number or a date.
 fn rollup_cell(function: RollupFunction, raw: &Value) -> Option<Cell> {
     match rollup_result(function) {
         RollupResult::List => {
-            let items: Vec<&str> = raw
+            let items: Vec<String> = raw
                 .as_array()?
                 .iter()
                 .filter_map(Value::as_str)
                 .filter(|item| !item.is_empty())
+                .map(str::to_owned)
                 .collect();
-            (!items.is_empty()).then(|| Cell::Text(items.join(", ")))
+            (!items.is_empty()).then_some(Cell::List(items))
         }
         RollupResult::Date => parse_value(&PropertyKind::Date(DateConfig::default()), raw)
             .ok()
@@ -585,6 +601,7 @@ fn matches_rule(
         Class::Text | Class::Pages => value.as_str().is_none_or(|needle| {
             let text = match &cell {
                 Some(Cell::Text(text)) => text.clone(),
+                Some(Cell::List(items)) => items.join(", "),
                 Some(Cell::Pages(ids)) => page_titles(ids, ctx),
                 _ => String::new(),
             };
@@ -756,13 +773,14 @@ fn sort_key(row: &DatabaseRow, property: &Property, ctx: &QueryContext) -> Optio
     let cell = cell_of(row, property);
     match (class_of(&property.kind), cell) {
         (Class::Checkbox, cell) => Some(SortKey::Number(if cell.is_some() { 1.0 } else { 0.0 })),
-        (Class::Pages | Class::Inert, Some(Cell::Files(names))) =>
+        (Class::Pages | Class::Inert, Some(Cell::Files(files))) =>
         {
             #[allow(clippy::cast_precision_loss, reason = "at most 20 files")]
-            Some(SortKey::Number(names.len() as f64))
+            Some(SortKey::Number(files.len() as f64))
         }
         (Class::Pages | Class::Inert, _) | (_, None) => None,
         (_, Some(Cell::Text(text))) => Some(SortKey::Text(text)),
+        (_, Some(Cell::List(items))) => Some(SortKey::Text(items.join(", "))),
         (_, Some(Cell::Number(number))) => Some(SortKey::Number(number)),
         (_, Some(Cell::People(ids))) => {
             let names: Vec<&str> = ids

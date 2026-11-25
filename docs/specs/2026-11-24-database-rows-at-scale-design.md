@@ -480,12 +480,17 @@ and timeline ranges exist only in `@orbit/database`. Step 3 therefore ships in u
 | 3a | `query_page` with a keyset `RowKey` (sort keys, then `position`, `id`); `POST …/databases/{db}/query` (`view_id`, unsaved `config`, `link_id`, `tz`, `cursor`, `limit` 1..200); `query_database` (MCP, REST, token API) on the same cursor | Done |
 | 3b | `search` (title and shown properties, as `applyView`; numbers match as plain text, dates as ISO text); shared cases `cases/search.json` | Done |
 | 3c | Board `group` (one column, or one lane of it) and `groups` / `lanes` counts on the first page (`board.ts` ported to `board.rs`); shared cases `cases/board.json` | Done |
-| 3d | Footer calculations (raw values; the client formats them) | Open |
+| 3d | Footer `calculations` on the first page: `{ raw, date?, days_only? }` per property of the config's `calculations`, over the rows after filter, search and `group` (`calculationResult` of `calculate.ts` ported to `calculate.rs`; the client keeps `formatCalculation`); shared cases `cases/calculate.json` | Done |
 | 3e | Calendar and timeline `range` | Open |
 
 - The cursor error is 400 `invalid_cursor` (as the task cursor), not `cursor_mismatch`. It covers a cursor that
   does not decode, is longer than 8,192 characters, or was made for another query. The old `"{offset}.{hash}"`
   cursor of `query_database` and its 422 are gone.
+- Footer calculations (3d) differ from `calculate.ts` in these ways:
+  - `sum` adds the values in stored row order, `calculate.ts` in the view's order. The 15-digit clean hides the
+    different binary noise, except for a sum with more than 15 significant digits.
+  - A day point counts from its local midnight in both engines. In a zone where midnight falls in a DST gap,
+    jiff and `dayStartMs` may pick different times (not tested), so `raw` can differ by the gap.
 - Each page is a full load (no cache), about 0.4 s of server time at 5,000 rows. One `GET` today costs the same
   and then the client filters for free, so clients should not move to paging (step 4) before the SQL engine makes
   a page cheap.

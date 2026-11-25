@@ -16,6 +16,7 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
 use super::agent::Names;
+use super::calculate::{CalculationResult, calculation_result};
 use super::query::{QueryContext, RowKey, Search, filter_rows, sort_page};
 use super::{
     ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, FilterGroup, MAX_SORTS, Property,
@@ -101,6 +102,11 @@ pub struct DatabaseRowPage {
     /// As `groups`, for a board with lanes (`sub_group_by`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lanes: Option<Vec<BoardLaneCount>>,
+    /// The footer of each of the config's `calculations` (by property id), over every row that
+    /// matches the filter, the search and `group`, on a request without `cursor`. The client
+    /// formats `raw` (`formatCalculation` of `@orbit/database`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub calculations: Option<BTreeMap<String, CalculationResult>>,
     /// The pages that a relation value of `rows` links to, by page id.
     pub related_pages: BTreeMap<String, RelatedPage>,
 }
@@ -305,6 +311,10 @@ impl DatabaseRepository {
                     .collect()
             });
         }
+        let calculations = after
+            .is_none()
+            .then(|| footer(&rows, &config, &names.properties, &ctx.time_zone))
+            .filter(|calculations| !calculations.is_empty());
         let page = sort_page(
             rows,
             &names.properties,
@@ -340,8 +350,29 @@ impl DatabaseRepository {
             related_pages,
             groups,
             lanes,
+            calculations,
         })
     }
+}
+
+/// The result of each calculation of `config` whose property exists and fits it.
+fn footer(
+    rows: &[DatabaseRow],
+    config: &ViewConfig,
+    properties: &[Property],
+    time_zone: &TimeZone,
+) -> BTreeMap<String, CalculationResult> {
+    config
+        .calculations
+        .iter()
+        .filter_map(|(id, calculation)| {
+            let property = properties.iter().find(|property| property.id == *id)?;
+            calculation.fits(property.kind.filter_type()).then(|| {
+                let result = calculation_result(rows, property, *calculation, time_zone);
+                (id.to_string(), result)
+            })
+        })
+        .collect()
 }
 
 /// Whether `key` names a column or lane the board can list: a group of the property, and not

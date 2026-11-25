@@ -642,3 +642,55 @@ async fn a_group_outside_a_board_or_its_groups_is_refused() {
         );
     }
 }
+
+#[tokio::test]
+async fn the_first_page_returns_the_footer_over_every_matching_row() {
+    let fixture = Fixture::new().await;
+    let s = scored(&fixture, &[3, 1, 7, 5, 2, 6, 4]).await;
+    let filter =
+        json!({"op": "and", "children": [{"property_id": s.score, "operator": ">", "value": 1}]});
+    let view_id = view(
+        &fixture,
+        &s,
+        "Footer",
+        json!({"filter": filter, "sorts": sort(&s.score, "desc"), "calculations": {&s.score: "sum"}}),
+    )
+    .await;
+
+    let first = page(&fixture, &s.db, json!({"view_id": view_id, "limit": 2})).await;
+    assert_eq!(
+        first["calculations"],
+        json!({&s.score: {"raw": 27.0}}),
+        "the sum of the 6 matching rows, not of the page"
+    );
+    let next = page(
+        &fixture,
+        &s.db,
+        json!({"view_id": view_id, "limit": 2, "cursor": first["next_cursor"]}),
+    )
+    .await;
+    assert!(
+        next.get("calculations").is_none(),
+        "a later page has no footer: {next}"
+    );
+
+    let unsaved = page(
+        &fixture,
+        &s.db,
+        json!({"view_id": view_id, "config": {"filter": filter, "calculations": {&s.score: "average"}}}),
+    )
+    .await;
+    assert_eq!(unsaved["calculations"], json!({&s.score: {"raw": 4.5}}));
+    for config in [json!({"calculations": {&s.score: "checked"}}), json!({})] {
+        let rows = page(
+            &fixture,
+            &s.db,
+            json!({"view_id": view_id, "config": config}),
+        )
+        .await;
+        assert!(
+            rows.get("calculations").is_none(),
+            "no calculation that fits: {config}"
+        );
+    }
+}

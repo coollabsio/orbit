@@ -1,4 +1,5 @@
-import { dayStartMs } from './dates'
+import type { DatabaseCalculationResult } from '@orbit/api/generated/types.gen'
+import { dayStartMs, parseDatePoint } from './dates'
 import type { CellValue, DatabaseCalculation, DatabasePropertyType, DatePoint, Property, Row, ViewContext } from './types'
 import { apiValue, cellOf, displayText } from './values'
 
@@ -54,6 +55,9 @@ export function calculationsFor(type: DatabasePropertyType): DatabaseCalculation
 /** A footer result: the text it shows, and the number behind it (`null` when there is none, as the average of no rows). */
 export type Calculated = { value: string; raw: number | null }
 
+/** A footer result before formatting, as the server's query returns it (`DatabaseCalculationResult`). */
+export type CalculationResult = DatabaseCalculationResult
+
 const NONE: Calculated = { value: '—', raw: null }
 
 /**
@@ -62,62 +66,97 @@ const NONE: Calculated = { value: '—', raw: null }
  * property's format, a date range as "3 days" or "2 months".
  */
 export function calculate(rows: readonly Row[], property: Property, fn: DatabaseCalculation, ctx: ViewContext): Calculated {
+  return formatCalculation(property, fn, calculationResult(rows, property, fn, ctx), ctx)
+}
+
+/** The number behind `calculate`, and the date it comes from: what the server computes for a footer. */
+export function calculationResult(rows: readonly Row[], property: Property, fn: DatabaseCalculation, ctx: ViewContext): CalculationResult {
   const cells = rows.map((row) => cellOf(row, property))
   const filled = cells.filter((cell) => cell !== null)
   switch (fn) {
     case 'count_all':
-      return count(rows.length)
+      return { raw: rows.length }
     case 'count_values':
-      return count(filled.reduce((sum, cell) => sum + items(cell).length, 0))
+      return { raw: filled.reduce((sum, cell) => sum + items(cell).length, 0) }
     case 'count_unique':
-      return count(new Set(filled.flatMap(items)).size)
+      return { raw: new Set(filled.flatMap(items)).size }
     case 'count_empty':
     case 'unchecked':
-      return count(rows.length - filled.length)
+      return { raw: rows.length - filled.length }
     case 'count_not_empty':
     case 'checked':
-      return count(filled.length)
+      return { raw: filled.length }
     case 'percent_empty':
     case 'percent_unchecked':
-      return percent(rows.length - filled.length, rows.length)
+      return { raw: percent(rows.length - filled.length, rows.length) }
     case 'percent_not_empty':
     case 'percent_checked':
-      return percent(filled.length, rows.length)
+      return { raw: percent(filled.length, rows.length) }
     case 'sum':
     case 'average':
     case 'median':
     case 'min':
     case 'max':
-    case 'range': {
-      const numbers = filled.flatMap((cell) => (cell.kind === 'number' ? [cell.number] : []))
-      const raw = numeric(fn, numbers)
-      return raw === null ? NONE : { value: displayText(property, { kind: 'number', number: raw }, ctx), raw }
-    }
+    case 'range':
+      return { raw: numeric(fn, filled.flatMap((cell) => (cell.kind === 'number' ? [cell.number] : []))) }
     case 'earliest_date':
     case 'latest_date':
     case 'date_range': {
       const points = filled.flatMap((cell) => (cell.kind === 'date' ? [cell.date] : []))
-      if (points.length === 0) return NONE
+      if (points.length === 0) return { raw: null }
       const ms = (point: DatePoint) => (point.kind === 'day' ? dayStartMs(point.day, ctx.timeZone) : point.ms)
       const earliest = points.map((date) => date.start).reduce((a, b) => (ms(b) < ms(a) ? b : a))
       const latest = points.map((date) => date.end ?? date.start).reduce((a, b) => (ms(b) > ms(a) ? b : a))
-      const show = (point: DatePoint): Calculated => ({ value: displayText(property, { kind: 'date', date: { start: point, end: null } }, ctx), raw: ms(point) })
-      if (fn === 'earliest_date') return show(earliest)
-      if (fn === 'latest_date') return show(latest)
-      const span = ms(latest) - ms(earliest)
-      const daysOnly = points.every((date) => date.start.kind === 'day')
-      return { value: duration(span, daysOnly), raw: span }
+      const at = (point: DatePoint): CalculationResult => ({ raw: ms(point), date: point.kind === 'day' ? point.day : secondText(point.ms) })
+      if (fn === 'earliest_date') return at(earliest)
+      if (fn === 'latest_date') return at(latest)
+      return { raw: ms(latest) - ms(earliest), days_only: points.every((date) => date.start.kind === 'day') }
     }
   }
 }
 
-function count(n: number): Calculated {
-  return { value: n.toLocaleString('en-US'), raw: n }
+/** The footer text of a result: counts with thousands separators, numbers and dates in the property's format. */
+export function formatCalculation(property: Property, fn: DatabaseCalculation, result: CalculationResult, ctx: ViewContext): Calculated {
+  const { raw } = result
+  if (raw === null) return NONE
+  switch (fn) {
+    case 'percent_empty':
+    case 'percent_unchecked':
+    case 'percent_not_empty':
+    case 'percent_checked':
+      return { value: `${raw}%`, raw }
+    case 'sum':
+    case 'average':
+    case 'median':
+    case 'min':
+    case 'max':
+    case 'range':
+      return { value: displayText(property, { kind: 'number', number: raw }, ctx), raw }
+    case 'earliest_date':
+    case 'latest_date': {
+      const point = result.date == null ? null : parseDatePoint(result.date)
+      return point ? { value: displayText(property, { kind: 'date', date: { start: point, end: null } }, ctx), raw } : NONE
+    }
+    case 'date_range':
+      return { value: duration(raw, result.days_only === true), raw }
+    case 'count_all':
+    case 'count_values':
+    case 'count_unique':
+    case 'count_empty':
+    case 'count_not_empty':
+    case 'checked':
+    case 'unchecked':
+      return { value: raw.toLocaleString('en-US'), raw }
+  }
 }
 
-function percent(part: number, total: number): Calculated {
-  const raw = total === 0 ? 0 : Math.round((part / total) * 1000) / 10
-  return { value: `${raw}%`, raw }
+/** A time to the second, as stored date values are (`2026-11-05T10:00:00Z`). */
+function secondText(ms: number): string {
+  return new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
+}
+
+function percent(part: number, total: number): number {
+  return total === 0 ? 0 : Math.round((part / total) * 1000) / 10
 }
 
 /** The keys `count_values` and `count_unique` count: each item of a list (options, people, pages, rollup texts), else the value itself. */
