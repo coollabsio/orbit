@@ -29,11 +29,6 @@ use super::{
 /// Links one relation cell may hold for a write, on either side (spec 19).
 pub const MAX_LINKS: usize = MAX_CELL_ITEMS;
 
-/// Pages the reader can read: teamspace pages and the reader's private pages (binds the reader).
-fn readable(param: usize) -> String {
-    format!("(pages.teamspace_id IS NOT NULL OR pages.owner_id = ${param})")
-}
-
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RelationLimit {
@@ -114,36 +109,54 @@ pub(super) fn parse_ids(config: &RelationConfig, raw: &Value) -> Result<Option<V
 
 /// The links of one relation property's cells (`side` from [`RelationConfig::side`]), in cell
 /// order: `row_id`, `page_id`, `title`, `icon` and `readable` (1 when `actor_id` can read the
-/// page). Trashed pages and templates are left out; `only` narrows to one row.
+/// page). Trashed pages and templates are left out; `rows` narrows to the cells of those rows
+/// (`None`: every cell of the property).
 async fn links(
     tx: &mut Transaction<'_, Any>,
     actor_id: Id,
     config: &RelationConfig,
     (key, mine, other): (Id, &str, &str),
-    only: Option<&str>,
+    rows: Option<&[String]>,
 ) -> Result<Vec<AnyRow>, sqlx::Error> {
     let order = if config.primary {
         "page_relations.position, page_relations.created_at, pages.id"
     } else {
         "page_relations.created_at, pages.id"
     };
-    sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT page_relations.{mine} AS row_id, pages.id AS page_id, pages.title AS title, \
-         pages.icon AS icon, CASE WHEN {readable} THEN 1 ELSE 0 END AS readable \
-         FROM page_relations JOIN pages ON pages.id = page_relations.{other} \
-         WHERE page_relations.property_id = $1 AND pages.parent_id = $3 \
-         AND pages.deleted_at IS NULL AND {NOT_TEMPLATE} \
-         AND ($4 IS NULL OR page_relations.{mine} = $5) \
-         ORDER BY {order}",
-        readable = readable(2),
-    )))
-    .bind(key.to_string())
-    .bind(actor_id.to_string())
-    .bind(config.database_id.to_string())
-    .bind(only)
-    .bind(only)
-    .fetch_all(&mut **tx)
-    .await
+    let batches: Vec<Option<&[String]>> = match rows {
+        Some(rows) => rows.chunks(PAGE_BATCH).map(Some).collect(),
+        None => vec![None],
+    };
+    let mut links = Vec::new();
+    for batch in batches {
+        let mut query = SqlBuilder::new(format!(
+            "SELECT page_relations.{mine} AS row_id, pages.id AS page_id, pages.title AS title, \
+             pages.icon AS icon, CASE WHEN (pages.teamspace_id IS NOT NULL OR pages.owner_id = "
+        ));
+        query.push_bind(actor_id.to_string());
+        query.push(format_args!(
+            ") THEN 1 ELSE 0 END AS readable \
+             FROM page_relations JOIN pages ON pages.id = page_relations.{other} \
+             WHERE page_relations.property_id = "
+        ));
+        query.push_bind(key.to_string());
+        query.push(" AND pages.parent_id = ");
+        query.push_bind(config.database_id.to_string());
+        query.push(format_args!(
+            " AND pages.deleted_at IS NULL AND {NOT_TEMPLATE}"
+        ));
+        if let Some(batch) = batch {
+            query.push(format_args!(" AND page_relations.{mine} IN ("));
+            let mut list = query.separated(", ");
+            for row in batch {
+                list.push_bind(row.clone());
+            }
+            query.push(")");
+        }
+        query.push(format_args!(" ORDER BY {order}"));
+        links.extend(query.build().fetch_all(&mut **tx).await?);
+    }
+    Ok(links)
 }
 
 /// The relation values a row made from `template_id` starts with: the template's links to pages
@@ -154,7 +167,7 @@ pub(super) async fn template_values(
     properties: &[Property],
     template_id: Id,
 ) -> Result<Vec<(Id, Value)>, DatabaseError> {
-    let template = template_id.to_string();
+    let template = [template_id.to_string()];
     let mut values = Vec::new();
     for property in properties {
         let PropertyKind::Relation(config) = &property.kind else {
@@ -222,10 +235,9 @@ pub(super) async fn fill(
     rows: &mut [DatabaseRow],
 ) -> Result<Computed, DatabaseError> {
     let mut computed = Computed::default();
-    let only = match rows {
-        [row] => Some(row.id.to_string()),
-        _ => None,
-    };
+    // Up to this many rows read only their own cells; more (a whole database) read every cell.
+    let only: Option<Vec<String>> =
+        (rows.len() <= LINKED_ROWS).then(|| rows.iter().map(|row| row.id.to_string()).collect());
     let index: HashMap<String, usize> = rows
         .iter()
         .enumerate()
@@ -292,8 +304,11 @@ pub(super) async fn fill_rollups(
     rollups::fill(tx, scope, properties, rows, depth).await
 }
 
-/// Pages per query of [`readable_among`], well below the bind limits of both backends.
+/// Pages per query of [`readable_among`] and [`links`], well below the bind limits of both
+/// backends.
 const PAGE_BATCH: usize = 500;
+/// Rows whose relation cells [`fill`] reads by id; a larger read takes every cell at once.
+const LINKED_ROWS: usize = 2_000;
 
 /// The pages of `pages` that are live rows of `database_id` and that `actor_id` can read (as
 /// [`readable`]). Reads only those pages, not the whole database.
