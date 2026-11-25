@@ -1,0 +1,175 @@
+//! Shared fixture for the Drive tests: a workspace with an owner, extra members, the attachment storage and a
+//! router that takes requests as a given user. Use it with `mod drive_fixture;`.
+//!
+//! Later Drive tests add the Drive router here, so every test file sees the same app.
+
+#![allow(dead_code)]
+
+use std::sync::Arc;
+
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, StatusCode, header};
+use orbit_domain::WorkspaceRole;
+use orbit_platform::{
+    AttachmentMutationCoordinator, AuthenticatedUser, Id, LocalBlobStore, PasswordService,
+    TestDatabase, TimestampMillis, UploadLimits, UploadService,
+};
+use orbit_server::auth_routes::CookieMode;
+use orbit_server::page_routes::{PageState, page_router};
+use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
+use serde_json::Value;
+use tower::ServiceExt;
+
+/// A signed-in user: the id and the session cookie to send.
+#[derive(Clone, Debug)]
+pub struct TestUser {
+    pub id: String,
+    pub cookie: String,
+}
+
+pub struct Fixture {
+    _root: tempfile::TempDir,
+    database: TestDatabase,
+    identity: Arc<IdentityRepository>,
+    pub store: LocalBlobStore,
+    pub uploads: UploadService,
+    pub app: axum::Router,
+    pub workspace_id: String,
+    pub owner: TestUser,
+}
+
+impl Fixture {
+    pub async fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let database = TestDatabase::new().await.unwrap();
+        let identity = Arc::new(IdentityRepository::new((*database).clone()));
+        let now = TimestampMillis::now();
+        identity
+            .store_setup_token(
+                "operator-secret",
+                TimestampMillis::from_millis(now.as_millis() + 60_000),
+            )
+            .await
+            .unwrap();
+        let setup = identity
+            .complete_setup(
+                SetupRequest {
+                    token: "operator-secret".to_owned(),
+                    email: "owner@example.com".to_owned(),
+                    display_name: "Owner".to_owned(),
+                    password_hash: PasswordService::default()
+                        .hash("correct horse battery")
+                        .unwrap(),
+                    workspace_name: "Orbit".to_owned(),
+                    project_name: "General".to_owned(),
+                },
+                now,
+            )
+            .await
+            .unwrap();
+        let store = LocalBlobStore::new(root.path().join("attachments"));
+        let uploads = UploadService::new(
+            (*database).clone(),
+            Arc::new(store.clone()),
+            AttachmentMutationCoordinator::default(),
+            UploadLimits::default(),
+        );
+        let app = page_router(PageState::new(Arc::clone(&identity), CookieMode::secure()));
+        Self {
+            _root: root,
+            database,
+            identity,
+            store,
+            uploads,
+            app,
+            workspace_id: setup.workspace_id.to_string(),
+            owner: TestUser {
+                id: setup.user_id.to_string(),
+                cookie: format!("__Host-orbit_session={}", setup.session.token),
+            },
+        }
+    }
+
+    pub fn db(&self) -> &TestDatabase {
+        &self.database
+    }
+
+    /// Adds a user to the workspace with `role` and signs them in.
+    pub async fn member(&self, name: &str, role: WorkspaceRole) -> TestUser {
+        let id = Id::new_v7();
+        let email = format!("{}@example.com", name.to_lowercase());
+        let now = TimestampMillis::now();
+        sqlx::query(
+            "INSERT INTO users (id, email, normalized_email, display_name, password_hash, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, 'unused', $5, $6)",
+        )
+        .bind(id.to_string())
+        .bind(&email)
+        .bind(&email)
+        .bind(name)
+        .bind(now.as_millis())
+        .bind(now.as_millis())
+        .execute(self.database.pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO memberships (id, workspace_id, user_id, role, version, created_at, updated_at) \
+             VALUES ($1, $2, $3, $4, 0, $5, $6)",
+        )
+        .bind(Id::new_v7().to_string())
+        .bind(&self.workspace_id)
+        .bind(id.to_string())
+        .bind(role.as_str())
+        .bind(now.as_millis())
+        .bind(now.as_millis())
+        .execute(self.database.pool())
+        .await
+        .unwrap();
+        let session = self
+            .identity
+            .create_session(
+                &AuthenticatedUser {
+                    id,
+                    email,
+                    display_name: name.to_owned(),
+                },
+                now,
+            )
+            .await
+            .unwrap();
+        TestUser {
+            id: id.to_string(),
+            cookie: format!("__Host-orbit_session={}", session.token),
+        }
+    }
+
+    /// Sends a request as `user`. An empty response body comes back as `Value::Null`.
+    pub async fn request(
+        &self,
+        method: &str,
+        path: &str,
+        user: &TestUser,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let builder = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::COOKIE, &user.cookie);
+        let request = match body {
+            Some(value) => builder
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(value.to_string())),
+            None => builder.body(Body::empty()),
+        }
+        .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let value = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+        };
+        (status, value)
+    }
+}
