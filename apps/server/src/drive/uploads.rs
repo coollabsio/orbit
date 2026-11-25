@@ -57,7 +57,7 @@ const S3_MAX_PARTS: usize = 10_000;
 /// Rows that one expiry transaction deletes.
 const EXPIRE_BATCH: i64 = 200;
 const UPLOAD_COLUMNS: &str = "id, workspace_id, drive_id, parent_id, name, declared_media_type, size, \
-     upload_offset, storage, staging_key, s3_upload_id, parts, item_id, expires_at, lease_until";
+     upload_offset, storage, staging_key, s3_upload_id, parts, item_id, expires_at";
 /// A header that names the drive item of a finished upload.
 const ITEM_HEADER: &str = "orbit-item-id";
 
@@ -122,7 +122,6 @@ struct UploadRow {
     parts: Vec<Part>,
     item_id: Option<Id>,
     expires_at: i64,
-    lease_until: Option<i64>,
 }
 
 fn upload_from_row(row: &sqlx::any::AnyRow) -> Result<UploadRow, sqlx::Error> {
@@ -152,7 +151,6 @@ fn upload_from_row(row: &sqlx::any::AnyRow) -> Result<UploadRow, sqlx::Error> {
             .map(id)
             .transpose()?,
         expires_at: row.get("expires_at"),
-        lease_until: row.get("lease_until"),
     })
 }
 
@@ -207,6 +205,26 @@ pub(crate) struct Written {
     pub(crate) offset: u64,
     /// The drive item, once the upload is complete.
     pub(crate) item: Option<Id>,
+    pub(crate) expires_at: i64,
+}
+
+/// A temp file that is deleted when dropped, also when a request is dropped while its body still streams.
+struct TempFile(PathBuf);
+
+impl TempFile {
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_file(&self.0)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(%error, path = %self.0.display(), "could not delete the temp file of a drive upload chunk");
+        }
+    }
 }
 
 /// The `drive_uploads` repository: create, write, complete, end and expire uploads.
@@ -378,7 +396,10 @@ impl DriveUploads {
             return Err(error.into());
         }
         let item = if new.size == 0 {
-            Some(self.complete(workspace_id, actor, id, request_id).await?)
+            Some(
+                self.complete_detached(workspace_id, actor, id, request_id)
+                    .await?,
+            )
         } else {
             None
         };
@@ -389,7 +410,7 @@ impl DriveUploads {
         })
     }
 
-    /// The caller's live upload: `NotFound` for someone else's, an unknown or an expired one.
+    /// The caller's upload: `NotFound` for someone else's, an unknown or an expired unfinished one.
     async fn find(
         &self,
         workspace_id: Id,
@@ -415,14 +436,23 @@ impl DriveUploads {
         Ok(upload)
     }
 
-    /// The state of an upload for HEAD: offset, length, expiry and the item once it is complete.
+    /// The state of an upload for HEAD: offset, length, expiry and the item once it is complete. An upload whose
+    /// bytes are all in but that has no item (its completion failed) is completed here, so a client that resumes
+    /// with HEAD gets its file; a completion that still cannot be done answers its error.
     pub(crate) async fn status(
         &self,
         workspace_id: Id,
         actor: &Actor,
         upload_id: Id,
-    ) -> Result<(u64, u64, i64, Option<Id>), DriveError> {
-        let upload = self.find(workspace_id, actor, upload_id).await?;
+        request_id: &str,
+    ) -> Result<(u64, u64, i64, Option<Id>), TusError> {
+        let mut upload = self.find(workspace_id, actor, upload_id).await?;
+        if upload.item_id.is_none() && upload.upload_offset == upload.size {
+            upload.item_id = Some(
+                self.complete_detached(workspace_id, actor, upload_id, request_id)
+                    .await?,
+            );
+        }
         Ok((
             upload.upload_offset,
             upload.size,
@@ -433,6 +463,7 @@ impl DriveUploads {
 
     /// Writes one PATCH body at `offset`. The body goes to a temp file; only a complete body (all of
     /// `Content-Length`) moves the offset. `declared` is the `Content-Length`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn write(
         &self,
         workspace_id: Id,
@@ -450,6 +481,7 @@ impl DriveUploads {
                 Ok(Written {
                     offset: upload.size,
                     item: Some(item),
+                    expires_at: upload.expires_at,
                 })
             } else {
                 Err(DriveError::Conflict("upload_offset_mismatch").into())
@@ -465,11 +497,12 @@ impl DriveUploads {
         if room == 0 {
             // Every byte is in, but the completion failed: an empty PATCH tries it again.
             let item = self
-                .complete(workspace_id, actor, upload_id, request_id)
+                .complete_detached(workspace_id, actor, upload_id, request_id)
                 .await?;
             return Ok(Written {
                 offset: upload.size,
                 item: Some(item),
+                expires_at: upload.expires_at,
             });
         }
         let s3 = upload.storage != Storage::Local;
@@ -477,79 +510,92 @@ impl DriveUploads {
         if declared.is_some_and(too_small) {
             return Err(TusError::BadRequest("part_too_small"));
         }
+        // Dropping the request while the body streams deletes the temp file (`TempFile`).
         let (temporary, received) = self.receive(body, declared, room).await?;
-        let written = if received == 0 {
-            Ok(offset)
-        } else if too_small(received) {
-            Err(TusError::BadRequest("part_too_small"))
-        } else {
-            self.write_chunk(&upload, &temporary, received).await
-        };
-        if let Err(error) = self.uploads.delete_temporary(&temporary).await {
-            tracing::warn!(%error, "could not delete the temp file of a drive upload chunk");
+        if received == 0 {
+            return Ok(Written {
+                offset,
+                item: None,
+                expires_at: upload.expires_at,
+            });
         }
-        let offset = written?;
-        let item = if offset == upload.size {
-            Some(
-                self.complete(workspace_id, actor, upload_id, request_id)
-                    .await?,
-            )
-        } else {
-            None
-        };
-        Ok(Written { offset, item })
+        if too_small(received) {
+            return Err(TusError::BadRequest("part_too_small"));
+        }
+        // The body is in. The rest runs on its own task: a client that hangs up now must not stop it with the
+        // lease taken or the chunk half written.
+        let this = self.clone();
+        let actor = actor.clone();
+        let request_id = request_id.to_owned();
+        tokio::spawn(async move {
+            let (offset, expires_at, lease) = this
+                .write_chunk(&upload, &actor, temporary.path(), received)
+                .await?;
+            drop(temporary);
+            let item = match lease {
+                Some(lease) => {
+                    let completed = this
+                        .complete(workspace_id, &actor, upload_id, Some(lease), &request_id)
+                        .await;
+                    if completed.is_err() {
+                        // `complete` releases it too, except when it fails before it starts.
+                        this.release(&upload, lease).await;
+                    }
+                    Some(completed?)
+                }
+                None => None,
+            };
+            Ok(Written {
+                offset,
+                item,
+                expires_at,
+            })
+        })
+        .await
+        .map_err(storage_error)?
     }
 
     /// Streams a PATCH body into a new temp file and returns it with its length. A body that breaks off, or
-    /// ends before `declared`, is refused and its file deleted.
+    /// ends before `declared`, is refused; its file goes with the returned guard, or at once on an error.
     async fn receive(
         &self,
         body: Body,
         declared: Option<u64>,
         room: u64,
-    ) -> Result<(PathBuf, u64), TusError> {
-        let path = self.uploads.create_temporary().map_err(storage_error)?;
-        let received = async {
-            let mut file = tokio::fs::OpenOptions::new()
-                .write(true)
-                .open(&path)
-                .await
-                .map_err(storage_error)?;
-            let mut stream = body.into_data_stream();
-            let mut received = 0_u64;
-            while let Some(chunk) = stream.next().await {
-                let chunk = chunk.map_err(|_| TusError::BadRequest("upload_body_incomplete"))?;
-                received = received.saturating_add(chunk.len() as u64);
-                if received > room {
-                    return Err(TusError::TooLong);
-                }
-                file.write_all(&chunk).await.map_err(storage_error)?;
+    ) -> Result<(TempFile, u64), TusError> {
+        let temporary = TempFile(self.uploads.create_temporary().map_err(storage_error)?);
+        let mut file = tokio::fs::OpenOptions::new()
+            .write(true)
+            .open(temporary.path())
+            .await
+            .map_err(storage_error)?;
+        let mut stream = body.into_data_stream();
+        let mut received = 0_u64;
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|_| TusError::BadRequest("upload_body_incomplete"))?;
+            received = received.saturating_add(chunk.len() as u64);
+            if received > room {
+                return Err(TusError::TooLong);
             }
-            file.flush().await.map_err(storage_error)?;
-            if declared.is_some_and(|declared| declared != received) {
-                return Err(TusError::BadRequest("upload_body_incomplete"));
-            }
-            Ok(received)
+            file.write_all(&chunk).await.map_err(storage_error)?;
         }
-        .await;
-        match received {
-            Ok(received) => Ok((path, received)),
-            Err(error) => {
-                if let Err(cleanup) = self.uploads.delete_temporary(&path).await {
-                    tracing::warn!(error = %cleanup, "could not delete the temp file of a cut drive upload chunk");
-                }
-                Err(error)
-            }
+        file.flush().await.map_err(storage_error)?;
+        if declared.is_some_and(|declared| declared != received) {
+            return Err(TusError::BadRequest("upload_body_incomplete"));
         }
+        Ok((temporary, received))
     }
 
-    /// Leases the upload at its offset, writes the chunk (outside any transaction) and moves the offset.
+    /// Leases the upload at its offset, writes the chunk (outside any transaction) and moves the offset; each
+    /// chunk moves the expiry to a day from now. Returns the new offset and expiry, and the lease when the
+    /// upload is now complete (the completion keeps it).
     async fn write_chunk(
         &self,
         upload: &UploadRow,
+        actor: &Actor,
         temporary: &Path,
         received: u64,
-    ) -> Result<u64, TusError> {
+    ) -> Result<(u64, i64, Option<i64>), TusError> {
         let expected = i64::try_from(upload.upload_offset).map_err(|_| DriveError::TooLarge)?;
         let now = TimestampMillis::now().as_millis();
         let lease = now.saturating_add(LEASE_MILLIS);
@@ -557,6 +603,21 @@ impl DriveUploads {
             .database
             .workspace_transaction(upload.workspace_id)
             .await?;
+        // The caller must still be allowed to add files there (404 without access, 403 with a lower role). A
+        // folder in the trash still takes the bytes: the completion waits until it is restored.
+        let role = match upload.parent_id {
+            Some(parent) => {
+                access::role_on_item(&mut tx, upload.workspace_id, actor, parent).await?
+            }
+            None => {
+                access::role_on_drive(&mut tx, upload.workspace_id, actor, upload.drive_id).await?
+            }
+        };
+        match role {
+            None => return Err(DriveError::NotFound.into()),
+            Some(role) if !role.can_edit() => return Err(DriveError::Forbidden.into()),
+            Some(_) => {}
+        }
         let leased = sqlx::query(
             "UPDATE drive_uploads SET lease_until = $1 WHERE id = $2 AND upload_offset = $3 \
              AND item_id IS NULL AND expires_at > $4 AND (lease_until IS NULL OR lease_until < $4)",
@@ -593,7 +654,11 @@ impl DriveUploads {
             }
         };
         let offset = upload.upload_offset + received;
+        let complete = offset == upload.size;
         let new_offset = i64::try_from(offset).map_err(|_| DriveError::TooLarge)?;
+        let expires_at = TimestampMillis::now()
+            .as_millis()
+            .saturating_add(EXPIRY_MILLIS);
         let parts = serde_json::to_string(&parts).map_err(storage_error)?;
         let moved = async {
             let mut tx = self
@@ -602,11 +667,13 @@ impl DriveUploads {
                 .await?;
             // Only the holder of this lease moves the offset: a request whose lease ran out lost the chunk.
             let moved = sqlx::query(
-                "UPDATE drive_uploads SET upload_offset = $1, parts = $2, lease_until = NULL \
-                 WHERE id = $3 AND upload_offset = $4 AND lease_until = $5",
+                "UPDATE drive_uploads SET upload_offset = $1, parts = $2, expires_at = $3, lease_until = $4 \
+                 WHERE id = $5 AND upload_offset = $6 AND lease_until = $7",
             )
             .bind(new_offset)
             .bind(parts)
+            .bind(expires_at)
+            .bind(complete.then_some(lease))
             .bind(upload.id.to_string())
             .bind(expected)
             .bind(lease)
@@ -619,7 +686,7 @@ impl DriveUploads {
         .await;
         match moved {
             Ok(0) => Err(DriveError::Conflict("upload_offset_mismatch").into()),
-            Ok(_) => Ok(offset),
+            Ok(_) => Ok((offset, expires_at, complete.then_some(lease))),
             Err(error) => {
                 self.release(upload, lease).await;
                 Err(error.into())
@@ -627,7 +694,44 @@ impl DriveUploads {
         }
     }
 
-    /// Ends a lease after a failed write, so the client can retry at once. A failure is logged: the lease runs
+    /// Takes the lease of an unfinished upload, for its completion or its termination. 409 `upload_busy` while
+    /// another request holds it, 409 `upload_complete` once it has its item.
+    async fn take_lease(&self, upload: &UploadRow) -> Result<i64, TusError> {
+        let now = TimestampMillis::now().as_millis();
+        let lease = now.saturating_add(LEASE_MILLIS);
+        let mut tx = self
+            .database
+            .workspace_transaction(upload.workspace_id)
+            .await?;
+        let leased = sqlx::query(
+            "UPDATE drive_uploads SET lease_until = $1 WHERE id = $2 AND item_id IS NULL AND expires_at > $3 \
+             AND (lease_until IS NULL OR lease_until < $3)",
+        )
+        .bind(lease)
+        .bind(upload.id.to_string())
+        .bind(now)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        tx.commit().await?;
+        if leased > 0 {
+            return Ok(lease);
+        }
+        let current: Option<(Option<String>, i64)> =
+            sqlx::query_as("SELECT item_id, expires_at FROM drive_uploads WHERE id = $1")
+                .bind(upload.id.to_string())
+                .fetch_optional(self.database.pool())
+                .await?;
+        Err(match current {
+            None => DriveError::NotFound,
+            Some((Some(_), _)) => DriveError::Conflict("upload_complete"),
+            Some((None, expires_at)) if expires_at <= now => DriveError::NotFound,
+            Some(_) => DriveError::Conflict("upload_busy"),
+        }
+        .into())
+    }
+
+    /// Ends a lease after a failed step, so the client can retry at once. A failure is logged: the lease runs
     /// out by itself.
     async fn release(&self, upload: &UploadRow, lease: i64) {
         let released = async {
@@ -706,15 +810,16 @@ impl DriveUploads {
         Ok(parts)
     }
 
-    /// Finishes an upload whose bytes are all in: joins the S3 parts, then creates the `processing` drive item,
-    /// links it and queues `drive.finalize`, in one transaction. The caller still needs `Editor` on the folder,
-    /// which must still be there; otherwise the upload stays until it expires. Returns the item; a repeat finds
-    /// the item of the first run.
+    /// Finishes an upload whose bytes are all in, under its lease (`lease`, or a new one): joins the S3 parts,
+    /// then creates the `processing` drive item, links it and queues `drive.finalize`, in one transaction. The
+    /// caller still needs `Editor` on the folder, which must be live; otherwise the lease goes and the upload
+    /// stays (a HEAD or an empty PATCH tries again) until it expires. A repeat returns the item of the first run.
     async fn complete(
         &self,
         workspace_id: Id,
         actor: &Actor,
         upload_id: Id,
+        lease: Option<i64>,
         request_id: &str,
     ) -> Result<Id, TusError> {
         let upload = self.find(workspace_id, actor, upload_id).await?;
@@ -724,6 +829,55 @@ impl DriveUploads {
         if upload.upload_offset != upload.size {
             return Err(DriveError::Conflict("upload_offset_mismatch").into());
         }
+        let lease = match lease {
+            Some(lease) => lease,
+            None => match self.take_lease(&upload).await {
+                Ok(lease) => lease,
+                Err(TusError::Drive(DriveError::Conflict("upload_complete"))) => {
+                    // A parallel completion won.
+                    let upload = self.find(workspace_id, actor, upload_id).await?;
+                    return upload.item_id.ok_or(DriveError::NotFound.into());
+                }
+                Err(error) => return Err(error),
+            },
+        };
+        let completed = self
+            .complete_leased(&upload, actor, lease, request_id)
+            .await;
+        if completed.is_err() {
+            self.release(&upload, lease).await;
+        }
+        completed
+    }
+
+    /// [`Self::complete`] on its own task, so a client that hangs up cannot stop it with the lease taken.
+    async fn complete_detached(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        upload_id: Id,
+        request_id: &str,
+    ) -> Result<Id, TusError> {
+        let this = self.clone();
+        let actor = actor.clone();
+        let request_id = request_id.to_owned();
+        tokio::spawn(async move {
+            this.complete(workspace_id, &actor, upload_id, None, &request_id)
+                .await
+        })
+        .await
+        .map_err(storage_error)?
+    }
+
+    async fn complete_leased(
+        &self,
+        upload: &UploadRow,
+        actor: &Actor,
+        lease: i64,
+        request_id: &str,
+    ) -> Result<Id, TusError> {
+        let workspace_id = upload.workspace_id;
+        let upload_id = upload.id;
         if let Some(s3_upload_id) = &upload.s3_upload_id {
             let bucket = self
                 .bucket(upload.storage, workspace_id)
@@ -753,16 +907,23 @@ impl DriveUploads {
         let now = TimestampMillis::now();
         let item_id = Id::new_v7();
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
-        // The transaction is serialized per workspace: a parallel completion that won is seen here.
-        let linked: Option<Option<String>> =
-            sqlx::query_scalar("SELECT item_id FROM drive_uploads WHERE id = $1")
-                .bind(upload_id.to_string())
-                .fetch_optional(&mut *tx)
-                .await?;
-        match linked {
+        // Still ours, unfinished and not expired: the lease could have run out during the S3 join.
+        let current: Option<(Option<String>, Option<i64>, i64)> = sqlx::query_as(
+            "SELECT item_id, lease_until, expires_at FROM drive_uploads WHERE id = $1",
+        )
+        .bind(upload_id.to_string())
+        .fetch_optional(&mut *tx)
+        .await?;
+        match current {
             None => return Err(DriveError::NotFound.into()),
-            Some(Some(item)) => return Ok(super::items::parse_id(item)?),
-            Some(None) => {}
+            Some((Some(item), _, _)) => return Ok(super::items::parse_id(item)?),
+            Some((None, held, _)) if held != Some(lease) => {
+                return Err(DriveError::Conflict("upload_busy").into());
+            }
+            Some((None, _, expires_at)) if expires_at <= now.as_millis() => {
+                return Err(DriveError::NotFound.into());
+            }
+            Some(_) => {}
         }
         target_role(
             &mut tx,
@@ -842,7 +1003,9 @@ impl DriveUploads {
         Ok(item_id)
     }
 
-    /// Ends an unfinished upload (tus termination): its staging goes, then its row.
+    /// Ends an unfinished upload (tus termination) under its lease: its staging goes, then its row. 409
+    /// `upload_busy` while a PATCH or a completion holds it. Runs on its own task, so a client that hangs up
+    /// cannot leave the lease taken.
     pub(crate) async fn terminate(
         &self,
         workspace_id: Id,
@@ -853,20 +1016,26 @@ impl DriveUploads {
         if upload.item_id.is_some() {
             return Err(DriveError::Conflict("upload_complete").into());
         }
-        if upload
-            .lease_until
-            .is_some_and(|lease| lease >= TimestampMillis::now().as_millis())
-        {
-            return Err(DriveError::Conflict("upload_busy").into());
-        }
-        self.discard(&StagedBytes::of(&upload)).await?;
-        let mut tx = self.database.workspace_transaction(workspace_id).await?;
-        sqlx::query("DELETE FROM drive_uploads WHERE id = $1 AND item_id IS NULL")
+        let this = self.clone();
+        tokio::spawn(async move {
+            let lease = this.take_lease(&upload).await?;
+            if let Err(error) = this.discard(&StagedBytes::of(&upload)).await {
+                this.release(&upload, lease).await;
+                return Err(error);
+            }
+            let mut tx = this.database.workspace_transaction(workspace_id).await?;
+            sqlx::query(
+                "DELETE FROM drive_uploads WHERE id = $1 AND item_id IS NULL AND lease_until = $2",
+            )
             .bind(upload_id.to_string())
+            .bind(lease)
             .execute(&mut *tx)
             .await?;
-        tx.commit().await?;
-        Ok(())
+            tx.commit().await?;
+            Ok(())
+        })
+        .await
+        .map_err(storage_error)?
     }
 
     /// Removes the staged bytes: the local staging file, or the S3 multipart upload and staging object.
@@ -937,9 +1106,13 @@ impl DriveUploads {
             if !gone.is_empty() {
                 // The rows can belong to several workspaces.
                 let mut tx = self.database.immediate_transaction().await?;
+                // A row leased meanwhile stays (an expired row cannot be leased, so this is defence in depth).
                 let mut sql = orbit_platform::SqlBuilder::new(
-                    "DELETE FROM drive_uploads WHERE item_id IS NULL AND id IN (",
+                    "DELETE FROM drive_uploads WHERE item_id IS NULL \
+                     AND (lease_until IS NULL OR lease_until < ",
                 );
+                sql.push_bind(now);
+                sql.push(") AND id IN (");
                 {
                     let mut list = sql.separated(", ");
                     for id in &gone {
@@ -1269,8 +1442,17 @@ async fn head_upload(
             Err(response) => return response,
         };
     let status = match upload.parse() {
-        Ok(upload_id) => uploads.status(workspace_id, &actor, upload_id).await,
-        Err(_) => Err(DriveError::NotFound),
+        Ok(upload_id) => {
+            uploads
+                .status(
+                    workspace_id,
+                    &actor,
+                    upload_id,
+                    request_id_value(request_id.as_ref()),
+                )
+                .await
+        }
+        Err(_) => Err(DriveError::NotFound.into()),
     };
     match status {
         Ok((offset, length, expires_at, item)) => {
@@ -1286,7 +1468,7 @@ async fn head_upload(
             }
             response
         }
-        Err(error) => drive_problem(error, instance, request_id.as_ref()).into_response(),
+        Err(error) => tus_problem(error, instance, request_id.as_ref()),
     }
 }
 
@@ -1338,6 +1520,11 @@ async fn patch_upload(
         Ok(written) => {
             let mut response = StatusCode::NO_CONTENT.into_response();
             set_header(&mut response, "upload-offset", written.offset.to_string());
+            set_header(
+                &mut response,
+                "upload-expires",
+                http_date(written.expires_at),
+            );
             if let Some(item) = written.item {
                 set_header(&mut response, ITEM_HEADER, item.to_string());
             }

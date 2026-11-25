@@ -232,6 +232,7 @@ async fn create_head_patch_complete_creates_processing_item() {
     let first = patch(&fixture, &owner, &path, 0, b"hello ".to_vec()).await;
     assert_eq!(first.status, StatusCode::NO_CONTENT, "{}", first.body);
     assert_eq!(first.header("upload-offset"), Some("6"));
+    assert!(first.header("upload-expires").is_some());
     assert!(first.header("orbit-item-id").is_none());
     assert_eq!(
         head(&fixture, &owner, &path).await.header("upload-offset"),
@@ -516,13 +517,21 @@ async fn expired_upload_is_removed_by_job() {
         StatusCode::NO_CONTENT
     );
     let now = TimestampMillis::now().as_millis();
-    let expires: i64 =
+    // A day from creation for the untouched upload; a day from its last chunk for the other.
+    let untouched: i64 =
+        sqlx::query_scalar("SELECT expires_at - created_at FROM drive_uploads WHERE id = $1")
+            .bind(fresh.to_string())
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+    assert_eq!(untouched, 24 * 60 * 60 * 1000);
+    let written: i64 =
         sqlx::query_scalar("SELECT expires_at - created_at FROM drive_uploads WHERE id = $1")
             .bind(id.to_string())
             .fetch_one(fixture.db().pool())
             .await
             .unwrap();
-    assert_eq!(expires, 24 * 60 * 60 * 1000);
+    assert!(written >= 24 * 60 * 60 * 1000, "{written}");
     sqlx::query("UPDATE drive_uploads SET expires_at = $1 WHERE id = $2")
         .bind(now - 1)
         .bind(id.to_string())
@@ -734,4 +743,263 @@ async fn s3_upload_parts_complete_on_last_patch() {
         1
     );
     assert_eq!(stats.uploads_in_flight(), 0);
+}
+
+async fn lease_of(fixture: &Fixture, id: Id) -> Option<i64> {
+    sqlx::query_scalar("SELECT lease_until FROM drive_uploads WHERE id = $1")
+        .bind(id.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+async fn set_trashed(fixture: &Fixture, item: Id, trashed: bool) {
+    sqlx::query("UPDATE drive_items SET trashed_at = $1 WHERE id = $2")
+        .bind(trashed.then(|| TimestampMillis::now().as_millis()))
+        .bind(item.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+}
+
+async fn item_of(fixture: &Fixture, id: Id) -> Option<String> {
+    sqlx::query_scalar("SELECT item_id FROM drive_uploads WHERE id = $1")
+        .bind(id.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn interrupted_completion_heals_on_head_and_empty_patch() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let folder = fixture.item(drive, None, "Inbox", true).await;
+
+    for heal in ["HEAD", "PATCH"] {
+        let name = format!("{heal}.bin");
+        let (path, id) = location(&create(&fixture, &owner, drive, Some(folder), &name, 8).await);
+        assert_eq!(
+            patch(&fixture, &owner, &path, 0, b"abcd".to_vec())
+                .await
+                .status,
+            StatusCode::NO_CONTENT
+        );
+        // The folder goes to the trash before the last chunk: the bytes are kept, the completion fails.
+        set_trashed(&fixture, folder, true).await;
+        let last = patch(&fixture, &owner, &path, 4, b"efgh".to_vec()).await;
+        assert_eq!(last.status, StatusCode::NOT_FOUND, "{heal}: {}", last.body);
+        assert_eq!(upload_offset(&fixture, id).await, 8);
+        assert_eq!(item_of(&fixture, id).await, None);
+        assert_eq!(lease_of(&fixture, id).await, None);
+        // While the folder stays in the trash, HEAD answers the completion's error.
+        assert_eq!(
+            head(&fixture, &owner, &path).await.status,
+            StatusCode::NOT_FOUND
+        );
+
+        set_trashed(&fixture, folder, false).await;
+        let healed = if heal == "HEAD" {
+            let reply = head(&fixture, &owner, &path).await;
+            assert_eq!(reply.status, StatusCode::OK);
+            reply
+        } else {
+            let reply = patch(&fixture, &owner, &path, 8, Vec::new()).await;
+            assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
+            reply
+        };
+        assert_eq!(healed.header("upload-offset"), Some("8"));
+        let item = healed.header("orbit-item-id").expect("item").to_owned();
+        assert_eq!(item_of(&fixture, id).await, Some(item.clone()));
+        let (status, parent): (String, Option<String>) =
+            sqlx::query_as("SELECT status, parent_id FROM drive_items WHERE id = $1")
+                .bind(&item)
+                .fetch_one(fixture.db().pool())
+                .await
+                .unwrap();
+        assert_eq!(status, "processing");
+        assert_eq!(parent, Some(folder.to_string()));
+        // Asking again returns the same item.
+        assert_eq!(
+            head(&fixture, &owner, &path).await.header("orbit-item-id"),
+            Some(item.as_str())
+        );
+    }
+    let jobs: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM jobs WHERE kind = 'drive.finalize'")
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(jobs, 2);
+}
+
+#[tokio::test]
+async fn patch_moves_expiry_forward() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "a.bin", 8).await);
+    // The upload has been idle for most of a day.
+    let soon = TimestampMillis::now().as_millis() + 60_000;
+    sqlx::query("UPDATE drive_uploads SET expires_at = $1 WHERE id = $2")
+        .bind(soon)
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let before = TimestampMillis::now().as_millis();
+    let reply = patch(&fixture, &owner, &path, 0, b"abcd".to_vec()).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    assert!(reply.header("upload-expires").is_some());
+    let expires: i64 = sqlx::query_scalar("SELECT expires_at FROM drive_uploads WHERE id = $1")
+        .bind(id.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert!(expires >= before + 24 * 60 * 60 * 1000, "{expires}");
+    // An expired upload cannot be revived by a PATCH.
+    sqlx::query("UPDATE drive_uploads SET expires_at = $1 WHERE id = $2")
+        .bind(before - 1)
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(
+        patch(&fixture, &owner, &path, 4, b"efgh".to_vec())
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn delete_while_leased_is_409() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "a.bin", 8).await);
+    sqlx::query("UPDATE drive_uploads SET lease_until = $1 WHERE id = $2")
+        .bind(TimestampMillis::now().as_millis() + 60_000)
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let delete = |user: TestUser| {
+        let path = path.clone();
+        let fixture = &fixture;
+        async move {
+            send(
+                fixture,
+                "DELETE",
+                &path,
+                Some(&user),
+                &[("tus-resumable", TUS.to_owned())],
+                Body::empty(),
+            )
+            .await
+        }
+    };
+    let busy = delete(owner.clone()).await;
+    assert_eq!(busy.status, StatusCode::CONFLICT);
+    assert_eq!(busy.body["code"], "upload_busy");
+    assert_eq!(uploads_count(&fixture).await, 1);
+    assert!(fixture.uploads.temporary_path_for(id).unwrap().exists());
+    // The expiry job leaves a leased upload alone too.
+    sqlx::query("UPDATE drive_uploads SET expires_at = 0 WHERE id = $1")
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(
+        drive_uploads(&fixture)
+            .expire(TimestampMillis::now())
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(uploads_count(&fixture).await, 1);
+}
+
+#[tokio::test]
+async fn dropped_patch_leaves_no_temp_file_or_lease() {
+    use futures_util::StreamExt;
+
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "a.bin", 100).await);
+    // The client sends 10 of 50 bytes and then hangs; the server drops the request.
+    let body = futures_util::stream::once(async {
+        Ok::<_, std::io::Error>(Bytes::from_static(b"0123456789"))
+    })
+    .chain(futures_util::stream::pending());
+    let request = Request::builder()
+        .method("PATCH")
+        .uri(&path)
+        .header(header::COOKIE, &owner.cookie)
+        .header("tus-resumable", TUS)
+        .header("content-type", OFFSET_TYPE)
+        .header("upload-offset", "0")
+        .header("content-length", "50")
+        .body(Body::from_stream(body))
+        .unwrap();
+    let dropped = tokio::time::timeout(
+        std::time::Duration::from_millis(500),
+        fixture.app.clone().oneshot(request),
+    )
+    .await;
+    assert!(dropped.is_err(), "the request should still be waiting");
+
+    let temporary = fixture.store.root().join("temporary");
+    let names: Vec<String> = std::fs::read_dir(&temporary)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, vec![format!("upload-drive-{id}")]);
+    assert_eq!(lease_of(&fixture, id).await, None);
+    assert_eq!(upload_offset(&fixture, id).await, 0);
+    assert_eq!(
+        patch(&fixture, &owner, &path, 0, vec![1; 50]).await.status,
+        StatusCode::NO_CONTENT
+    );
+}
+
+#[tokio::test]
+async fn patch_after_losing_access_is_404_or_403() {
+    let fixture = Fixture::new().await;
+    let member = fixture.member("Member", WorkspaceRole::Member).await;
+    let drive = fixture.shared_drive("Team", None).await;
+    fixture.drive_member(drive, &member, "editor").await;
+    let (path, id) = location(&create(&fixture, &member, drive, None, "a.bin", 8).await);
+
+    let set_role = |role: Option<&'static str>| {
+        let fixture = &fixture;
+        let member = member.clone();
+        async move {
+            sqlx::query("DELETE FROM drive_members WHERE drive_id = $1 AND user_id = $2")
+                .bind(drive.to_string())
+                .bind(&member.id)
+                .execute(fixture.db().pool())
+                .await
+                .unwrap();
+            if let Some(role) = role {
+                fixture.drive_member(drive, &member, role).await;
+            }
+        }
+    };
+    set_role(Some("viewer")).await;
+    let viewer = patch(&fixture, &member, &path, 0, b"abcd".to_vec()).await;
+    assert_eq!(viewer.status, StatusCode::FORBIDDEN);
+    set_role(None).await;
+    let outsider = patch(&fixture, &member, &path, 0, b"abcd".to_vec()).await;
+    assert_eq!(outsider.status, StatusCode::NOT_FOUND);
+    assert_eq!(upload_offset(&fixture, id).await, 0);
+    assert_eq!(lease_of(&fixture, id).await, None);
+    set_role(Some("editor")).await;
+    assert_eq!(
+        patch(&fixture, &member, &path, 0, b"abcd".to_vec())
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
 }
