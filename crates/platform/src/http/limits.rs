@@ -11,6 +11,8 @@ pub struct HttpLimits {
     pub max_body_bytes: usize,
     /// One upload route that may go above `max_body_bytes` (a whole-workspace archive import).
     pub large_upload: Option<LargeUpload>,
+    /// Raw resumable-upload chunks (tus `PATCH`) may go above `max_other_body_bytes`.
+    pub raw_upload: Option<RawUpload>,
     /// The largest body of any other request (JSON, forms, webhooks). `max_body_bytes` caps it too.
     pub max_other_body_bytes: usize,
     pub max_uri_bytes: usize,
@@ -27,11 +29,20 @@ pub struct LargeUpload {
     pub max_bytes: usize,
 }
 
+/// A request to a path containing `path_marker` with a raw `application/offset+octet-stream`
+/// body (a tus chunk) may send up to `max_bytes` and has no request timeout.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RawUpload {
+    pub path_marker: &'static str,
+    pub max_bytes: usize,
+}
+
 impl Default for HttpLimits {
     fn default() -> Self {
         Self {
             max_body_bytes: 1024 * 1024,
             large_upload: None,
+            raw_upload: None,
             // Axum's default for its JSON and form extractors.
             max_other_body_bytes: 2 * 1024 * 1024,
             max_uri_bytes: 8 * 1024,
@@ -45,6 +56,9 @@ impl Default for HttpLimits {
 impl HttpLimits {
     /// The body limit of `request`: only uploads (multipart) may use the large one.
     pub(crate) fn body_limit<B>(&self, request: &Request<B>) -> usize {
+        if let Some(raw) = self.raw_upload.filter(|_| is_raw_upload(self, request)) {
+            return raw.max_bytes;
+        }
         let multipart = request
             .headers()
             .get(CONTENT_TYPE)
@@ -79,6 +93,7 @@ impl HttpLimits {
         let long = request.headers().contains_key(UPGRADE)
             || request.method() == Method::CONNECT
             || multipart
+            || is_raw_upload(self, request)
             || path.starts_with("/api/v1/admin/")
             || path.ends_with("/download")
             || path.ends_with("/export");
@@ -109,6 +124,23 @@ impl HttpLimits {
             .and_then(|value| value.parse::<usize>().ok())
             .is_some_and(|length| length > self.body_limit(request))
     }
+}
+
+/// A tus chunk: the configured path and the raw offset content type.
+fn is_raw_upload<B>(limits: &HttpLimits, request: &Request<B>) -> bool {
+    limits.raw_upload.is_some_and(|raw| {
+        request.uri().path().contains(raw.path_marker)
+            && request
+                .headers()
+                .get(CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| {
+                    value
+                        .trim_start()
+                        .to_ascii_lowercase()
+                        .starts_with("application/offset+octet-stream")
+                })
+    })
 }
 
 #[cfg(test)]
@@ -208,5 +240,59 @@ mod tests {
         // Not multipart, or another upload route: the normal limits.
         assert!(limits.request_is_too_large(&request_to(archive, "application/json", 3 * mib)));
         assert!(limits.request_is_too_large(&request(multipart, 200 * mib)));
+    }
+
+    fn tus_limits() -> HttpLimits {
+        HttpLimits {
+            max_body_bytes: 100 * 1024 * 1024,
+            raw_upload: Some(RawUpload {
+                path_marker: "/drive/uploads/",
+                max_bytes: 64 * 1024 * 1024,
+            }),
+            ..HttpLimits::default()
+        }
+    }
+
+    const TUS_PATH: &str = "/api/v1/workspaces/x/drive/uploads/y";
+    const TUS_TYPE: &str = "application/offset+octet-stream";
+
+    #[test]
+    fn tus_patch_may_use_raw_upload_limit() {
+        let mib = 1024 * 1024;
+        let limits = tus_limits();
+        assert!(!limits.request_is_too_large(&request_to(TUS_PATH, TUS_TYPE, 40 * mib)));
+        assert!(limits.request_is_too_large(&request_to(TUS_PATH, TUS_TYPE, 64 * mib + 1)));
+    }
+
+    #[test]
+    fn raw_limit_needs_marker_and_content_type() {
+        let mib = 1024 * 1024;
+        let limits = tus_limits();
+        assert!(limits.request_is_too_large(&request_to(
+            "/api/v1/workspaces/x/other/y",
+            TUS_TYPE,
+            40 * mib
+        )));
+        assert!(limits.request_is_too_large(&request_to(TUS_PATH, "application/json", 40 * mib)));
+    }
+
+    #[test]
+    fn tus_patch_has_no_request_timeout() {
+        let limits = tus_limits();
+        assert!(
+            limits
+                .request_timeout(&request_to(TUS_PATH, TUS_TYPE, 10))
+                .is_none()
+        );
+        assert!(
+            limits
+                .request_timeout(&request_to(TUS_PATH, "application/json", 10))
+                .is_some()
+        );
+        assert!(
+            limits
+                .request_timeout(&request_to("/api/v1/workspaces/x/other/y", TUS_TYPE, 10))
+                .is_some()
+        );
     }
 }

@@ -15,7 +15,7 @@ use hyper_util::service::TowerToHyperService;
 use orbit_platform::{
     BackupService, BlobStoreError, Config, Database, DatabaseConfig, HealthCheck, HealthRegistry,
     HttpLimits, IntegrityError, IntegrityService, JobError, JobKind, JobStore, LargeUpload,
-    LocalBlobStore, MigrationError, MigrationRunner, ObjectStorage, OriginPolicy,
+    LocalBlobStore, MigrationError, MigrationRunner, ObjectStorage, OriginPolicy, RawUpload,
     RecurringSchedule, ScheduleError, Scheduler, TieredBlobStore, TimestampMillis, UploadLimits,
     UploadService, Worker, WorkerConfig, run_guarded_migrations,
 };
@@ -761,6 +761,11 @@ impl App {
                     max_bytes: crate::orbit_import_routes::upload_body_limit(
                         crate::orbit_import::MAX_ARCHIVE_BYTES,
                     ),
+                }),
+                // Drive tus upload chunks (32 MiB from the client, plus slack).
+                raw_upload: Some(RawUpload {
+                    path_marker: "/drive/uploads/",
+                    max_bytes: 64 * 1024 * 1024,
                 }),
                 ..HttpLimits::default()
             },
