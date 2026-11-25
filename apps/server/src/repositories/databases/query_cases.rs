@@ -7,8 +7,9 @@ use std::str::FromStr;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use orbit_platform::{Id, TimestampMillis};
-use serde_json::Value;
+use serde_json::{Value, json};
 
+use super::super::board::{BoardGroup, group_rows, lane_rows};
 use super::super::{DatabaseRow, FilterGroup, Property, ViewConfig, ViewSort, ViewType};
 use super::{QueryContext, Search, filter_rows, query_page, sort_page};
 
@@ -189,6 +190,61 @@ fn the_search_cases_pass() {
             let expected: Vec<String> =
                 serde_json::from_value(case["expected_ids"].clone()).unwrap();
             (got != expected).then(|| format!("{}: got {got:?}", case["name"]))
+        })
+        .collect();
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// As `groupRows` and `laneRows` of `board.ts`, on the rows in their file order.
+#[test]
+fn the_board_cases_pass() {
+    let fixture = load("board");
+    assert!(fixture.cases.len() > 8, "the cases load");
+    let property = |id: &Value| {
+        fixture
+            .properties
+            .iter()
+            .find(|property| property.id.to_string() == id.as_str().unwrap())
+            .unwrap()
+    };
+    let group = |group: &BoardGroup| {
+        let ids: Vec<String> = group
+            .rows
+            .iter()
+            .map(|&row| fixture.rows[row].id.to_string())
+            .collect();
+        json!({"key": group.key, "ids": ids, "hidden": group.hidden})
+    };
+    let failed: Vec<String> = fixture
+        .cases
+        .iter()
+        .filter_map(|case| {
+            let config: ViewConfig = serde_json::from_value(case["config"].clone()).unwrap();
+            let columns = property(&case["group_by"]);
+            let members = &fixture.ctx.members;
+            let groups: Vec<Value> = group_rows(&fixture.rows, columns, &config, members)
+                .iter()
+                .map(group)
+                .collect();
+            let lanes: Option<Vec<Value>> = case.get("sub_group_by").map(|lane_property| {
+                lane_rows(
+                    &fixture.rows,
+                    columns,
+                    property(lane_property),
+                    &config,
+                    members,
+                )
+                .iter()
+                .map(|lane| {
+                    let mut value = group(&lane.group);
+                    value["columns"] = lane.columns.iter().map(group).collect();
+                    value
+                })
+                .collect()
+            });
+            let got = json!({"groups": groups, "lanes": lanes});
+            let expected = json!({"groups": case["groups"], "lanes": case.get("lanes")});
+            (got != expected).then(|| format!("{}: got {got}", case["name"]))
         })
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");

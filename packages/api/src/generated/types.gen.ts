@@ -709,6 +709,44 @@ export type BlockedUserRecord = {
 };
 
 /**
+ * A column of a board, in board order.
+ */
+export type BoardGroupCount = {
+    /**
+     * Rows of the column that match the filter and the search; a row with several values
+     * counts in each of their columns.
+     */
+    count: number;
+    /**
+     * Listed under "Hidden groups".
+     */
+    hidden: boolean;
+    /**
+     * An option id, a user id, or `null` for "No <property>".
+     */
+    key: string | null;
+};
+
+export type BoardLaneColumn = {
+    count: number;
+    key: string | null;
+};
+
+/**
+ * A lane of a board, in lane order, with the board's columns holding only its rows.
+ */
+export type BoardLaneCount = {
+    columns: Array<BoardLaneColumn>;
+    count: number;
+    hidden: boolean;
+    /**
+     * An option id, a user id, `"true"` or `"false"` for a checkbox, or `null` for "No
+     * <property>".
+     */
+    key: string | null;
+};
+
+/**
  * The integration that posted a message. `author_id` of such a message is the member who set the
  * integration up; show this name and icon instead.
  */
@@ -2225,6 +2263,20 @@ export type DatabaseFormulaSample = {
     } | null;
 };
 
+/**
+ * One column of a board, or one lane of it.
+ */
+export type DatabaseGroupBody = {
+    /**
+     * The column: an option id, a user id, or `null` for "No <property>" (a status has none).
+     */
+    key: string | null;
+    /**
+     * The lane, as `key` (`"true"` or `"false"` for a checkbox); omitted: every lane.
+     */
+    lane?: string | null;
+};
+
 export type DatabaseHead = {
     icon: string | null;
     id: string;
@@ -2352,6 +2404,7 @@ export type DatabaseQueryBody = {
      * The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`).
      */
     cursor?: string | null;
+    group?: null | DatabaseGroupBody;
     /**
      * 1 to 200 rows; default 100.
      */
@@ -2432,6 +2485,15 @@ export type DatabaseRow = {
  */
 export type DatabaseRowPage = {
     /**
+     * Board with a group property, on a request without `cursor` and `group`: its columns in
+     * board order, hidden ones included (`hide_empty_groups` leaves out the empty ones).
+     */
+    groups?: Array<BoardGroupCount> | null;
+    /**
+     * As `groups`, for a board with lanes (`sub_group_by`).
+     */
+    lanes?: Array<BoardLaneCount> | null;
+    /**
      * Send it as `cursor` with the same query for the next page; `null` on the last page.
      */
     next_cursor: string | null;
@@ -2443,7 +2505,7 @@ export type DatabaseRowPage = {
     };
     rows: Array<DatabaseRow>;
     /**
-     * Rows that match the filter and the search.
+     * Rows that match the filter and the search (and `group`, when it is set).
      */
     total: number;
 };

@@ -102321,6 +102321,87 @@
           }
         }
       },
+      "BoardGroupCount": {
+        "type": "object",
+        "description": "A column of a board, in board order.",
+        "required": [
+          "key",
+          "count",
+          "hidden"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows of the column that match the filter and the search; a row with several values\ncounts in each of their columns.",
+            "minimum": 0
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Listed under \"Hidden groups\"."
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An option id, a user id, or `null` for \"No <property>\"."
+          }
+        }
+      },
+      "BoardLaneColumn": {
+        "type": "object",
+        "required": [
+          "key",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "BoardLaneCount": {
+        "type": "object",
+        "description": "A lane of a board, in lane order, with the board's columns holding only its rows.",
+        "required": [
+          "key",
+          "count",
+          "hidden",
+          "columns"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardLaneColumn"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An option id, a user id, `\"true\"` or `\"false\"` for a checkbox, or `null` for \"No\n<property>\"."
+          }
+        }
+      },
       "BotRecord": {
         "type": "object",
         "description": "The integration that posted a message. `author_id` of such a message is the member who set the\nintegration up; show this name and icon instead.",
@@ -105992,6 +106073,30 @@
           }
         }
       },
+      "DatabaseGroupBody": {
+        "type": "object",
+        "description": "One column of a board, or one lane of it.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The column: an option id, a user id, or `null` for \"No <property>\" (a status has none)."
+          },
+          "lane": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lane, as `key` (`\"true\"` or `\"false\"` for a checkbox); omitted: every lane."
+          }
+        },
+        "additionalProperties": false
+      },
       "DatabaseHead": {
         "type": "object",
         "required": [
@@ -106315,6 +106420,17 @@
             ],
             "description": "The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`)."
           },
+          "group": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatabaseGroupBody",
+                "description": "Board views with a group property only (else `422 group`): the rows of one column, and\nwith `lane` of one lane of it."
+              }
+            ]
+          },
           "limit": {
             "type": [
               "integer",
@@ -106478,6 +106594,26 @@
           "related_pages"
         ],
         "properties": {
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BoardGroupCount"
+            },
+            "description": "Board with a group property, on a request without `cursor` and `group`: its columns in\nboard order, hidden ones included (`hide_empty_groups` leaves out the empty ones)."
+          },
+          "lanes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BoardLaneCount"
+            },
+            "description": "As `groups`, for a board with lanes (`sub_group_by`)."
+          },
           "next_cursor": {
             "type": [
               "string",
@@ -106504,7 +106640,7 @@
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Rows that match the filter and the search.",
+            "description": "Rows that match the filter and the search (and `group`, when it is set).",
             "minimum": 0
           }
         }

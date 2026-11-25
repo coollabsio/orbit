@@ -53,9 +53,7 @@ mod values;
 mod view_config;
 mod view_query;
 mod views;
-pub use agent::{
-    AgentDatabase, AgentQuery, AgentRow, AgentRowPage, AgentTemplate, invalid_detail,
-};
+pub use agent::{AgentDatabase, AgentQuery, AgentRow, AgentRowPage, AgentTemplate, invalid_detail};
 pub use agent_schema::AgentPropertyChanges;
 pub use agent_views::{AgentPropertySpec, AgentViewChanges, AgentViewDetail, AgentViewSpec};
 pub use buttons::{ButtonAction, ButtonConfig, ButtonPress, CreatedRow, MAX_ACTIONS};
@@ -105,7 +103,7 @@ pub use view_config::{
     Calculation, FilterGroup, FilterNode, FilterOperator, FilterRule, SortDirection, ViewColumn,
     ViewConfig, ViewSort, ViewType,
 };
-pub use view_query::{DatabaseQuery, DatabaseRowPage};
+pub use view_query::{BoardPick, DatabaseQuery, DatabaseRowPage};
 use views::{insert_view, raw_views, views_in_tx, write_view_config};
 
 pub const MAX_ROWS: i64 = 5_000;

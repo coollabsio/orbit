@@ -457,3 +457,188 @@ async fn a_search_over_200_characters_is_refused() {
     .await;
     assert_eq!(padded["total"], 0, "the limit counts the trimmed term");
 }
+
+/// A board grouped by "Priority" (High, Low; Low hidden) with "Done" lanes, and the rows Alpha
+/// (High, done), Bravo (Low), Charlie (no priority) and Delta (High).
+struct Board {
+    db: String,
+    view: String,
+    high: String,
+    low: String,
+}
+
+async fn board(fixture: &Fixture) -> Board {
+    let db = fixture.create_database("Board").await;
+    let priority = id_of(
+        &fixture
+            .add_property(
+                &db,
+                json!({"name": "Priority", "type": "select",
+                       "config": {"options": [{"name": "High", "color": "red"}, {"name": "Low", "color": "gray"}]}}),
+            )
+            .await,
+    )
+    .to_owned();
+    let done = fixture.property_id(&db, "Done", "checkbox", None).await;
+    let database = fixture.database(&db).await;
+    let property = database_fixture::property(&database, "Priority");
+    let high = database_fixture::option_id(property, "High");
+    let low = database_fixture::option_id(property, "Low");
+    for (title, values) in [
+        ("Alpha", json!({&priority: high, &done: true})),
+        ("Bravo", json!({&priority: low})),
+        ("Charlie", json!({})),
+        ("Delta", json!({&priority: high})),
+    ] {
+        fixture
+            .add_row(&db, json!({"title": title, "values": values}))
+            .await;
+    }
+    let view = id_of(
+        &fixture
+            .add_view(
+                &db,
+                "Board",
+                "board",
+                Some(json!({"group_by": priority, "sub_group_by": done, "hidden_groups": [low]})),
+            )
+            .await,
+    )
+    .to_owned();
+    Board {
+        db,
+        view,
+        high,
+        low,
+    }
+}
+
+#[tokio::test]
+async fn a_board_returns_its_column_and_lane_counts_on_the_first_page() {
+    let fixture = Fixture::new().await;
+    let b = board(&fixture).await;
+
+    let first = page(&fixture, &b.db, json!({"view_id": b.view, "limit": 1})).await;
+    assert_eq!(
+        first["groups"],
+        json!([
+            {"key": null, "count": 1, "hidden": false},
+            {"key": b.high, "count": 2, "hidden": false},
+            {"key": b.low, "count": 1, "hidden": true},
+        ])
+    );
+    assert_eq!(
+        first["lanes"],
+        json!([
+            {"key": "false", "count": 3, "hidden": false, "columns": [
+                {"key": null, "count": 1}, {"key": b.high, "count": 1}, {"key": b.low, "count": 1}]},
+            {"key": "true", "count": 1, "hidden": false, "columns": [
+                {"key": null, "count": 0}, {"key": b.high, "count": 1}, {"key": b.low, "count": 0}]},
+        ])
+    );
+    let next = page(
+        &fixture,
+        &b.db,
+        json!({"view_id": b.view, "limit": 1, "cursor": first["next_cursor"]}),
+    )
+    .await;
+    assert_eq!(names(&next["rows"]), ["Bravo"]);
+    assert!(
+        next.get("groups").is_none() && next.get("lanes").is_none(),
+        "a later page has no counts: {next}"
+    );
+
+    let searched = page(
+        &fixture,
+        &b.db,
+        json!({"view_id": b.view, "search": "delta"}),
+    )
+    .await;
+    assert_eq!(
+        searched["groups"],
+        json!([
+            {"key": null, "count": 0, "hidden": false},
+            {"key": b.high, "count": 1, "hidden": false},
+            {"key": b.low, "count": 0, "hidden": true},
+        ]),
+        "counts follow the search"
+    );
+    let table = page(&fixture, &b.db, json!({})).await;
+    assert!(table.get("groups").is_none(), "not a board: {table}");
+}
+
+#[tokio::test]
+async fn a_group_request_pages_one_column_or_lane() {
+    let fixture = Fixture::new().await;
+    let b = board(&fixture).await;
+    let high = json!({"key": b.high});
+
+    let first = page(
+        &fixture,
+        &b.db,
+        json!({"view_id": b.view, "group": high, "limit": 1}),
+    )
+    .await;
+    assert_eq!(
+        (names(&first["rows"]), first["total"].clone()),
+        (vec!["Alpha"], json!(2))
+    );
+    assert!(
+        first.get("groups").is_none(),
+        "a column has no counts: {first}"
+    );
+    let rest = page(
+        &fixture,
+        &b.db,
+        json!({"view_id": b.view, "group": high, "cursor": first["next_cursor"]}),
+    )
+    .await;
+    assert_eq!(names(&rest["rows"]), ["Delta"]);
+    let response = query(
+        &fixture,
+        &b.db,
+        json!({"view_id": b.view, "group": {"key": b.low}, "cursor": first["next_cursor"]}),
+    )
+    .await;
+    assert_eq!(
+        problem(&response),
+        (StatusCode::BAD_REQUEST, Some("invalid_cursor")),
+        "a cursor of another column"
+    );
+
+    for (group, expected) in [
+        (json!({"key": null}), vec!["Charlie"]),
+        (json!({"key": b.low}), vec!["Bravo"]),
+        (json!({"key": b.high, "lane": "true"}), vec!["Alpha"]),
+        (json!({"key": b.high, "lane": "false"}), vec!["Delta"]),
+    ] {
+        let rows = page(&fixture, &b.db, json!({"view_id": b.view, "group": group})).await;
+        assert_eq!(names(&rows["rows"]), expected, "{group}");
+    }
+}
+
+#[tokio::test]
+async fn a_group_outside_a_board_or_its_groups_is_refused() {
+    let fixture = Fixture::new().await;
+    let b = board(&fixture).await;
+    let table = id_of(&fixture.add_view(&b.db, "Table", "table", None).await).to_owned();
+    for (body, field) in [
+        (json!({"view_id": table, "group": {"key": b.high}}), "group"),
+        (json!({"group": {"key": b.high}}), "group"),
+        (
+            json!({"view_id": b.view, "group": {"key": "nope"}}),
+            "group.key",
+        ),
+        (
+            json!({"view_id": b.view, "group": {"key": b.high, "lane": null}}),
+            "group.lane",
+        ),
+    ] {
+        let (status, problem) = query(&fixture, &b.db, body.clone()).await;
+        assert_eq!(
+            (status, problem["detail"].as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, Some(field)),
+            "{body}"
+        );
+    }
+}

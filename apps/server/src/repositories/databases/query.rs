@@ -257,7 +257,7 @@ fn page_titles(ids: &[String], ctx: &QueryContext) -> String {
 
 /// A day or a time of a date value.
 #[derive(Clone, Copy)]
-enum Point {
+pub(super) enum Point {
     Day(Date),
     Moment(Timestamp),
 }
@@ -378,7 +378,7 @@ const fn rollup_result(function: RollupFunction) -> RollupResult {
 }
 
 /// The non-empty value a row shows for a property, as `cellOf` and `parseValue` in `values.ts`.
-enum Cell {
+pub(super) enum Cell {
     /// Title, text, URL, email, phone, and text results.
     Text(String),
     Number(f64),
@@ -392,7 +392,7 @@ enum Cell {
     Files(Vec<String>),
 }
 
-fn cell_of(row: &DatabaseRow, property: &Property) -> Option<Cell> {
+pub(super) fn cell_of(row: &DatabaseRow, property: &Property) -> Option<Cell> {
     let raw = row.values.get(&property.id.to_string());
     let stored = || raw.and_then(|raw| parse_value(&property.kind, raw).ok().flatten());
     let moment = |millis: i64| Point::from_millis(millis).map(|point| Cell::Date(point, None));
@@ -807,7 +807,7 @@ fn compare_keys(left: &SortKey, right: &SortKey) -> Ordering {
 /// Text order close to `Intl.Collator(locale, {sensitivity: 'base', numeric: true})`: letter
 /// case is ignored and digit runs compare as numbers ("Item 2" before "Item 10"). Accents count
 /// (the collator ignores them), so the shared cases use ASCII text.
-fn compare_text(left: &str, right: &str) -> Ordering {
+pub(super) fn compare_text(left: &str, right: &str) -> Ordering {
     let (mut left, mut right) = (left.chars().peekable(), right.chars().peekable());
     loop {
         match (left.peek().copied(), right.peek().copied()) {

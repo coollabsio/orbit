@@ -17,7 +17,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::auth_routes::CookieMode;
 use crate::repositories::databases::{
-    ComputeScope, DatabaseDetail, DatabaseError, DatabaseProperty, DatabaseQuery,
+    BoardPick, ComputeScope, DatabaseDetail, DatabaseError, DatabaseProperty, DatabaseQuery,
     DatabaseRepository, DatabaseRow, DatabaseRowPage, DatabaseView, LinkedViews, MAX_CELL_ITEMS,
     MAX_NAME_CHARS, MAX_TRASH_ROWS, NewProperty, NewRow, NewView, PropertyChanges, PropertyType,
     PropertyUpdate, RowPlacement, ViewChanges, ViewConfig, ViewType,
@@ -290,6 +290,9 @@ struct DatabaseQueryBody {
     /// properties, other views their visible columns. Numbers match as plain text (`1234.5`),
     /// dates as ISO text (`2026-11-05`). At most 200 characters.
     search: Option<String>,
+    /// Board views with a group property only (else `422 group`): the rows of one column, and
+    /// with `lane` of one lane of it.
+    group: Option<DatabaseGroupBody>,
     /// The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`).
     cursor: Option<String>,
     /// 1 to 200 rows; default 100.
@@ -298,6 +301,20 @@ struct DatabaseQueryBody {
     tz: Option<String>,
     /// A `database_links` id of this database.
     link_id: Option<String>,
+}
+
+/// One column of a board, or one lane of it.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct DatabaseGroupBody {
+    /// The column: an option id, a user id, or `null` for "No <property>" (a status has none).
+    #[serde(deserialize_with = "Option::deserialize")]
+    #[schema(required = true)]
+    key: Option<String>,
+    /// The lane, as `key` (`"true"` or `"false"` for a checkbox); omitted: every lane.
+    #[serde(default, deserialize_with = "deserialize_source_patch")]
+    #[schema(value_type = Option<String>)]
+    lane: Option<Option<String>>,
 }
 
 /// One page of the rows of a view, filtered and sorted on the server.
@@ -324,6 +341,10 @@ async fn query_database(
         view_id,
         config: body.config,
         search: body.search,
+        group: body.group.map(|group| BoardPick {
+            key: group.key,
+            lane: group.lane,
+        }),
         cursor: body.cursor,
         limit: body.limit,
         link,

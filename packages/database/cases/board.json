@@ -1,0 +1,693 @@
+{
+  "description": "Board cases that the TypeScript (`groupRows` and `laneRows` of `@orbit/database` `board.ts`) and Rust (`group_rows` and `lane_rows` of `apps/server/src/repositories/databases/board.rs`) engines must both answer. `groups` are the columns of `group_by`; with `sub_group_by`, `lanes` are its lanes. Each group lists its row ids in row order.",
+  "ctx": {
+    "user_id": "00000000-0000-7000-8000-000000000301",
+    "now": "2026-11-10T12:00:00.000Z",
+    "time_zone": "Europe/Budapest",
+    "locale": "en",
+    "members": {
+      "00000000-0000-7000-8000-000000000301": "Cy",
+      "00000000-0000-7000-8000-000000000302": "Ada",
+      "00000000-0000-7000-8000-000000000303": "bob"
+    }
+  },
+  "properties": [
+    {
+      "id": "00000000-0000-7000-8000-000000000201",
+      "name": "Name",
+      "type": "title",
+      "config": {},
+      "position": 0
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000202",
+      "name": "Priority",
+      "type": "select",
+      "config": {
+        "options": [
+          {
+            "id": "o_low",
+            "name": "Low",
+            "color": "default"
+          },
+          {
+            "id": "o_mid",
+            "name": "Mid",
+            "color": "default"
+          },
+          {
+            "id": "o_high",
+            "name": "High",
+            "color": "default"
+          }
+        ]
+      },
+      "position": 1
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000203",
+      "name": "Status",
+      "type": "status",
+      "config": {
+        "options": [
+          {
+            "id": "s_todo",
+            "name": "Not started",
+            "color": "default",
+            "group": "todo"
+          },
+          {
+            "id": "s_doing",
+            "name": "In progress",
+            "color": "default",
+            "group": "in_progress"
+          },
+          {
+            "id": "s_done",
+            "name": "Done",
+            "color": "default",
+            "group": "done"
+          }
+        ]
+      },
+      "position": 2
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000204",
+      "name": "Tags",
+      "type": "multi_select",
+      "config": {
+        "options": [
+          {
+            "id": "t_a",
+            "name": "Alpha",
+            "color": "default"
+          },
+          {
+            "id": "t_b",
+            "name": "Beta",
+            "color": "default"
+          },
+          {
+            "id": "t_c",
+            "name": "Gamma",
+            "color": "default"
+          }
+        ]
+      },
+      "position": 3
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000205",
+      "name": "Owner",
+      "type": "person",
+      "config": {},
+      "position": 4
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000206",
+      "name": "Done",
+      "type": "checkbox",
+      "config": {},
+      "position": 5
+    }
+  ],
+  "rows": [
+    {
+      "id": "00000000-0000-7000-8000-000000000101",
+      "title": "A",
+      "icon": null,
+      "position": 0,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000302",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000302",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "o_high",
+        "00000000-0000-7000-8000-000000000203": "s_done",
+        "00000000-0000-7000-8000-000000000204": [
+          "t_a",
+          "t_c"
+        ],
+        "00000000-0000-7000-8000-000000000205": [
+          "00000000-0000-7000-8000-000000000301",
+          "00000000-0000-7000-8000-000000000302"
+        ],
+        "00000000-0000-7000-8000-000000000206": true
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000102",
+      "title": "B",
+      "icon": null,
+      "position": 1,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000302",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000302",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000205": [
+          "00000000-0000-7000-8000-000000000304"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000103",
+      "title": "C",
+      "icon": null,
+      "position": 2,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000302",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000302",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "o_low",
+        "00000000-0000-7000-8000-000000000203": "s_doing",
+        "00000000-0000-7000-8000-000000000204": [
+          "t_b"
+        ],
+        "00000000-0000-7000-8000-000000000205": [
+          "00000000-0000-7000-8000-000000000303"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000104",
+      "title": "D",
+      "icon": null,
+      "position": 3,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000302",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000302",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "o_high",
+        "00000000-0000-7000-8000-000000000203": "s_todo",
+        "00000000-0000-7000-8000-000000000204": [
+          "t_c"
+        ],
+        "00000000-0000-7000-8000-000000000206": true
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "a select has \"No Priority\" first, then its options",
+      "group_by": "00000000-0000-7000-8000-000000000202",
+      "config": {},
+      "groups": [
+        {
+          "key": null,
+          "ids": [
+            "00000000-0000-7000-8000-000000000102"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "o_low",
+          "ids": [
+            "00000000-0000-7000-8000-000000000103"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "o_mid",
+          "ids": [],
+          "hidden": false
+        },
+        {
+          "key": "o_high",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101",
+            "00000000-0000-7000-8000-000000000104"
+          ],
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "name": "a status has no \"No Status\"; a row without one is in the first todo option",
+      "group_by": "00000000-0000-7000-8000-000000000203",
+      "config": {},
+      "groups": [
+        {
+          "key": "s_todo",
+          "ids": [
+            "00000000-0000-7000-8000-000000000102",
+            "00000000-0000-7000-8000-000000000104"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "s_doing",
+          "ids": [
+            "00000000-0000-7000-8000-000000000103"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "s_done",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101"
+          ],
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "name": "a multi-select row is in each of its columns",
+      "group_by": "00000000-0000-7000-8000-000000000204",
+      "config": {},
+      "groups": [
+        {
+          "key": null,
+          "ids": [
+            "00000000-0000-7000-8000-000000000102"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "t_a",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "t_b",
+          "ids": [
+            "00000000-0000-7000-8000-000000000103"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "t_c",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101",
+            "00000000-0000-7000-8000-000000000104"
+          ],
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "name": "people order by name ignoring case, unknown users last, then \"No Owner\"",
+      "group_by": "00000000-0000-7000-8000-000000000205",
+      "config": {},
+      "groups": [
+        {
+          "key": "00000000-0000-7000-8000-000000000302",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "00000000-0000-7000-8000-000000000303",
+          "ids": [
+            "00000000-0000-7000-8000-000000000103"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "00000000-0000-7000-8000-000000000301",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "00000000-0000-7000-8000-000000000304",
+          "ids": [
+            "00000000-0000-7000-8000-000000000102"
+          ],
+          "hidden": false
+        },
+        {
+          "key": null,
+          "ids": [
+            "00000000-0000-7000-8000-000000000104"
+          ],
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "name": "group_order comes first and hidden groups stay with hidden set",
+      "group_by": "00000000-0000-7000-8000-000000000202",
+      "config": {
+        "group_order": [
+          "o_high",
+          null
+        ],
+        "hidden_groups": [
+          "o_low"
+        ]
+      },
+      "groups": [
+        {
+          "key": "o_high",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101",
+            "00000000-0000-7000-8000-000000000104"
+          ],
+          "hidden": false
+        },
+        {
+          "key": null,
+          "ids": [
+            "00000000-0000-7000-8000-000000000102"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "o_low",
+          "ids": [
+            "00000000-0000-7000-8000-000000000103"
+          ],
+          "hidden": true
+        },
+        {
+          "key": "o_mid",
+          "ids": [],
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "name": "a person in group_order that no row names is an empty column",
+      "group_by": "00000000-0000-7000-8000-000000000205",
+      "config": {
+        "group_order": [
+          "00000000-0000-7000-8000-000000000305"
+        ]
+      },
+      "groups": [
+        {
+          "key": "00000000-0000-7000-8000-000000000305",
+          "ids": [],
+          "hidden": false
+        },
+        {
+          "key": "00000000-0000-7000-8000-000000000302",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "00000000-0000-7000-8000-000000000303",
+          "ids": [
+            "00000000-0000-7000-8000-000000000103"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "00000000-0000-7000-8000-000000000301",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "00000000-0000-7000-8000-000000000304",
+          "ids": [
+            "00000000-0000-7000-8000-000000000102"
+          ],
+          "hidden": false
+        },
+        {
+          "key": null,
+          "ids": [
+            "00000000-0000-7000-8000-000000000104"
+          ],
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "name": "hide_empty_groups leaves out the empty columns",
+      "group_by": "00000000-0000-7000-8000-000000000202",
+      "config": {
+        "hide_empty_groups": true
+      },
+      "groups": [
+        {
+          "key": null,
+          "ids": [
+            "00000000-0000-7000-8000-000000000102"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "o_low",
+          "ids": [
+            "00000000-0000-7000-8000-000000000103"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "o_high",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101",
+            "00000000-0000-7000-8000-000000000104"
+          ],
+          "hidden": false
+        }
+      ]
+    },
+    {
+      "name": "checkbox lanes are unchecked, then checked, each with every column",
+      "group_by": "00000000-0000-7000-8000-000000000202",
+      "sub_group_by": "00000000-0000-7000-8000-000000000206",
+      "config": {},
+      "groups": [
+        {
+          "key": null,
+          "ids": [
+            "00000000-0000-7000-8000-000000000102"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "o_low",
+          "ids": [
+            "00000000-0000-7000-8000-000000000103"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "o_mid",
+          "ids": [],
+          "hidden": false
+        },
+        {
+          "key": "o_high",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101",
+            "00000000-0000-7000-8000-000000000104"
+          ],
+          "hidden": false
+        }
+      ],
+      "lanes": [
+        {
+          "key": "false",
+          "ids": [
+            "00000000-0000-7000-8000-000000000102",
+            "00000000-0000-7000-8000-000000000103"
+          ],
+          "hidden": false,
+          "columns": [
+            {
+              "key": null,
+              "ids": [
+                "00000000-0000-7000-8000-000000000102"
+              ],
+              "hidden": false
+            },
+            {
+              "key": "o_low",
+              "ids": [
+                "00000000-0000-7000-8000-000000000103"
+              ],
+              "hidden": false
+            },
+            {
+              "key": "o_mid",
+              "ids": [],
+              "hidden": false
+            },
+            {
+              "key": "o_high",
+              "ids": [],
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "key": "true",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101",
+            "00000000-0000-7000-8000-000000000104"
+          ],
+          "hidden": false,
+          "columns": [
+            {
+              "key": null,
+              "ids": [],
+              "hidden": false
+            },
+            {
+              "key": "o_low",
+              "ids": [],
+              "hidden": false
+            },
+            {
+              "key": "o_mid",
+              "ids": [],
+              "hidden": false
+            },
+            {
+              "key": "o_high",
+              "ids": [
+                "00000000-0000-7000-8000-000000000101",
+                "00000000-0000-7000-8000-000000000104"
+              ],
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "lanes follow sub_group_order, keep hidden lanes and drop empty ones with hide_empty_groups",
+      "group_by": "00000000-0000-7000-8000-000000000203",
+      "sub_group_by": "00000000-0000-7000-8000-000000000202",
+      "config": {
+        "sub_group_order": [
+          "o_high"
+        ],
+        "hidden_sub_groups": [
+          null
+        ],
+        "hide_empty_groups": true
+      },
+      "groups": [
+        {
+          "key": "s_todo",
+          "ids": [
+            "00000000-0000-7000-8000-000000000102",
+            "00000000-0000-7000-8000-000000000104"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "s_doing",
+          "ids": [
+            "00000000-0000-7000-8000-000000000103"
+          ],
+          "hidden": false
+        },
+        {
+          "key": "s_done",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101"
+          ],
+          "hidden": false
+        }
+      ],
+      "lanes": [
+        {
+          "key": "o_high",
+          "ids": [
+            "00000000-0000-7000-8000-000000000101",
+            "00000000-0000-7000-8000-000000000104"
+          ],
+          "hidden": false,
+          "columns": [
+            {
+              "key": "s_todo",
+              "ids": [
+                "00000000-0000-7000-8000-000000000104"
+              ],
+              "hidden": false
+            },
+            {
+              "key": "s_doing",
+              "ids": [],
+              "hidden": false
+            },
+            {
+              "key": "s_done",
+              "ids": [
+                "00000000-0000-7000-8000-000000000101"
+              ],
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "key": null,
+          "ids": [
+            "00000000-0000-7000-8000-000000000102"
+          ],
+          "hidden": true,
+          "columns": [
+            {
+              "key": "s_todo",
+              "ids": [
+                "00000000-0000-7000-8000-000000000102"
+              ],
+              "hidden": false
+            },
+            {
+              "key": "s_doing",
+              "ids": [],
+              "hidden": false
+            },
+            {
+              "key": "s_done",
+              "ids": [],
+              "hidden": false
+            }
+          ]
+        },
+        {
+          "key": "o_low",
+          "ids": [
+            "00000000-0000-7000-8000-000000000103"
+          ],
+          "hidden": false,
+          "columns": [
+            {
+              "key": "s_todo",
+              "ids": [],
+              "hidden": false
+            },
+            {
+              "key": "s_doing",
+              "ids": [
+                "00000000-0000-7000-8000-000000000103"
+              ],
+              "hidden": false
+            },
+            {
+              "key": "s_done",
+              "ids": [],
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

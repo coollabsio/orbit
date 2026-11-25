@@ -18,8 +18,8 @@ use utoipa::ToSchema;
 use super::agent::Names;
 use super::query::{QueryContext, RowKey, Search, filter_rows, sort_page};
 use super::{
-    ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, FilterGroup, MAX_SORTS,
-    PropertyKind, PropertyType, RelatedPage, ViewConfig, ViewSort, ViewType,
+    ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, FilterGroup, MAX_SORTS, Property,
+    PropertyKind, PropertyType, RelatedPage, ViewConfig, ViewSort, ViewType, board,
 };
 
 const MAX_VIEW_QUERY_ROWS: usize = 200;
@@ -37,10 +37,52 @@ pub struct DatabaseQuery {
     pub config: Option<ViewConfig>,
     /// Keeps the rows whose title or a shown property contains it, ignoring case.
     pub search: Option<String>,
+    /// Only the rows of one board column, or of one lane of it.
+    pub group: Option<BoardPick>,
     pub cursor: Option<String>,
     pub limit: Option<usize>,
     /// A linked view block of the database.
     pub link: Option<Id>,
+}
+
+/// One column of a board view (`key`: an option id, a user id, or `None` for "No <property>"),
+/// and with `lane` one lane of it (`Some(None)`: the "No <property>" lane; `None`: every lane).
+#[derive(Debug, Serialize)]
+pub struct BoardPick {
+    pub key: Option<String>,
+    pub lane: Option<Option<String>>,
+}
+
+/// A column of a board, in board order.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+pub struct BoardGroupCount {
+    /// An option id, a user id, or `null` for "No <property>".
+    #[schema(required = true)]
+    pub key: Option<String>,
+    /// Rows of the column that match the filter and the search; a row with several values
+    /// counts in each of their columns.
+    pub count: u64,
+    /// Listed under "Hidden groups".
+    pub hidden: bool,
+}
+
+/// A lane of a board, in lane order, with the board's columns holding only its rows.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+pub struct BoardLaneCount {
+    /// An option id, a user id, `"true"` or `"false"` for a checkbox, or `null` for "No
+    /// <property>".
+    #[schema(required = true)]
+    pub key: Option<String>,
+    pub count: u64,
+    pub hidden: bool,
+    pub columns: Vec<BoardLaneColumn>,
+}
+
+#[derive(Clone, Debug, Serialize, ToSchema)]
+pub struct BoardLaneColumn {
+    #[schema(required = true)]
+    pub key: Option<String>,
+    pub count: u64,
 }
 
 /// One page of the rows of a view.
@@ -50,8 +92,15 @@ pub struct DatabaseRowPage {
     /// Send it as `cursor` with the same query for the next page; `null` on the last page.
     #[schema(required = true)]
     pub next_cursor: Option<String>,
-    /// Rows that match the filter and the search.
+    /// Rows that match the filter and the search (and `group`, when it is set).
     pub total: u64,
+    /// Board with a group property, on a request without `cursor` and `group`: its columns in
+    /// board order, hidden ones included (`hide_empty_groups` leaves out the empty ones).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub groups: Option<Vec<BoardGroupCount>>,
+    /// As `groups`, for a board with lanes (`sub_group_by`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lanes: Option<Vec<BoardLaneCount>>,
     /// The pages that a relation value of `rows` links to, by page id.
     pub related_pages: BTreeMap<String, RelatedPage>,
 }
@@ -183,13 +232,78 @@ impl DatabaseRepository {
             input.view_id,
             input.link,
             &scope.tz,
-            &json!({"search": search.as_ref().map(Search::key)}),
+            &json!({
+                "search": search.as_ref().map(Search::key),
+                "group": input
+                    .group
+                    .as_ref()
+                    .map(|group| (group, config.group_by, config.sub_group_by)),
+            }),
         );
         let after = decode_cursor(input.cursor.as_deref(), &hash)?;
         let ctx = query_context(&names, scope.actor_id, time_zone, &detail.related_pages);
         let mut rows = filter_rows(detail.rows, &names.properties, &config.filter, &ctx);
         if let Some(search) = &search {
             rows.retain(|row| search.matches(row, &ctx));
+        }
+        let property = |id: Option<Id>| {
+            names
+                .properties
+                .iter()
+                .find(|property| Some(property.id) == id)
+        };
+        let group_by = (view_type == ViewType::Board)
+            .then(|| property(config.group_by))
+            .flatten();
+        let lane_property = group_by.and(property(config.sub_group_by));
+        let (mut groups, mut lanes) = (None, None);
+        if let Some(group) = &input.group {
+            let group_by = group_by.ok_or_else(|| DatabaseError::invalid("group"))?;
+            if !is_group(group_by, group.key.as_deref()) {
+                return Err(DatabaseError::invalid("group.key"));
+            }
+            let lane = match (&group.lane, lane_property) {
+                (None, _) => None,
+                (Some(lane), Some(lane_property)) if is_group(lane_property, lane.as_deref()) => {
+                    Some((lane, lane_property))
+                }
+                (Some(_), _) => return Err(DatabaseError::invalid("group.lane")),
+            };
+            rows.retain(|row| {
+                board::group_ids(row, group_by).contains(&group.key)
+                    && lane.is_none_or(|(lane, property)| {
+                        board::group_ids(row, property).contains(lane)
+                    })
+            });
+        } else if let (Some(group_by), None) = (group_by, &after) {
+            groups = Some(
+                board::group_rows(&rows, group_by, &config, &ctx.members)
+                    .into_iter()
+                    .map(|group| BoardGroupCount {
+                        key: group.key,
+                        count: group.rows.len() as u64,
+                        hidden: group.hidden,
+                    })
+                    .collect(),
+            );
+            lanes = lane_property.map(|lane_property| {
+                board::lane_rows(&rows, group_by, lane_property, &config, &ctx.members)
+                    .into_iter()
+                    .map(|lane| BoardLaneCount {
+                        key: lane.group.key,
+                        count: lane.group.rows.len() as u64,
+                        hidden: lane.group.hidden,
+                        columns: lane
+                            .columns
+                            .into_iter()
+                            .map(|column| BoardLaneColumn {
+                                key: column.key,
+                                count: column.rows.len() as u64,
+                            })
+                            .collect(),
+                    })
+                    .collect()
+            });
         }
         let page = sort_page(
             rows,
@@ -224,8 +338,17 @@ impl DatabaseRepository {
             total: page.total as u64,
             rows: page.rows,
             related_pages,
+            groups,
+            lanes,
         })
     }
+}
+
+/// Whether `key` names a column or lane the board can list: a group of the property, and not
+/// "No <property>" for a status (a status has no such group).
+fn is_group(property: &Property, key: Option<&str>) -> bool {
+    board::fits(&property.kind, key)
+        && !(key.is_none() && matches!(property.kind, PropertyKind::Status(_)))
 }
 
 /// A view config the client holds but has not saved: what names a deleted property or no longer

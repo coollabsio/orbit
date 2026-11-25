@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import boardCases from '../cases/board.json'
 import filterCases from '../cases/filter.json'
 import searchCases from '../cases/search.json'
 import sortCases from '../cases/sort.json'
+import { groupRows, laneRows, type BoardGroup } from './board'
 import { matchesFilter } from './filter'
 import { sortRows } from './sort'
 import { applyView } from './view'
@@ -13,6 +15,9 @@ import type {
   DatabaseRow,
   DatabaseView,
   DatabaseViewSort,
+  GroupProperty,
+  LaneProperty,
+  ViewConfig,
   ViewContext,
 } from './types'
 import { parseProperty, parseRow } from './values'
@@ -63,5 +68,30 @@ describe('search cases shared with the server (cases/search.json)', () => {
     const view = { type: item.view.type, config: item.view.config } as unknown as DatabaseView
     const ids = applyView(database, view, item.search, ctx).map((row) => row.id)
     expect(ids).toEqual(item.expected_ids)
+  })
+})
+
+type BoardCase = {
+  name: string
+  group_by: string
+  sub_group_by?: string
+  config: Partial<ViewConfig>
+  groups: unknown
+  lanes?: unknown
+}
+
+describe('board cases shared with the server (cases/board.json)', () => {
+  const { properties, rows, ctx } = load(boardCases as Fixture)
+  const cases = boardCases.cases as BoardCase[]
+  const group = ({ id, rows, hidden }: BoardGroup) => ({ key: id, ids: rows.map((row) => row.id), hidden })
+  const property = (id: string | undefined) => properties.find((property) => property.id === id)
+  test.each(cases.map((item) => [item.name, item] as const))('%s', (_, item) => {
+    const config = { group_order: [], hidden_groups: [], sub_group_order: [], hidden_sub_groups: [], ...item.config }
+    const columns = property(item.group_by) as GroupProperty
+    expect(groupRows(rows, columns, config, ctx.members).map(group) as unknown).toEqual(item.groups)
+    const laneProperty = property(item.sub_group_by) as LaneProperty | undefined
+    if (!laneProperty) return
+    const lanes = laneRows(rows, columns, laneProperty, config, ctx.members)
+    expect(lanes.map((lane) => ({ ...group(lane), columns: lane.columns.map(group) })) as unknown).toEqual(item.lanes)
   })
 })
