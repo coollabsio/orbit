@@ -663,7 +663,12 @@ async fn service_accounts_and_other_members_private_databases_get_nothing() {
         assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
     }
     let rows = f
-        .web_as(&member, "GET", &format!("databases/{private}"), json!({}))
+        .web_as(
+            &member,
+            "POST",
+            &format!("databases/{private}/query"),
+            json!({}),
+        )
         .await;
     assert_eq!(rows["rows"], json!([]), "no row was added");
     let rows = f

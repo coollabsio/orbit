@@ -550,36 +550,41 @@ async fn full_load_engine_at_scale() {
     let s = seed(&fixture, count).await;
 
     // Warm-up read also checks that the work happened.
-    let body = fixture.database(&s.main).await;
-    let loaded = body["rows"].as_array().map(Vec::len).unwrap_or(0);
+    let path = format!("databases/{}", s.main);
+    let body = fixture.ok("GET", &path, None).await;
     assert_eq!(
-        loaded,
+        body["database"]["row_count"],
         count,
-        "GET returned every row: {}",
+        "GET counts every row: {}",
         &body.to_string()[..300.min(body.to_string().len())]
     );
-    let first = &body["rows"][0]["values"];
-    let computed = first.as_object().map(|values| values.len()).unwrap_or(0);
-    println!("row 0 has {computed} values (stored + computed): {first}");
+    assert!(body.get("rows").is_none(), "GET reads no row");
     let bytes = body.to_string().len();
     drop(body);
+    let first = fixture
+        .ok("POST", &format!("{path}/query"), Some(json!({"limit": 1})))
+        .await;
+    let first = &first["rows"][0]["values"];
+    let computed = first.as_object().map(|values| values.len()).unwrap_or(0);
+    println!("row 0 has {computed} values (stored + computed): {first}");
 
     let mut get_times = Vec::new();
     let mut get_peaks = Vec::new();
     let mut target_times = Vec::new();
+    let target = format!("databases/{}", s.target);
     for _ in 0..RUNS {
         let started = Instant::now();
-        let (_, peak) = peak_mb(fixture.database(&s.main)).await;
+        let (_, peak) = peak_mb(fixture.ok("GET", &path, None)).await;
         get_times.push(started.elapsed().as_secs_f64() * 1000.0);
         get_peaks.push(peak);
         let started = Instant::now();
-        fixture.database(&s.target).await;
+        fixture.ok("GET", &target, None).await;
         target_times.push(started.elapsed().as_secs_f64() * 1000.0);
     }
     println!(
-        "GET main (20 props, 2 rollups, 5 formulas): {}; response {:.1} MB; peak RSS added {}",
+        "GET main (20 props, 2 rollups, 5 formulas): {}; response {:.1} KB; peak RSS added {}",
         stats(get_times),
-        bytes as f64 / 1_048_576.0,
+        bytes as f64 / 1024.0,
         get_peaks
             .iter()
             .map(|mb| format!("{mb:.0} MB"))

@@ -16,8 +16,8 @@ use super::view_query::{decode_cursor, encode_cursor, query_context, query_hash}
 use super::{
     CellValue, ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, DateValue,
     FilterGroup, FilterNode, FilterOperator, FilterRule, GroupOp, MAX_SORTS, Property,
-    PropertyKind, PropertyType, RelatedPage, SortDirection, StatusGroup, ViewSort, ViewType,
-    computed, open, properties_in_tx, rows_in_tx, templates, unique_id,
+    PropertyKind, PropertyType, RelatedPage, SortDirection, StatusGroup, ViewSort, ViewType, open,
+    templates, unique_id,
 };
 
 /// Rows per query page.
@@ -800,7 +800,7 @@ impl DatabaseRepository {
             Some(raw) => names.sorts(raw)?,
             None => Vec::new(),
         };
-        let detail = self.get_with(&scope, database_id, None).await?;
+        let (detail, all) = self.get_with_all_rows(&scope, database_id, None).await?;
         if let Some(view_id) = input.view_id {
             let view = detail
                 .views
@@ -831,10 +831,10 @@ impl DatabaseRepository {
             &serde_json::Value::Null,
         );
         let after = decode_cursor(input.cursor.as_deref(), &hash)?;
-        let ctx = query_context(&names, actor_id, time_zone, &detail.related_pages);
-        let related = detail.related_pages;
+        let ctx = query_context(&names, actor_id, time_zone, &all.related_pages);
+        let related = all.related_pages;
         let page = query_page(
-            detail.rows,
+            all.rows,
             &names.properties,
             &filter,
             &sorts,
@@ -863,15 +863,9 @@ impl DatabaseRepository {
         origin: &str,
     ) -> Result<AgentRow, DatabaseError> {
         let names = self.names(workspace_id, database_id, actor_id).await?;
-        let mut tx = self.database.transaction().await?;
-        open(&mut tx, workspace_id, database_id, actor_id).await?;
         let scope = ComputeScope::utc(workspace_id, actor_id);
-        let mut rows = rows_in_tx(&mut tx, database_id, Some(row_id)).await?;
-        let properties = properties_in_tx(&mut tx, database_id).await?;
-        let computed = computed::fill(&mut tx, &scope, database_id, &properties, &mut rows).await?;
-        tx.rollback().await?;
-        let row = rows.pop().ok_or(DatabaseError::NotFound)?;
-        Ok(names.row(row, &computed.related_pages, origin, workspace_id))
+        let detail = self.get_row(&scope, database_id, row_id, None).await?;
+        Ok(names.row(detail.row, &detail.related_pages, origin, workspace_id))
     }
 
     /// Values as agents send them (names or ids as keys, option names, emails), as

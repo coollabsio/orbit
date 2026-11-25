@@ -1,5 +1,7 @@
 //! Pages moving into and out of a database (docs databases P2 item 8).
 
+use crate::database_fixture::with_rows;
+
 use std::sync::Arc;
 
 use axum::body::{Body, to_bytes};
@@ -83,6 +85,13 @@ impl Fixture {
         (status, value)
     }
 
+    /// `GET databases/{id}` with its rows added, see [`with_rows`].
+    async fn detail(&self, id: &str) -> Value {
+        let detail = self.ok("GET", &format!("databases/{id}"), None).await;
+        let path = format!("databases/{id}/query");
+        with_rows(detail, |body| self.ok("POST", &path, Some(body))).await
+    }
+
     async fn ok(&self, method: &str, path: &str, body: Option<Value>) -> Value {
         let (status, value) = self.call(method, path, body).await;
         assert!(status.is_success(), "{method} {path}: {status} {value}");
@@ -135,7 +144,7 @@ impl Fixture {
 
     /// The row's values in `GET /databases/{id}`.
     async fn row_values(&self, database: &str, row: &str) -> Value {
-        let detail = self.ok("GET", &format!("databases/{database}"), None).await;
+        let detail = self.detail(database).await;
         detail["rows"]
             .as_array()
             .unwrap()
@@ -146,7 +155,7 @@ impl Fixture {
     }
 
     async fn row_ids(&self, database: &str) -> Vec<String> {
-        let detail = self.ok("GET", &format!("databases/{database}"), None).await;
+        let detail = self.detail(database).await;
         detail["rows"]
             .as_array()
             .unwrap()

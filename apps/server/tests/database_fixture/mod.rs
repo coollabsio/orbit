@@ -126,8 +126,11 @@ impl Fixture {
         id_of(&page).to_owned()
     }
 
+    /// `GET databases/{id}` with its rows added, see [`with_rows`].
     pub async fn database(&self, id: &str) -> Value {
-        self.ok("GET", &format!("databases/{id}"), None).await
+        let detail = self.ok("GET", &format!("databases/{id}"), None).await;
+        let path = format!("databases/{id}/query");
+        with_rows(detail, |body| self.ok("POST", &path, Some(body))).await
     }
 
     pub async fn add_property(&self, database: &str, body: Value) -> Value {
@@ -371,4 +374,36 @@ pub fn option_id(property: &Value, name: &str) -> String {
         .as_str()
         .unwrap()
         .to_owned()
+}
+
+/// `detail`, a `GET databases/{id}` body (which has no rows), with `rows` (every live row in
+/// manual order) and their `related_pages` added from the pages of `query`: `POST …/query` with
+/// the given body. Tests read the rows from there.
+pub async fn with_rows<F: Future<Output = Value>>(
+    mut detail: Value,
+    query: impl Fn(Value) -> F,
+) -> Value {
+    assert!(detail.get("rows").is_none(), "GET databases/… has no rows");
+    let mut rows = Vec::new();
+    let mut related = detail["related_pages"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    let mut cursor = Value::Null;
+    loop {
+        let page = query(json!({"limit": 200, "cursor": cursor})).await;
+        rows.extend(page["rows"].as_array().cloned().unwrap_or_default());
+        if let Some(pages) = page["related_pages"].as_object() {
+            related.extend(pages.clone());
+        }
+        cursor = page["next_cursor"].clone();
+        if cursor.is_null() {
+            break;
+        }
+    }
+    detail["rows"] = Value::Array(rows);
+    if !related.is_empty() {
+        detail["related_pages"] = Value::Object(related);
+    }
+    detail
 }

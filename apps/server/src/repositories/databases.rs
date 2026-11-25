@@ -248,18 +248,35 @@ pub struct DatabaseHead {
     pub row_count: u64,
 }
 
-/// A whole database: its properties, views and live rows.
+/// A database without its rows: its properties, views and templates. Rows come from
+/// `POST …/query` and `GET …/rows/{row_id}`.
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub struct DatabaseDetail {
     pub database: DatabaseHead,
     pub properties: Vec<DatabaseProperty>,
     pub views: Vec<DatabaseView>,
-    pub rows: Vec<DatabaseRow>,
     /// Row templates in order (at most 20); they are not rows. Absent: none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub templates: Vec<DatabaseTemplate>,
-    /// Every page that a relation value of `rows` links to, by page id. Absent: none.
+    /// Every page that a relation value of `templates` links to, by page id. Absent: none.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub related_pages: BTreeMap<String, RelatedPage>,
+}
+
+/// One live row with its computed values.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+pub struct DatabaseRowDetail {
+    pub row: DatabaseRow,
+    /// Every page that a relation value of `row` links to, by page id. Absent: none.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub related_pages: BTreeMap<String, RelatedPage>,
+}
+
+/// Every live row of a database with its computed values, for the engines that filter and sort
+/// in memory.
+pub(super) struct AllRows {
+    pub rows: Vec<DatabaseRow>,
+    /// Every page that a relation value of `rows` links to, by page id.
     pub related_pages: BTreeMap<String, RelatedPage>,
 }
 
@@ -481,49 +498,118 @@ impl DatabaseRepository {
         self.get_with(&scope, database_id, link).await
     }
 
-    /// [`Self::get`] with the reader's scope (its time zone for computed values).
+    /// [`Self::get`] with the reader's scope (its time zone for the computed values of templates).
+    /// Reads no row: `row_count` is a count.
     pub async fn get_with(
         &self,
         scope: &ComputeScope,
         database_id: Id,
         link: Option<Id>,
     ) -> Result<DatabaseDetail, DatabaseError> {
-        let (workspace_id, actor_id) = (scope.workspace_id, scope.actor_id);
         let mut tx = self.database.transaction().await?;
-        let page = open(&mut tx, workspace_id, database_id, actor_id).await?;
-        let set = match link {
-            Some(link_id) => {
-                links::require_link(&mut tx, database_id, link_id).await?;
-                Views::Link(link_id)
-            }
-            None => Views::Own,
-        };
-        let properties = properties_in_tx(&mut tx, database_id).await?;
-        let mut views = views_in_tx(&mut tx, database_id, set, &properties).await?;
-        let mut rows = rows_in_tx(&mut tx, database_id, None).await?;
-        let mut computed =
-            computed::fill(&mut tx, scope, database_id, &properties, &mut rows).await?;
-        gallery::fill(&mut tx, database_id, &views, &mut rows).await?;
-        let (templates, template_computed) =
-            templates::templates_in_tx(&mut tx, scope, database_id, &properties, None).await?;
-        computed.merge(template_computed);
-        templates::repair_defaults(&mut views, &templates);
+        let (detail, _) = detail_in_tx(&mut tx, scope, database_id, link).await?;
         tx.rollback().await?;
-        Ok(DatabaseDetail {
-            database: DatabaseHead {
-                id: page.id,
-                title: page.title,
-                icon: page.icon,
-                locked: page.locked_at.is_some(),
-                row_count: rows.len() as u64,
-            },
-            properties: properties.iter().map(Property::output).collect(),
-            views,
-            rows,
-            templates,
-            related_pages: computed.related_pages,
-        })
+        Ok(detail)
     }
+
+    /// [`Self::get_with`] and every live row with its computed values: a full load, for the
+    /// memory engines of `query_view` and `agent_query`.
+    pub(super) async fn get_with_all_rows(
+        &self,
+        scope: &ComputeScope,
+        database_id: Id,
+        link: Option<Id>,
+    ) -> Result<(DatabaseDetail, AllRows), DatabaseError> {
+        let mut tx = self.database.transaction().await?;
+        let (detail, properties) = detail_in_tx(&mut tx, scope, database_id, link).await?;
+        let mut rows = rows_in_tx(&mut tx, database_id, None).await?;
+        let computed = computed::fill(&mut tx, scope, database_id, &properties, &mut rows).await?;
+        gallery::fill(&mut tx, database_id, &detail.views, &mut rows).await?;
+        tx.rollback().await?;
+        let related_pages = computed.related_pages;
+        Ok((
+            detail,
+            AllRows {
+                rows,
+                related_pages,
+            },
+        ))
+    }
+
+    /// One live row of the database (not a template), with its computed values in the reader's
+    /// time zone and the pages its relation values link to. Access as [`Self::get_with`].
+    pub async fn get_row(
+        &self,
+        scope: &ComputeScope,
+        database_id: Id,
+        row_id: Id,
+        link: Option<Id>,
+    ) -> Result<DatabaseRowDetail, DatabaseError> {
+        let mut tx = self.database.transaction().await?;
+        open(&mut tx, scope.workspace_id, database_id, scope.actor_id).await?;
+        if let Some(link_id) = link {
+            links::require_link(&mut tx, database_id, link_id).await?;
+        }
+        let (row, related_pages) =
+            rows::single_row_with_related(&mut tx, scope, database_id, row_id).await?;
+        tx.rollback().await?;
+        Ok(DatabaseRowDetail { row, related_pages })
+    }
+}
+
+/// The head, properties, views and templates of a database the caller can read, and its
+/// properties as the engines read them.
+async fn detail_in_tx(
+    tx: &mut Transaction<'_, Any>,
+    scope: &ComputeScope,
+    database_id: Id,
+    link: Option<Id>,
+) -> Result<(DatabaseDetail, Vec<Property>), DatabaseError> {
+    let page = open(tx, scope.workspace_id, database_id, scope.actor_id).await?;
+    let set = match link {
+        Some(link_id) => {
+            links::require_link(tx, database_id, link_id).await?;
+            Views::Link(link_id)
+        }
+        None => Views::Own,
+    };
+    let properties = properties_in_tx(tx, database_id).await?;
+    let mut views = views_in_tx(tx, database_id, set, &properties).await?;
+    let (templates, template_computed) =
+        templates::templates_in_tx(tx, scope, database_id, &properties, None).await?;
+    templates::repair_defaults(&mut views, &templates);
+    let row_count = live_row_count(tx, scope.workspace_id, database_id).await?;
+    let detail = DatabaseDetail {
+        database: DatabaseHead {
+            id: page.id,
+            title: page.title,
+            icon: page.icon,
+            locked: page.locked_at.is_some(),
+            row_count,
+        },
+        properties: properties.iter().map(Property::output).collect(),
+        views,
+        templates,
+        related_pages: template_computed.related_pages,
+    };
+    Ok((detail, properties))
+}
+
+/// How many live rows (not templates) the database holds.
+async fn live_row_count(
+    tx: &mut Transaction<'_, Any>,
+    workspace_id: Id,
+    database_id: Id,
+) -> Result<u64, DatabaseError> {
+    let count: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT CAST(COUNT(*) AS BIGINT) FROM pages WHERE workspace_id = $1 AND parent_id = $2 \
+             AND deleted_at IS NULL AND {NOT_TEMPLATE}"
+    )))
+    .bind(workspace_id.to_string())
+    .bind(database_id.to_string())
+    .fetch_one(&mut **tx)
+    .await?;
+    u64::try_from(count).map_err(|_| DatabaseError::Corrupt)
 }
 
 /// The live database page the caller can see; anything else is `NotFound`.

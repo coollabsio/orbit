@@ -18,9 +18,9 @@ use utoipa::{IntoParams, ToSchema};
 use crate::auth_routes::CookieMode;
 use crate::repositories::databases::{
     BoardPick, ComputeScope, DatabaseDetail, DatabaseError, DatabaseProperty, DatabaseQuery,
-    DatabaseRepository, DatabaseRow, DatabaseRowPage, DatabaseView, DayRange, LinkedViews,
-    MAX_CELL_ITEMS, MAX_NAME_CHARS, MAX_TRASH_ROWS, NewProperty, NewRow, NewView, PropertyChanges,
-    PropertyType, PropertyUpdate, RowPlacement, ViewChanges, ViewConfig, ViewType,
+    DatabaseRepository, DatabaseRow, DatabaseRowDetail, DatabaseRowPage, DatabaseView, DayRange,
+    LinkedViews, MAX_CELL_ITEMS, MAX_NAME_CHARS, MAX_TRASH_ROWS, NewProperty, NewRow, NewView,
+    PropertyChanges, PropertyType, PropertyUpdate, RowPlacement, ViewChanges, ViewConfig, ViewType,
 };
 use crate::repositories::identity::IdentityRepository;
 use crate::task_routes::{
@@ -80,6 +80,7 @@ pub fn database_router(state: DatabaseState) -> Router {
         )
         .route(&format!("{BASE}/rows"), post(create_database_row))
         .route(&format!("{BASE}/rows/trash"), post(trash_database_rows))
+        .route(&format!("{BASE}/rows/{{row_id}}"), get(get_database_row))
         .route(
             &format!("{BASE}/rows/{{row_id}}/values"),
             patch(update_database_row_values),
@@ -251,8 +252,8 @@ struct MoveDatabaseRowBody {
     values: BTreeMap<String, Value>,
 }
 
-/// The database's properties, views and live rows (at most 5,000), for clients that sort and
-/// filter themselves.
+/// The database's properties, views, templates and row count. Its rows come from `POST …/query`
+/// (a view's pages) and `GET …/rows/{row_id}` (one row).
 #[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/databases/{database_id}", params(("workspace_id" = String, Path), ("database_id" = String, Path), LinkQuery), responses((status = 200, body = DatabaseDetail)))]
 async fn get_database(
     State(state): State<DatabaseState>,
@@ -271,6 +272,32 @@ async fn get_database(
     state
         .databases
         .get_with(&scope, database_id, link)
+        .await
+        .map(Json)
+        .map_err(|error| database_problem(error, instance, request))
+}
+
+/// One live row of the database (not a template) with its computed values, and the pages its
+/// relation values link to.
+#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/databases/{database_id}/rows/{row_id}", params(("workspace_id" = String, Path), ("database_id" = String, Path), ("row_id" = String, Path), LinkQuery), responses((status = 200, body = DatabaseRowDetail)))]
+async fn get_database_row(
+    State(state): State<DatabaseState>,
+    Path((workspace, database, row)): Path<(String, String, String)>,
+    ApiQuery(query): ApiQuery<LinkQuery>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<DatabaseRowDetail>, ApiError> {
+    let request = request_id.as_ref();
+    let instance = format!("/api/v1/workspaces/{workspace}/databases/{database}/rows/{row}");
+    let (workspace_id, database_id, actor_id) =
+        scope(&state, &headers, &workspace, &database, &instance, request).await?;
+    let row_id = child_id(&row, DatabaseError::NotFound, &instance, request)?;
+    let link = link_id(query.link_id, &instance, request)?;
+    let scope = ComputeScope::with_tz(workspace_id, actor_id, query.tz.as_deref())
+        .ok_or_else(|| validation("tz", &instance, request))?;
+    state
+        .databases
+        .get_row(&scope, database_id, row_id, link)
         .await
         .map(Json)
         .map_err(|error| database_problem(error, instance, request))

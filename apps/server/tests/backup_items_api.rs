@@ -1,3 +1,5 @@
+use crate::database_fixture::with_rows;
+
 use std::sync::Arc;
 
 use axum::body::{Body, to_bytes};
@@ -157,6 +159,13 @@ impl Fixture {
 
     fn database_uri(&self, path: &str) -> String {
         format!("/api/v1/workspaces/{}/databases/{path}", self.workspace_id)
+    }
+
+    /// `GET databases/{database}` with its rows added, see [`with_rows`].
+    async fn database_detail(&self, database: &str) -> Value {
+        let detail = self.database_ok("GET", database, None).await;
+        let path = format!("{database}/query");
+        with_rows(detail, |body| self.database_ok("POST", &path, Some(body))).await
     }
 
     /// A database call that must succeed; returns the body.
@@ -729,7 +738,7 @@ async fn a_database_restores_with_its_properties_views_rows_and_values() {
     assert_eq!(status, StatusCode::CREATED, "{restored}");
     let copy = restored["id"].as_str().unwrap().to_owned();
     assert_eq!(fixture.page(&copy).await["kind"], "database");
-    let database = fixture.database_ok("GET", &copy, None).await;
+    let database = fixture.database_detail(&copy).await;
     let properties = database["properties"].as_array().unwrap();
     let by_name = |name: &str| {
         properties
@@ -809,7 +818,7 @@ async fn a_database_restores_with_its_properties_views_rows_and_values() {
 async fn a_row_restores_into_its_live_database_with_the_values_that_still_fit() {
     let fixture = Fixture::new().await;
     let (db, priority_id, done_id, high) = fixture.create_database("Tasks").await;
-    let database = fixture.database_ok("GET", &db, None).await;
+    let database = fixture.database_detail(&db).await;
     let first = database["rows"][0]["id"].as_str().unwrap().to_owned();
     let backup = fixture.backup().await;
     fixture.purge(&first).await;
@@ -831,7 +840,7 @@ async fn a_row_restores_into_its_live_database_with_the_values_that_still_fit() 
         ),
         (Some(db.as_str()), Some(db.as_str()), Some("page"))
     );
-    let database = fixture.database_ok("GET", &db, None).await;
+    let database = fixture.database_detail(&db).await;
     let rows = database["rows"].as_array().unwrap();
     assert_eq!(
         rows.iter()
@@ -855,7 +864,7 @@ async fn a_row_restores_into_its_live_database_with_the_values_that_still_fit() 
         .restore(&backup, json!({"kind": "page", "id": first}))
         .await;
     assert_eq!(status, StatusCode::CREATED, "{restored}");
-    let database = fixture.database_ok("GET", &db, None).await;
+    let database = fixture.database_detail(&db).await;
     assert_eq!(database["rows"][2]["values"], json!({}));
 
     // Without a live database to hold it, the row is a plain page at the top level, with no values.
@@ -889,7 +898,7 @@ async fn a_row_restores_into_its_live_database_with_the_values_that_still_fit() 
 async fn a_row_does_not_restore_into_a_database_that_holds_5000_rows() {
     let fixture = Fixture::new().await;
     let (db, ..) = fixture.create_database("Tasks").await;
-    let database = fixture.database_ok("GET", &db, None).await;
+    let database = fixture.database_detail(&db).await;
     let first = database["rows"][0]["id"].as_str().unwrap().to_owned();
     let backup = fixture.backup().await;
     let teamspace = fixture.page(&db).await["teamspace_id"]

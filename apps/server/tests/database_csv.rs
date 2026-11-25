@@ -1,3 +1,5 @@
+use crate::database_fixture::with_rows;
+
 use std::sync::Arc;
 
 use axum::body::{Body, to_bytes};
@@ -84,6 +86,13 @@ impl Fixture {
         (status, value)
     }
 
+    /// `GET databases/{id}` with its rows added, see [`with_rows`].
+    async fn detail(&self, id: &str) -> Value {
+        let detail = self.ok("GET", &format!("databases/{id}"), None).await;
+        let path = format!("databases/{id}/query");
+        with_rows(detail, |body| self.ok("POST", &path, Some(body))).await
+    }
+
     async fn ok(&self, method: &str, path: &str, body: Option<Value>) -> Value {
         let (status, value) = self.call(method, path, body).await;
         assert!(status.is_success(), "{method} {path}: {status} {value}");
@@ -112,7 +121,7 @@ impl Fixture {
             Some(json!({"name": "Score", "type": "number"})),
         )
         .await;
-        let detail = self.ok("GET", &format!("databases/{id}"), None).await;
+        let detail = self.detail(&id).await;
         (id, detail)
     }
 }
@@ -173,7 +182,7 @@ async fn merge_adds_rows_options_and_new_properties() {
             Some(json!({"dry_run": true, "columns": body["columns"], "rows": body["rows"]})),
         )
         .await;
-    let after_dry = fixture.ok("GET", &format!("databases/{id}"), None).await;
+    let after_dry = fixture.detail(&id).await;
     assert_eq!(after_dry["rows"].as_array().unwrap().len(), 0);
     assert_eq!(
         property_names(&after_dry),
@@ -203,7 +212,7 @@ async fn merge_adds_rows_options_and_new_properties() {
         })
     );
 
-    let detail = fixture.ok("GET", &format!("databases/{id}"), None).await;
+    let detail = fixture.detail(&id).await;
     assert_eq!(
         property_names(&detail),
         ["Name", "Tags", "Stage", "Score", "Owner", "Due"]
@@ -289,7 +298,7 @@ async fn a_bad_row_or_a_missing_title_writes_nothing() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    let after = fixture.ok("GET", &format!("databases/{id}"), None).await;
+    let after = fixture.detail(&id).await;
     assert_eq!(after["rows"].as_array().unwrap().len(), 0);
     assert_eq!(property_names(&after), ["Name", "Tags", "Stage", "Score"]);
 }
@@ -328,7 +337,7 @@ async fn rows_past_the_cap_roll_back_the_whole_import() {
         assert_eq!(status, StatusCode::CONFLICT, "{problem}");
         assert_eq!(problem["code"], "database_row_limit");
     }
-    let detail = fixture.ok("GET", &format!("databases/{id}"), None).await;
+    let detail = fixture.detail(&id).await;
     assert_eq!(detail["rows"].as_array().unwrap().len(), 4_999);
     assert_eq!(
         property_names(&detail)
@@ -391,7 +400,7 @@ async fn csv_creates_a_database_in_one_step() {
     assert_eq!(created["result"]["cleared"], 1);
     assert_eq!(created["database"]["kind"], "database");
     let id = created["database"]["id"].as_str().unwrap();
-    let detail = fixture.ok("GET", &format!("databases/{id}"), None).await;
+    let detail = fixture.detail(&id).await;
     assert_eq!(property_names(&detail), ["Name", "Site", "Status", "Tags"]);
     assert_eq!(property(&detail, "Name")["type"], "title");
     // "Done" matches the default status option; "Blocked" is new.

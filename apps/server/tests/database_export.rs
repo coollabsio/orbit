@@ -3,6 +3,8 @@
 //! a `database` block writes the table under its link. `UPDATE_EXPORT_GOLDENS=1` rewrites the
 //! goldens in `tests/fixtures/export/`.
 
+use crate::database_fixture::with_rows;
+
 use std::io::{Cursor, Read};
 use std::path::Path;
 use std::sync::Arc;
@@ -82,6 +84,13 @@ impl Fixture {
             workspace_id: setup.workspace_id.to_string(),
             cookie: format!("__Host-orbit_session={}", setup.session.token),
         }
+    }
+
+    /// `GET databases/{id}` with its rows added, see [`with_rows`].
+    async fn detail(&self, id: &str) -> Value {
+        let detail = self.ok("GET", &format!("databases/{id}"), None).await;
+        let path = format!("databases/{id}/query");
+        with_rows(detail, |body| self.ok("POST", &path, Some(body))).await
     }
 
     async fn ok(&self, method: &str, path: &str, body: Option<Value>) -> Value {
@@ -219,7 +228,7 @@ async fn databases_export_as_markdown_tables_csv_and_row_property_lists() {
     let link = property("Link", "url", Value::Null).await;
     property("Created", "created_time", Value::Null).await;
     property("Created by", "created_by", Value::Null).await;
-    let detail = fixture.ok("GET", &format!("databases/{id}"), None).await;
+    let detail = fixture.detail(&id).await;
     let tags = detail["properties"]
         .as_array()
         .unwrap()
@@ -261,7 +270,7 @@ async fn databases_export_as_markdown_tables_csv_and_row_property_lists() {
             }})),
         )
         .await;
-    let session = fixture.ok("GET", &format!("databases/{id}"), None).await;
+    let session = fixture.detail(&id).await;
     let creator = session["rows"][0]["created_by"].clone();
     fixture
         .ok(
@@ -298,7 +307,7 @@ async fn databases_export_as_markdown_tables_csv_and_row_property_lists() {
         )
         .await;
 
-    let detail = fixture.ok("GET", &format!("databases/{id}"), None).await;
+    let detail = fixture.detail(&id).await;
     let mut replacements = vec![(id.clone(), "<database>".to_owned())];
     for (index, row) in detail["rows"].as_array().unwrap().iter().enumerate() {
         replacements.push((

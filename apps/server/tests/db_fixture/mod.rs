@@ -2,6 +2,8 @@
 //! database item tests (`database_relations`, `database_fields`, `database_calendar`).
 #![allow(dead_code)]
 
+use crate::database_fixture::with_rows;
+
 use std::sync::Arc;
 
 use axum::body::{Body, to_bytes};
@@ -153,13 +155,17 @@ impl Fixture {
         id_of(&self.ok_as(cookie, "POST", "pages", Some(body)).await).to_owned()
     }
 
+    /// `GET databases/{id}` with its rows added, see [`with_rows`].
     pub async fn database(&self, id: &str) -> Value {
-        self.ok("GET", &format!("databases/{id}"), None).await
+        self.database_as(&self.cookie, id).await
     }
 
     pub async fn database_as(&self, cookie: &str, id: &str) -> Value {
-        self.ok_as(cookie, "GET", &format!("databases/{id}"), None)
-            .await
+        let detail = self
+            .ok_as(cookie, "GET", &format!("databases/{id}"), None)
+            .await;
+        let path = format!("databases/{id}/query");
+        with_rows(detail, |body| self.ok_as(cookie, "POST", &path, Some(body))).await
     }
 
     /// Adds a property; returns it.

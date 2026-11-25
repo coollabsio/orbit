@@ -474,10 +474,12 @@ impl DatabaseRepository {
         };
         tx.rollback().await?;
         tracing::debug!(%database_id, %blocker, "view query runs on the memory engine");
-        let detail = self.get_with(scope, database_id, input.link).await?;
+        let (_, all) = self
+            .get_with_all_rows(scope, database_id, input.link)
+            .await?;
         let after = decode_cursor(input.cursor.as_deref(), &hash)?;
-        let ctx = query_context(&names, scope.actor_id, time_zone, &detail.related_pages);
-        let mut rows = filter_rows(detail.rows, &names.properties, &config.filter, &ctx);
+        let ctx = query_context(&names, scope.actor_id, time_zone, &all.related_pages);
+        let mut rows = filter_rows(all.rows, &names.properties, &config.filter, &ctx);
         if let Some(search) = &search {
             rows.retain(|row| search.matches(row, &ctx));
         }
@@ -540,7 +542,7 @@ impl DatabaseRepository {
             after.as_ref(),
             limit,
         );
-        let related_pages = related_of(&page.rows, &names.properties, &detail.related_pages);
+        let related_pages = related_of(&page.rows, &names.properties, &all.related_pages);
         Ok((
             DatabaseRowPage {
                 next_cursor: page.next.map(|key| encode_cursor(&hash, key)).transpose()?,

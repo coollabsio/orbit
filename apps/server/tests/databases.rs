@@ -1,3 +1,5 @@
+use crate::database_fixture::with_rows;
+
 use std::sync::Arc;
 
 use axum::body::{Body, to_bytes};
@@ -120,7 +122,9 @@ impl Fixture {
     }
 
     async fn database(&self, id: &str) -> Value {
-        self.ok("GET", &format!("databases/{id}"), None).await
+        let detail = self.ok("GET", &format!("databases/{id}"), None).await;
+        let path = format!("databases/{id}/query");
+        with_rows(detail, |body| self.ok("POST", &path, Some(body))).await
     }
 
     async fn add_property(&self, database: &str, body: Value) -> Value {
@@ -2283,7 +2287,17 @@ async fn a_linked_view_has_its_own_views_and_leaves_the_database_views_alone() {
         .await;
     assert_eq!(names(&through_link["views"]), ["Mine", "Board"]);
     assert_eq!(through_link["views"][0]["config"]["wrap_cells"], true);
-    assert_eq!(through_link["rows"], fixture.database(&db).await["rows"]);
+    let rows_through_link = fixture
+        .ok(
+            "POST",
+            &format!("databases/{db}/query"),
+            Some(json!({"link_id": link})),
+        )
+        .await;
+    assert_eq!(
+        rows_through_link["rows"],
+        fixture.database(&db).await["rows"]
+    );
     let database = fixture.database(&db).await;
     assert_eq!(database["views"], own);
 

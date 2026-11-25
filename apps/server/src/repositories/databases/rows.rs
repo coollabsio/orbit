@@ -8,6 +8,7 @@ use orbit_platform::{Database, Id, SqlBuilder, TimestampMillis};
 use serde_json::{Value, json};
 use sqlx::{Any, Transaction};
 
+use super::computed::RelatedPage;
 use super::search::{SearchRows, refresh_search_text, refresh_search_text_later};
 use super::templates::Children;
 use super::{
@@ -830,11 +831,24 @@ pub(super) async fn single_row(
     database_id: Id,
     row_id: Id,
 ) -> Result<DatabaseRow, DatabaseError> {
+    Ok(single_row_with_related(tx, scope, database_id, row_id)
+        .await?
+        .0)
+}
+
+/// [`single_row`] and the pages its relation values link to, by page id.
+pub(super) async fn single_row_with_related(
+    tx: &mut Transaction<'_, Any>,
+    scope: &ComputeScope,
+    database_id: Id,
+    row_id: Id,
+) -> Result<(DatabaseRow, BTreeMap<String, RelatedPage>), DatabaseError> {
     let mut rows = rows_in_tx(tx, database_id, Some(row_id)).await?;
     if rows.is_empty() {
         return Err(DatabaseError::NotFound);
     }
     let properties = properties_in_tx(tx, database_id).await?;
-    computed::fill(tx, scope, database_id, &properties, &mut rows).await?;
-    rows.pop().ok_or(DatabaseError::NotFound)
+    let computed = computed::fill(tx, scope, database_id, &properties, &mut rows).await?;
+    let row = rows.pop().ok_or(DatabaseError::NotFound)?;
+    Ok((row, computed.related_pages))
 }

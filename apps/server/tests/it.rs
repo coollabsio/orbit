@@ -41,6 +41,7 @@ mod database_gallery_timeline;
 mod database_moves;
 mod database_query;
 mod database_relations;
+mod database_row_api;
 mod database_scale_bench;
 mod database_write_sequence;
 mod databases;

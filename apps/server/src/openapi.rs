@@ -461,6 +461,7 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::page_routes::record_page_visit,
         crate::page_routes::list_recent_pages,
         crate::database_routes::get_database,
+        crate::database_routes::get_database_row,
         crate::database_routes::query_database,
         crate::database_routes::create_database_property,
         crate::database_routes::update_database_property,
@@ -2714,6 +2715,7 @@ fn database_operation(operation_id: &str) -> bool {
     matches!(
         operation_id,
         "get_database"
+            | "get_database_row"
             | "query_database"
             | "create_database_property"
             | "update_database_property"
@@ -2737,6 +2739,11 @@ fn database_operation(operation_id: &str) -> bool {
 fn database_errors(operation_id: &str, responses: &mut BTreeMap<&'static str, Vec<&'static str>>) {
     add_code(responses, "404", "page_not_found");
     if operation_id == "get_database" {
+        return;
+    }
+    if operation_id == "get_database_row" {
+        add_code(responses, "404", "database_link_not_found");
+        add_code(responses, "422", "validation_failed");
         return;
     }
     add_code(responses, "400", "invalid_request");

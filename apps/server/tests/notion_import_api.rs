@@ -1,5 +1,7 @@
 //! Notion import API and jobs against a stateful fake Notion server (axum).
 
+use crate::database_fixture::with_rows;
+
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -896,20 +898,23 @@ impl Harness {
     }
 
     /// `GET …/databases/{id}` as the owner.
+    /// `GET databases/{database}` with its rows added, see [`with_rows`].
     async fn database_detail(&self, database: &str) -> Value {
-        let (status, detail) = self
-            .call(
-                &self.owner_cookie,
-                "GET",
-                &format!(
-                    "/api/v1/workspaces/{}/databases/{database}",
-                    self.workspace_id
-                ),
-                None,
-            )
-            .await;
+        let path = format!(
+            "/api/v1/workspaces/{}/databases/{database}",
+            self.workspace_id
+        );
+        let (status, detail) = self.call(&self.owner_cookie, "GET", &path, None).await;
         assert_eq!(status, StatusCode::OK, "{detail}");
-        detail
+        let path = &format!("{path}/query");
+        with_rows(detail, |body| async move {
+            let (status, page) = self
+                .call(&self.owner_cookie, "POST", path, Some(body))
+                .await;
+            assert_eq!(status, StatusCode::OK, "{page}");
+            page
+        })
+        .await
     }
 
     async fn children_titles(&self, parent: &str) -> Vec<String> {

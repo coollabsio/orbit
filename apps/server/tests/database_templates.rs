@@ -1,6 +1,8 @@
 //! Row templates (docs databases P2 item 5): a template is a hidden page of its database that
 //! fills new rows, and is never a row itself.
 
+use crate::database_fixture::with_rows;
+
 use std::sync::Arc;
 
 use axum::body::{Body, to_bytes};
@@ -107,7 +109,9 @@ impl Fixture {
     }
 
     async fn database(&self, id: &str) -> Value {
-        self.ok("GET", &format!("databases/{id}"), None).await
+        let detail = self.ok("GET", &format!("databases/{id}"), None).await;
+        let path = format!("databases/{id}/query");
+        with_rows(detail, |body| self.ok("POST", &path, Some(body))).await
     }
 
     async fn add_property(&self, database: &str, name: &str, kind: &str) -> String {

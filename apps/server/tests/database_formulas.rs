@@ -202,7 +202,11 @@ async fn today_and_dates_read_in_the_requested_time_zone() {
 
     for zone in ["Pacific/Kiritimati", "Pacific/Pago_Pago"] {
         let database = fixture
-            .ok("GET", &format!("databases/{db}?tz={zone}"), None)
+            .ok(
+                "POST",
+                &format!("databases/{db}/query"),
+                Some(json!({"tz": zone})),
+            )
             .await;
         let expected = jiff::Timestamp::now()
             .to_zoned(jiff::tz::TimeZone::get(zone).unwrap())
@@ -214,21 +218,21 @@ async fn today_and_dates_read_in_the_requested_time_zone() {
             "{zone}"
         );
     }
+    let row = fixture.database(&db).await["rows"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let read = |zone: &'static str| {
         let fixture = &fixture;
-        let db = db.clone();
-        async move {
-            fixture
-                .ok("GET", &format!("databases/{db}?tz={zone}"), None)
-                .await
-        }
+        let path = format!("databases/{db}/rows/{row}?tz={zone}");
+        async move { fixture.ok("GET", &path, None).await }
     };
     assert_eq!(
-        read("Europe/Budapest").await["rows"][0]["values"][&local],
+        read("Europe/Budapest").await["row"]["values"][&local],
         "2026-03-29 00:30"
     );
     assert_eq!(
-        read("America/New_York").await["rows"][0]["values"][&local],
+        read("America/New_York").await["row"]["values"][&local],
         "2026-03-28 19:30"
     );
     assert_eq!(
@@ -237,7 +241,7 @@ async fn today_and_dates_read_in_the_requested_time_zone() {
         "UTC without ?tz"
     );
     assert_eq!(
-        read("Mars/Olympus").await["rows"][0]["values"][&local],
+        read("Mars/Olympus").await["row"]["values"][&local],
         "2026-03-28 23:30",
         "an unknown zone reads as UTC"
     );
