@@ -177,6 +177,10 @@ fn key_of(text: &str, limit: usize) -> String {
             key.extend(std::iter::repeat_n('0', padding));
             key.push_str(digits);
             length += padding + digits.len();
+        } else if next == '\0' {
+            // Postgres refuses NUL in a text column; the SQL text rules read it as U+FFFD too.
+            key.push(char::REPLACEMENT_CHARACTER);
+            length += 1;
         } else {
             for lower in next.to_lowercase() {
                 key.push(lower);
@@ -617,6 +621,7 @@ mod tests {
 
     #[test]
     fn text_keys_are_lower_padded_and_cut() {
+        assert_eq!(text_key("A\0b"), "a\u{fffd}b");
         assert_eq!(text_key("Item 2"), "item 00000000000000000002");
         assert_eq!(text_key("x007y"), "x00000000000000000007y");
         assert_eq!(text_key(&"A".repeat(300)), "a".repeat(200));
