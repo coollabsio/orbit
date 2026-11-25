@@ -71,7 +71,7 @@ describe('sort cases shared with the server (cases/sort.json)', () => {
 
 describe('search cases shared with the server (cases/search.json)', () => {
   const { properties, rows, ctx } = load(searchCases as Fixture)
-  const database = { properties, rows } as unknown as Database
+  const database = { properties, rows } as unknown as Database & { rows: Row[] }
   test.each(searchCases.cases.map((item) => [item.name, item] as const))('%s', (_, item) => {
     const view = { type: item.view.type, config: item.view.config } as unknown as DatabaseView
     const ids = applyView(database, view, item.search, ctx).map((row) => row.id)

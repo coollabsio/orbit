@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { ctx, database, properties, property, row } from './testing'
+import { ctx, database, properties, property, row, parseFixture } from './testing'
 import type { DatabaseProperty } from './types'
-import { apiValue, cellOf, displayText, parseDatabase, parseProperty, valueFromText } from './values'
+import { apiValue, cellOf, displayText, parseProperty, valueFromText } from './values'
 
 function shown(propertyId: string, rowId: string, context = ctx) {
   const found = database.rows.find((candidate) => candidate.id === rowId)!
@@ -56,7 +56,7 @@ describe('display text', () => {
 
 describe('values from the API', () => {
   test('values that do not fit the property are empty', () => {
-    const parsed = parseDatabase({
+    const parsed = parseFixture({
       database: { id: 'db', title: 'Bad', icon: null, locked: false, row_count: 1 },
       properties,
       views: [],

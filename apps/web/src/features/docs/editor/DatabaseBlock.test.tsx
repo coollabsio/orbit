@@ -6,10 +6,10 @@ import { createRef, type ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { NodeSelection } from '@tiptap/pm/state'
 import type { Editor } from '@tiptap/core'
-import type { DatabaseDetail, DatabaseRow } from '@orbit/api/generated/types.gen'
+import type { DatabaseRow } from '@orbit/api/generated/types.gen'
 import { queryKeys } from '@/api/queryKeys'
 import { testWorkspace } from '@/test/workspace'
-import { answerQuery, isQuery } from '@/test/databaseServer'
+import { answerQuery, isQuery, type TestDatabase } from '@/test/databaseServer'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
 import { PageEditor, type PageEditorHandle } from './PageEditor'
 
@@ -30,7 +30,7 @@ const row = (id: string, position: number, title: string, values: DatabaseRow['v
   created_at: '2026-11-09T10:00:00Z', created_by: 'u1', updated_at: '2026-11-09T10:00:00Z', updated_by: 'u1', values,
 })
 
-const detail = (rows: number): DatabaseDetail => ({
+const detail = (rows: number): TestDatabase => ({
   database: { id: 'db-1', title: 'Reading list', icon: null, locked: false, row_count: rows },
   properties: [
     { id: 'p-title', name: 'Name', type: 'title', config: {}, position: 0 },
@@ -53,7 +53,7 @@ const content = (databaseBlock: unknown) => [
  * Answers every request with a 404 problem (members, the trash…); the database comes from the cache, and its rows
  * queries from `cached`.
  */
-function notFoundServer(code = 'page_not_found', cached?: DatabaseDetail) {
+function notFoundServer(code = 'page_not_found', cached?: TestDatabase) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const request = input as Request
     if (cached && isQuery({ method: request.method, path: new URL(request.url).pathname })) return Response.json(answerQuery(cached, await request.json()))
@@ -62,7 +62,7 @@ function notFoundServer(code = 'page_not_found', cached?: DatabaseDetail) {
 }
 
 /** `peek`: the page opens at `url` with its row-peek pane, and requests stay pending (the peek shows its spinner). */
-async function renderBlock(databaseBlock: unknown, cached?: DatabaseDetail, notFoundCode?: string, onDatabaseBlockRemoved?: (databaseId: string) => void, peek?: { url: string; container: HTMLElement }) {
+async function renderBlock(databaseBlock: unknown, cached?: TestDatabase, notFoundCode?: string, onDatabaseBlockRemoved?: (databaseId: string) => void, peek?: { url: string; container: HTMLElement }) {
   if (peek) globalThis.fetch = (() => new Promise(() => {})) as unknown as typeof fetch
   else notFoundServer(notFoundCode, cached)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })

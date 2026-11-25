@@ -4,11 +4,11 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
-import type { DatabaseDetail, DatabaseRow, DatabaseTemplate } from '@orbit/api/generated/types.gen'
+import type { DatabaseRow, DatabaseTemplate } from '@orbit/api/generated/types.gen'
 import { parseDatabase } from '@orbit/database/values'
 import { render } from '@/test/render'
 import type { DatabaseEnv } from './context'
-import { answerQuery, isQuery } from '@/test/databaseServer'
+import { answerQuery, isQuery, type TestDatabase } from '@/test/databaseServer'
 import { DatabaseSurface } from './DatabaseSurface'
 
 const originalFetch = globalThis.fetch
@@ -22,7 +22,7 @@ const page = (id: string, position: number, title: string): DatabaseRow => ({
 })
 const template = (id: string, position: number, name: string): DatabaseTemplate => ({ ...page(id, position, name), name })
 
-function detail(defaultTemplate?: string): DatabaseDetail {
+function detail(defaultTemplate?: string): TestDatabase {
   return {
     database: { id: 'db', title: 'Bugs', icon: null, locked: false, row_count: 1 },
     properties: [{ id: 'p-title', name: 'Name', type: 'title', config: {}, position: 0 }],
@@ -43,7 +43,7 @@ const env: DatabaseEnv = {
   linkId: null,
 }
 
-function setup(data: DatabaseDetail) {
+function setup(data: TestDatabase) {
   const calls: { method: string; path: string; body: Record<string, unknown> }[] = []
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const request = input as Request

@@ -3,7 +3,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type Quer
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
 import { queryDatabase } from '@orbit/api/generated/sdk.gen'
-import type { DatabaseDetail, DatabaseRow, DatabaseRowPage } from '@orbit/api/generated/types.gen'
+import type { DatabaseDetail, DatabaseRow, DatabaseRowDetail, DatabaseRowPage } from '@orbit/api/generated/types.gen'
 import { ApiProblem } from '@orbit/api/problem'
 import { FIRST_PAGE, loadedRows, nextPageParam, previousPageParam, type PageParam, type RowModel, type RowPages, type RowsRequest } from '@orbit/database/pages'
 import type { Property, Row } from '@orbit/database/types'
@@ -127,14 +127,14 @@ export function changeRows(queryClient: QueryClient, workspaceId: string, databa
   }
 }
 
-/** A row as some cached query of the database holds it (the newest one: the rows created here last). */
-export function cachedRow(queryClient: QueryClient, workspaceId: string, databaseId: string, rowId: string): DatabaseRow | undefined {
-  const detail = queryClient.getQueryData<DatabaseDetail>(queryKeys.database(workspaceId, databaseId))
-  for (const [, data] of rowQueries(queryClient, workspaceId, databaseId)) {
-    const row = loadedRows(data).find((candidate) => candidate.id === rowId)
-    if (row) return row
-  }
-  return detail?.rows.find((candidate) => candidate.id === rowId)
+/** The key of one row's query (`GET …/rows/{row}`: a row page or peek). Under the database's key, so writes and realtime refetch it. */
+export function rowKey(workspaceId: string, databaseId: string, rowId: string) {
+  return [...queryKeys.database(workspaceId, databaseId), 'row', rowId] as const
+}
+
+/** Changes the cached query of one row, when a row page or peek has it. */
+export function changeCachedRow(queryClient: QueryClient, workspaceId: string, databaseId: string, rowId: string, change: (row: DatabaseRow) => DatabaseRow): void {
+  queryClient.setQueryData<DatabaseRowDetail>(rowKey(workspaceId, databaseId, rowId), (data) => data && { ...data, row: change(data.row) })
 }
 
 /** Every row the cache holds for the database, once each (a moved row's neighbors). */

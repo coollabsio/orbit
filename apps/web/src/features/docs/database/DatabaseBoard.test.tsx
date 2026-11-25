@@ -3,12 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import type { DatabaseDetail, DatabaseQueryBody, DatabaseRow, DatabaseView } from '@orbit/api/generated/types.gen'
+import type { DatabaseQueryBody, DatabaseRow, DatabaseView } from '@orbit/api/generated/types.gen'
 import { parseDatabase } from '@orbit/database/values'
 import { repairConfig } from '@orbit/database/view'
 import { render } from '@/test/render'
 import { DatabaseEnvContext, type DatabaseEnv } from './context'
-import { answerQuery, isQuery } from '@/test/databaseServer'
+import { answerQuery, isQuery, type TestDatabase } from '@/test/databaseServer'
 import { DatabaseBoard } from './DatabaseBoard'
 import { ViewTabs } from './ViewTabs'
 
@@ -30,7 +30,7 @@ function mockServer(answer: (call: Call) => unknown) {
   return calls
 }
 
-function serve(data: DatabaseDetail, members?: ReadonlyMap<string, string>) {
+function serve(data: TestDatabase, members?: ReadonlyMap<string, string>) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const request = input as Request
     const text = await request.text()
@@ -42,7 +42,7 @@ function serve(data: DatabaseDetail, members?: ReadonlyMap<string, string>) {
 }
 
 /** The board's props from the server: its counts and its query. */
-function boardProps(data: DatabaseDetail, view: DatabaseView, members?: ReadonlyMap<string, string>) {
+function boardProps(data: TestDatabase, view: DatabaseView, members?: ReadonlyMap<string, string>) {
   serve(data, members)
   const request = { view_id: view.id, config: view.config }
   return { counts: answerQuery(data, { ...request, limit: 1 }, members), request, pins: [], created: [] }
@@ -61,7 +61,7 @@ const board: DatabaseView = {
   position: 1,
 }
 
-const detail: DatabaseDetail = {
+const detail: TestDatabase = {
   database: { id: 'db', title: 'Work', icon: null, locked: false, row_count: 3 },
   properties: [
     { id: 'p-title', name: 'Name', type: 'title', config: {}, position: 0 },
@@ -177,7 +177,7 @@ test('"Add a new view" moves with the arrow keys and creates a board with a uniq
   expect(calls[0]).toEqual({ method: 'POST', path: '/api/v1/workspaces/ws/databases/db/views', body: { name: 'Board 2', type: 'board' } })
 })
 
-const people: DatabaseDetail = {
+const people: TestDatabase = {
   ...detail,
   properties: [...detail.properties, { id: 'p-owner', name: 'Owner', type: 'person', config: {}, position: 3 }],
   rows: [

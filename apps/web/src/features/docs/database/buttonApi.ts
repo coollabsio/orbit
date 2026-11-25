@@ -27,7 +27,7 @@ export function usePressButton(workspaceId: string, databaseId: string) {
       if (!data) throw new Error('Press button response was empty.')
       return data
     },
-    reconcile: (detail, press) => ({ ...detail, rows: detail.rows.map((row) => (row.id === press.row.id ? press.row : row)) }),
+    row: { id: ({ rowId }) => rowId, reconcile: (_cached, press) => press.row },
     reconcileRows: (data, request, press, _vars, context) => placeRow(data, request, press.row, context),
     refetch: true,
     error: 'Could not run the button.',

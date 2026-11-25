@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { sortRows } from './sort'
-import { ctx, database, properties, row } from './testing'
+import { ctx, database, properties, row, parseFixture } from './testing'
 import type { DatabaseSortDirection } from './types'
-import { parseDatabase } from './values'
 
 function order(...sorts: [string, DatabaseSortDirection][]) {
   return sortRows(
@@ -54,7 +53,7 @@ test('a sort on a deleted property is skipped', () => {
 })
 
 test('ties fall back to position, then id', () => {
-  const tied = parseDatabase({
+  const tied = parseFixture({
     database: { id: 'db', title: 'Ties', icon: null, locked: false, row_count: 4 },
     properties,
     views: [],

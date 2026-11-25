@@ -4,7 +4,7 @@ import { act, fireEvent, render, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { Toaster } from 'sonner'
-import type { DatabaseDetail, DatabaseQueryBody, DatabaseRow, Page, PageSummary, Teamspace, WorkspaceRole } from '@orbit/api/generated/types.gen'
+import type { DatabaseQueryBody, DatabaseRow, Page, PageSummary, Teamspace, WorkspaceRole } from '@orbit/api/generated/types.gen'
 import { queryKeys } from '@/api/queryKeys'
 import { ConfirmationModalHost } from '@/components/common/ConfirmationModal'
 import { WorkspaceProvider } from '@/features/workspaces/WorkspaceProvider'
@@ -13,7 +13,7 @@ import type { CollabTarget } from '@orbit/editor/collab/target'
 import { CollabConnectContext } from '@/features/docs/collab/connection'
 import { DocsPage } from './DocsPage'
 import { PRINT_ATTR } from '@/features/docs/pageExport'
-import { answerQuery } from '@/test/databaseServer'
+import { answerDetail, answerQuery, answerRow, type TestDatabase } from '@/test/databaseServer'
 import { fakeCollab, fragmentText, type FakeCollab } from '@/test/fakeCollab'
 import { waitForAbsence } from '@/test/waitForAbsence'
 import { testWorkspace } from '@/test/workspace'
@@ -774,7 +774,7 @@ const databaseRow = (id: string, title: string, values: DatabaseRow['values'] = 
 })
 
 /** The database "db": a title, a checkbox "Done" and a text "Notes"; one table view. */
-const databaseDetail = (rows: DatabaseRow[]): DatabaseDetail => ({
+const databaseDetail = (rows: DatabaseRow[]): TestDatabase => ({
   database: { id: 'db', title: 'Research', icon: null, locked: false, row_count: rows.length },
   properties: [
     { id: 'p-title', name: 'Name', type: 'title', config: {}, position: 0 },
@@ -785,6 +785,18 @@ const databaseDetail = (rows: DatabaseRow[]): DatabaseDetail => ({
   rows,
 })
 
+/** `GET /databases/db`, `GET /databases/db/rows/{row}` and `POST /databases/db/query` of `detail`; other calls pass on. */
+function serveDatabase(call: Call, detail: TestDatabase): Response | undefined {
+  if (call.method === 'GET' && call.path === '/databases/db') return Response.json(answerDetail(detail))
+  const row = call.method === 'GET' ? /^\/databases\/db\/rows\/([^/]+)$/.exec(call.path)?.[1] : undefined
+  if (row) {
+    const found = answerRow(detail, row)
+    return found ? Response.json(found) : problem(404, 'page_not_found')
+  }
+  if (call.method === 'POST' && call.path === '/databases/db/query') return Response.json(answerQuery(detail, call.body as DatabaseQueryBody))
+  return undefined
+}
+
 const databaseSummary: PageSummary = { ...summary('db', null, 0, 'Research'), kind: 'database' }
 const rowPage = (id: string, title: string) => fullPage(id, { title, parent_id: 'db', database_id: 'db' })
 
@@ -794,7 +806,10 @@ test('the page menu of a row opened as a full page duplicates the row and opens 
   const rows = () => [databaseRow('r1', 'Paper A'), ...(duplicated ? [databaseRow('r1-copy', 'Paper A (copy)')] : [])]
   const { view, calls } = setup('/docs/r1', (call) => {
     if (call.path === '/pages') return Response.json({ items: [databaseSummary] })
-    if (call.path === '/databases/db') return Response.json(databaseDetail(rows()))
+    {
+      const answer = serveDatabase(call, databaseDetail(rows()))
+      if (answer) return answer
+    }
     if (call.path === '/pages/r1' && call.method === 'GET') return Response.json(rowPage('r1', 'Paper A'))
     if (call.path === '/pages/r1/duplicate') {
       duplicated = true
@@ -818,7 +833,10 @@ test('duplicating a row of a database at its 5,000-row cap says so', async () =>
     '/docs/r1',
     (call) => {
       if (call.path === '/pages') return Response.json({ items: [databaseSummary] })
-      if (call.path === '/databases/db') return Response.json(databaseDetail([databaseRow('r1', 'Paper A')]))
+      {
+      const answer = serveDatabase(call, databaseDetail([databaseRow('r1', 'Paper A')]))
+      if (answer) return answer
+    }
       if (call.path === '/pages/r1' && call.method === 'GET') return Response.json(rowPage('r1', 'Paper A'))
       if (call.path === '/pages/r1/duplicate') return problem(409, 'database_row_limit')
     },
@@ -839,7 +857,10 @@ test('the star on a row opened as a full page lists the row in the sidebar Favor
   let favorited = false
   const { view } = setup('/docs/r1', (call) => {
     if (call.path === '/pages') return Response.json({ items: [databaseSummary] })
-    if (call.path === '/databases/db') return Response.json(databaseDetail([databaseRow('r1', 'Paper A')]))
+    {
+      const answer = serveDatabase(call, databaseDetail([databaseRow('r1', 'Paper A')]))
+      if (answer) return answer
+    }
     if (call.path === '/pages/r1' && call.method === 'GET') return Response.json(rowPage('r1', 'Paper A'))
     const entry = favoriteEntry('r1', 0, 'Paper A', { id: 'db', title: 'Research' })
     if (call.path === '/pages/favorites') return Response.json({ items: favorited ? [entry] : [] })
@@ -876,7 +897,10 @@ test('"Move to trash" on a favorite row (not in the tree, not open) reads the ro
 test('"Move to trash" on a row opened as a full page trashes it and goes back to its database', async () => {
   const { view, calls } = setup('/docs/r1', (call) => {
     if (call.path === '/pages') return Response.json({ items: [databaseSummary] })
-    if (call.path === '/databases/db') return Response.json(databaseDetail([databaseRow('r1', 'Paper A')]))
+    {
+      const answer = serveDatabase(call, databaseDetail([databaseRow('r1', 'Paper A')]))
+      if (answer) return answer
+    }
     if (call.path === '/pages/r1' && call.method === 'GET') return Response.json(rowPage('r1', 'Paper A'))
     if (call.path === '/pages/r1' && call.method === 'DELETE') return new Response(null, { status: 204 })
     if (call.path === '/pages/r1/descendants') return Response.json({ items: [] })
@@ -896,7 +920,10 @@ test('"Move to trash" on a row opened as a full page trashes it and goes back to
 test('a row with sub-pages (not in the tree) offers the sub-page copy and export', async () => {
   const { view, calls } = setup('/docs/r1', (call) => {
     if (call.path === '/pages') return Response.json({ items: [databaseSummary] })
-    if (call.path === '/databases/db') return Response.json(databaseDetail([databaseRow('r1', 'Paper A')]))
+    {
+      const answer = serveDatabase(call, databaseDetail([databaseRow('r1', 'Paper A')]))
+      if (answer) return answer
+    }
     if (call.path === '/pages/r1' && call.method === 'GET') return Response.json(rowPage('r1', 'Paper A'))
     if (call.path === '/pages/r1/descendants') return Response.json({ items: [summary('notes', 'r1', 0, 'Notes'), summary('deep', 'notes', 0, 'Deep')] })
     if (call.path === '/pages/r1/duplicate') return Response.json(rowPage('r1-copy', 'Paper A (copy)'), { status: 201 })
@@ -914,7 +941,10 @@ test('a row with sub-pages (not in the tree) offers the sub-page copy and export
 test('trashing a row opened as a full page counts its sub-pages', async () => {
   const { view } = setup('/docs/r1', (call) => {
     if (call.path === '/pages') return Response.json({ items: [databaseSummary] })
-    if (call.path === '/databases/db') return Response.json(databaseDetail([databaseRow('r1', 'Paper A')]))
+    {
+      const answer = serveDatabase(call, databaseDetail([databaseRow('r1', 'Paper A')]))
+      if (answer) return answer
+    }
     if (call.path === '/pages/r1' && call.method === 'GET') return Response.json(rowPage('r1', 'Paper A'))
     if (call.path === '/pages/r1/descendants') return Response.json({ items: [summary('notes', 'r1', 0, 'Notes'), summary('deep', 'notes', 0, 'Deep')] })
   })
@@ -929,7 +959,10 @@ test('a thread link for a row opens the comments of the row in the peek, not on 
   const { view } = setup('/docs/db?row=r1&thread=t1', (call) => {
     if (call.path === '/pages') return Response.json({ items: [databaseSummary] })
     if (call.path === '/pages/db') return Response.json(fullPage('db', { title: 'Research', kind: 'database' }))
-    if (call.path === '/databases/db') return Response.json(databaseDetail([databaseRow('r1', 'Paper A')]))
+    {
+      const answer = serveDatabase(call, databaseDetail([databaseRow('r1', 'Paper A')]))
+      if (answer) return answer
+    }
     if (call.path === '/pages/r1') return Response.json(rowPage('r1', 'Paper A'))
     if (call.path === '/pages/r1/threads') return Response.json({ items: [] })
   })
@@ -945,7 +978,10 @@ test('"Open" on a row puts ?row= in the URL and shows the peek; its property lis
   const { view, calls } = setup('/docs/db', (call) => {
     if (call.path === '/pages') return Response.json({ items: [databaseSummary] })
     if (call.path === '/pages/db') return Response.json(fullPage('db', { title: 'Research', kind: 'database' }))
-    if (call.path === '/databases/db') return Response.json(databaseDetail([databaseRow('r1', 'Paper A', done ? { 'p-done': true } : {})]))
+    {
+      const answer = serveDatabase(call, databaseDetail([databaseRow('r1', 'Paper A', done ? { 'p-done': true } : {})]))
+      if (answer) return answer
+    }
     if (call.path === '/databases/db/query') return Response.json(answerQuery(databaseDetail([databaseRow('r1', 'Paper A', done ? { 'p-done': true } : {})]), call.body as DatabaseQueryBody))
     if (call.path === '/pages/r1') return Response.json(rowPage('r1', 'Paper A'))
     if (call.method === 'PATCH' && call.path === '/databases/db/rows/r1/values') {
@@ -973,7 +1009,10 @@ test('"Open" on a row puts ?row= in the URL and shows the peek; its property lis
 test('"Move to" on a row asks before it deletes the row\'s values, then moves it to the space', async () => {
   const { view, calls } = setup('/docs/r1', (call) => {
     if (call.path === '/pages') return Response.json({ items: [databaseSummary] })
-    if (call.path === '/databases/db') return Response.json(databaseDetail([databaseRow('r1', 'Paper A')]))
+    {
+      const answer = serveDatabase(call, databaseDetail([databaseRow('r1', 'Paper A')]))
+      if (answer) return answer
+    }
     if (call.path === '/pages/r1' && call.method === 'GET') return Response.json(rowPage('r1', 'Paper A'))
     if (call.path === '/pages/r1/move') {
       const dryRun = (call.body as { dry_run?: boolean }).dry_run === true

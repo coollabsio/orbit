@@ -1,9 +1,12 @@
-import type { DatabaseDetail, DatabaseQueryBody, DatabaseRowPage } from '@orbit/api/generated/types.gen'
+import type { DatabaseDetail, DatabaseQueryBody, DatabaseRow, DatabaseRowDetail, DatabaseRowPage } from '@orbit/api/generated/types.gen'
 import { groupIdsOf, groupRows, laneRows } from '@orbit/database/board'
 import { calculationResult } from '@orbit/database/calculate'
 import type { DatabaseCalculation, ViewContext } from '@orbit/database/types'
-import { parseDatabase } from '@orbit/database/values'
+import { parseDatabase, parseRow } from '@orbit/database/values'
 import { applyView, groupable, laneable, repairConfig } from '@orbit/database/view'
+
+/** A test database with its rows: the fake server answers `GET …/databases/{db}`, `…/query` and `…/rows/{row}` from it. */
+export type TestDatabase = DatabaseDetail & { rows: DatabaseRow[] }
 
 const ctx: ViewContext = { userId: 'u1', now: 0, timeZone: 'UTC', locale: 'en-US', members: new Map() }
 
@@ -11,8 +14,9 @@ const ctx: ViewContext = { userId: 'u1', now: 0, timeZone: 'UTC', locale: 'en-US
  * `POST …/query` of a test database, answered by the client engine of `@orbit/database` (the server's shared cases
  * hold the two to the same results). The cursor is the offset of the next page.
  */
-export function answerQuery(detail: DatabaseDetail, body: DatabaseQueryBody, members: ReadonlyMap<string, string> = ctx.members): DatabaseRowPage {
-  const database = parseDatabase(detail)
+export function answerQuery(detail: TestDatabase, body: DatabaseQueryBody, members: ReadonlyMap<string, string> = ctx.members): DatabaseRowPage {
+  const parsed = parseDatabase(detail)
+  const database = { ...parsed, rows: detail.rows.map((row) => parseRow(row, parsed.properties)) }
   const view = detail.views.find((candidate) => candidate.id === body.view_id) ?? { id: '', name: '', type: 'table' as const, position: 0, config: {} }
   const merged = { ...view, config: body.config ?? view.config }
   const config = repairConfig(merged, database.properties)
@@ -53,6 +57,17 @@ export function answerQuery(detail: DatabaseDetail, body: DatabaseQueryBody, mem
         }
       : {}),
   }
+}
+
+/** `GET …/databases/{db}`: the database without its rows. */
+export function answerDetail({ rows: _rows, ...detail }: TestDatabase): DatabaseDetail {
+  return detail
+}
+
+/** `GET …/databases/{db}/rows/{row}`, or `null` (404) for a row the database does not hold. */
+export function answerRow(detail: TestDatabase, rowId: string): DatabaseRowDetail | null {
+  const row = detail.rows.find((candidate) => candidate.id === rowId)
+  return row ? { row, related_pages: detail.related_pages ?? {} } : null
 }
 
 /** Whether a fake server's request is a rows query (tests that count writes leave them out). */
