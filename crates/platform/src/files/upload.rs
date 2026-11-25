@@ -853,6 +853,19 @@ impl UploadService {
         Ok(self.store.open(storage_key).await?)
     }
 
+    /// A reader of the bytes `start..=end_inclusive` of a blob (fewer when the blob ends earlier).
+    pub async fn open_blob_range(
+        &self,
+        storage_key: &str,
+        start: u64,
+        end_inclusive: u64,
+    ) -> Result<BlobReader, UploadError> {
+        Ok(self
+            .store
+            .open_range(storage_key, start, end_inclusive)
+            .await?)
+    }
+
     /// The stored bytes of a blob, from the local disk or S3.
     pub async fn read_blob(&self, storage_key: &str) -> Result<Vec<u8>, UploadError> {
         let mut reader = self.store.open(storage_key).await?;

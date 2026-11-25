@@ -23,6 +23,11 @@ use crate::AttachmentMutationCoordinator;
 /// 4 weekly snapshots).
 pub const S3_DELETE_DELAY_MILLIS: i64 = 40 * 24 * 60 * 60 * 1000;
 
+/// The largest object that one S3 PUT takes (5 GiB); bigger files are uploaded in parts.
+const SINGLE_PUT_LIMIT: u64 = 5 * 1024 * 1024 * 1024;
+/// The part size of a multipart upload (10,000 parts allowed, so objects up to 10 TB).
+const MULTIPART_PART_SIZE: u64 = 1024 * 1024 * 1024;
+
 /// Where attachments and backups are stored. Shared by the blob store and the backup service; saving the
 /// storage settings swaps it at run time.
 #[derive(Clone, Debug, Default)]
@@ -162,6 +167,8 @@ pub struct TieredBlobStore {
     storage: ObjectStorage,
     mutations: AttachmentMutationCoordinator,
     status: Arc<Mutex<MoveStatuses>>,
+    multipart_threshold: u64,
+    multipart_part_size: u64,
 }
 
 impl TieredBlobStore {
@@ -176,7 +183,19 @@ impl TieredBlobStore {
             storage,
             mutations,
             status: Arc::default(),
+            multipart_threshold: SINGLE_PUT_LIMIT,
+            multipart_part_size: MULTIPART_PART_SIZE,
         }
+    }
+
+    /// Files above `threshold` bytes go to S3 as a multipart upload in `part_size` parts. For tests; the defaults
+    /// are S3's single-PUT limit and 1 GiB.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_multipart_limits(mut self, threshold: u64, part_size: u64) -> Self {
+        self.multipart_threshold = threshold;
+        self.multipart_part_size = part_size;
+        self
     }
 
     /// The move between this server's disk and the installation's bucket. `None` until a pass counted the blobs
@@ -356,7 +375,7 @@ impl TieredBlobStore {
         path: &Path,
     ) -> Result<(), BlobStoreError> {
         if bucket.last_modified(storage_key).await?.is_none() {
-            match bucket.put_file(storage_key, path).await {
+            match self.put_file(bucket, storage_key, path).await {
                 // Deleted by reconcile meanwhile.
                 Err(super::S3Error::Io { source, .. })
                     if source.kind() == std::io::ErrorKind::NotFound => {}
@@ -428,6 +447,74 @@ impl TieredBlobStore {
         result
     }
 
+    /// Opens the blob (or the byte range of it) from the first tier that has it.
+    async fn open_in_tiers(
+        &self,
+        storage_key: &str,
+        range: Option<(u64, u64)>,
+    ) -> Result<BlobReader, BlobStoreError> {
+        let state = self.storage.current();
+        // A tier that fails (a bucket that is down) does not hide a copy on the next one.
+        let mut failure = None;
+        for tier in state.tiers(storage_key) {
+            let reader = match (tier, range) {
+                (Tier::Local, range) => {
+                    let opened = match range {
+                        Some((start, end)) => self.local.open_range(storage_key, start, end).await,
+                        None => self.local.open(storage_key).await,
+                    };
+                    match opened {
+                        Err(BlobStoreError::Io { source, .. })
+                            if source.kind() == std::io::ErrorKind::NotFound =>
+                        {
+                            Ok(None)
+                        }
+                        result => result.map(Some),
+                    }
+                }
+                (Tier::Bucket(bucket), None) => bucket.get(storage_key).await.map_err(Into::into),
+                (Tier::Bucket(bucket), Some((start, end))) => bucket
+                    .get_range(storage_key, start, end)
+                    .await
+                    .map_err(Into::into),
+            };
+            match reader {
+                Ok(Some(reader)) => return Ok(reader),
+                Ok(None) => {}
+                Err(error) => failure = failure.or(Some(error)),
+            }
+        }
+        Err(failure.unwrap_or_else(|| {
+            io_error(
+                Path::new(storage_key),
+                std::io::Error::from(std::io::ErrorKind::NotFound),
+            )
+        }))
+    }
+
+    /// Puts a local file into `bucket`: a multipart upload above the single-PUT limit, else one PUT.
+    async fn put_file(
+        &self,
+        bucket: &S3Bucket,
+        storage_key: &str,
+        path: &Path,
+    ) -> Result<(), super::S3Error> {
+        let size = tokio::fs::metadata(path)
+            .await
+            .map_err(|source| super::S3Error::Io {
+                path: path.to_owned(),
+                source,
+            })?
+            .len();
+        if size > self.multipart_threshold {
+            bucket
+                .put_file_multipart(storage_key, path, self.multipart_part_size)
+                .await
+        } else {
+            bucket.put_file(storage_key, path).await
+        }
+    }
+
     fn set_counted(&self, attachments: bool, remaining: usize) {
         let mut statuses = self.lock_status();
         statuses.installation_counted_for = Some(attachments);
@@ -448,7 +535,7 @@ impl TieredBlobStore {
         // Copying an existing object onto itself refreshes its modified time, like a local deduplication.
         let deduplicated = bucket.touch(&storage_key).await?;
         if !deduplicated {
-            bucket.put_file(&storage_key, copy.path()).await?;
+            self.put_file(bucket, &storage_key, copy.path()).await?;
         }
         copy.remove().await?;
         self.local.delete_temporary(&upload.temporary_path).await?;
@@ -482,35 +569,16 @@ impl BlobStore for TieredBlobStore {
     }
 
     fn open<'a>(&'a self, storage_key: &'a str) -> BlobFuture<'a, BlobReader> {
-        Box::pin(async move {
-            let state = self.storage.current();
-            // A tier that fails (a bucket that is down) does not hide a copy on the next one.
-            let mut failure = None;
-            for tier in state.tiers(storage_key) {
-                let reader = match tier {
-                    Tier::Local => match self.local.open(storage_key).await {
-                        Err(BlobStoreError::Io { source, .. })
-                            if source.kind() == std::io::ErrorKind::NotFound =>
-                        {
-                            Ok(None)
-                        }
-                        result => result.map(Some),
-                    },
-                    Tier::Bucket(bucket) => bucket.get(storage_key).await.map_err(Into::into),
-                };
-                match reader {
-                    Ok(Some(reader)) => return Ok(reader),
-                    Ok(None) => {}
-                    Err(error) => failure = failure.or(Some(error)),
-                }
-            }
-            Err(failure.unwrap_or_else(|| {
-                io_error(
-                    Path::new(storage_key),
-                    std::io::Error::from(std::io::ErrorKind::NotFound),
-                )
-            }))
-        })
+        Box::pin(self.open_in_tiers(storage_key, None))
+    }
+
+    fn open_range<'a>(
+        &'a self,
+        storage_key: &'a str,
+        start: u64,
+        end_inclusive: u64,
+    ) -> BlobFuture<'a, BlobReader> {
+        Box::pin(self.open_in_tiers(storage_key, Some((start, end_inclusive))))
     }
 
     fn delete<'a>(&'a self, storage_key: &'a str) -> BlobFuture<'a, ()> {

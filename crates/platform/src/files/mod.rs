@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 
 use thiserror::Error;
-use tokio::io::AsyncRead;
+use tokio::io::{AsyncRead, AsyncReadExt};
 
 #[cfg(any(test, feature = "test-support"))]
 pub use fake_s3::{FakeS3Stats, start_fake_s3, start_fake_s3_with_stats};
@@ -84,6 +84,29 @@ pub trait BlobStore: Send + Sync {
     fn install<'a>(&'a self, upload: &'a StagedUpload) -> BlobFuture<'a, StoredObject>;
 
     fn open<'a>(&'a self, storage_key: &'a str) -> BlobFuture<'a, BlobReader>;
+
+    /// The bytes `start..=end_inclusive` of the blob (fewer when the blob ends earlier). The default reads and
+    /// skips the bytes before `start`; stores override it to seek.
+    fn open_range<'a>(
+        &'a self,
+        storage_key: &'a str,
+        start: u64,
+        end_inclusive: u64,
+    ) -> BlobFuture<'a, BlobReader> {
+        Box::pin(async move {
+            let mut reader = self.open(storage_key).await?;
+            let path = Path::new(storage_key);
+            let io = |source| BlobStoreError::Io {
+                path: path.to_owned(),
+                source,
+            };
+            tokio::io::copy(&mut (&mut reader).take(start), &mut tokio::io::sink())
+                .await
+                .map_err(io)?;
+            let length = end_inclusive.saturating_add(1).saturating_sub(start);
+            Ok(Box::pin(reader.take(length)) as BlobReader)
+        })
+    }
 
     /// Deletes the blob now.
     fn delete<'a>(&'a self, storage_key: &'a str) -> BlobFuture<'a, ()>;

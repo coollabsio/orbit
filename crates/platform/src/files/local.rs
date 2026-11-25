@@ -4,7 +4,7 @@ use std::time::UNIX_EPOCH;
 
 use sha2::{Digest, Sha256};
 use tokio::fs;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use uuid::Uuid;
 
 use super::upload::detect_media_type;
@@ -155,6 +155,25 @@ impl BlobStore for LocalBlobStore {
                 .await
                 .map_err(|source| io_error(&path, source))?;
             Ok(Box::pin(file) as BlobReader)
+        })
+    }
+
+    fn open_range<'a>(
+        &'a self,
+        storage_key: &'a str,
+        start: u64,
+        end_inclusive: u64,
+    ) -> BlobFuture<'a, BlobReader> {
+        Box::pin(async move {
+            let path = self.path(storage_key)?;
+            let mut file = fs::File::open(&path)
+                .await
+                .map_err(|source| io_error(&path, source))?;
+            file.seek(std::io::SeekFrom::Start(start))
+                .await
+                .map_err(|source| io_error(&path, source))?;
+            let length = end_inclusive.saturating_add(1).saturating_sub(start);
+            Ok(Box::pin(file.take(length)) as BlobReader)
         })
     }
 

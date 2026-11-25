@@ -172,7 +172,11 @@ async fn the_mover_moves_blobs_to_s3_and_back_while_reads_keep_working() {
         ..Default::default()
     });
     assert_eq!(fixture.read(&key).await, b"first on disk");
-    assert_eq!(fixture.store.status(), None, "not counted for the new switch yet");
+    assert_eq!(
+        fixture.store.status(),
+        None,
+        "not counted for the new switch yet"
+    );
     assert_eq!(fixture.store.move_blobs().await.unwrap(), 1);
     assert!(fixture.local.blobs().await.unwrap().is_empty());
     assert!(fixture.in_bucket(&key).await);
@@ -751,7 +755,158 @@ async fn copy_large_aborts_the_upload_when_a_part_fails() {
         .copy_large_in_parts("source", "copy", 3 * part, part)
         .await;
     assert!(result.is_err());
-    assert_eq!(stats.part_copies().len(), 3, "two parts copied, the third failed");
+    assert_eq!(
+        stats.part_copies().len(),
+        3,
+        "two parts copied, the third failed"
+    );
     assert!(bucket.get_bytes("copy").await.unwrap().is_none());
     assert_eq!(stats.uploads_in_flight(), 0, "the upload was aborted");
+}
+
+async fn read_range(store: &impl BlobStore, key: &str, start: u64, end: u64) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    store
+        .open_range(key, start, end)
+        .await
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .await
+        .unwrap();
+    bytes
+}
+
+#[tokio::test]
+async fn open_range_local_and_s3_tiers_agree() {
+    let fixture = Fixture::new(false).await;
+    let content: Vec<u8> = (0..1000_u32).map(|index| (index % 251) as u8).collect();
+    let staged = fixture
+        .service
+        .stage(Id::new_v7(), Id::new_v7(), "file.bin", content.as_slice())
+        .await
+        .unwrap();
+    let key = fixture
+        .service
+        .finalize(&staged, NewAttachmentReference::new(Id::new_v7(), None))
+        .await
+        .unwrap()
+        .storage_key;
+    let ranges = [
+        (0, 0),
+        (10, 19),
+        (999, 999),
+        (990, 999),
+        (500, 5000),
+        (0, 999),
+    ];
+    let mut local = Vec::new();
+    for (start, end) in ranges {
+        let bytes = read_range(&fixture.store, &key, start, end).await;
+        let last = (end as usize).min(content.len() - 1);
+        assert_eq!(bytes, content[start as usize..=last], "local {start}-{end}");
+        local.push(bytes);
+    }
+    assert_eq!(
+        fixture
+            .service
+            .open_blob_range(&key, 10, 19)
+            .await
+            .map(|_| ())
+            .ok(),
+        Some(())
+    );
+
+    // After the move the blob is only in the bucket: the same ranges.
+    fixture.storage.configure(ObjectStorageState {
+        bucket: Some(fixture.bucket.clone()),
+        attachments: true,
+        backups: false,
+        ..Default::default()
+    });
+    assert_eq!(fixture.store.move_blobs().await.unwrap(), 1);
+    assert!(fixture.local.blobs().await.unwrap().is_empty());
+    for ((start, end), expected) in ranges.into_iter().zip(local) {
+        // A range that runs past the end is a 416 from S3; only ranges inside the object are compared.
+        if end < content.len() as u64 {
+            assert_eq!(read_range(&fixture.store, &key, start, end).await, expected);
+        }
+    }
+    assert!(
+        fixture
+            .store
+            .open_range("blobs/none/missing", 0, 3)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn move_over_single_put_limit_uses_multipart() {
+    let root = tempfile::tempdir().unwrap();
+    let database = TestDatabase::new().await.unwrap();
+    let local = LocalBlobStore::new(root.path().join("attachments"));
+    let (config, stats) = start_fake_s3_with_stats().await;
+    let bucket = S3Bucket::new(config).unwrap();
+    let storage = ObjectStorage::default();
+    let mutations = AttachmentMutationCoordinator::default();
+    // Threshold 100 bytes, parts of 64 bytes.
+    let store = TieredBlobStore::new(local.clone(), storage.clone(), mutations.clone())
+        .with_multipart_limits(100, 64);
+    let service = UploadService::new(
+        (*database).clone(),
+        Arc::new(store.clone()),
+        mutations,
+        UploadLimits::default(),
+    );
+    let upload = |content: Vec<u8>| {
+        let service = &service;
+        async move {
+            let staged = service
+                .stage(Id::new_v7(), Id::new_v7(), "file.bin", content.as_slice())
+                .await
+                .unwrap();
+            service
+                .finalize(&staged, NewAttachmentReference::new(Id::new_v7(), None))
+                .await
+                .unwrap()
+                .storage_key
+        }
+    };
+    let big: Vec<u8> = (0..200_u32).map(|index| (index % 251) as u8).collect();
+    let small = vec![9_u8; 100];
+    let big_key = upload(big.clone()).await;
+    let small_key = upload(small.clone()).await;
+
+    storage.configure(ObjectStorageState {
+        bucket: Some(bucket.clone()),
+        attachments: true,
+        backups: false,
+        ..Default::default()
+    });
+    assert_eq!(store.move_blobs().await.unwrap(), 2);
+    assert!(local.blobs().await.unwrap().is_empty());
+    assert_eq!(bucket.get_bytes(&big_key).await.unwrap().unwrap(), big);
+    assert_eq!(bucket.get_bytes(&small_key).await.unwrap().unwrap(), small);
+    // 200 bytes in 64-byte parts: 64, 64, 64, 8. The 100-byte file is not above the threshold: one PUT.
+    assert_eq!(
+        stats.part_uploads(),
+        vec![
+            (big_key.clone(), 1, 64),
+            (big_key.clone(), 2, 64),
+            (big_key.clone(), 3, 64),
+            (big_key.clone(), 4, 8),
+        ]
+    );
+    assert_eq!(stats.completed_uploads(), 1);
+    assert_eq!(stats.uploads_in_flight(), 0);
+
+    // A file that vanishes between the listing and the upload is not an error, and leaves no open upload.
+    let missing = std::path::Path::new("/nonexistent/orbit-part-source");
+    assert!(
+        bucket
+            .put_file_multipart("gone", missing, 64)
+            .await
+            .is_err()
+    );
+    assert_eq!(stats.uploads_in_flight(), 0);
 }

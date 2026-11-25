@@ -33,6 +33,25 @@ impl FakeS3Stats {
             .clone()
     }
 
+    /// Every UploadPart (not a copy) so far as (destination key, part number, byte count), in arrival order.
+    #[must_use]
+    pub fn part_uploads(&self) -> Vec<(String, u32, usize)> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .part_uploads
+            .clone()
+    }
+
+    /// Multipart uploads that were completed.
+    #[must_use]
+    pub fn completed_uploads(&self) -> usize {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .completed_uploads
+    }
+
     /// Multipart uploads that were started and neither completed nor aborted.
     #[must_use]
     pub fn uploads_in_flight(&self) -> usize {
@@ -73,6 +92,8 @@ struct Data {
     uploads: BTreeMap<String, Upload>,
     next_upload: u64,
     part_copies: Vec<(String, u64, u64)>,
+    part_uploads: Vec<(String, u32, usize)>,
+    completed_uploads: usize,
 }
 
 /// A multipart upload in progress: its target key and the parts uploaded so far, by part number (bytes, ETag).
@@ -219,6 +240,7 @@ async fn fake_s3(State(store): State<Store>, request: Request) -> Response {
             let key = upload.key.clone();
             uploads.remove(&upload_id);
             objects.insert(key, (assembled, Utc::now()));
+            data.completed_uploads += 1;
             "<CompleteMultipartUploadResult/>".into_response()
         }
         Method::PUT if query.contains("partNumber=") => {
@@ -259,6 +281,8 @@ async fn fake_s3(State(store): State<Store>, request: Request) -> Response {
                     .into_response();
             }
             let etag = etag(&body);
+            data.part_uploads
+                .push((upload.key.clone(), number, body.len()));
             upload.parts.insert(number, (body.to_vec(), etag.clone()));
             let mut response = StatusCode::OK.into_response();
             response

@@ -12,7 +12,7 @@ use reqwest::header::{CONTENT_LENGTH, CONTENT_TYPE};
 use reqwest::{Method, StatusCode, Url};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use uuid::Uuid;
 
 use super::BlobReader;
@@ -579,12 +579,36 @@ impl S3Bucket {
         part_number: u32,
         path: &Path,
     ) -> Result<String, S3Error> {
+        let length = tokio::fs::metadata(path)
+            .await
+            .map_err(|source| S3Error::Io {
+                path: path.to_owned(),
+                source,
+            })?
+            .len();
+        self.upload_part_from_file_range(key, upload_id, part_number, path, 0, length)
+            .await
+    }
+
+    /// Uploads `length` bytes of a local file from `offset` as part `part_number` (from 1) and returns the
+    /// part's ETag. The bytes are streamed, not buffered.
+    pub async fn upload_part_from_file_range(
+        &self,
+        key: &str,
+        upload_id: &str,
+        part_number: u32,
+        path: &Path,
+        offset: u64,
+        length: u64,
+    ) -> Result<String, S3Error> {
         let io = |source| S3Error::Io {
             path: path.to_owned(),
             source,
         };
-        let file = tokio::fs::File::open(path).await.map_err(io)?;
-        let length = file.metadata().await.map_err(io)?.len();
+        let mut file = tokio::fs::File::open(path).await.map_err(io)?;
+        file.seek(std::io::SeekFrom::Start(offset))
+            .await
+            .map_err(io)?;
         let response = self
             .request(
                 Method::PUT,
@@ -598,7 +622,7 @@ impl S3Bucket {
             .header(CONTENT_LENGTH, length)
             .timeout(transfer_timeout(length))
             .body(reqwest::Body::wrap_stream(
-                tokio_util::io::ReaderStream::new(file),
+                tokio_util::io::ReaderStream::new(file.take(length)),
             ))
             .send()
             .await?;
@@ -609,6 +633,50 @@ impl S3Bucket {
             .and_then(|value| value.to_str().ok())
             .map(str::to_owned)
             .ok_or_else(|| S3Error::Response("part upload without an ETag".to_owned()))
+    }
+
+    /// Streams a local file into one object as a multipart upload in `part_size` parts (a single PUT is limited
+    /// to 5 GiB). The upload is aborted when a part fails.
+    pub async fn put_file_multipart(
+        &self,
+        key: &str,
+        path: &Path,
+        part_size: u64,
+    ) -> Result<(), S3Error> {
+        let size = tokio::fs::metadata(path)
+            .await
+            .map_err(|source| S3Error::Io {
+                path: path.to_owned(),
+                source,
+            })?
+            .len();
+        if size == 0 {
+            return self.put_bytes(key, Vec::new()).await;
+        }
+        let part_size = part_size.max(1);
+        let upload_id = self.create_multipart(key).await?;
+        let upload = async {
+            let mut parts = Vec::new();
+            let mut start = 0_u64;
+            while start < size {
+                let length = part_size.min(size - start);
+                let number = u32::try_from(parts.len() + 1)
+                    .map_err(|_| S3Error::Response("too many parts".to_owned()))?;
+                let etag = self
+                    .upload_part_from_file_range(key, &upload_id, number, path, start, length)
+                    .await?;
+                parts.push((number, etag));
+                start += length;
+            }
+            self.complete_multipart(key, &upload_id, &parts).await
+        };
+        match upload.await {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                let _ = self.abort_multipart(key, &upload_id).await;
+                Err(error)
+            }
+        }
     }
 
     /// Copies the bytes `range.0..=range.1` of `source_key` into part `part_number` and returns the part's ETag.
