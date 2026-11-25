@@ -50,6 +50,9 @@ pub const EXPIRE_JOB: &str = "drive.uploads.expire";
 const EXPIRY_MILLIS: i64 = 24 * 60 * 60 * 1000;
 /// How long a PATCH holds the upload while it writes a chunk. A server that dies keeps it this long.
 const LEASE_MILLIS: i64 = 5 * 60 * 1000;
+/// How long a HEAD (or an empty PATCH) waits for a completion before it answers 423; well below the request
+/// timeout.
+const HEAL_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 /// S3's smallest part (all but the last).
 pub(crate) const S3_MIN_PART: u64 = 5 * 1024 * 1024;
 /// S3's largest part number.
@@ -166,6 +169,8 @@ pub(crate) enum TusError {
     UnsupportedType,
     /// 500: the disk or the bucket failed.
     Storage(String),
+    /// 423: the upload is being completed, or its completion hit a passing error; the client retries.
+    Locked,
 }
 
 impl From<DriveError> for TusError {
@@ -449,7 +454,7 @@ impl DriveUploads {
         let mut upload = self.find(workspace_id, actor, upload_id).await?;
         if upload.item_id.is_none() && upload.upload_offset == upload.size {
             upload.item_id = Some(
-                self.complete_detached(workspace_id, actor, upload_id, request_id)
+                self.heal(workspace_id, actor, upload_id, request_id)
                     .await?,
             );
         }
@@ -497,7 +502,7 @@ impl DriveUploads {
         if room == 0 {
             // Every byte is in, but the completion failed: an empty PATCH tries it again.
             let item = self
-                .complete_detached(workspace_id, actor, upload_id, request_id)
+                .heal(workspace_id, actor, upload_id, request_id)
                 .await?;
             return Ok(Written {
                 offset: upload.size,
@@ -656,19 +661,19 @@ impl DriveUploads {
         let offset = upload.upload_offset + received;
         let complete = offset == upload.size;
         let new_offset = i64::try_from(offset).map_err(|_| DriveError::TooLarge)?;
-        let expires_at = TimestampMillis::now()
-            .as_millis()
-            .saturating_add(EXPIRY_MILLIS);
+        let committed_at = TimestampMillis::now().as_millis();
+        let expires_at = committed_at.saturating_add(EXPIRY_MILLIS);
         let parts = serde_json::to_string(&parts).map_err(storage_error)?;
         let moved = async {
             let mut tx = self
                 .database
                 .workspace_transaction(upload.workspace_id)
                 .await?;
-            // Only the holder of this lease moves the offset: a request whose lease ran out lost the chunk.
+            // Only the holder of this lease moves the offset: a request whose lease ran out lost the chunk. An
+            // upload that expired meanwhile stays expired (the expiry job may have removed its staging).
             let moved = sqlx::query(
                 "UPDATE drive_uploads SET upload_offset = $1, parts = $2, expires_at = $3, lease_until = $4 \
-                 WHERE id = $5 AND upload_offset = $6 AND lease_until = $7",
+                 WHERE id = $5 AND upload_offset = $6 AND lease_until = $7 AND expires_at > $8",
             )
             .bind(new_offset)
             .bind(parts)
@@ -677,6 +682,7 @@ impl DriveUploads {
             .bind(upload.id.to_string())
             .bind(expected)
             .bind(lease)
+            .bind(committed_at)
             .execute(&mut *tx)
             .await?
             .rows_affected();
@@ -869,6 +875,45 @@ impl DriveUploads {
         .map_err(storage_error)?
     }
 
+    /// Completes an upload whose bytes are all in, for a client that resumes (HEAD, or an empty PATCH at the
+    /// full length). tus-js-client starts a new upload on any answer but 2xx and 423, so only a final answer
+    /// (404, 403, 422) may go out: a completion that is running elsewhere, takes longer than [`HEAL_WAIT`] or
+    /// hits a passing error answers 423 Locked, and the client asks again. A completion that outlives the wait
+    /// keeps running on its task.
+    async fn heal(
+        &self,
+        workspace_id: Id,
+        actor: &Actor,
+        upload_id: Id,
+        request_id: &str,
+    ) -> Result<Id, TusError> {
+        let this = self.clone();
+        let actor = actor.clone();
+        let request_id = request_id.to_owned();
+        let task = tokio::spawn(async move {
+            this.complete(workspace_id, &actor, upload_id, None, &request_id)
+                .await
+        });
+        let completed = match tokio::time::timeout(HEAL_WAIT, task).await {
+            Err(_) => return Err(TusError::Locked),
+            Ok(joined) => joined
+                .map_err(storage_error)
+                .and_then(|completed| completed),
+        };
+        completed.map_err(|error| match error {
+            TusError::Drive(DriveError::Conflict("upload_busy")) => TusError::Locked,
+            TusError::Drive(DriveError::Unavailable(error)) => {
+                tracing::warn!(%error, %upload_id, "completing a drive upload failed; the client retries");
+                TusError::Locked
+            }
+            TusError::Storage(error) => {
+                tracing::warn!(%error, %upload_id, "completing a drive upload failed; the client retries");
+                TusError::Locked
+            }
+            other => other,
+        })
+    }
+
     async fn complete_leased(
         &self,
         upload: &UploadRow,
@@ -1024,14 +1069,19 @@ impl DriveUploads {
                 return Err(error);
             }
             let mut tx = this.database.workspace_transaction(workspace_id).await?;
-            sqlx::query(
+            let deleted = sqlx::query(
                 "DELETE FROM drive_uploads WHERE id = $1 AND item_id IS NULL AND lease_until = $2",
             )
             .bind(upload_id.to_string())
             .bind(lease)
             .execute(&mut *tx)
-            .await?;
+            .await?
+            .rows_affected();
             tx.commit().await?;
+            if deleted == 0 {
+                // The lease ran out during the staging delete and another request took the upload.
+                return Err(DriveError::Conflict("upload_busy").into());
+            }
             Ok(())
         })
         .await
@@ -1106,11 +1156,13 @@ impl DriveUploads {
             if !gone.is_empty() {
                 // The rows can belong to several workspaces.
                 let mut tx = self.database.immediate_transaction().await?;
-                // A row leased meanwhile stays (an expired row cannot be leased, so this is defence in depth).
+                // A row that is leased or no longer expired stays (defence in depth: an expired row cannot be
+                // leased, and a late offset commit cannot revive it).
                 let mut sql = orbit_platform::SqlBuilder::new(
-                    "DELETE FROM drive_uploads WHERE item_id IS NULL \
-                     AND (lease_until IS NULL OR lease_until < ",
+                    "DELETE FROM drive_uploads WHERE item_id IS NULL AND expires_at <= ",
                 );
+                sql.push_bind(now);
+                sql.push(" AND (lease_until IS NULL OR lease_until < ");
                 sql.push_bind(now);
                 sql.push(") AND id IN (");
                 {
@@ -1260,6 +1312,14 @@ fn tus_problem(
             "unsupported_media_type",
             "Unsupported media type",
             "Upload chunks use the content type application/offset+octet-stream.",
+            instance,
+            request_id,
+        ),
+        TusError::Locked => ApiError::new(
+            StatusCode::LOCKED,
+            "upload_locked",
+            "Upload is being completed",
+            "The upload is being completed. Try again shortly.",
             instance,
             request_id,
         ),

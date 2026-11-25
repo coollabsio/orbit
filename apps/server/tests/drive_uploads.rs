@@ -1003,3 +1003,44 @@ async fn patch_after_losing_access_is_404_or_403() {
         StatusCode::NO_CONTENT
     );
 }
+
+#[tokio::test]
+async fn head_while_completion_runs_is_423() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "a.bin", 8).await);
+    assert_eq!(
+        patch(&fixture, &owner, &path, 0, b"abcd".to_vec())
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    // All bytes are in and another request (the last PATCH, on any server) holds the lease while it completes.
+    sqlx::query("UPDATE drive_uploads SET upload_offset = 8, lease_until = $1 WHERE id = $2")
+        .bind(TimestampMillis::now().as_millis() + 60_000)
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    // 423 (which tus clients retry), never a 409 that would make them upload the file again.
+    let locked = head(&fixture, &owner, &path).await;
+    assert_eq!(locked.status, StatusCode::LOCKED);
+    assert_eq!(locked.header("tus-resumable"), Some(TUS));
+    let empty = patch(&fixture, &owner, &path, 8, Vec::new()).await;
+    assert_eq!(empty.status, StatusCode::LOCKED);
+    assert_eq!(empty.body["code"], "upload_locked");
+    assert_eq!(item_of(&fixture, id).await, None);
+
+    // The holder died: once its lease runs out, HEAD completes the upload.
+    sqlx::query("UPDATE drive_uploads SET lease_until = $1 WHERE id = $2")
+        .bind(TimestampMillis::now().as_millis() - 1)
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let healed = head(&fixture, &owner, &path).await;
+    assert_eq!(healed.status, StatusCode::OK);
+    assert!(healed.header("orbit-item-id").is_some());
+    assert!(item_of(&fixture, id).await.is_some());
+}
