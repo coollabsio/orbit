@@ -90,20 +90,6 @@ pub(super) fn stored_value(property: &Property, value: Option<&Value>) -> Stored
     }
 }
 
-/// [`storage`] of this step: values that read related pages are not stored yet.
-fn stored_now(
-    property: &Property,
-    properties: &[Property],
-    targets: &HashMap<Id, Target>,
-) -> Storage {
-    match storage(property, properties, targets) {
-        Storage::Stored(stored) if !stored.sources.is_empty() => {
-            Storage::NotStored("reads related pages")
-        }
-        other => other,
-    }
-}
-
 /// A stored property of a database, as `page_computed_properties` holds it.
 #[derive(Debug)]
 struct Entry {
@@ -192,7 +178,7 @@ async fn current(
         .into_iter()
         .filter_map(|entry| {
             let property = properties.iter().find(|p| p.id == entry.property_id)?;
-            match stored_now(property, properties, &targets) {
+            match storage(property, properties, &targets) {
                 Storage::Stored(stored) if stored.fingerprint == entry.fingerprint => {
                     Some(Current {
                         property: property.clone(),
@@ -233,7 +219,7 @@ pub(super) async fn usable(
         let Some(property) = properties.iter().find(|p| p.id == id) else {
             continue;
         };
-        if let Storage::Stored(stored) = stored_now(property, properties, &targets)
+        if let Storage::Stored(stored) = storage(property, properties, &targets)
             && stored.fingerprint == fingerprint
             && !dirty
         {
@@ -520,7 +506,7 @@ async fn sync_database(
         .collect();
     let mut changed = false;
     for property in &properties {
-        let Storage::Stored(stored) = stored_now(property, &properties, &targets) else {
+        let Storage::Stored(stored) = storage(property, &properties, &targets) else {
             continue;
         };
         let entry = held.remove(&property.id);

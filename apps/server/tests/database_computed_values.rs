@@ -294,14 +294,45 @@ async fn volatile_and_reader_dependent_formulas_are_never_stored() {
 }
 
 #[tokio::test]
-async fn a_formula_sort_and_filter_give_the_same_pages_on_both_engines() {
+async fn a_formula_sort_and_a_rollup_filter_give_the_same_pages_on_both_engines() {
     let f = Fixture::new().await;
+    let target = f.create_database("Orders").await;
+    let amount = f.property_id(&target, "Amount", "number", None).await;
+    let name = id_of(property(&f.database(&target).await, "Name")).to_owned();
     let db = f.create_database("Scores").await;
     let n = f.property_id(&db, "N", "number", None).await;
+    let orders = f
+        .property_id(
+            &db,
+            "Orders",
+            "relation",
+            Some(json!({"database_id": target, "limit": "none", "two_way": false})),
+        )
+        .await;
+    let total = rollup(&f, &db, "Total", &orders, &amount, "sum").await;
+    let titles = rollup(&f, &db, "Titles", &orders, &name, "show_unique").await;
     let score = formula(&f, &db, "Score", "prop(\"N\") % 7").await;
-    let tag = formula(&f, &db, "Tag", "if(prop(\"N\") > 10, \"big\", \"small\")").await;
-    for at in 0..30 {
-        row(&f, &db, &format!("Row {at}"), json!({&n: (at * 13) % 23})).await;
+    let mut targets = Vec::new();
+    for at in 0..8 {
+        targets.push(
+            row(
+                &f,
+                &target,
+                &format!("Order {at}"),
+                json!({&amount: at * 3}),
+            )
+            .await,
+        );
+    }
+    for at in 0..30_usize {
+        let links: Vec<&String> = (0..at % 3).map(|k| &targets[(at + k * 5) % 8]).collect();
+        row(
+            &f,
+            &db,
+            &format!("Row {at}"),
+            json!({&n: (at * 13) % 23, &orders: links}),
+        )
+        .await;
     }
     let view = id_of(
         &f.add_view(
@@ -310,20 +341,298 @@ async fn a_formula_sort_and_filter_give_the_same_pages_on_both_engines() {
             "table",
             Some(json!({
                 "filter": {"op": "and", "children": [
-                    {"property_id": tag, "operator": "equals", "value": "small"},
+                    {"property_id": total, "operator": ">", "value": 4},
                 ]},
-                "sorts": [{"property_id": score, "direction": "desc"}],
+                "sorts": [
+                    {"property_id": score, "direction": "desc"},
+                    {"property_id": titles, "direction": "asc"},
+                ],
+                "calculations": {&total: "sum", &titles: "count_unique"},
             })),
         )
         .await,
     )
     .to_owned();
     job(&f).await;
-    let (engine, sql) = query(&f, &db, &view).await;
-    assert_eq!(engine, "sql");
-    mark(&f, &score, &sql[0]).await;
-    let (engine, memory) = query(&f, &db, &view).await;
-    assert_eq!(engine, "memory");
-    assert!(!sql.is_empty());
-    assert_eq!(sql, memory, "the same rows in the same order");
+    let body = json!({"view_id": view, "limit": 7});
+    let pages = async || {
+        let mut pages = Vec::new();
+        let mut body = body.clone();
+        loop {
+            let (status, mut page) = f
+                .call("POST", &format!("databases/{db}/query"), Some(body.clone()))
+                .await;
+            assert!(status.is_success(), "{status} {page}");
+            let next = page["next_cursor"].take();
+            pages.push(page);
+            if next.is_null() {
+                return pages;
+            }
+            body["cursor"] = next;
+        }
+    };
+    assert_eq!(query(&f, &db, &view).await.0, "sql");
+    let sql = pages().await;
+    mark(&f, &score, id_of(&sql[0]["rows"][0])).await;
+    assert_eq!(query(&f, &db, &view).await.0, "memory");
+    let memory = pages().await;
+    assert!(sql.len() > 1, "more than one page");
+    assert_eq!(sql, memory, "the same pages, totals and footers");
+}
+
+async fn rollup(
+    f: &Fixture,
+    db: &str,
+    name: &str,
+    relation: &str,
+    target: &str,
+    function: &str,
+) -> String {
+    f.property_id(
+        db,
+        name,
+        "rollup",
+        Some(json!({
+            "relation_property_id": relation,
+            "target_property_id": target,
+            "function": function,
+        })),
+    )
+    .await
+}
+
+/// The synced relation property of a two-way relation, on the target database.
+async fn synced(f: &Fixture, target: &str) -> String {
+    let detail = f.database(target).await;
+    detail["properties"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|property| property["type"] == "relation")
+        .map(|property| id_of(property).to_owned())
+        .unwrap()
+}
+
+#[tokio::test]
+async fn rollups_and_relation_formulas_follow_their_related_rows() {
+    let f = Fixture::new().await;
+    let target = f.create_database("Orders").await;
+    let amount = f.property_id(&target, "Amount", "number", None).await;
+    let name = id_of(property(&f.database(&target).await, "Name")).to_owned();
+    let main = f.create_database("Customers").await;
+    let orders = f
+        .property_id(
+            &main,
+            "Orders",
+            "relation",
+            Some(json!({"database_id": target, "limit": "none", "two_way": true})),
+        )
+        .await;
+    let back = synced(&f, &target).await;
+    let total = rollup(&f, &main, "Total", &orders, &amount, "sum").await;
+    let titles = rollup(&f, &main, "Titles", &orders, &name, "show_original").await;
+    let latest = rollup(&f, &main, "Latest", &orders, &amount, "max").await;
+    let linked = formula(
+        &f,
+        &main,
+        "Linked",
+        "prop(\"Orders\").length() * 100 + prop(\"Total\")",
+    )
+    .await;
+    let a = row(&f, &target, "Anvil", json!({&amount: 5})).await;
+    let b = row(&f, &target, "Bolt", json!({&amount: 2})).await;
+    let c = row(&f, &target, "Crate", json!({&amount: 9})).await;
+    let x = row(&f, &main, "Xena", json!({&orders: [&a, &b]})).await;
+    let y = row(&f, &main, "Yuri", json!({&orders: [&c]})).await;
+    row(&f, &main, "Zoe", json!({})).await;
+    let view = id_of(
+        &f.add_view(
+            &main,
+            "Big customers",
+            "table",
+            Some(json!({
+                "filter": {"op": "and", "children": [
+                    {"property_id": total, "operator": ">=", "value": 1},
+                    {"property_id": titles, "operator": "is_not_empty", "value": null},
+                ]},
+                "sorts": [
+                    {"property_id": linked, "direction": "desc"},
+                    {"property_id": titles, "direction": "asc"},
+                ],
+                "calculations": {&titles: "count_values", &latest: "max", &total: "sum"},
+            })),
+        )
+        .await,
+    )
+    .to_owned();
+
+    check(&f, "before the job", &main, &view, "memory").await;
+    job(&f).await;
+    for property in [&total, &titles, &latest, &linked] {
+        assert!(usable(&f, &main, property).await, "stored after the job");
+    }
+    check(&f, "after the job", &main, &view, "sql").await;
+
+    // A link of the row's own relation cell: stored in the write's transaction.
+    set(&f, &main, &y, json!({&orders: [&c, &a]})).await;
+    check(&f, "link a page", &main, &view, "sql").await;
+    set(&f, &main, &y, json!({&orders: [&a, &c]})).await;
+    check(&f, "reorder the links", &main, &view, "sql").await;
+    set(&f, &main, &y, json!({&orders: [&c]})).await;
+    check(&f, "unlink a page", &main, &view, "sql").await;
+
+    // Writes of a related row mark the rows that link to it, until the job.
+    set(&f, &target, &a, json!({&amount: 40})).await;
+    check(&f, "edit a related value", &main, &view, "memory").await;
+    job(&f).await;
+    check(
+        &f,
+        "edit a related value, then the job",
+        &main,
+        &view,
+        "sql",
+    )
+    .await;
+    rename(&f, &b, "Bracket").await;
+    check(&f, "rename a related row", &main, &view, "memory").await;
+    job(&f).await;
+    check(
+        &f,
+        "rename a related row, then the job",
+        &main,
+        &view,
+        "sql",
+    )
+    .await;
+    f.trash_page(&a).await;
+    check(&f, "trash a related row", &main, &view, "memory").await;
+    job(&f).await;
+    check(&f, "trash a related row, then the job", &main, &view, "sql").await;
+    f.restore_page(&a).await;
+    check(&f, "restore a related row", &main, &view, "memory").await;
+    job(&f).await;
+    check(
+        &f,
+        "restore a related row, then the job",
+        &main,
+        &view,
+        "sql",
+    )
+    .await;
+    set(&f, &target, &c, json!({&back: [&x, &y]})).await;
+    check(&f, "link from the other side", &main, &view, "memory").await;
+    job(&f).await;
+    check(
+        &f,
+        "link from the other side, then the job",
+        &main,
+        &view,
+        "sql",
+    )
+    .await;
+    row(&f, &target, "Drill", json!({&amount: 1, &back: [&x]})).await;
+    check(&f, "a new related row", &main, &view, "memory").await;
+    job(&f).await;
+    check(&f, "a new related row, then the job", &main, &view, "sql").await;
+    row(&f, &target, "Easel", json!({&amount: 3})).await;
+    check(&f, "a new row that nothing links to", &main, &view, "sql").await;
+
+    // Config changes of the rollup, the relation's target or the rolled-up property.
+    patch_property(
+        &f,
+        &main,
+        &latest,
+        json!({"config": {"relation_property_id": orders, "target_property_id": amount, "function": "min"}}),
+    )
+    .await;
+    check(&f, "change a rollup function", &main, &view, "memory").await;
+    job(&f).await;
+    check(
+        &f,
+        "change a rollup function, then the job",
+        &main,
+        &view,
+        "sql",
+    )
+    .await;
+    patch_property(
+        &f,
+        &target,
+        &amount,
+        json!({"config": {"format": "percent"}}),
+    )
+    .await;
+    check(&f, "change the rolled-up config", &main, &view, "memory").await;
+    job(&f).await;
+    check(
+        &f,
+        "change the rolled-up config, then the job",
+        &main,
+        &view,
+        "sql",
+    )
+    .await;
+    f.ok(
+        "DELETE",
+        &format!("databases/{target}/properties/{amount}"),
+        None,
+    )
+    .await;
+    job(&f).await;
+    assert!(
+        !usable(&f, &main, &total).await,
+        "a rollup of a deleted property"
+    );
+    check(&f, "delete the rolled-up property", &main, &view, "memory").await;
+    assert!(
+        usable(&f, &main, &titles).await,
+        "the other rollup stays stored"
+    );
+}
+
+#[tokio::test]
+async fn a_rollup_over_a_private_database_is_never_stored() {
+    let f = Fixture::new().await;
+    let page = f
+        .create_page(json!({"kind": "database", "title": "Mine", "private": true}))
+        .await;
+    let target = id_of(&page).to_owned();
+    let space: Option<String> = sqlx::query_scalar("SELECT teamspace_id FROM pages WHERE id = $1")
+        .bind(&target)
+        .fetch_one(f.database.pool())
+        .await
+        .unwrap();
+    assert_eq!(space, None, "a private database");
+    let amount = f.property_id(&target, "Amount", "number", None).await;
+    let main = f.create_database("Shared").await;
+    let orders = f
+        .property_id(
+            &main,
+            "Orders",
+            "relation",
+            Some(json!({"database_id": target, "limit": "none", "two_way": false})),
+        )
+        .await;
+    let total = rollup(&f, &main, "Total", &orders, &amount, "sum").await;
+    let count = formula(&f, &main, "Count", "prop(\"Orders\").length()").await;
+    let a = row(&f, &target, "Secret", json!({&amount: 5})).await;
+    row(&f, &main, "Xena", json!({&orders: [&a]})).await;
+    job(&f).await;
+    for property in [&total, &count] {
+        assert!(
+            !usable(&f, &main, property).await,
+            "{property} is not stored"
+        );
+        let view = id_of(
+            &f.add_view(
+                &main,
+                property,
+                "table",
+                Some(json!({"sorts": [{"property_id": property, "direction": "asc"}]})),
+            )
+            .await,
+        )
+        .to_owned();
+        assert_eq!(query(&f, &main, &view).await.0, "memory", "{property}");
+    }
 }
