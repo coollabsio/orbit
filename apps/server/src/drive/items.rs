@@ -19,14 +19,14 @@ use super::events::{self, DriveChange};
 use super::model::DriveItemRecord;
 use crate::audit::{self, AuditOutcome};
 
-const ITEM_COLUMNS: &str = "id, drive_id, parent_id, kind, name, media_type, byte_size, status, created_by, \
+pub(super) const ITEM_COLUMNS: &str = "id, drive_id, parent_id, kind, name, media_type, byte_size, status, created_by, \
      updated_by, created_at, updated_at, trashed_at, version";
 const NAME_LIMIT: usize = 255;
 const DEFAULT_PAGE: usize = 100;
 const MAX_PAGE: usize = 200;
-const MAX_MOVE_ITEMS: usize = 100;
+pub(super) const MAX_MOVE_ITEMS: usize = 100;
 /// The deepest an item may sit: a root item is at depth 1.
-const MAX_DEPTH: i64 = 100;
+pub(super) const MAX_DEPTH: i64 = 100;
 /// Rows per multi-row `INSERT`.
 const BATCH: usize = 200;
 /// A copy runs in one transaction, so a subtree has an upper size.
@@ -755,9 +755,10 @@ struct CopyRow {
 
 /// The first of `name`, `name (1)`, `name (2)`, … that no live sibling holds (compared without regard to
 /// case). The suffix goes before the extension: `report (1).pdf`. For create, upload, move, copy and restore.
-// Used by the upload and restore steps of a later task.
+/// A name of the full length loses the end of its stem, so the result never exceeds `NAME_LIMIT` characters.
+// Used by the upload step of a later task.
 #[allow(dead_code)]
-pub(crate) async fn unique_name(
+pub(super) async fn unique_name(
     conn: &mut AnyConnection,
     drive_id: Id,
     parent_id: Option<Id>,
@@ -767,6 +768,8 @@ pub(crate) async fn unique_name(
 }
 
 /// As [`unique_name`]; `split_extension` is false for a folder, whose name has no extension.
+///
+/// One query reads the keys of the siblings that start like the name; the free number is picked in memory.
 pub(crate) async fn unique_name_with(
     conn: &mut AnyConnection,
     drive_id: Id,
@@ -779,22 +782,42 @@ pub(crate) async fn unique_name_with(
     } else {
         (wanted, "")
     };
-    for number in 0..=MAX_SUFFIX {
-        let candidate = if number == 0 {
-            wanted.to_owned()
-        } else {
-            format!("{stem} ({number}){extension}")
-        };
-        let taken: i64 = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM drive_items WHERE drive_id = $1 AND COALESCE(parent_id, '') = $2 \
-             AND name_key = $3 AND trashed_at IS NULL",
-        )
-        .bind(drive_id.to_string())
-        .bind(parent_key(parent_id))
-        .bind(name_key(&candidate))
-        .fetch_one(&mut *conn)
-        .await?;
-        if taken == 0 {
+    // The last character of a key can depend on what follows it (a final sigma), so it stays out of the prefix.
+    // A long stem is trimmed to fit a suffix of up to ` (10000)`, so only its start is common to all candidates.
+    let shared: String = stem
+        .chars()
+        .take(NAME_LIMIT.saturating_sub(8 + extension.chars().count()))
+        .collect();
+    let mut prefix: Vec<char> = name_key(&shared).chars().collect();
+    prefix.pop();
+    let mut pattern = String::new();
+    for character in prefix {
+        if matches!(character, '%' | '_' | '\\') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern.push('%');
+    let taken: std::collections::HashSet<String> = sqlx::query_scalar(
+        "SELECT name_key FROM drive_items WHERE drive_id = $1 AND COALESCE(parent_id, '') = $2 \
+         AND trashed_at IS NULL AND name_key LIKE $3 ESCAPE '\\'",
+    )
+    .bind(drive_id.to_string())
+    .bind(parent_key(parent_id))
+    .bind(pattern)
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .collect();
+    if !taken.contains(&name_key(wanted)) {
+        return Ok(wanted.to_owned());
+    }
+    for number in 1..=MAX_SUFFIX {
+        let suffix = format!(" ({number})");
+        let room = NAME_LIMIT.saturating_sub(suffix.chars().count() + extension.chars().count());
+        let kept: String = stem.chars().take(room).collect();
+        let candidate = format!("{kept}{suffix}{extension}");
+        if !taken.contains(&name_key(&candidate)) {
             return Ok(candidate);
         }
     }
@@ -813,12 +836,12 @@ fn split_name(name: &str) -> (&str, &str) {
     }
 }
 
-fn name_key(name: &str) -> String {
+pub(super) fn name_key(name: &str) -> String {
     name.to_lowercase()
 }
 
 /// The sibling-index key of a parent: the root is the empty string, as in the unique index.
-fn parent_key(parent: Option<Id>) -> String {
+pub(super) fn parent_key(parent: Option<Id>) -> String {
     parent.map(|parent| parent.to_string()).unwrap_or_default()
 }
 
@@ -827,6 +850,7 @@ fn item_name(value: &str) -> Result<String, DriveError> {
     if value.is_empty()
         || value.chars().count() > NAME_LIMIT
         || value.contains('/')
+        || value.chars().any(char::is_control)
         || value == "."
         || value == ".."
     {
@@ -838,7 +862,7 @@ fn item_name(value: &str) -> Result<String, DriveError> {
 /// Whether `ancestor` is `item` or one of its ancestors, and how many items the chain from `item` up to its
 /// root holds (the depth of `item`). A chain that ends before a root (a cycle, or deeper than the walk cap)
 /// is an error, never "not an ancestor".
-async fn chain_stats(
+pub(super) async fn chain_stats(
     conn: &mut AnyConnection,
     item: Id,
     ancestor: Id,
@@ -870,7 +894,7 @@ async fn chain_contains(
 
 /// The height of the subtree of `item`: 1 for an item without children. A walk that reaches the cap counts
 /// as too deep.
-async fn subtree_height(conn: &mut AnyConnection, item: Id) -> Result<i64, sqlx::Error> {
+pub(super) async fn subtree_height(conn: &mut AnyConnection, item: Id) -> Result<i64, sqlx::Error> {
     let deepest: i64 = sqlx::query_scalar(
         "WITH RECURSIVE sub(id, depth) AS ( \
          SELECT id, 1 FROM drive_items WHERE id = $1 \
@@ -918,7 +942,7 @@ async fn target_role(
 }
 
 /// A live item the actor may edit: no role or a trashed item is `NotFound`, a low role `Forbidden`.
-async fn editable_item(
+pub(super) async fn editable_item(
     conn: &mut AnyConnection,
     workspace_id: Id,
     actor: &Actor,
@@ -948,7 +972,7 @@ async fn require_visible(
     Ok(())
 }
 
-async fn item_row(
+pub(super) async fn item_row(
     conn: &mut AnyConnection,
     workspace_id: Id,
     item_id: Id,
@@ -963,7 +987,7 @@ async fn item_row(
     row.as_ref().map(item_from_row).transpose()
 }
 
-async fn live_item(
+pub(super) async fn live_item(
     conn: &mut AnyConnection,
     workspace_id: Id,
     item_id: Id,
@@ -973,7 +997,7 @@ async fn live_item(
         .filter(|item| item.trashed_at.is_none()))
 }
 
-fn item_from_row(row: &sqlx::any::AnyRow) -> Result<DriveItemRecord, DriveError> {
+pub(super) fn item_from_row(row: &sqlx::any::AnyRow) -> Result<DriveItemRecord, DriveError> {
     Ok(DriveItemRecord {
         id: parse_id(row.get("id"))?,
         drive_id: parse_id(row.get("drive_id"))?,
@@ -999,7 +1023,7 @@ fn item_from_row(row: &sqlx::any::AnyRow) -> Result<DriveItemRecord, DriveError>
     })
 }
 
-fn parse_id(value: String) -> Result<Id, sqlx::Error> {
+pub(super) fn parse_id(value: String) -> Result<Id, sqlx::Error> {
     value
         .parse()
         .map_err(|error| sqlx::Error::Decode(Box::new(error)))
@@ -1016,7 +1040,7 @@ fn version_conflict(current: &DriveItemRecord, role: DriveRole) -> Result<DriveE
 }
 
 #[allow(clippy::too_many_arguments)]
-async fn record(
+pub(super) async fn record(
     tx: &mut Transaction<'_, Any>,
     workspace_id: Id,
     actor: &Actor,
@@ -1042,7 +1066,7 @@ async fn record(
     Ok(())
 }
 
-async fn publish_changed(
+pub(super) async fn publish_changed(
     database: &Database,
     workspace_id: Id,
     recipients: Vec<Id>,

@@ -542,3 +542,67 @@ async fn moving_too_many_items_is_422() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
     assert_eq!(body["code"], "too_many_items");
 }
+
+#[tokio::test]
+async fn unique_name_fills_gaps_and_ignores_other_prefixes() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    for name in [
+        "Doc", "doc (1)", "DOC (3)", "Doc (x)", "Document", "Do_ (2)", "100%",
+    ] {
+        fixture.item(drive, None, name, true).await;
+    }
+    let (_, second) = create_folder(&fixture, &fixture.owner, drive, None, "Doc").await;
+    assert_eq!(second["name"], "Doc (2)");
+    let (_, third) = create_folder(&fixture, &fixture.owner, drive, None, "doc").await;
+    assert_eq!(third["name"], "doc (4)");
+    // `_` and `%` in a name are not wildcards.
+    let (_, wild) = create_folder(&fixture, &fixture.owner, drive, None, "Do_").await;
+    assert_eq!(wild["name"], "Do_");
+    let (_, pct) = create_folder(&fixture, &fixture.owner, drive, None, "100%").await;
+    assert_eq!(pct["name"], "100% (1)");
+}
+
+#[tokio::test]
+async fn suffixed_name_never_exceeds_255_characters() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let long = "é".repeat(255);
+    let (status, first) = create_folder(&fixture, &fixture.owner, drive, None, &long).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let (status, second) = create_folder(&fixture, &fixture.owner, drive, None, &long).await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    let name = second["name"].as_str().unwrap();
+    assert_eq!(name.chars().count(), 255);
+    assert!(name.ends_with(" (1)"), "{name}");
+    let (_, third) = create_folder(&fixture, &fixture.owner, drive, None, &long).await;
+    assert!(third["name"].as_str().unwrap().ends_with(" (2)"));
+    assert_eq!(third["name"].as_str().unwrap().chars().count(), 255);
+}
+
+#[tokio::test]
+async fn control_characters_in_names_are_422() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    for bad in [
+        "a\0b",
+        "a\nb",
+        "tab\there",
+        "bell\u{7}",
+        "del\u{7f}x",
+        "c1\u{85}x",
+    ] {
+        let (status, _) = create_folder(&fixture, &fixture.owner, drive, None, bad).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{bad:?}");
+    }
+    let a = fixture.item(drive, None, "a", true).await;
+    let (status, _) = fixture
+        .request(
+            "PATCH",
+            &format!("{}/items/{a}", base(&fixture)),
+            &fixture.owner,
+            Some(json!({ "expected_version": 0, "name": "x\0y" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
