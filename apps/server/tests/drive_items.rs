@@ -1006,3 +1006,49 @@ async fn starred_drops_items_after_access_lost() {
     let (_, body) = read(&fixture, &fixture.owner, "starred").await;
     assert_eq!(hit_names(&body).len(), 2);
 }
+
+#[tokio::test]
+async fn copy_leaves_out_files_that_are_not_ready() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let folder = fixture.item(drive, None, "Folder", true).await;
+    fixture.item(drive, Some(folder), "done.txt", false).await;
+    let uploading = fixture
+        .item(drive, Some(folder), "uploading.txt", false)
+        .await;
+    let failed = fixture.item(drive, Some(folder), "failed.txt", false).await;
+    for (item, status) in [(uploading, "processing"), (failed, "failed")] {
+        sqlx::query("UPDATE drive_items SET status = $1 WHERE id = $2")
+            .bind(status)
+            .bind(item.to_string())
+            .execute(fixture.db().pool())
+            .await
+            .unwrap();
+    }
+
+    // A folder copy takes only the ready files: no job would ever finish a copy of a processing one.
+    let (status, copy) = fixture
+        .request(
+            "POST",
+            &format!("{}/items/{folder}/copy", base(&fixture)),
+            &fixture.owner,
+            Some(json!({ "drive_id": drive.to_string(), "parent_id": null })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{copy}");
+    let (_, copied) = list(&fixture, &fixture.owner, drive, Some(id_of(&copy)), "").await;
+    assert_eq!(names(&copied), ["done.txt"]);
+
+    for item in [uploading, failed] {
+        let (status, body) = fixture
+            .request(
+                "POST",
+                &format!("{}/items/{item}/copy", base(&fixture)),
+                &fixture.owner,
+                Some(json!({ "drive_id": drive.to_string(), "parent_id": null })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["code"], "item_not_ready");
+    }
+}

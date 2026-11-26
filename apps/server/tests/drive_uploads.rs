@@ -1442,3 +1442,92 @@ async fn s3_finalize_copies_staging_into_blob() {
     assert_eq!(item_state(&fixture, gone_item).await.0, "failed");
     assert_eq!(uploads_count(&fixture).await, 0);
 }
+
+#[tokio::test]
+async fn s3_finalize_dedupe_does_not_self_copy_large_objects() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (config, stats) = start_fake_s3_with_stats().await;
+    let bucket = S3Bucket::new(config).unwrap();
+    fixture.storage.configure(ObjectStorageState {
+        bucket: Some(bucket.clone()),
+        attachments: true,
+        ..ObjectStorageState::default()
+    });
+    let bytes = b"the same large video, twice".repeat(64);
+
+    let (first, first_item) = upload_file(&fixture, &owner, drive, "a.mp4", &bytes).await;
+    finalize(&fixture, first).await;
+    assert_eq!(item_state(&fixture, first_item).await.0, "ready");
+    assert_eq!(stats.object_copies().len(), 1);
+
+    // The blob is in the bucket: a HEAD finds it. A self-copy would fail above S3's 5 GiB copy limit.
+    let (second, second_item) = upload_file(&fixture, &owner, drive, "b.mp4", &bytes).await;
+    finalize(&fixture, second).await;
+    let (status, blob, _, _) = item_state(&fixture, second_item).await;
+    assert_eq!(status, "ready");
+    assert_eq!(blob, item_state(&fixture, first_item).await.1);
+    assert_eq!(stats.self_copies(), 0);
+    assert_eq!(stats.object_copies().len(), 1);
+    assert_eq!(uploads_count(&fixture).await, 0);
+}
+
+#[tokio::test]
+async fn stuck_processing_upload_fails_on_expiry() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let day = 24 * 60 * 60 * 1000;
+    let now = TimestampMillis::now().as_millis();
+    // Its finalize job died for good: nothing will finish the item.
+    let (stuck, stuck_item) =
+        upload_file(&fixture, &owner, drive, "stuck.bin", b"never finalized").await;
+    // Only just expired: a retry of its job can still run.
+    let (recent, recent_item) =
+        upload_file(&fixture, &owner, drive, "recent.bin", b"still retrying").await;
+    for (id, expires_at) in [(stuck, now - day - 1000), (recent, now - 1000)] {
+        sqlx::query("UPDATE drive_uploads SET expires_at = $1 WHERE id = $2")
+            .bind(expires_at)
+            .bind(id.to_string())
+            .execute(fixture.db().pool())
+            .await
+            .unwrap();
+    }
+    let staging = fixture.uploads.temporary_path_for(stuck).unwrap();
+
+    let removed = drive_uploads(&fixture)
+        .expire(TimestampMillis::now())
+        .await
+        .unwrap();
+    assert_eq!(removed, 1);
+    let (status, blob, _, _) = item_state(&fixture, stuck_item).await;
+    assert_eq!(status, "failed");
+    assert_eq!(blob, None);
+    assert!(!staging.exists());
+    let recorded: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM audit_events WHERE action = 'drive.file_upload_failed' AND resource_id = $1",
+    )
+    .bind(stuck_item.to_string())
+    .fetch_one(fixture.db().pool())
+    .await
+    .unwrap();
+    assert_eq!(recorded, 1);
+    assert_eq!(item_state(&fixture, recent_item).await.0, "processing");
+    let left: Vec<String> = sqlx::query_scalar("SELECT id FROM drive_uploads")
+        .fetch_all(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(left, vec![recent.to_string()]);
+
+    // Running again is harmless, and a late finalize of the failed item only cleans up.
+    assert_eq!(
+        drive_uploads(&fixture)
+            .expire(TimestampMillis::now())
+            .await
+            .unwrap(),
+        0
+    );
+    finalize(&fixture, stuck).await;
+    assert_eq!(item_state(&fixture, stuck_item).await.0, "failed");
+}

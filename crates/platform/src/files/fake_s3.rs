@@ -53,6 +53,15 @@ impl FakeS3Stats {
             .clone()
     }
 
+    /// CopyObject requests onto the same key (`touch`) so far.
+    #[must_use]
+    pub fn self_copies(&self) -> usize {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .self_copies
+    }
+
     /// Multipart uploads that were completed.
     #[must_use]
     pub fn completed_uploads(&self) -> usize {
@@ -105,6 +114,7 @@ struct Data {
     part_uploads: Vec<(String, u32, usize)>,
     completed_uploads: usize,
     object_copies: Vec<(String, String)>,
+    self_copies: usize,
 }
 
 /// A multipart upload in progress: its target key and the parts uploaded so far, by part number (bytes, ETag).
@@ -369,7 +379,9 @@ async fn fake_s3(State(store): State<Store>, request: Request) -> Response {
             };
             // A copy onto itself only refreshes the modified time.
             let bytes = bytes.clone();
-            if source != key {
+            if source == key {
+                data.self_copies += 1;
+            } else {
                 data.object_copies.push((source, key.clone()));
             }
             objects.insert(key, (bytes, Utc::now()));

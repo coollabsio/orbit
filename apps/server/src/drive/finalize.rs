@@ -183,10 +183,17 @@ async fn store_local(
     let service = &uploads.uploads;
     let path = service.temporary_path_for(upload.id).map_err(storage)?;
     // Reconcile deletes temporary files a day after their last change: this run restarts the day.
-    let touched = std::fs::OpenOptions::new()
-        .write(true)
-        .open(&path)
-        .and_then(|file| file.set_modified(SystemTime::now()));
+    let touched = tokio::task::spawn_blocking({
+        let path = path.clone();
+        move || {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .and_then(|file| file.set_modified(SystemTime::now()))
+        }
+    })
+    .await
+    .map_err(storage)?;
     match touched {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -231,7 +238,12 @@ async fn store_local(
         .finalize_blob_in_transaction(&mut tx, &prepared, now)
         .await
         .map_err(storage)?;
-    mark_ready(tx, upload, item_id, blob.id, &media_type).await
+    let finished = mark_ready(tx, upload, item_id, blob.id, &media_type).await?;
+    if matches!(finished, Finished::Done) {
+        // Nothing references a blob this run added: it stops counting toward the quota now.
+        finalization.abandon_upload(&prepared).await;
+    }
+    Ok(finished)
 }
 
 /// Gives up a staged upload: its hard link goes, the staging file stays for the cleanup.
@@ -279,11 +291,16 @@ async fn store_s3(
         .finalize_bytes_in_transaction(&mut tx, &prepared)
         .await
         .map_err(storage)?;
-    mark_ready(tx, upload, item_id, blob.id, &media_type).await
+    let finished = mark_ready(tx, upload, item_id, blob.id, &media_type).await?;
+    if matches!(finished, Finished::Done) {
+        // Nothing references a blob this run added: it stops counting toward the quota now.
+        finalization.abandon(&prepared).await;
+    }
+    Ok(finished)
 }
 
 /// Points the `processing` item at its blob and commits. An item that is no longer `processing` is left as it
-/// is (the transaction rolls back; reconcile removes a blob row that nothing references).
+/// is (the transaction rolls back, and the caller abandons the blob it prepared).
 async fn mark_ready(
     mut tx: Transaction<'_, Any>,
     upload: &UploadRow,
@@ -358,6 +375,19 @@ async fn mark_failed(
     )
     .await;
     Ok(())
+}
+
+/// Marks the `processing` item of a finished upload whose finalize can no longer be running `failed` (with its
+/// event). For the expiry job, which then removes the staging and the row: a job whose last attempt died with
+/// its lease never reaches [`give_up`].
+pub(super) async fn fail_stale(
+    uploads: &DriveUploads,
+    upload: &UploadRow,
+) -> Result<(), FinalizeError> {
+    match upload.item_id {
+        Some(item_id) => mark_failed(uploads, upload, item_id, Failure::GaveUp).await,
+        None => Ok(()),
+    }
 }
 
 /// Marks the item of an upload whose job ran out of attempts `failed` and cleans up.

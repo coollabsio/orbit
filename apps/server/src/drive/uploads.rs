@@ -1130,16 +1130,27 @@ impl DriveUploads {
     /// could not be removed stays for the next run. Returns how many uploads went.
     pub async fn expire(&self, now: TimestampMillis) -> Result<u64, sqlx::Error> {
         let now = now.as_millis();
-        Ok(self.expire_pass(now, false).await? + self.expire_pass(now, true).await?)
+        Ok(self.expire_pass(now, Pass::Unfinished).await?
+            + self.expire_pass(now, Pass::Finished).await?
+            + self
+                .expire_pass(now.saturating_sub(STALE_MILLIS), Pass::Stale)
+                .await?)
     }
 
-    async fn expire_pass(&self, now: i64, finished: bool) -> Result<u64, sqlx::Error> {
-        let which = if finished {
-            "item_id IS NOT NULL AND EXISTS (SELECT 1 FROM drive_items i \
-             WHERE i.id = drive_uploads.item_id AND i.status <> 'processing')"
-        } else {
-            "item_id IS NULL AND (lease_until IS NULL OR lease_until < $1)"
+    /// One pass of [`Self::expire`]: the rows with `expires_at <= now` of the kind `pass`.
+    async fn expire_pass(&self, now: i64, pass: Pass) -> Result<u64, sqlx::Error> {
+        let which = match pass {
+            Pass::Unfinished => "item_id IS NULL AND (lease_until IS NULL OR lease_until < $1)",
+            Pass::Finished => {
+                "item_id IS NOT NULL AND EXISTS (SELECT 1 FROM drive_items i \
+                 WHERE i.id = drive_uploads.item_id AND i.status <> 'processing')"
+            }
+            Pass::Stale => {
+                "item_id IS NOT NULL AND EXISTS (SELECT 1 FROM drive_items i \
+                 WHERE i.id = drive_uploads.item_id AND i.status = 'processing')"
+            }
         };
+        let finished = pass != Pass::Unfinished;
         let mut removed = 0;
         let mut after = String::new();
         loop {
@@ -1160,6 +1171,12 @@ impl DriveUploads {
             let mut gone = Vec::new();
             for row in &rows {
                 let upload = upload_from_row(row)?;
+                if pass == Pass::Stale
+                    && let Err(error) = super::finalize::fail_stale(self, &upload).await
+                {
+                    tracing::warn!(%error, upload_id = %upload.id, "could not fail a stuck drive upload; retrying on the next run");
+                    continue;
+                }
                 match self.discard(&StagedBytes::of(&upload)).await {
                     Ok(()) => gone.push(upload.id),
                     Err(error) => {
@@ -1200,6 +1217,21 @@ impl DriveUploads {
         Ok(removed)
     }
 }
+
+/// The rows that one pass of [`DriveUploads::expire`] removes.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Pass {
+    /// Uploads nobody finished.
+    Unfinished,
+    /// Finished uploads whose item is ready or failed, left by a finalize whose cleanup failed.
+    Finished,
+    /// Finished uploads whose item is still `processing` a day after the upload expired: no finalize can still
+    /// run (its retries end well before), so the item fails.
+    Stale,
+}
+
+/// How long after its expiry a finished upload whose item is still `processing` counts as stuck.
+const STALE_MILLIS: i64 = 24 * 60 * 60 * 1000;
 
 /// What [`DriveUploads::discard`] needs of an upload.
 pub(super) struct StagedBytes {

@@ -520,8 +520,9 @@ impl ItemRepository {
         Ok(moved)
     }
 
-    /// Copies an item with its live subtree. The copy shares the blobs of the files. Reading the source is
-    /// enough; the target needs the editor role.
+    /// Copies an item with its live subtree. The copy shares the blobs of the files; files that are not
+    /// `ready` (still uploading, or failed) are left out, and copying such a file is 409 `item_not_ready`.
+    /// Reading the source is enough; the target needs the editor role.
     pub(crate) async fn copy(
         &self,
         workspace_id: Id,
@@ -539,6 +540,10 @@ impl ItemRepository {
         let source = live_item(&mut tx, workspace_id, item_id)
             .await?
             .ok_or(DriveError::NotFound)?;
+        // A file still `processing` (or `failed`) has no blob yet; a copy of it would never be finished.
+        if source.kind != "folder" && source.status != "ready" {
+            return Err(DriveError::Conflict("item_not_ready"));
+        }
         let role = target_role(&mut tx, workspace_id, actor, target_drive, target_parent).await?;
         let parent_depth = match target_parent {
             Some(parent) => {
@@ -561,6 +566,7 @@ impl ItemRepository {
              SELECT drive_items.id, drive_items.parent_id, drive_items.kind, drive_items.name, \
              drive_items.blob_id, drive_items.media_type, drive_items.byte_size, drive_items.status \
              FROM drive_items JOIN sub ON sub.id = drive_items.id \
+             WHERE drive_items.kind = 'folder' OR drive_items.status = 'ready' \
              ORDER BY sub.depth, drive_items.name_key, drive_items.id LIMIT {}",
             MAX_COPY_ITEMS + 1
         )))

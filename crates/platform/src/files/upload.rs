@@ -333,7 +333,7 @@ impl UploadFinalization<'_> {
 
     /// [`Self::prepare_bytes`] for an object staged in a bucket: records the blob (within the workspace's storage
     /// quota), then copies the object to the blob's key on the bucket's server, unless the bucket already has
-    /// it. The staging object stays; the caller deletes it once the reference is committed. Files never pass
+    /// it (checked with a HEAD). The staging object stays; the caller deletes it once the reference is committed. Files never pass
     /// through this server, and nothing is shrunk.
     pub async fn prepare_adopted(
         &self,
@@ -355,8 +355,10 @@ impl UploadFinalization<'_> {
             .await?;
         let storage_key = claimed.blob.storage_key.clone();
         let copied = async {
-            // Copying an existing object onto itself refreshes its modified time, as an install does.
-            if !object.bucket.touch(&storage_key).await? {
+            // Not a self-copy as in an install (`touch`): S3 refuses copy sources over 5 GiB, and the request has
+            // a short timeout. The claim refreshed the row's quarantine, so reconcile keeps the object, and the
+            // row tracks it, so the untracked-object sweep does not delete it.
+            if object.bucket.last_modified(&storage_key).await?.is_none() {
                 object
                     .bucket
                     .copy(&object.key, &storage_key, object.size_bytes)
@@ -370,6 +372,11 @@ impl UploadFinalization<'_> {
             return Err(BlobStoreError::from(error).into());
         }
         Ok(PreparedBlob { claimed })
+    }
+
+    /// [`Self::abandon`] for a prepared upload whose reference was not committed.
+    pub async fn abandon_upload(&self, prepared: &PreparedUpload) {
+        self.service.unclaim(&prepared.claimed).await;
     }
 
     /// Gives up a prepared blob that gets no reference, so its bytes stop counting toward the workspace's storage
