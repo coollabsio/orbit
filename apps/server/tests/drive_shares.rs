@@ -552,6 +552,7 @@ async fn adding_a_drive_member_notifies_once_and_removal_hides_it() {
         assert_eq!(sent.len(), 1, "{sent:?}");
         assert_eq!(sent[0].1["title"], "Owner added you to a shared drive");
         assert_eq!(sent[0].1["body"], "Design");
+        assert_eq!(sent[0].1["url"], format!("/drive/{drive}"));
     }
     let (status, _) = fixture
         .request("DELETE", &member, &fixture.owner, None)

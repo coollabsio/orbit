@@ -40,6 +40,7 @@ const REGISTRY = [
   { id: 'nav.overdue', title: 'Go to overdue', group: 'Navigation', keys: 'G O', context: 'global' },
   { id: 'nav.views', title: 'Go to views', group: 'Navigation', keys: 'G V', context: 'global' },
   { id: 'nav.docs', title: 'Go to docs', group: 'Navigation', keys: 'G D', context: 'global' },
+  { id: 'nav.drive', title: 'Go to drive', group: 'Navigation', keys: 'G F', context: 'global' },
   { id: 'nav.chat', title: 'Go to chat', group: 'Navigation', keys: 'G C', context: 'global' },
   { id: 'nav.mail', title: 'Go to mail', group: 'Navigation', keys: 'G I', context: 'global' },
   { id: 'nav.trash', title: 'Go to trash', group: 'Navigation', keys: 'G X', context: 'global' },

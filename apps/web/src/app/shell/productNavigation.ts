@@ -11,7 +11,7 @@ export const docsHidden = import.meta.env.VITE_HIDE_DOCS === '1'
 export const disabledProductPathsFor = (chat: boolean): readonly string[] => (chat ? [] : ['/chat'])
 /** The dock entries that are links; the others show disabled. Keep in sync with the sidebar's Workspace links. */
 export const mobileDockPathsFor = (chat: boolean): readonly string[] =>
-  chat ? ['/', '/tasks', '/docs', '/chat', '/mail', '/settings'] : ['/', '/tasks', '/docs', '/mail', '/settings']
+  chat ? ['/', '/tasks', '/docs', '/drive', '/chat', '/mail', '/settings'] : ['/', '/tasks', '/docs', '/drive', '/mail', '/settings']
 
 export const disabledProductPaths = disabledProductPathsFor(chatEnabled)
 export const coreSettingsPaths = ['/settings', '/settings/members', '/settings/sessions', '/settings/danger-zone', '/tasks-trash'] as const

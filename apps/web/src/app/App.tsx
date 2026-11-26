@@ -19,6 +19,7 @@ import { AsanaImportPage } from '@/features/tasks/pages/AsanaImportPage'
 import { LinearImportPage } from '@/features/tasks/pages/LinearImportPage'
 import { TrelloImportPage } from '@/features/tasks/pages/TrelloImportPage'
 import { DocsPage } from '@/features/docs/pages/DocsPage'
+import { DrivePage } from '@/features/drive/pages/DrivePage'
 import { AccountLayout, AdminLayout, SettingsLayout } from '@/features/settings/pages/SettingsLayout'
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage'
 import { AdminBackupsPage } from '@/features/admin/pages/AdminBackupsPage'
@@ -145,6 +146,15 @@ export default function App() {
                 <Route path="docs/import/:importId?" element={<DocsPage view="import" />} />
                 <Route path="docs/:pageId/form/:viewId" element={<DocsPage view="form" />} />
                 <Route path="docs/:pageId?" element={<DocsPage />} />
+                <Route path="drive" element={<DrivePage />} />
+                <Route path="drive/shared" element={<DrivePage view="shared" />} />
+                <Route path="drive/recent" element={<DrivePage view="recent" />} />
+                <Route path="drive/starred" element={<DrivePage view="starred" />} />
+                <Route path="drive/trash/:driveId?" element={<DrivePage view="trash" />} />
+                <Route path="drive/folder/:folderId" element={<DrivePage view="folder" />} />
+                <Route path="drive/file/:itemId" element={<DrivePage view="file" />} />
+                <Route path="drive/:driveId" element={<DrivePage view="drive" />} />
+                <Route path="drive/:driveId/:folderId" element={<DrivePage view="drive" />} />
                 <Route path="mail/*" element={<MailGate fallback="/"><MailPage /></MailGate>} />
                 {chatEnabled ? (
                   <>

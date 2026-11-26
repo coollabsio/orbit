@@ -1184,7 +1184,7 @@ impl PushService {
                 _ => match (row.get::<Option<String>, _>("drive_item_id"), row.get::<Option<String>, _>("drive_item_kind"), row.get::<Option<String>, _>("drive_id")) {
                     (Some(item), Some(kind), _) if kind == "folder" => format!("/drive/folder/{item}"),
                     (Some(item), _, _) => format!("/drive/file/{item}"),
-                    (None, _, Some(drive)) => format!("/drive/shared/{drive}"),
+                    (None, _, Some(drive)) => format!("/drive/{drive}"),
                     _ => "/activity".to_owned(),
                 },
             };
