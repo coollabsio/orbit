@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Runs the ignored database_scale_bench inside a systemd scope with hard limits, so a large run
+# is killed on its own instead of freezing the shared dev machine (two freezes on 2026-11-26).
+#
+#   scripts/scale-bench <rows> [sqlite|postgres]
+#
+# Limits: MEMORY_MAX (default 6G, no swap), CPU_QUOTA (default 400% = 4 cores), low I/O weight,
+# and a disk guard that stops the run when the free space under BENCH_DIR drops below
+# MIN_FREE_GB (default 40). The SQLite file lives in BENCH_DIR (main disk: /tmp is RAM).
+set -euo pipefail
+
+rows=${1:?usage: scripts/scale-bench <rows> [sqlite|postgres]}
+backend=${2:-sqlite}
+memory_max=${MEMORY_MAX:-6G}
+cpu_quota=${CPU_QUOTA:-400%}
+min_free_gb=${MIN_FREE_GB:-40}
+bench_dir=${BENCH_DIR:-/root/orbit-bench-tmp}
+root=$(cd "$(dirname "$0")/.." && pwd)
+
+free_gb() { df --output=avail -BG "$bench_dir" | tail -1 | tr -dc 0-9; }
+
+mkdir -p "$bench_dir"
+if (( $(free_gb) < min_free_gb + 20 )); then
+  echo "refused: $(free_gb) GB free under $bench_dir, need $((min_free_gb + 20))" >&2
+  exit 1
+fi
+load=$(cut -d' ' -f1 /proc/loadavg)
+if awk "BEGIN { exit !($load > 6) }"; then
+  echo "refused: load average $load is over 6 (another build runs?)" >&2
+  exit 1
+fi
+
+env_args=(BENCH_ROWS="$rows" TMPDIR="$bench_dir" CARGO_BUILD_JOBS=4)
+if [[ $backend == postgres ]]; then
+  env_args+=(ORBIT_TEST_POSTGRES_URL=postgres://orbit:orbit@127.0.0.1:15432/orbit)
+fi
+
+cd "$root"
+# Build outside the scope: a release link of the test binary needs more memory than the run.
+env "${env_args[@]}" nice -n 15 cargo nextest run --release --no-run -p orbit-server --test it
+
+unit="orbit-scale-bench-$$"
+systemd-run --scope --quiet --unit "$unit" \
+  -p MemoryMax="$memory_max" -p MemorySwapMax=0 -p CPUQuota="$cpu_quota" -p IOWeight=10 \
+  env "${env_args[@]}" nice -n 15 \
+  cargo nextest run --release -p orbit-server --test it --run-ignored only \
+  --no-capture database_scale_bench &
+run=$!
+
+while kill -0 "$run" 2>/dev/null; do
+  if (( $(free_gb) < min_free_gb )); then
+    echo "stopped: free disk under $bench_dir fell below $min_free_gb GB" >&2
+    systemctl stop "$unit.scope" || true
+    break
+  fi
+  sleep 5
+done
+status=0
+wait "$run" || status=$?
+rm -rf "${bench_dir:?}"/.tmp*
+exit "$status"

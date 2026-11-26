@@ -2,7 +2,8 @@
 //! engine at `BENCH_ROWS` rows (default 1,000,000) and 20 properties. Each step prints its median,
 //! p95, range and work count; a gate step also prints its limit.
 //!
-//! `BENCH_ROWS=1000000 cargo test --release -p orbit-server --test it database_scale_bench -- --ignored --nocapture`
+//! Run it only through `scripts/scale-bench <rows> [sqlite|postgres]`: it sets memory, CPU and disk
+//! limits (an unlimited 1,000,000-row run froze the dev machine twice).
 //! (add `ORBIT_TEST_POSTGRES_URL=…` for Postgres, `BENCH_RUNS=…` for more than 3 runs a step).
 
 use crate::database_fixture;
