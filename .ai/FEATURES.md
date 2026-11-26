@@ -643,7 +643,11 @@ Drive stores files and folders. Spec and plan are local files (`docs/superpowers
   cannot be removed or downgraded (409 `last_manager`).
 - Views: My Drive, shared drives, Shared with me, Recent, Starred, Trash and search. List and grid in the web app.
 - Trash: trashed items stay 30 days (`WORKSPACE_TRASH_RETENTION_MILLIS`), then a job purges them in chunks of 500.
-  Restore, delete forever and empty trash work on trash roots.
+  Restore, delete forever and empty trash work on trash roots. A deleted shared drive has no restore: it frees its
+  project link at once and is purged with its files after 30 days.
+- Leavers: removal, account deletion and a demotion to guest run `drive::leaver_cleanup` (drive memberships and
+  shares granted to the user go, their uploads expire); their My Drive is an orphan until they are a member again.
+- Audit: Drive audit events carry ids only, never file, folder or drive names.
 - Uploads: resumable uploads with the tus protocol (`tus-v1`) at `/api/v1/workspaces/{ws}/drive/uploads` (API tokens
   use `/api/public/v1/…`). The client sends 32 MiB chunks, three files at once, and retries after a network drop.
   A file is `processing` until the `drive.finalize` job sniffs its type and stores the blob; then it is `ready`. An
