@@ -148,6 +148,20 @@ impl Responder {
                 "Invalid cursor",
                 "The cursor does not match this database query.",
             ),
+            DatabaseError::QueryUnsupported { reason } => {
+                return self.problem(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "database_query_unsupported",
+                    "Database query unsupported",
+                    &reason,
+                );
+            }
+            DatabaseError::Indexing => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "database_indexing",
+                "Database indexing",
+                "This database is being indexed. Try again in a minute.",
+            ),
             DatabaseError::RowLimit => (
                 StatusCode::CONFLICT,
                 "database_row_limit",

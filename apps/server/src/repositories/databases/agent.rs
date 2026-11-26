@@ -11,11 +11,10 @@ use serde_json::{Map, Value, json};
 use utoipa::ToSchema;
 
 use super::formula::FormulaType;
-use super::query::query_page;
-use super::view_query::{decode_cursor, encode_cursor, query_context, query_hash};
+use super::view_query::AgentTerms;
 use super::{
-    CellValue, ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, DateValue,
-    FilterGroup, FilterNode, FilterOperator, FilterRule, GroupOp, MAX_SORTS, Property,
+    CellValue, ComputeScope, DatabaseError, DatabaseQuery, DatabaseRepository, DatabaseRow,
+    DateValue, FilterGroup, FilterNode, FilterOperator, FilterRule, GroupOp, MAX_SORTS, Property,
     PropertyKind, PropertyType, RelatedPage, SortDirection, StatusGroup, ViewSort, ViewType, open,
     templates, unique_id,
 };
@@ -775,7 +774,7 @@ impl DatabaseRepository {
         })
     }
 
-    /// One page of the rows that match a query, filtered and sorted in memory.
+    /// One page of the rows that match a query, from the view query's engines.
     pub async fn agent_query(
         &self,
         workspace_id: Id,
@@ -790,66 +789,40 @@ impl DatabaseRepository {
         }
         let scope = ComputeScope::with_tz(workspace_id, actor_id, input.tz.as_deref())
             .ok_or_else(|| DatabaseError::invalid("tz"))?;
-        let time_zone = TimeZone::get(&scope.tz).map_err(|_| DatabaseError::invalid("tz"))?;
+        TimeZone::get(&scope.tz).map_err(|_| DatabaseError::invalid("tz"))?;
         let names = self.names(workspace_id, database_id, actor_id).await?;
-        let mut filter = match &input.filter {
+        let filter = match &input.filter {
             Some(raw) => names.filter(raw)?,
             None => FilterGroup::default(),
         };
-        let mut sorts = match &input.sorts {
-            Some(raw) => names.sorts(raw)?,
-            None => Vec::new(),
+        let sorts = input
+            .sorts
+            .as_ref()
+            .map(|raw| names.sorts(raw))
+            .transpose()?;
+        let query = DatabaseQuery {
+            view_id: input.view_id,
+            cursor: input.cursor,
+            limit: Some(limit),
+            ..DatabaseQuery::default()
         };
-        let (detail, all) = self.get_with_all_rows(&scope, database_id, None).await?;
-        if let Some(view_id) = input.view_id {
-            let view = detail
-                .views
-                .iter()
-                .find(|view| view.id == view_id)
-                .ok_or(DatabaseError::ViewNotFound)?;
-            filter = if filter.children.is_empty() {
-                view.config.filter.clone()
-            } else {
-                FilterGroup {
-                    op: GroupOp::And,
-                    children: vec![
-                        FilterNode::Group(view.config.filter.clone()),
-                        FilterNode::Group(filter),
-                    ],
-                }
-            };
-            if input.sorts.is_none() {
-                sorts.clone_from(&view.config.sorts);
-            }
-        }
-        let hash = query_hash(
-            &filter,
-            &sorts,
-            input.view_id,
-            None,
-            &scope.tz,
-            &serde_json::Value::Null,
-        );
-        let after = decode_cursor(input.cursor.as_deref(), &hash)?;
-        let ctx = query_context(&names, actor_id, time_zone, &all.related_pages);
-        let related = all.related_pages;
-        let page = query_page(
-            all.rows,
-            &names.properties,
-            &filter,
-            &sorts,
-            &ctx,
-            after.as_ref(),
-            limit,
-        );
+        let (page, _) = self
+            .query_view_on(
+                &scope,
+                database_id,
+                &names,
+                query,
+                Some(AgentTerms { filter, sorts }),
+            )
+            .await?;
         Ok(AgentRowPage {
             items: page
                 .rows
                 .into_iter()
-                .map(|row| names.row(row, &related, origin, workspace_id))
+                .map(|row| names.row(row, &page.related_pages, origin, workspace_id))
                 .collect(),
-            next_cursor: page.next.map(|key| encode_cursor(&hash, key)).transpose()?,
-            total: page.total as u64,
+            next_cursor: page.next_cursor,
+            total: page.total,
         })
     }
 

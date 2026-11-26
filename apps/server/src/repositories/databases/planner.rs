@@ -147,18 +147,26 @@ pub(super) enum Blocker {
     Calculation { property: Id, reason: &'static str },
 }
 
+impl Blocker {
+    /// The kind of term, its property and why it has no SQL form (`None`: keys or search).
+    pub(super) const fn term(&self) -> Option<(&'static str, Id, &'static str)> {
+        match *self {
+            Self::KeysNotReady | Self::Search => None,
+            Self::Filter { property, reason } => Some(("filter on", property, reason)),
+            Self::Sort { property, reason } => Some(("sort by", property, reason)),
+            Self::Board { property, reason } => Some(("group by", property, reason)),
+            Self::Window { property, reason } => Some(("dates of", property, reason)),
+            Self::Calculation { property, reason } => Some(("calculation of", property, reason)),
+        }
+    }
+}
+
 impl fmt::Display for Blocker {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::KeysNotReady => write!(f, "some stored values have no keys yet"),
-            Self::Search => write!(f, "search"),
-            Self::Filter { property, reason } => write!(f, "filter on {property}: {reason}"),
-            Self::Sort { property, reason } => write!(f, "sort by {property}: {reason}"),
-            Self::Board { property, reason } => write!(f, "board by {property}: {reason}"),
-            Self::Window { property, reason } => write!(f, "dates of {property}: {reason}"),
-            Self::Calculation { property, reason } => {
-                write!(f, "calculation of {property}: {reason}")
-            }
+        match (self, self.term()) {
+            (_, Some((what, property, reason))) => write!(f, "{what} {property}: {reason}"),
+            (Self::KeysNotReady, None) => write!(f, "some stored values have no keys yet"),
+            (_, None) => write!(f, "search"),
         }
     }
 }
@@ -1212,12 +1220,15 @@ impl<'a> Compiler<'a> {
     }
 }
 
+pub(super) const UNSTORED_FORMULA: &str = "a formula without usable stored values";
+pub(super) const UNSTORED_ROLLUP: &str = "a rollup without usable stored values";
+
 /// Why a computed property has no SQL form: a formula or rollup that is not in
 /// [`PlanInput::stored`] (it reaches the compiler as its [`stand_ins`] kind when it is).
 const fn computed(kind: &PropertyKind) -> Option<&'static str> {
     match kind {
-        PropertyKind::Formula(_) => Some("a formula without usable stored values"),
-        PropertyKind::Rollup(_) => Some("a rollup without usable stored values"),
+        PropertyKind::Formula(_) => Some(UNSTORED_FORMULA),
+        PropertyKind::Rollup(_) => Some(UNSTORED_ROLLUP),
         PropertyKind::Relation(_) => Some("relation titles depend on the reader"),
         _ => None,
     }

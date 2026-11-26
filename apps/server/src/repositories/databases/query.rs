@@ -56,7 +56,8 @@ pub struct QueryPage {
 }
 
 /// The rows that pass `filter`, ordered by `sorts`: at most `limit` of them, the first one
-/// strictly after `after`.
+/// strictly after `after` (the shared cases; requests page through `query_view`).
+#[cfg(test)]
 #[must_use]
 pub fn query_page(
     rows: Vec<DatabaseRow>,

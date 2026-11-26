@@ -22,6 +22,8 @@ use orbit_server::repositories::tasks::TaskRepository;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+use crate::database_fixture::seed_rows;
+
 const ORIGIN: &str = "https://orbit.test";
 
 struct Fixture {
@@ -1639,5 +1641,66 @@ async fn an_agent_sets_up_recipes_with_filtered_views_and_embeds_it_in_a_doc() {
             .unwrap()
             .iter()
             .all(|block| block["type"] != "database")
+    );
+}
+
+#[tokio::test]
+async fn a_large_database_refuses_memory_only_queries_and_answers_indexing() {
+    let f = Fixture::new().await;
+    let write = f.token(&[ApiTokenScope::DocsWrite]).await;
+    let s = f.seed(&write).await;
+    seed_rows(&f.database, &f.workspace.to_string(), f.user, &s.db, 5_000).await;
+    let path = format!("docs/{}/database/query", s.db);
+
+    let sorted = json!({"sorts": [{"property_id": "Points", "direction": "desc"}], "limit": 1});
+    let (status, page) = f.api(&write, "POST", &path, Some(sorted)).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(
+        page["total"],
+        json!(5_005),
+        "a query the SQL engine runs still answers"
+    );
+
+    let by_name = json!({"sorts": [{"property_id": "Name"}]});
+    let (status, problem) = f.api(&write, "POST", &path, Some(by_name.clone())).await;
+    assert_eq!(
+        (status, problem["code"].as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("database_query_unsupported")
+        ),
+        "{problem}"
+    );
+    let reason =
+        "Sort by \"Name\" (titles have no sort key) is not supported in a database this large.";
+    assert_eq!(problem["detail"], reason);
+    let mut arguments = by_name;
+    arguments["database_id"] = json!(s.db);
+    let refused = f.tool(&write, "query_database", arguments).await;
+    assert_eq!(
+        tool_error(&refused),
+        format!("{reason} Send the query without that term.")
+    );
+
+    sqlx::query(
+        "UPDATE page_property_values SET keys_version = NULL \
+         WHERE page_id IN (SELECT id FROM pages WHERE parent_id = $1)",
+    )
+    .bind(&s.db)
+    .execute(f.database.pool())
+    .await
+    .unwrap();
+    let (status, problem) = f.api(&write, "POST", &path, Some(json!({}))).await;
+    assert_eq!(
+        (status, problem["code"].as_str()),
+        (StatusCode::SERVICE_UNAVAILABLE, Some("database_indexing")),
+        "{problem}"
+    );
+    let refused = f
+        .tool(&write, "query_database", json!({"database_id": s.db}))
+        .await;
+    assert_eq!(
+        tool_error(&refused),
+        "This database is being indexed. Try again in a minute."
     );
 }

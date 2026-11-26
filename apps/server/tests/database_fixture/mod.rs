@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
 use orbit_platform::{
-    AuthenticatedUser, Database, Id, PasswordService, TestDatabase, TimestampMillis,
+    AuthenticatedUser, Database, Id, PasswordService, SqlBuilder, TestDatabase, TimestampMillis,
 };
 use orbit_server::auth_routes::CookieMode;
 use orbit_server::database_routes::{DatabaseState, database_router};
@@ -290,33 +290,46 @@ impl Fixture {
 
     /// Inserts `count` live rows straight into `db`, bypassing the API.
     pub async fn seed_rows(&self, db: &str, count: i64) {
-        let teamspace: String = self
-            .database
-            .scalar(&format!("SELECT teamspace_id FROM pages WHERE id = '{db}'"))
-            .await
-            .unwrap();
-        let now = TimestampMillis::now().as_millis();
-        let mut tx = self.database.pool().begin().await.unwrap();
-        for position in 0..count {
-            sqlx::query(
-                "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, position, creator_id, updated_by, created_at, updated_at) \
-                 VALUES ($1, $2, $3, $4, 'Row', $5, $6, $7, $8, $9)",
-            )
-            .bind(Id::new_v7().to_string())
-            .bind(&self.workspace_id)
-            .bind(db)
-            .bind(&teamspace)
-            .bind(position)
-            .bind(self.owner_id.to_string())
-            .bind(self.owner_id.to_string())
-            .bind(now)
-            .bind(now)
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-        }
-        tx.commit().await.unwrap();
+        seed_rows(&self.database, &self.workspace_id, self.owner_id, db, count).await;
     }
+}
+
+/// Adds `count` live rows titled "Row" to the database `db` of `workspace_id`, without values,
+/// 500 to an `INSERT`.
+pub async fn seed_rows(
+    database: &Database,
+    workspace_id: &str,
+    owner_id: Id,
+    db: &str,
+    count: i64,
+) {
+    let teamspace: String = database
+        .scalar(&format!("SELECT teamspace_id FROM pages WHERE id = '{db}'"))
+        .await
+        .unwrap();
+    let now = TimestampMillis::now().as_millis();
+    let owner = owner_id.to_string();
+    let mut tx = database.pool().begin().await.unwrap();
+    for start in (0..count).step_by(500) {
+        let mut insert = SqlBuilder::new(
+            "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, position, \
+             creator_id, updated_by, created_at, updated_at) ",
+        );
+        for position in start..count.min(start + 500) {
+            insert.push(if position == start { "VALUES (" } else { ", (" });
+            insert.push_bind(Id::new_v7().to_string()).push(", ");
+            insert.push_bind(workspace_id.to_owned()).push(", ");
+            insert.push_bind(db.to_owned()).push(", ");
+            insert.push_bind(teamspace.clone()).push(", 'Row', ");
+            insert.push_bind(position).push(", ");
+            insert.push_bind(owner.clone()).push(", ");
+            insert.push_bind(owner.clone()).push(", ");
+            insert.push_bind(now).push(", ");
+            insert.push_bind(now).push(")");
+        }
+        insert.build().execute(&mut *tx).await.unwrap();
+    }
+    tx.commit().await.unwrap();
 }
 
 /// Panics unless every value row of `workspace_id` stores the keys and items of its value, with

@@ -4,6 +4,7 @@ use crate::database_fixture;
 
 use axum::http::StatusCode;
 use database_fixture::{Fixture, id_of, names, option_id, problem};
+use orbit_server::repositories::databases::MEMORY_ENGINE_ROWS;
 use serde_json::{Value, json};
 
 /// A database with a number property "Score" and one row per score, in that manual order.
@@ -1208,5 +1209,89 @@ async fn the_sql_and_memory_engines_return_the_same_counts_footers_and_bounds() 
     assert_eq!(
         timeline["bounds"],
         json!({"start": "2026-10-25", "end": "2026-11-01"})
+    );
+}
+
+/// Two scored rows and enough seeded rows without values for more live rows than the memory
+/// engine loads.
+async fn large(fixture: &Fixture) -> Scored {
+    let s = scored(fixture, &[1, 2]).await;
+    let seeded = i64::try_from(MEMORY_ENGINE_ROWS).unwrap() - 1;
+    fixture.seed_rows(&s.db, seeded).await;
+    s
+}
+
+#[tokio::test]
+async fn a_large_database_refuses_a_query_only_the_memory_engine_runs() {
+    let fixture = Fixture::new().await;
+    let s = large(&fixture).await;
+    let today = fixture
+        .property_id(
+            &s.db,
+            "Today",
+            "formula",
+            Some(json!({"expression": "format(today())"})),
+        )
+        .await;
+
+    let sql = page(
+        &fixture,
+        &s.db,
+        json!({"config": {"sorts": sort(&s.score, "desc")}, "limit": 2}),
+    )
+    .await;
+    assert_eq!(names(&sql["rows"]), ["R2", "R1"]);
+    assert_eq!(sql["total"], json!(5_001));
+    for (body, detail) in [
+        (
+            json!({"search": "R1"}),
+            "Search is not supported in a database this large.",
+        ),
+        (
+            json!({"config": {"sorts": sort(&today, "asc")}}),
+            "Sort by \"Today\" (calls now(), today() or a date function) is not supported in a \
+             database this large.",
+        ),
+    ] {
+        let refused = query(&fixture, &s.db, body.clone()).await;
+        assert_eq!(
+            problem(&refused),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Some("database_query_unsupported")
+            ),
+            "{body}"
+        );
+        assert_eq!(refused.1["detail"], detail, "{body}");
+    }
+}
+
+#[tokio::test]
+async fn a_large_database_waiting_for_keys_or_stored_values_answers_indexing() {
+    let fixture = Fixture::new().await;
+    let s = large(&fixture).await;
+    let double = fixture
+        .property_id(
+            &s.db,
+            "Double",
+            "formula",
+            Some(json!({"expression": "prop(\"Score\") * 2"})),
+        )
+        .await;
+    let indexing = (StatusCode::SERVICE_UNAVAILABLE, Some("database_indexing"));
+
+    let unstored = query(
+        &fixture,
+        &s.db,
+        json!({"config": {"sorts": sort(&double, "asc")}}),
+    )
+    .await;
+    assert_eq!(problem(&unstored), indexing, "{}", unstored.1);
+    set_keys_ready(&fixture, &s.db, false).await;
+    let refused = query(&fixture, &s.db, json!({})).await;
+    assert_eq!(problem(&refused), indexing, "{}", refused.1);
+    assert_eq!(
+        refused.1["detail"],
+        "This database is being indexed. Try again in a minute."
     );
 }

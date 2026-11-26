@@ -16,22 +16,32 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use sqlx::{Any, Transaction};
 use utoipa::ToSchema;
 
 use super::agent::Names;
 use super::calculate::{CalculationResult, calculation_result};
 use super::cells::keys_ready;
+use super::computed_deps::{Storage, storage};
 use super::computed_store;
-use super::planner::{Facts, Plan, PlanInput, facts_needed, plan, stand_ins};
+use super::planner::{
+    Blocker, Facts, Plan, PlanInput, UNSTORED_FORMULA, UNSTORED_ROLLUP, facts_needed, plan,
+    stand_ins,
+};
 use super::query::{QueryContext, Search, filter_rows, sort_page};
 use super::rows::rows_among;
 use super::sql_query::{self, GroupCounts, SqlKey, SqlSummary, sql_page, sql_summary};
 use super::window::{DaySpan, Placement, Window, bounds, window_rows};
 use super::{
     Calculation, ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, DatePoint,
-    FilterGroup, MAX_SORTS, Property, PropertyKind, PropertyType, RelatedPage, ViewConfig,
-    ViewSort, ViewType, Views, board, computed, gallery, links, open, views_in_tx,
+    FilterGroup, FilterNode, GroupOp, MAX_SORTS, Property, PropertyKind, PropertyType, RelatedPage,
+    ViewConfig, ViewSort, ViewType, Views, board, computed, gallery, links, live_row_count, open,
+    views_in_tx,
 };
+
+/// Live rows above which a query that only the memory engine can run is refused: the memory
+/// engine loads every row of the database.
+pub const MEMORY_ENGINE_ROWS: u64 = 5_000;
 
 const MAX_VIEW_QUERY_ROWS: usize = 200;
 const DEFAULT_VIEW_QUERY_ROWS: usize = 100;
@@ -230,6 +240,82 @@ pub(super) fn query_context(
     }
 }
 
+/// The filter and sorts of an agent query (`query_database`). With a view, `filter` must match
+/// too and `sorts` replace the view's; it runs as a table.
+pub(super) struct AgentTerms {
+    pub filter: FilterGroup,
+    pub sorts: Option<Vec<ViewSort>>,
+}
+
+impl AgentTerms {
+    fn config(self, view: Option<&ViewConfig>) -> ViewConfig {
+        let Some(view) = view else {
+            return ViewConfig {
+                filter: self.filter,
+                sorts: self.sorts.unwrap_or_default(),
+                ..ViewConfig::default()
+            };
+        };
+        let filter = if self.filter.children.is_empty() {
+            view.filter.clone()
+        } else {
+            FilterGroup {
+                op: GroupOp::And,
+                children: vec![
+                    FilterNode::Group(view.filter.clone()),
+                    FilterNode::Group(self.filter),
+                ],
+            }
+        };
+        ViewConfig {
+            filter,
+            sorts: self.sorts.unwrap_or_else(|| view.sorts.clone()),
+            ..ViewConfig::default()
+        }
+    }
+}
+
+/// Why the memory engine refuses `blocker` on a database of more than [`MEMORY_ENGINE_ROWS`]:
+/// [`DatabaseError::Indexing`] when the background jobs will lift it (keys, or the values of a
+/// formula or rollup that is stored), else [`DatabaseError::QueryUnsupported`].
+async fn too_large(
+    tx: &mut Transaction<'_, Any>,
+    blocker: &Blocker,
+    properties: &[Property],
+) -> Result<DatabaseError, DatabaseError> {
+    let Some((what, id, reason)) = blocker.term() else {
+        return Ok(match blocker {
+            Blocker::KeysNotReady => DatabaseError::Indexing,
+            _ => unsupported("Search".to_owned()),
+        });
+    };
+    let Some(property) = properties.iter().find(|property| property.id == id) else {
+        return Err(DatabaseError::Corrupt);
+    };
+    let reason = if reason == UNSTORED_FORMULA || reason == UNSTORED_ROLLUP {
+        let targets = computed_store::targets(tx, properties).await?;
+        match storage(property, properties, &targets) {
+            Storage::Stored(_) => return Ok(DatabaseError::Indexing),
+            Storage::NotStored(why) => why,
+        }
+    } else {
+        reason
+    };
+    let (first, rest) = what.split_at(1);
+    Ok(unsupported(format!(
+        "{}{rest} \"{}\" ({reason})",
+        first.to_uppercase(),
+        property.name
+    )))
+}
+
+/// `term`: "Search", or `Sort by "Due" (calls now(), today() or a date function)`.
+fn unsupported(term: String) -> DatabaseError {
+    DatabaseError::QueryUnsupported {
+        reason: format!("{term} is not supported in a database this large."),
+    }
+}
+
 impl DatabaseRepository {
     /// One page of the rows of a view, from the SQL engine when the planner can compile every
     /// term of the request, else filtered and sorted in memory.
@@ -239,7 +325,13 @@ impl DatabaseRepository {
         database_id: Id,
         input: DatabaseQuery,
     ) -> Result<DatabaseRowPage, DatabaseError> {
-        Ok(self.query_view_on(scope, database_id, input).await?.0)
+        let names = self
+            .names(scope.workspace_id, database_id, scope.actor_id)
+            .await?;
+        Ok(self
+            .query_view_on(scope, database_id, &names, input, None)
+            .await?
+            .0)
     }
 
     /// [`Self::query_view`] and the engine that answered it, `sql` or `memory` (for tests and
@@ -250,14 +342,21 @@ impl DatabaseRepository {
         database_id: Id,
         input: DatabaseQuery,
     ) -> Result<(DatabaseRowPage, &'static str), DatabaseError> {
-        self.query_view_on(scope, database_id, input).await
+        let names = self
+            .names(scope.workspace_id, database_id, scope.actor_id)
+            .await?;
+        self.query_view_on(scope, database_id, &names, input, None)
+            .await
     }
 
-    async fn query_view_on(
+    /// The view query; `agent` replaces `input.config` and runs it as a table.
+    pub(super) async fn query_view_on(
         &self,
         scope: &ComputeScope,
         database_id: Id,
+        names: &Names,
         input: DatabaseQuery,
+        agent: Option<AgentTerms>,
     ) -> Result<(DatabaseRowPage, &'static str), DatabaseError> {
         let limit = input.limit.unwrap_or(DEFAULT_VIEW_QUERY_ROWS);
         if !(1..=MAX_VIEW_QUERY_ROWS).contains(&limit) {
@@ -272,9 +371,6 @@ impl DatabaseRepository {
         if days.is_some() && input.undated {
             return Err(DatabaseError::invalid("range"));
         }
-        let names = self
-            .names(scope.workspace_id, database_id, scope.actor_id)
-            .await?;
         let mut tx = self.database.transaction().await?;
         open(&mut tx, scope.workspace_id, database_id, scope.actor_id).await?;
         let set = match input.link {
@@ -294,14 +390,17 @@ impl DatabaseRepository {
                     .ok_or(DatabaseError::ViewNotFound)
             })
             .transpose()?;
-        let view_type = view.map_or(ViewType::Table, |view| view.view_type);
-        let config = match (input.config, view) {
-            (Some(mut config), _) => {
-                unsaved_config(&mut config, view_type, &names)?;
-                config
+        let (view_type, config) = match (agent, input.config, view) {
+            (Some(agent), _, view) => {
+                (ViewType::Table, agent.config(view.map(|view| &view.config)))
             }
-            (None, Some(view)) => view.config.clone(),
-            (None, None) => ViewConfig::default(),
+            (None, Some(mut config), view) => {
+                let view_type = view.map_or(ViewType::Table, |view| view.view_type);
+                unsaved_config(&mut config, view_type, names)?;
+                (view_type, config)
+            }
+            (None, None, Some(view)) => (view.view_type, view.config.clone()),
+            (None, None, None) => (ViewType::Table, ViewConfig::default()),
         };
         let search = Search::new(term, view_type, &config, &names.properties);
         let placement = Placement::of(view_type, &config, &names.properties);
@@ -350,7 +449,7 @@ impl DatabaseRepository {
             .transpose()?;
         let timeline =
             placement.filter(|placement| matches!(placement, Placement::Timeline { .. }));
-        let ctx = query_context(&names, scope.actor_id, time_zone.clone(), &BTreeMap::new());
+        let ctx = query_context(names, scope.actor_id, time_zone.clone(), &BTreeMap::new());
         let keys_ready =
             search.is_none() && keys_ready(&mut tx, self.database.backend(), database_id).await?;
         let stored = if keys_ready {
@@ -473,13 +572,19 @@ impl DatabaseRepository {
             }
             Plan::Memory(blocker) => blocker,
         };
+        if live_row_count(&mut tx, scope.workspace_id, database_id).await? > MEMORY_ENGINE_ROWS {
+            let error = too_large(&mut tx, &blocker, &names.properties).await?;
+            tx.rollback().await?;
+            tracing::debug!(%database_id, %blocker, "view query refused on a large database");
+            return Err(error);
+        }
         tx.rollback().await?;
         tracing::debug!(%database_id, %blocker, "view query runs on the memory engine");
         let (_, all) = self
             .get_with_all_rows(scope, database_id, input.link)
             .await?;
         let after = decode_cursor(input.cursor.as_deref(), &hash)?;
-        let ctx = query_context(&names, scope.actor_id, time_zone, &all.related_pages);
+        let ctx = query_context(names, scope.actor_id, time_zone, &all.related_pages);
         let mut rows = filter_rows(all.rows, &names.properties, &config.filter, &ctx);
         if let Some(search) = &search {
             rows.retain(|row| search.matches(row, &ctx));

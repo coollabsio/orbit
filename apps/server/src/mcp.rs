@@ -1462,6 +1462,12 @@ fn database_detail(error: DatabaseError) -> String {
             "The title property cannot be deleted or change its type".to_owned()
         }
         DatabaseError::FormulaInvalid(problem) => format!("Invalid formula: {}", problem.message),
+        DatabaseError::QueryUnsupported { reason } => {
+            format!("{reason} Send the query without that term.")
+        }
+        DatabaseError::Indexing => {
+            "This database is being indexed. Try again in a minute.".to_owned()
+        }
         _ => "Database is not available".to_owned(),
     }
 }

@@ -112,7 +112,7 @@ pub use view_config::{
     Calculation, FilterGroup, FilterNode, FilterOperator, FilterRule, SortDirection, ViewColumn,
     ViewConfig, ViewSort, ViewType,
 };
-pub use view_query::{BoardPick, DatabaseQuery, DatabaseRowPage, DayRange};
+pub use view_query::{BoardPick, DatabaseQuery, DatabaseRowPage, DayRange, MEMORY_ENGINE_ROWS};
 use views::{insert_view, raw_views, views_in_tx, write_view_config};
 
 pub const MAX_ROWS: i64 = 5_000;
@@ -369,6 +369,14 @@ pub enum DatabaseError {
     Invalid { field: String },
     #[error("database is locked")]
     Locked,
+    /// A query that only the memory engine runs, on a database with more rows than it loads.
+    /// `reason` is a sentence for the user.
+    #[error("database query is unsupported: {reason}")]
+    QueryUnsupported { reason: String },
+    /// A query of a large database that waits for its keys or stored values (the background
+    /// jobs fill them, so a retry succeeds).
+    #[error("database is being indexed")]
+    Indexing,
     #[error("database holds the most rows allowed")]
     RowLimit,
     #[error("database holds the most properties allowed")]

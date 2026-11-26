@@ -1049,6 +1049,23 @@ fn database_problem(
         DatabaseError::FormulaInvalid(problem) => {
             return ApiError::formula_invalid(problem, instance, request_id);
         }
+        DatabaseError::QueryUnsupported { reason } => {
+            return ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "database_query_unsupported",
+                "Database query unsupported",
+                "",
+                instance,
+                request_id,
+            )
+            .with_detail(reason);
+        }
+        DatabaseError::Indexing => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "database_indexing",
+            "Database indexing",
+            "This database is being indexed. Try again in a minute.",
+        ),
         DatabaseError::NotFound => (
             StatusCode::NOT_FOUND,
             "page_not_found",
