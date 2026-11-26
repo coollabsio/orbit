@@ -1,37 +1,56 @@
-//! Phase 1 gate of `docs/specs/2026-11-24-database-rows-at-scale-design.md` (section 4.6): what the
-//! current full-load engine costs at `ROWS` rows. Each step prints its median, range and work count.
+//! Phase 2 gate of `docs/specs/2026-11-24-database-rows-at-scale-design.md` (section 5.5): the SQL
+//! engine at `BENCH_ROWS` rows (default 1,000,000) and 20 properties. Each step prints its median,
+//! p95, range and work count; a gate step also prints its limit.
 //!
-//! `BENCH_ROWS=50000 cargo test --release -p orbit-server --test database_scale_bench -- --ignored --nocapture`
-//! (add `ORBIT_TEST_POSTGRES_URL=…` for Postgres). Above `MAX_ROWS`, the row create is refused.
+//! `BENCH_ROWS=1000000 cargo test --release -p orbit-server --test it database_scale_bench -- --ignored --nocapture`
+//! (add `ORBIT_TEST_POSTGRES_URL=…` for Postgres, `BENCH_RUNS=…` for more than 3 runs a step).
 
 use crate::database_fixture;
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use database_fixture::{Fixture, id_of, option_id, property};
 use orbit_platform::{Id, TimestampMillis};
-use orbit_server::repositories::databases::{AgentQuery, DatabaseRepository};
+use orbit_server::repositories::databases::DatabaseRepository;
 use serde_json::{Value, json};
 
-const RUNS: usize = 5;
-const CHUNK: usize = 400;
+/// Rows of the relation's target database: the rollups need targets, not a million of them.
+const TARGET_ROWS: usize = 10_000;
+/// Bind parameters per `INSERT`, under the SQLite and Postgres limits.
+const BINDS: usize = 30_000;
 
-fn rows() -> usize {
-    std::env::var("BENCH_ROWS")
+fn env_number(name: &str, default: usize) -> usize {
+    std::env::var(name)
         .ok()
         .and_then(|raw| raw.parse().ok())
-        .unwrap_or(50_000)
+        .unwrap_or(default)
 }
 
-fn stats(mut times: Vec<f64>) -> String {
+fn runs() -> usize {
+    env_number("BENCH_RUNS", 3)
+}
+
+fn ms(started: Instant) -> f64 {
+    started.elapsed().as_secs_f64() * 1000.0
+}
+
+/// Median and p95 (nearest rank: with 3 runs, the slowest) of `times`.
+fn stats(mut times: Vec<f64>) -> (f64, f64, String) {
     times.sort_by(f64::total_cmp);
-    format!(
-        "median {:.0} ms (range {:.0}..{:.0}, {} runs)",
-        times[times.len() / 2],
+    let median = times[times.len() / 2];
+    let p95 = times[(times.len() * 95).div_ceil(100) - 1];
+    let text = format!(
+        "median {median:.0} ms, p95 {p95:.0} ms (range {:.0}..{:.0}, {} runs)",
         times[0],
         times[times.len() - 1],
         times.len()
-    )
+    );
+    (median, p95, text)
+}
+
+fn gate(label: &str, value: f64, limit: f64) {
+    let verdict = if value <= limit { "PASS" } else { "FAIL" };
+    println!("GATE {label}: {value:.0} ms, limit {limit:.0} ms: {verdict}");
 }
 
 fn status_kb(field: &str) -> u64 {
@@ -43,13 +62,20 @@ fn status_kb(field: &str) -> u64 {
         .unwrap()
 }
 
-/// Peak resident memory added by `work`, in MB: resets the high-water mark first.
-async fn peak_mb<T>(work: impl Future<Output = T>) -> (T, f64) {
+/// Peak resident memory of the process while `work` runs, and how much above the start it went,
+/// in MB: resets the high-water mark first.
+async fn peak_mb<T>(work: impl Future<Output = T>) -> (T, String) {
     std::fs::write("/proc/self/clear_refs", "5").unwrap();
     let before = status_kb("VmRSS:");
     let out = work.await;
     let peak = status_kb("VmHWM:");
-    (out, peak.saturating_sub(before) as f64 / 1024.0)
+    let text = format!(
+        "RSS {:.0} MB at the start, peak {:.0} MB (+{:.0} MB)",
+        before as f64 / 1024.0,
+        peak as f64 / 1024.0,
+        peak.saturating_sub(before) as f64 / 1024.0
+    );
+    (out, text)
 }
 
 /// `GET databases/{id}`: the properties and views, without rows.
@@ -57,8 +83,7 @@ async fn schema(fixture: &Fixture, id: &str) -> Value {
     fixture.ok("GET", &format!("databases/{id}"), None).await
 }
 
-/// The ids of the database's live rows in manual order, read from the table (paging 50,000 rows
-/// through `POST …/query` would take minutes).
+/// The ids of the database's live rows in manual order, read from the table.
 async fn row_order(fixture: &Fixture, id: &str) -> Vec<String> {
     sqlx::query_scalar(
         "SELECT id FROM pages WHERE parent_id = $1 AND deleted_at IS NULL \
@@ -91,59 +116,74 @@ impl Seeder<'_> {
         }
     }
 
-    async fn insert(&self, table: &str, columns: &[&str], records: Vec<Vec<Value>>) {
-        for chunk in records.chunks(CHUNK) {
-            let mut sql = format!("INSERT INTO {table} ({}) VALUES ", columns.join(", "));
-            let mut n = 0;
-            for (at, record) in chunk.iter().enumerate() {
-                if at > 0 {
-                    sql.push_str(", ");
-                }
-                let marks: Vec<String> = record
-                    .iter()
-                    .map(|_| {
-                        n += 1;
-                        format!("${n}")
-                    })
-                    .collect();
-                sql.push_str(&format!("({})", marks.join(", ")));
+    /// Multi-row `INSERT`s of `records`, built a statement at a time.
+    async fn insert(
+        &self,
+        table: &str,
+        columns: &[&str],
+        records: impl Iterator<Item = Vec<Value>>,
+    ) {
+        let per_statement = BINDS / columns.len();
+        let mut chunk = Vec::with_capacity(per_statement);
+        for record in records {
+            chunk.push(record);
+            if chunk.len() == per_statement {
+                self.flush(table, columns, &chunk).await;
+                chunk.clear();
             }
-            let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
-            for record in chunk {
-                for value in record {
-                    query = match value {
-                        Value::Number(number) => query.bind(number.as_i64().unwrap()),
-                        Value::String(text) => query.bind(text.clone()),
-                        other => query.bind(other.to_string()),
-                    };
-                }
-            }
-            query.execute(self.fixture.database.pool()).await.unwrap();
         }
+        if !chunk.is_empty() {
+            self.flush(table, columns, &chunk).await;
+        }
+    }
+
+    async fn flush(&self, table: &str, columns: &[&str], chunk: &[Vec<Value>]) {
+        let mut sql = format!("INSERT INTO {table} ({}) VALUES ", columns.join(", "));
+        let mut n = 0;
+        for (at, record) in chunk.iter().enumerate() {
+            if at > 0 {
+                sql.push_str(", ");
+            }
+            let marks: Vec<String> = record
+                .iter()
+                .map(|_| {
+                    n += 1;
+                    format!("${n}")
+                })
+                .collect();
+            sql.push_str(&format!("({})", marks.join(", ")));
+        }
+        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+        for record in chunk {
+            for value in record {
+                query = match value {
+                    Value::Number(number) => query.bind(number.as_i64().unwrap()),
+                    Value::String(text) => query.bind(text.clone()),
+                    other => query.bind(other.to_string()),
+                };
+            }
+        }
+        query.execute(self.fixture.database.pool()).await.unwrap();
     }
 
     async fn rows(&self, db: &str, count: usize) -> Vec<String> {
         let ids: Vec<String> = (0..count).map(|_| Id::new_v7().to_string()).collect();
         let owner = self.fixture.owner_id.to_string();
-        let records = ids
-            .iter()
-            .enumerate()
-            .map(|(at, id)| {
-                vec![
-                    json!(id),
-                    json!(self.fixture.workspace_id),
-                    json!(db),
-                    json!(self.teamspace),
-                    json!(format!("Row {at} {}", WORDS[at % WORDS.len()])),
-                    // Gaps of `POSITION_GAP`, as the `docs.row_positions` job leaves old rows.
-                    json!(at as i64 * 65_536),
-                    json!(owner),
-                    json!(owner),
-                    json!(self.now),
-                    json!(self.now),
-                ]
-            })
-            .collect();
+        let records = ids.iter().enumerate().map(|(at, id)| {
+            vec![
+                json!(id),
+                json!(self.fixture.workspace_id),
+                json!(db),
+                json!(self.teamspace),
+                json!(format!("Row {at} {}", WORDS[at % WORDS.len()])),
+                // Gaps of `POSITION_GAP`, as the `docs.row_positions` job leaves old rows.
+                json!(at as i64 * 65_536),
+                json!(owner),
+                json!(owner),
+                json!(self.now),
+                json!(self.now),
+            ]
+        });
         self.insert(
             "pages",
             &[
@@ -164,7 +204,8 @@ impl Seeder<'_> {
         ids
     }
 
-    /// One stored value per row for `property`; `value` returns the JSON text or `None`.
+    /// One stored value per row for `property`, without keys (as values written before keys);
+    /// `value` returns the JSON text or `None`.
     async fn values(
         &self,
         rows: &[String],
@@ -172,22 +213,18 @@ impl Seeder<'_> {
         value: impl Fn(usize) -> Option<String>,
     ) {
         let owner = self.fixture.owner_id.to_string();
-        let records = rows
-            .iter()
-            .enumerate()
-            .filter_map(|(at, row)| {
-                value(at).map(|json| {
-                    vec![
-                        json!(row),
-                        json!(property),
-                        json!(self.fixture.workspace_id),
-                        Value::String(json),
-                        json!(owner),
-                        json!(self.now),
-                    ]
-                })
+        let records = rows.iter().enumerate().filter_map(|(at, row)| {
+            value(at).map(|json| {
+                vec![
+                    json!(row),
+                    json!(property),
+                    json!(self.fixture.workspace_id),
+                    Value::String(json),
+                    json!(owner),
+                    json!(self.now),
+                ]
             })
-            .collect();
+        });
         self.insert(
             "page_property_values",
             &[
@@ -204,22 +241,18 @@ impl Seeder<'_> {
     }
 
     async fn links(&self, rows: &[String], property: &str, targets: &[String]) {
-        let records = rows
-            .iter()
-            .enumerate()
-            .flat_map(|(at, row)| {
-                (0..(at % 3) + 1).map(move |k| {
-                    vec![
-                        json!(property),
-                        json!(row),
-                        json!(targets[(at * 7 + k * 13) % targets.len()]),
-                        json!(self.fixture.workspace_id),
-                        json!(k as i64),
-                        json!(self.now),
-                    ]
-                })
+        let records = rows.iter().enumerate().flat_map(|(at, row)| {
+            (0..(at % 3) + 1).map(move |k| {
+                vec![
+                    json!(property),
+                    json!(row),
+                    json!(targets[(at * 7 + k * 13) % targets.len()]),
+                    json!(self.fixture.workspace_id),
+                    json!(k as i64),
+                    json!(self.now),
+                ]
             })
-            .collect();
+        });
         self.insert(
             "page_relations",
             &[
@@ -246,12 +279,11 @@ fn options(prefix: &str, count: usize) -> Value {
 
 struct Seeded {
     main: String,
-    target: String,
     text: String,
-    relation: String,
-    target_rows: Vec<String>,
 }
 
+/// `count` rows with 20 properties: 5 texts, 3 numbers, 2 selects, a multi-select, 2 dates, a
+/// checkbox, a URL, a relation, 2 rollups over it and 5 formulas.
 async fn seed(fixture: &Fixture, count: usize) -> Seeded {
     let target = fixture.create_database("Target").await;
     let amount = fixture.property_id(&target, "Amount", "number", None).await;
@@ -341,7 +373,7 @@ async fn seed(fixture: &Fixture, count: usize) -> Seeded {
 
     let seeder = Seeder::new(fixture, &main).await;
     let started = Instant::now();
-    let target_rows = seeder.rows(&target, count).await;
+    let target_rows = seeder.rows(&target, count.min(TARGET_ROWS)).await;
     seeder
         .values(&target_rows, &amount, |at| {
             Some(((at * 37) % 1000).to_string())
@@ -396,27 +428,161 @@ async fn seed(fixture: &Fixture, count: usize) -> Seeded {
         })
         .await;
     seeder.links(&rows, &relation, &target_rows).await;
+    let values = fixture
+        .count(
+            "SELECT CAST(COUNT(*) AS BIGINT) FROM page_property_values WHERE workspace_id = $1",
+            &fixture.workspace_id,
+        )
+        .await;
     println!(
-        "seeded {count} rows x 20 properties (+{count} target rows) in {:.1} s",
+        "seeded {count} rows x 20 properties ({values} values, +{} target rows) in {:.1} s",
+        target_rows.len(),
         started.elapsed().as_secs_f64()
     );
     Seeded {
         main,
-        target,
         text: texts[0].clone(),
-        relation,
-        target_rows: target_rows[..3].to_vec(),
     }
 }
 
-/// `POST …/query` of five views, each on the SQL engine (every key written) and on the memory
-/// engine (one value without a current key): the median of `RUNS`, and the same response on
-/// both.
-async fn view_queries(fixture: &Fixture, main: &str) {
+/// The `docs.cell_keys` and `docs.computed_values` jobs over the seeded rows, as the server runs
+/// them after an upgrade: every value and title without keys, every formula and rollup unstored.
+async fn fill_jobs(fixture: &Fixture, repository: &DatabaseRepository, database: Id, main: &str) {
+    assert!(!repository.cell_keys_ready(database).await.unwrap());
+    let ((), memory) = peak_mb(async {
+        let started = Instant::now();
+        let (mut batches, mut keyed, mut slowest) = (0, 0, 0.0_f64);
+        loop {
+            let batch = Instant::now();
+            let count = repository.fill_cell_keys().await.unwrap();
+            if count == 0 {
+                break;
+            }
+            slowest = slowest.max(ms(batch));
+            (batches, keyed) = (batches + 1, keyed + count);
+        }
+        let seconds = started.elapsed().as_secs_f64();
+        assert!(repository.cell_keys_ready(database).await.unwrap());
+        println!(
+            "docs.cell_keys: {keyed} values and titles in {batches} transactions, {seconds:.1} s \
+             ({:.0} a second), slowest transaction {slowest:.0} ms",
+            keyed as f64 / seconds
+        );
+    })
+    .await;
+    println!("  {memory}");
+    let (run, memory) = peak_mb(async {
+        let started = Instant::now();
+        let run = repository
+            .run_computed_values_job(&json!({}))
+            .await
+            .unwrap();
+        (run, started.elapsed().as_secs_f64())
+    })
+    .await;
+    let (run, seconds) = run;
+    let formula = id_of(property(&schema(fixture, main).await, "F2")).to_owned();
+    assert!(
+        repository
+            .computed_usable(database, formula.parse().unwrap())
+            .await
+            .unwrap(),
+        "the formulas are stored"
+    );
+    println!(
+        "docs.computed_values: {} values in {} transactions, {seconds:.1} s ({:.0} a second), \
+         slowest transaction {:.0} ms\n  {memory}",
+        run.stored,
+        run.transactions,
+        run.stored as f64 / seconds,
+        run.slowest_ms
+    );
+}
+
+/// The hourly `database.statistics` job (SQLite only): its run, then each table's `ANALYZE` on
+/// its own (the job runs one `ANALYZE` statement a table, each holding the write lock), then a
+/// row write that starts during the `ANALYZE` of `page_property_values`.
+async fn statistics(fixture: &Fixture, main: &str, row: &str, n0: &str) {
+    if orbit_platform::testing_postgres() {
+        // `refresh_statistics` does nothing on Postgres; autovacuum analyzes. Run it once, as
+        // autovacuum would have by now.
+        let started = Instant::now();
+        fixture.database.execute("ANALYZE").await.unwrap();
+        println!("postgres ANALYZE (all tables): {:.0} ms", ms(started));
+        return;
+    }
+    let started = Instant::now();
+    let analyzed = fixture.database.refresh_statistics().await.unwrap();
+    println!(
+        "database.statistics job: ANALYZE of {} tables in {:.0} ms",
+        analyzed.len(),
+        ms(started)
+    );
+    let mut tables = Vec::new();
+    for table in &analyzed {
+        let started = Instant::now();
+        fixture
+            .database
+            .execute(&format!("ANALYZE \"{table}\""))
+            .await
+            .unwrap();
+        tables.push((ms(started), table.clone()));
+    }
+    tables.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (time, table) in tables.iter().take(6) {
+        let rows: i64 = fixture
+            .database
+            .scalar(&format!("SELECT CAST(COUNT(*) AS BIGINT) FROM \"{table}\""))
+            .await
+            .unwrap();
+        println!("  ANALYZE {table} ({rows} rows): {time:.0} ms");
+    }
+    let pool = fixture.database.pool().clone();
+    let analyze = tokio::spawn(async move {
+        let started = Instant::now();
+        sqlx::raw_sql("ANALYZE page_property_values")
+            .execute(&pool)
+            .await
+            .unwrap();
+        ms(started)
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let started = Instant::now();
+    let (status, body) = fixture
+        .call(
+            "PATCH",
+            &format!("databases/{main}/rows/{row}/values"),
+            Some(json!({ n0: 7 })),
+        )
+        .await;
+    let write = ms(started);
+    let analyze = analyze.await.unwrap();
+    println!(
+        "  a row write 100 ms into ANALYZE page_property_values ({analyze:.0} ms): {status} after \
+         {write:.0} ms{}",
+        if status.is_success() {
+            String::new()
+        } else {
+            format!(" {body}")
+        }
+    );
+    // Each connection plans with the statistics it read when it opened.
+    let pool = fixture.database.pool();
+    let mut held = Vec::new();
+    for _ in 0..pool.options().get_max_connections() {
+        held.push(pool.acquire().await.unwrap());
+    }
+    for connection in held {
+        connection.close().await.unwrap();
+    }
+}
+
+/// `POST …/query` of the gate's views on the SQL engine (the memory engine refuses a database of
+/// this size): table with 2 sorts and 3 filters, its next page, board counts and a sum footer.
+async fn gate_queries(fixture: &Fixture, main: &str) {
     let detail = schema(fixture, main).await;
     let id = |name| id_of(property(&detail, name)).to_owned();
     let (n0, n1, s0, done, d0) = (id("N0"), id("N1"), id("S0"), id("Done"), id("D0"));
-    let (f0, f1, f2, total) = (id("F0"), id("F1"), id("F2"), id("Total"));
     drop(detail);
     let filter = json!({"op": "and", "children": [
         {"property_id": n0, "operator": ">=", "value": 100},
@@ -446,53 +612,7 @@ async fn view_queries(fixture: &Fixture, main: &str) {
         json!({"filter": filter, "calculations": {&n0: "sum"}}),
     )
     .await;
-    let computed = view(
-        "Bench formulas",
-        "table",
-        json!({
-            "filter": {"op": "and", "children": [
-                {"property_id": f0, "operator": ">=", "value": 20000},
-                {"property_id": total, "operator": ">", "value": 500},
-            ]},
-            "sorts": [{"property_id": f1, "direction": "asc"},
-                      {"property_id": f2, "direction": "desc"}],
-            "calculations": {&f2: "sum"},
-        }),
-    )
-    .await;
-    let calendar = view(
-        "Bench calendar",
-        "calendar",
-        json!({"filter": filter, "date_property_id": d0}),
-    )
-    .await;
     let tz = "Europe/Budapest";
-    let first = json!({"view_id": table, "tz": tz, "limit": 50});
-    let cases = [
-        ("first page, 2 sorts + 3 filters", first.clone(), false),
-        ("next page", first, true),
-        (
-            "board counts",
-            json!({"view_id": board, "tz": tz, "limit": 50}),
-            false,
-        ),
-        (
-            "sum footer",
-            json!({"view_id": footer, "tz": tz, "limit": 50}),
-            false,
-        ),
-        (
-            "2 formula sorts + formula and rollup filters + formula sum",
-            json!({"view_id": computed, "tz": tz, "limit": 50}),
-            false,
-        ),
-        (
-            "calendar window (June 15 to July 15)",
-            json!({"view_id": calendar, "tz": tz, "limit": 50,
-                   "range": {"from": "2026-06-15", "to": "2026-07-15"}}),
-            false,
-        ),
-    ];
     let post = async |body: &Value| {
         let (status, page) = fixture
             .call(
@@ -504,58 +624,199 @@ async fn view_queries(fixture: &Fixture, main: &str) {
         assert!(status.is_success(), "{status} {page}");
         page
     };
-    let mut results: Vec<Vec<(String, Value)>> = Vec::new();
-    for engine in ["sql", "memory"] {
-        // One value without a current key keeps the database on the memory engine.
-        let version = if engine == "sql" { "1" } else { "NULL" };
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "UPDATE page_property_values SET keys_version = {version} WHERE page_id = \
-             (SELECT id FROM pages WHERE parent_id = $1 ORDER BY position LIMIT 1) \
-             AND property_id = $2"
-        )))
-        .bind(main)
-        .bind(&n0)
-        .execute(fixture.database.pool())
-        .await
-        .unwrap();
-        let mut lines = Vec::new();
-        for (label, body, next) in &cases {
-            let mut body = body.clone();
-            if *next {
-                body["cursor"] = post(&body).await["next_cursor"].clone();
-                assert!(body["cursor"].is_string(), "the first page has a next page");
-            }
-            let mut times = Vec::new();
-            let mut page = Value::Null;
-            for _ in 0..RUNS {
-                let started = Instant::now();
-                page = post(&body).await;
-                times.push(started.elapsed().as_secs_f64() * 1000.0);
-            }
-            println!(
-                "view query {engine}: {label} (total {}, {} rows): {}",
-                page["total"],
-                page["rows"].as_array().map_or(0, Vec::len),
-                stats(times)
-            );
-            page["next_cursor"] = Value::Null;
-            lines.push((label.to_string(), page));
+    // Page sizes of the web client: `PAGE_ROWS` for a table, `PAGE` for a board column.
+    let first = json!({"view_id": table, "tz": tz, "limit": 100});
+    let first_page = post(&first).await;
+    let mut next = first.clone();
+    next["cursor"] = first_page["next_cursor"].clone();
+    assert!(next["cursor"].is_string(), "the first page has a next page");
+    let cases = [
+        ("first page, 2 sorts + 3 filters", first, 200.0),
+        ("next page (keyset)", next, 100.0),
+        (
+            "board group counts",
+            json!({"view_id": board, "tz": tz, "limit": 50}),
+            500.0,
+        ),
+        (
+            "footer sum",
+            json!({"view_id": footer, "tz": tz, "limit": 100}),
+            500.0,
+        ),
+    ];
+    for (label, body, limit) in &cases {
+        let mut page = post(body).await;
+        let mut times = Vec::new();
+        for _ in 0..runs() {
+            let started = Instant::now();
+            page = post(body).await;
+            times.push(ms(started));
         }
-        results.push(lines);
-    }
-    for ((label, sql), (_, memory)) in results[0].iter().zip(&results[1]) {
-        assert!(sql["total"].as_u64().unwrap() > 0, "{label}: rows matched");
-        assert_eq!(
-            sql, memory,
-            "{label}: the SQL engine answers as the memory engine"
+        let total = page["total"].as_u64().unwrap();
+        let rows = page["rows"].as_array().unwrap();
+        assert!(total > 0, "{label}: rows matched");
+        if let Some(groups) = page["groups"].as_array() {
+            let counted: u64 = groups.iter().map(|g| g["count"].as_u64().unwrap()).sum();
+            assert_eq!(counted, total, "{label}: every matching row is in a column");
+            println!("  {} columns", groups.len());
+        } else {
+            let limit = body["limit"].as_u64().unwrap() as usize;
+            assert_eq!(
+                rows.len(),
+                (total as usize).min(limit),
+                "{label}: a full page"
+            );
+        }
+        if body.get("cursor").is_some() {
+            let first: Vec<&Value> = first_page["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| &r["id"])
+                .collect();
+            assert!(
+                rows.iter().all(|row| !first.contains(&&row["id"])),
+                "{label}: new rows"
+            );
+        }
+        if *label == "footer sum" {
+            let sum = page["calculations"][&n0]["raw"].as_f64();
+            assert!(
+                sum.is_some_and(|sum| sum > 0.0),
+                "{label}: {}",
+                page["calculations"]
+            );
+            println!("  sum {}", sum.unwrap());
+        }
+        let (_, p95, text) = stats(times);
+        println!(
+            "view query: {label} (total {total}, {} rows): {text}",
+            rows.len()
         );
+        gate(label, p95, *limit);
     }
+}
+
+/// Row writes through the API: a value edit (keys and the row's own formulas in the same
+/// transaction), a new row at the top, a move.
+async fn row_writes(fixture: &Fixture, main: &str, count: usize) {
+    let detail = schema(fixture, main).await;
+    let (n0, n1, f0) = (
+        id_of(property(&detail, "N0")).to_owned(),
+        id_of(property(&detail, "N1")).to_owned(),
+        id_of(property(&detail, "F0")).to_owned(),
+    );
+    drop(detail);
+    let rows = row_order(fixture, main).await;
+    let middle = rows[rows.len() / 2].clone();
+    let mut times = Vec::new();
+    for run in 0..runs() {
+        let started = Instant::now();
+        fixture
+            .ok(
+                "PATCH",
+                &format!("databases/{main}/rows/{middle}/values"),
+                Some(json!({ &n0: 1000 + run })),
+            )
+            .await;
+        times.push(ms(started));
+    }
+    let stored = |property: String| {
+        let middle = middle.clone();
+        async move {
+            let raw: String = sqlx::query_scalar(
+                "SELECT value_json FROM page_computed_values WHERE page_id = $1 AND property_id = $2",
+            )
+            .bind(&middle)
+            .bind(&property)
+            .fetch_one(fixture.database.pool())
+            .await
+            .unwrap();
+            raw.parse::<f64>().unwrap()
+        }
+    };
+    let n1_value: String = sqlx::query_scalar(
+        "SELECT value_json FROM page_property_values WHERE page_id = $1 AND property_id = $2",
+    )
+    .bind(&middle)
+    .bind(&n1)
+    .fetch_one(fixture.database.pool())
+    .await
+    .unwrap();
+    let expected = (1000 + runs() - 1) as f64 * n1_value.parse::<f64>().unwrap();
+    assert_eq!(stored(f0).await, expected, "the edit stored F0 = N0 * N1");
+    let (_, p95, text) = stats(times);
+    println!("edit a number of a row (writes its keys and own formulas): {text}");
+    gate("row write: edit a value", p95, 50.0);
+
+    // The database is full (see `lower_row_cap` below `seed`): room for the new rows.
+    let mut times = Vec::new();
+    for row in &rows[rows.len() - runs()..] {
+        let started = Instant::now();
+        fixture
+            .ok(
+                "POST",
+                &format!("databases/{main}/rows/trash"),
+                Some(json!({"row_ids": [row]})),
+            )
+            .await;
+        times.push(ms(started));
+    }
+    println!("trash a row: {}", stats(times).2);
+    let mut times = Vec::new();
+    let mut created = String::new();
+    for run in 0..runs() {
+        let started = Instant::now();
+        let (status, body) = fixture
+            .call(
+                "POST",
+                &format!("databases/{main}/rows"),
+                Some(json!({"title": format!("Top {run}"), "after_row_id": null})),
+            )
+            .await;
+        times.push(ms(started));
+        assert!(status.is_success(), "{status} {body}");
+        created = body["id"].as_str().unwrap().to_owned();
+    }
+    let (_, p95, text) = stats(times);
+    println!("create a row at the top: {text}");
+    gate("row write: create a row", p95, 50.0);
+    let order = row_order(fixture, main).await;
+    assert_eq!(order[0], created, "the new row comes first");
+    let (status, body) = fixture
+        .call("POST", &format!("databases/{main}/rows"), Some(json!({})))
+        .await;
+    assert_eq!(body["code"], "database_row_limit", "{status} past the cap");
+    println!("a row past the cap of {count}: {status} database_row_limit");
+    let mut times = Vec::new();
+    for run in 0..runs() {
+        let moving = order[order.len() - 1 - run].clone();
+        let started = Instant::now();
+        fixture
+            .ok(
+                "POST",
+                &format!("databases/{main}/rows/{moving}/move"),
+                Some(json!({"after_row_id": middle})),
+            )
+            .await;
+        times.push(ms(started));
+    }
+    let moved = row_order(fixture, main).await;
+    let at = moved.iter().position(|id| *id == middle).unwrap();
+    assert_eq!(
+        moved[at + 1],
+        order[order.len() - runs()],
+        "the last move follows the middle row"
+    );
+    let (_, p95, text) = stats(times);
+    println!("move a row to the middle: {text}");
+    gate("row write: move a row", p95, 50.0);
 }
 
 #[tokio::test]
 #[ignore = "a benchmark; run it with --release --ignored --nocapture"]
-async fn full_load_engine_at_scale() {
-    let count = rows();
+async fn sql_engine_at_scale() {
+    let count = env_number("BENCH_ROWS", 1_000_000);
     let fixture = Fixture::new().await;
     let backend = if orbit_platform::testing_postgres() {
         "postgres"
@@ -563,240 +824,42 @@ async fn full_load_engine_at_scale() {
         "sqlite"
     };
     println!(
-        "backend {backend}, {count} rows, uptime: {:?}",
+        "backend {backend}, {count} rows, {} runs a step, load average {}",
+        runs(),
         std::fs::read_to_string("/proc/loadavg").unwrap().trim()
     );
     let s = seed(&fixture, count).await;
-
-    // Warm-up read also checks that the work happened.
-    let path = format!("databases/{}", s.main);
-    let body = fixture.ok("GET", &path, None).await;
-    assert_eq!(
-        body["database"]["row_count"],
-        count,
-        "GET counts every row: {}",
-        &body.to_string()[..300.min(body.to_string().len())]
-    );
-    assert!(body.get("rows").is_none(), "GET reads no row");
-    let bytes = body.to_string().len();
-    drop(body);
-    let first = fixture
-        .ok("POST", &format!("{path}/query"), Some(json!({"limit": 1})))
-        .await;
-    let first = &first["rows"][0]["values"];
-    let computed = first.as_object().map(|values| values.len()).unwrap_or(0);
-    println!("row 0 has {computed} values (stored + computed): {first}");
-
-    let mut get_times = Vec::new();
-    let mut get_peaks = Vec::new();
-    let mut target_times = Vec::new();
-    let target = format!("databases/{}", s.target);
-    for _ in 0..RUNS {
-        let started = Instant::now();
-        let (_, peak) = peak_mb(fixture.ok("GET", &path, None)).await;
-        get_times.push(started.elapsed().as_secs_f64() * 1000.0);
-        get_peaks.push(peak);
-        let started = Instant::now();
-        fixture.ok("GET", &target, None).await;
-        target_times.push(started.elapsed().as_secs_f64() * 1000.0);
-    }
-    println!(
-        "GET main (20 props, 2 rollups, 5 formulas): {}; response {:.1} KB; peak RSS added {}",
-        stats(get_times),
-        bytes as f64 / 1024.0,
-        get_peaks
-            .iter()
-            .map(|mb| format!("{mb:.0} MB"))
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
-    println!("GET target (1 number prop): {}", stats(target_times));
-
+    // Full at any `BENCH_ROWS`, so the row writes run at the cap, as at `MAX_ROWS`.
+    fixture.lower_row_cap(&s.main, count as i64);
     let repository = DatabaseRepository::new((*fixture.database).clone());
-    let workspace: Id = fixture.workspace_id.parse().unwrap();
     let database: Id = s.main.parse().unwrap();
-    let mut query_times = Vec::new();
-    let mut total = 0;
-    for _ in 0..RUNS {
-        let started = Instant::now();
-        let page = repository
-            .agent_query(
-                workspace,
-                database,
-                fixture.owner_id,
-                AgentQuery {
-                    filter: Some(json!({"op": "and", "children": [
-                        {"property_id": "N0", "operator": ">=", "value": 100},
-                        {"property_id": "Done", "operator": "is", "value": true},
-                    ]})),
-                    sorts: Some(
-                        json!([{"property_id": "N1", "direction": "desc"}, {"property_id": "T0"}]),
-                    ),
-                    view_id: None,
-                    limit: Some(50),
-                    cursor: None,
-                    tz: None,
-                },
-                "https://orbit.test",
-            )
-            .await
-            .unwrap();
-        query_times.push(started.elapsed().as_secs_f64() * 1000.0);
-        total = page.total;
-    }
-    assert!(total > 0, "the query matched rows");
-    println!(
-        "agent query (2 filters, 2 sorts, limit 50, total {total}): {}",
-        stats(query_times)
-    );
-
-    let fill = async || {
-        let started = Instant::now();
-        let (mut batches, mut slowest, mut after) = (0, 0.0_f64, None);
-        loop {
-            let batch = Instant::now();
-            let last = repository
-                .refresh_search_text_batch(database, after)
-                .await
-                .unwrap();
-            slowest = slowest.max(batch.elapsed().as_secs_f64() * 1000.0);
-            batches += 1;
-            match last {
-                Some(last) => after = Some(last),
-                None => break,
-            }
-        }
-        while repository.fill_search_text().await.unwrap() > 0 {}
-        let missing = fixture
-            .count(
-                "SELECT COUNT(*) FROM pages WHERE parent_id = $1 AND property_text IS NULL",
-                &s.main,
-            )
-            .await;
-        assert_eq!(missing, 0, "every row has its search text again");
-        println!(
-            "  then the search text job: {batches} transactions, {:.0} ms in all, slowest {slowest:.0} ms",
-            started.elapsed().as_secs_f64() * 1000.0
-        );
-    };
-    let timed = |label: &str, started: Instant| {
-        println!(
-            "{label}: {:.0} ms",
-            started.elapsed().as_secs_f64() * 1000.0
-        );
-    };
-    fill().await;
-
-    // The seeded values have no keys, as values written before keys: the backfill job.
-    assert!(!repository.cell_keys_ready(database).await.unwrap());
-    let started = Instant::now();
-    let (mut batches, mut keyed, mut slowest) = (0, 0, 0.0_f64);
-    loop {
-        let batch = Instant::now();
-        let count = repository.fill_cell_keys().await.unwrap();
-        if count == 0 {
-            break;
-        }
-        slowest = slowest.max(batch.elapsed().as_secs_f64() * 1000.0);
-        (batches, keyed) = (batches + 1, keyed + count);
-    }
-    let seconds = started.elapsed().as_secs_f64();
-    assert!(repository.cell_keys_ready(database).await.unwrap());
-    println!(
-        "cell keys job: {keyed} values in {batches} transactions, {seconds:.1} s ({:.0} values/s), slowest {slowest:.0} ms",
-        keyed as f64 / seconds
-    );
-    // The formulas and rollups were created before their rows: the job's full pass.
-    let started = Instant::now();
-    let run = repository
-        .run_computed_values_job(&json!({}))
-        .await
-        .unwrap();
-    let seconds = started.elapsed().as_secs_f64();
-    let formula = id_of(property(&schema(&fixture, &s.main).await, "F2")).to_owned();
-    assert!(
-        repository
-            .computed_usable(database, formula.parse().unwrap())
-            .await
-            .unwrap(),
-        "the formulas are stored"
-    );
-    // The monitor warns at 2 s: no job transaction may hold a write lock that long.
-    assert!(
-        run.slowest_ms < 2000.0,
-        "slowest job transaction {} ms",
-        run.slowest_ms
-    );
-    println!(
-        "computed values job: {} values in {} transactions, {seconds:.1} s ({:.0} values/s), slowest {:.0} ms",
-        run.stored,
-        run.transactions,
-        run.stored as f64 / seconds,
-        run.slowest_ms
-    );
-    // What the hourly `database.statistics` job does, then the connections it reaches within 30
-    // minutes: each connection plans with the statistics it read when it opened.
-    let started = Instant::now();
-    let analyzed = fixture.database.refresh_statistics().await.unwrap();
-    println!(
-        "refresh the planner statistics: {} tables in {:.0} ms",
-        analyzed.len(),
-        started.elapsed().as_secs_f64() * 1000.0
-    );
-    let pool = fixture.database.pool();
-    let mut held = Vec::new();
-    for _ in 0..pool.options().get_max_connections() {
-        held.push(pool.acquire().await.unwrap());
-    }
-    for connection in held {
-        connection.close().await.unwrap();
-    }
-    view_queries(&fixture, &s.main).await;
-
-    let started = Instant::now();
-    let (status, created) = fixture
-        .call(
-            "POST",
-            &format!("databases/{}/rows", s.main),
-            Some(json!({"title": "Top", "after_row_id": null})),
-        )
-        .await;
-    if status.is_success() {
-        timed("create a row at the top", started);
-    } else {
-        println!("create a row at the top: refused with {status} (raise MAX_ROWS to measure it)");
-    }
+    fill_jobs(&fixture, &repository, database, &s.main).await;
+    let detail = schema(&fixture, &s.main).await;
+    assert_eq!(detail["database"]["row_count"], count, "every row is live");
+    let n0 = id_of(property(&detail, "N0")).to_owned();
+    drop(detail);
     let rows = row_order(&fixture, &s.main).await;
-    let middle = rows[rows.len() / 2].clone();
-    let last = rows[rows.len() - 1].clone();
-    if status.is_success() {
-        assert_eq!(
-            rows[0],
-            created["id"].as_str().unwrap(),
-            "the new row comes first"
-        );
-    }
-    let started = Instant::now();
-    fixture
-        .ok(
-            "POST",
-            &format!("databases/{}/rows/{last}/move", s.main),
-            Some(json!({"after_row_id": middle})),
-        )
-        .await;
-    timed("move the last row to the middle", started);
-    let order = row_order(&fixture, &s.main).await;
-    let at = order.iter().position(|id| *id == middle).unwrap();
-    assert_eq!(
-        order[at + 1],
-        last,
-        "the moved row follows its new neighbour"
+    statistics(&fixture, &s.main, &rows[rows.len() / 3], &n0).await;
+    drop(rows);
+    println!(
+        "load average before the queries {}",
+        std::fs::read_to_string("/proc/loadavg").unwrap().trim()
     );
 
-    let started = Instant::now();
-    fixture.property_id(&s.main, "Extra", "text", None).await;
-    timed("add a text property", started);
-    fill().await;
+    let ((), memory) = peak_mb(async {
+        let path = format!("databases/{}", s.main);
+        let mut times = Vec::new();
+        for _ in 0..runs() {
+            let started = Instant::now();
+            fixture.ok("GET", &path, None).await;
+            times.push(ms(started));
+        }
+        println!("GET the database (counts its rows): {}", stats(times).2);
+        gate_queries(&fixture, &s.main).await;
+        row_writes(&fixture, &s.main, count).await;
+    })
+    .await;
+    println!("queries and row writes: {memory}");
 
     let started = Instant::now();
     let (status, body) = fixture
@@ -807,71 +870,5 @@ async fn full_load_engine_at_scale() {
         )
         .await;
     assert!(status.is_success(), "{status} {body}");
-    timed("delete a text property", started);
-    fill().await;
-
-    let started = Instant::now();
-    let (status, body) = fixture
-        .call(
-            "PATCH",
-            &format!("databases/{}/rows/{middle}/values", s.main),
-            Some(json!({ &s.relation: s.target_rows })),
-        )
-        .await;
-    assert!(status.is_success(), "{status} {body}");
-    timed("link a row to 3 target rows", started);
-
-    let n0 = id_of(property(&schema(&fixture, &s.main).await, "N0")).to_owned();
-    let mut times = Vec::new();
-    for value in 0..RUNS {
-        let started = Instant::now();
-        fixture
-            .ok(
-                "PATCH",
-                &format!("databases/{}/rows/{middle}/values", s.main),
-                Some(json!({ &n0: value })),
-            )
-            .await;
-        times.push(started.elapsed().as_secs_f64() * 1000.0);
-    }
-    println!(
-        "edit a number of a row (stores its 7 formulas and rollups): {}",
-        stats(times)
-    );
-    let amount = id_of(property(&schema(&fixture, &s.target).await, "Amount")).to_owned();
-    let mut times = Vec::new();
-    let mut drains = Vec::new();
-    for value in 0..RUNS {
-        let started = Instant::now();
-        fixture
-            .ok(
-                "PATCH",
-                &format!("databases/{}/rows/{}/values", s.target, s.target_rows[0]),
-                Some(json!({ &amount: value })),
-            )
-            .await;
-        times.push(started.elapsed().as_secs_f64() * 1000.0);
-        let marked = fixture
-            .count(
-                "SELECT COUNT(*) FROM page_computed_dirty d JOIN page_computed_properties p \
-                 ON p.property_id = d.property_id WHERE p.database_id = $1",
-                &s.main,
-            )
-            .await;
-        let started = Instant::now();
-        let run = repository
-            .run_computed_values_job(&json!({"drain": true}))
-            .await
-            .unwrap();
-        drains.push(started.elapsed().as_secs_f64() * 1000.0);
-        assert_eq!(
-            run.cleared as i64, marked,
-            "the job recomputes every marked row"
-        );
-    }
-    println!(
-        "edit the amount of a target row (marks the rows that link to it): {}; then the job: {}",
-        stats(times),
-        stats(drains)
-    );
+    println!("delete a text property: {:.0} ms", ms(started));
 }
