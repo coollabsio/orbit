@@ -966,37 +966,49 @@ impl DriveUploads {
         let item_id = Id::new_v7();
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
         // Still ours, unfinished and not expired: the lease could have run out during the S3 join.
-        let current: Option<(Option<String>, Option<i64>, i64)> = sqlx::query_as(
-            "SELECT item_id, lease_until, expires_at FROM drive_uploads WHERE id = $1",
+        let current: Option<(Option<String>, Option<i64>, i64, Option<String>)> = sqlx::query_as(
+            "SELECT item_id, lease_until, expires_at, parent_id FROM drive_uploads WHERE id = $1",
         )
         .bind(upload_id.to_string())
         .fetch_optional(&mut *tx)
         .await?;
-        match current {
+        let parent_now = match current {
             None => return Err(DriveError::NotFound.into()),
-            Some((Some(item), _, _)) => return Ok(super::items::parse_id(item)?),
-            Some((None, held, _)) if held != Some(lease) => {
+            Some((Some(item), _, _, _)) => return Ok(super::items::parse_id(item)?),
+            Some((None, held, _, _)) if held != Some(lease) => {
                 return Err(DriveError::Conflict("upload_busy").into());
             }
-            Some((None, _, expires_at)) if expires_at <= now.as_millis() => {
+            Some((None, _, expires_at, _)) if expires_at <= now.as_millis() => {
                 return Err(DriveError::NotFound.into());
             }
-            Some(_) => {}
+            Some((None, _, _, parent)) => parent,
+        };
+        // The folder was deleted meanwhile (the row's parent became NULL): 404, never a file at the root.
+        if upload.parent_id.is_some() && parent_now.is_none() {
+            return Err(DriveError::NotFound.into());
         }
-        target_role(
-            &mut tx,
-            workspace_id,
-            actor,
-            upload.drive_id,
-            upload.parent_id,
-        )
-        .await?;
+        // The file goes to the folder's drive now: the folder may have moved to another drive meanwhile, and
+        // the role is checked there.
+        let drive_id = match upload.parent_id {
+            Some(parent) => {
+                let drive: Option<String> = sqlx::query_scalar(
+                    "SELECT drive_id FROM drive_items WHERE id = $1 AND workspace_id = $2",
+                )
+                .bind(parent.to_string())
+                .bind(workspace_id.to_string())
+                .fetch_optional(&mut *tx)
+                .await?;
+                super::items::parse_id(drive.ok_or(DriveError::NotFound)?)?
+            }
+            None => upload.drive_id,
+        };
+        target_role(&mut tx, workspace_id, actor, drive_id, upload.parent_id).await?;
         if let Some(parent) = upload.parent_id
             && chain_stats(&mut tx, parent, parent).await?.1 + 1 > MAX_DEPTH
         {
             return Err(DriveError::Unprocessable("too_deep").into());
         }
-        let name = unique_name(&mut tx, upload.drive_id, upload.parent_id, &upload.name).await?;
+        let name = unique_name(&mut tx, drive_id, upload.parent_id, &upload.name).await?;
         let size = i64::try_from(upload.size).map_err(|_| DriveError::TooLarge)?;
         sqlx::query(
             "INSERT INTO drive_items (id, workspace_id, drive_id, parent_id, kind, name, name_key, media_type, \
@@ -1005,7 +1017,7 @@ impl DriveUploads {
         )
         .bind(item_id.to_string())
         .bind(workspace_id.to_string())
-        .bind(upload.drive_id.to_string())
+        .bind(drive_id.to_string())
         .bind(upload.parent_id.map(|parent| parent.to_string()))
         .bind(&name)
         .bind(name_key(&name))
@@ -1017,9 +1029,11 @@ impl DriveUploads {
         .await?;
         // The S3 parts are joined now: no multipart upload is left to abort.
         sqlx::query(
-            "UPDATE drive_uploads SET item_id = $1, s3_upload_id = NULL, lease_until = NULL WHERE id = $2",
+            "UPDATE drive_uploads SET item_id = $1, drive_id = $2, s3_upload_id = NULL, lease_until = NULL \
+             WHERE id = $3",
         )
         .bind(item_id.to_string())
+        .bind(drive_id.to_string())
         .bind(upload_id.to_string())
         .execute(&mut *tx)
         .await?;
@@ -1040,7 +1054,7 @@ impl DriveUploads {
             item_id,
             request_id,
             json!({
-                "drive_id": upload.drive_id,
+                "drive_id": drive_id,
                 "parent_id": upload.parent_id,
                 "byte_size": size,
             }),
@@ -1049,14 +1063,7 @@ impl DriveUploads {
         .await?;
         let recipients = access::audience(&mut tx, workspace_id, item_id).await?;
         tx.commit().await?;
-        publish_changed(
-            &self.database,
-            workspace_id,
-            recipients,
-            upload.drive_id,
-            item_id,
-        )
-        .await;
+        publish_changed(&self.database, workspace_id, recipients, drive_id, item_id).await;
         Ok(item_id)
     }
 

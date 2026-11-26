@@ -316,7 +316,7 @@ impl TrashRepository {
             }
             first = false;
             let recipients = access::audience(&mut tx, workspace_id, item_id).await?;
-            delete_chunk(&mut tx, item_id, DELETE_CHUNK).await?;
+            delete_chunk(&mut tx, item_id, DELETE_CHUNK, now).await?;
             let gone = item_row(&mut tx, workspace_id, item_id).await?.is_none();
             if gone {
                 record(
@@ -427,7 +427,24 @@ impl TrashRepository {
 
 /// Deletes up to `limit` rows of the subtree of `root`, the deepest first, so each row goes after its
 /// children and the cascade of a `DELETE` stays small. The root is the last row.
-async fn delete_chunk(conn: &mut AnyConnection, root: Id, limit: i64) -> Result<u64, sqlx::Error> {
+///
+/// The unfinished uploads into a folder of the subtree expire first (their `parent_id` becomes NULL with the
+/// folder), so the hourly job aborts their staging, an S3 multipart upload too, and their completion fails.
+async fn delete_chunk(
+    conn: &mut AnyConnection,
+    root: Id,
+    limit: i64,
+    now: TimestampMillis,
+) -> Result<u64, sqlx::Error> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "UPDATE drive_uploads SET expires_at = $1 WHERE item_id IS NULL AND expires_at > $1 \
+         AND parent_id IN ({})",
+        subtree_ids("$2")
+    )))
+    .bind(now.as_millis())
+    .bind(root.to_string())
+    .execute(&mut *conn)
+    .await?;
     let sql = String::from(
         "DELETE FROM drive_items WHERE id IN (WITH RECURSIVE sub(id, depth) AS ( \
          SELECT id, 0 FROM drive_items WHERE id = $1 \

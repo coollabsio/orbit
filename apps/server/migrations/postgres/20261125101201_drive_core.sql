@@ -98,7 +98,9 @@ CREATE TABLE drive_uploads (
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     drive_id TEXT NOT NULL REFERENCES drives(id) ON DELETE CASCADE,
-    parent_id TEXT REFERENCES drive_items(id) ON DELETE CASCADE,
+    -- The folder the file goes to (NULL: the drive's root, or a folder deleted meanwhile: the delete expires the
+    -- upload, so the hourly job aborts its staging, and completing it fails).
+    parent_id TEXT REFERENCES drive_items(id) ON DELETE SET NULL,
     name TEXT NOT NULL,
     declared_media_type TEXT,
     size BIGINT NOT NULL CHECK (size >= 0),

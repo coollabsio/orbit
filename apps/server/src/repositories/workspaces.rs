@@ -2366,6 +2366,19 @@ impl WorkspaceRepository {
         // that stops midway is finished by the next one.
         loop {
             let mut transaction = self.database.immediate_transaction().await?;
+            // The unfinished uploads into these folders expire first (their parent becomes NULL), so the
+            // hourly job aborts their staging and their completion fails.
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE drive_uploads SET expires_at = $1 WHERE item_id IS NULL AND expires_at > $1 \
+                 AND parent_id IN (SELECT item.id FROM drive_items AS item \
+                 WHERE item.trashed_root_id IN (SELECT root.id FROM drive_items AS root \
+                 WHERE root.trashed_root_id = root.id AND root.trashed_at <= $2 \
+                 AND root.workspace_id IN ({LIVE_WORKSPACES})))"
+            )))
+            .bind(now.as_millis())
+            .bind(trash_cutoff)
+            .execute(&mut *transaction)
+            .await?;
             let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "DELETE FROM drive_items WHERE id IN (SELECT item.id FROM drive_items AS item \
                  WHERE item.trashed_root_id IN (SELECT root.id FROM drive_items AS root \
