@@ -36,8 +36,8 @@ use super::drives::DriveError;
 use super::items::{
     MAX_DEPTH, chain_stats, item_name, name_key, publish_changed, record, target_role, unique_name,
 };
-use super::routes::{DriveState, drive_problem};
-use crate::task_routes::{ApiError, authenticate_session, request_id_value};
+use super::routes::{Caller, DriveState, drive_problem, identify};
+use crate::task_routes::{ApiError, request_id_value};
 
 /// The only protocol version.
 pub(crate) const TUS_VERSION: &str = "1.0.0";
@@ -1273,6 +1273,22 @@ pub(crate) fn router() -> axum::Router<DriveState> {
         .layer(middleware::from_fn(tus_protocol))
 }
 
+/// The same routes for the public API: an API token with `drive:write`.
+pub(crate) fn public_router() -> axum::Router<DriveState> {
+    axum::Router::new()
+        .route(
+            "/api/public/v1/workspaces/{workspace_id}/drive/uploads",
+            post(create_upload).options(upload_options),
+        )
+        .route(
+            "/api/public/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}",
+            axum::routing::head(head_upload)
+                .patch(patch_upload)
+                .delete(delete_upload),
+        )
+        .layer(middleware::from_fn(tus_protocol))
+}
+
 async fn tus_protocol(request: Request, next: Next) -> Response {
     let version_ok = request.method() == Method::OPTIONS
         || request
@@ -1294,28 +1310,22 @@ async fn tus_protocol(request: Request, next: Next) -> Response {
     response
 }
 
-/// Who is calling, as a member of the workspace. The session for now; API tokens with `drive:write` come in
-/// here later. Guests and outsiders get 404: Drive does not exist for them.
+/// Who is calling, as a member of the workspace: the session, or on the public API a token with `drive:write`
+/// (every tus request writes, even a HEAD). Guests and outsiders get 404: Drive does not exist for them.
 async fn authenticate(
     state: &DriveState,
-    headers: &HeaderMap,
+    headers: &Caller,
     workspace: &str,
     instance: &str,
     request_id: Option<&Extension<RequestId>>,
 ) -> Result<(Id, Actor, DriveUploads), Response> {
-    let session = authenticate_session(
-        &state.identity,
-        state.cookie_mode,
-        headers,
-        instance,
-        request_id,
-    )
-    .await
-    .map_err(IntoResponse::into_response)?;
+    let identity = identify(state, headers, workspace, instance, request_id, true)
+        .await
+        .map_err(IntoResponse::into_response)?;
     let not_found =
         || drive_problem(DriveError::NotFound, instance.to_owned(), request_id).into_response();
     let workspace_id: Id = workspace.parse().map_err(|_| not_found())?;
-    let actor = match state.drives.actor(workspace_id, session.user.id).await {
+    let actor = match state.drives.actor(workspace_id, identity.user_id).await {
         Ok(actor) => actor,
         Err(DriveError::Forbidden | DriveError::NotFound) => return Err(not_found()),
         Err(error) => {
@@ -1455,10 +1465,10 @@ async fn upload_options(State(state): State<DriveState>) -> Response {
 async fn create_upload(
     State(state): State<DriveState>,
     UrlPath(workspace): UrlPath<String>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Response {
-    let instance = format!("/api/v1/workspaces/{workspace}/drive/uploads");
+    let instance = headers.path().to_owned();
     let (workspace_id, actor, uploads) =
         match authenticate(&state, &headers, &workspace, &instance, request_id.as_ref()).await {
             Ok(scope) => scope,
@@ -1495,9 +1505,7 @@ async fn create_upload(
             .ok_or(DriveError::Validation("name"))?;
         let media_type = match metadata.get("type").map(|value| value.trim()) {
             None | Some("") => None,
-            Some(value) if value.len() <= 255 => {
-                Some(super::download::normalize_media_type(value))
-            }
+            Some(value) if value.len() <= 255 => Some(super::download::normalize_media_type(value)),
             Some(_) => return Err(DriveError::Validation("type").into()),
         };
         uploads
@@ -1542,10 +1550,10 @@ async fn create_upload(
 async fn head_upload(
     State(state): State<DriveState>,
     UrlPath((workspace, upload)): UrlPath<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Response {
-    let instance = format!("/api/v1/workspaces/{workspace}/drive/uploads/{upload}");
+    let instance = headers.path().to_owned();
     let (workspace_id, actor, uploads) =
         match authenticate(&state, &headers, &workspace, &instance, request_id.as_ref()).await {
             Ok(scope) => scope,
@@ -1588,9 +1596,9 @@ async fn patch_upload(
     request_id: Option<Extension<RequestId>>,
     request: Request,
 ) -> Response {
-    let instance = format!("/api/v1/workspaces/{workspace}/drive/uploads/{upload}");
     let (parts, body) = request.into_parts();
-    let headers = parts.headers;
+    let headers = Caller::from_parts(&parts);
+    let instance = headers.path().to_owned();
     let (workspace_id, actor, uploads) =
         match authenticate(&state, &headers, &workspace, &instance, request_id.as_ref()).await {
             Ok(scope) => scope,
@@ -1647,10 +1655,10 @@ async fn patch_upload(
 async fn delete_upload(
     State(state): State<DriveState>,
     UrlPath((workspace, upload)): UrlPath<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Response {
-    let instance = format!("/api/v1/workspaces/{workspace}/drive/uploads/{upload}");
+    let instance = headers.path().to_owned();
     let (workspace_id, actor, uploads) =
         match authenticate(&state, &headers, &workspace, &instance, request_id.as_ref()).await {
             Ok(scope) => scope,

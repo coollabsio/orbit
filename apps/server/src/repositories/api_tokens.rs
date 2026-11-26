@@ -42,9 +42,9 @@ pub struct IssuedApiToken {
 }
 
 /// What a credential may do. API tokens and OAuth grants use the same names; `tasks:write`
-/// includes `tasks:read`, `docs:write` includes `docs:read`, and `mail:write` includes
-/// `mail:read`. The two export scopes are for personal API tokens only, each as the token's only
-/// scope (see [`ApiTokenScope::export_mode`]).
+/// includes `tasks:read`, `docs:write` includes `docs:read`, `mail:write` includes
+/// `mail:read`, and `drive:write` includes `drive:read`. The two export scopes are for personal
+/// API tokens only, each as the token's only scope (see [`ApiTokenScope::export_mode`]).
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 pub enum ApiTokenScope {
     #[serde(rename = "tasks:read")]
@@ -73,10 +73,16 @@ pub enum ApiTokenScope {
     /// Export the creator's private pages, private channels and DMs; any member but a guest.
     #[serde(rename = "workspace:export:personal")]
     WorkspaceExportPersonal,
+    /// The creator's Drive: the drives and files the creator can open, and downloads.
+    #[serde(rename = "drive:read")]
+    DriveRead,
+    /// With `drive:read`: create folders, upload, rename, move, copy, trash and restore as the creator.
+    #[serde(rename = "drive:write")]
+    DriveWrite,
 }
 
 impl ApiTokenScope {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::TasksRead,
         Self::TasksWrite,
         Self::TasksImport,
@@ -87,6 +93,8 @@ impl ApiTokenScope {
         Self::MailWrite,
         Self::WorkspaceExport,
         Self::WorkspaceExportPersonal,
+        Self::DriveRead,
+        Self::DriveWrite,
     ];
 
     #[must_use]
@@ -102,6 +110,8 @@ impl ApiTokenScope {
             Self::MailWrite => "mail:write",
             Self::WorkspaceExport => "workspace:export",
             Self::WorkspaceExportPersonal => "workspace:export:personal",
+            Self::DriveRead => "drive:read",
+            Self::DriveWrite => "drive:write",
         }
     }
 
@@ -120,23 +130,23 @@ impl ApiTokenScope {
     }
 
     /// Whether a token may hold these scopes: an export scope stands alone on a personal token,
-    /// a service account (which acts as the workspace owner) gets tasks only (no docs, chat or
-    /// mail), and `tasks:import` comes with `tasks:write`.
+    /// a service account (which acts as the workspace owner) gets tasks only (no docs, chat, mail
+    /// or drive), and `tasks:import` comes with `tasks:write`.
     #[must_use]
     pub fn valid_combination(scopes: &[Self], service_account: bool) -> bool {
         let export = scopes.iter().any(|scope| scope.is_export());
-        let content = scopes
-            .iter()
-            .any(|scope| {
-                matches!(
-                    scope,
-                    Self::DocsRead
-                        | Self::DocsWrite
-                        | Self::ChatRead
-                        | Self::MailRead
-                        | Self::MailWrite
-                )
-            });
+        let content = scopes.iter().any(|scope| {
+            matches!(
+                scope,
+                Self::DocsRead
+                    | Self::DocsWrite
+                    | Self::ChatRead
+                    | Self::MailRead
+                    | Self::MailWrite
+                    | Self::DriveRead
+                    | Self::DriveWrite
+            )
+        });
         !scopes.is_empty()
             && !(export && (service_account || scopes.len() > 1))
             && !(service_account && content)
@@ -216,6 +226,7 @@ impl ApiTokenPrincipal {
             ApiTokenScope::TasksRead => Some(ApiTokenScope::TasksWrite),
             ApiTokenScope::DocsRead => Some(ApiTokenScope::DocsWrite),
             ApiTokenScope::MailRead => Some(ApiTokenScope::MailWrite),
+            ApiTokenScope::DriveRead => Some(ApiTokenScope::DriveWrite),
             _ => None,
         };
         self.scopes.contains(&scope) || write.is_some_and(|write| self.scopes.contains(&write))

@@ -2,13 +2,14 @@
 
 use std::sync::Arc;
 
-use axum::extract::{Extension, Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{Extension, FromRequestParts, OriginalUri, Path, State};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use orbit_domain::{Actor, WorkspaceRole};
-use orbit_platform::{Id, ObjectStorage, RequestId, UploadService};
+use orbit_platform::{Id, ObjectStorage, RequestId, TimestampMillis, UploadService};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -21,6 +22,10 @@ use super::trash::TrashRepository;
 use super::uploads::DriveUploads;
 use crate::attachment_routes::storage_quota_exceeded;
 use crate::auth_routes::CookieMode;
+use crate::billing::WorkspaceAccess;
+use crate::billing::guard::READ_ONLY_DETAIL;
+use crate::repositories::api_tokens::{ApiTokenError, ApiTokenRepository, ApiTokenScope};
+use crate::repositories::billing::write_access;
 use crate::repositories::identity::{AuthenticatedSession, IdentityRepository};
 use crate::repositories::mail::MailRepository;
 use crate::task_routes::{
@@ -40,6 +45,8 @@ pub struct DriveState {
     pub(super) cookie_mode: CookieMode,
     /// Resumable uploads; without them the upload routes answer 404.
     pub(super) uploads: Option<DriveUploads>,
+    /// API tokens for the public routes; without them those routes answer 401.
+    pub(super) tokens: Option<Arc<ApiTokenRepository>>,
 }
 
 impl DriveState {
@@ -57,6 +64,7 @@ impl DriveState {
             identity,
             cookie_mode,
             uploads: None,
+            tokens: None,
         }
     }
 
@@ -72,6 +80,13 @@ impl DriveState {
             drive_uploads.clone(),
         ));
         self.uploads = Some(drive_uploads);
+        self
+    }
+
+    /// Lets API tokens with `drive:read` or `drive:write` use the public Drive routes.
+    #[must_use]
+    pub fn with_tokens(mut self, tokens: Arc<ApiTokenRepository>) -> Self {
+        self.tokens = Some(tokens);
         self
     }
 
@@ -184,7 +199,46 @@ pub fn drive_router(state: DriveState) -> Router {
         .merge(super::admin::router())
         .merge(super::uploads::router())
         .merge(super::download::router())
+        .merge(public_router())
         .with_state(state)
+}
+
+const PUBLIC: &str = "/api/public/v1/workspaces/{workspace_id}/drive";
+
+/// The Drive routes of the public API (API tokens with `drive:read` or `drive:write`): the same handlers as the
+/// session routes, which tell the two apart by path. Reads need `drive:read`; every other method, and every tus
+/// request, needs `drive:write`. Not here (session only): drive settings and members, shares, the admin routes,
+/// stars, views, deleting forever, emptying the trash and saving to Drive.
+fn public_router() -> Router<DriveState> {
+    use axum::routing::post;
+    Router::new()
+        .route(&format!("{PUBLIC}/drives"), get(list_drives))
+        .route(&format!("{PUBLIC}/drives/personal"), get(personal_drive))
+        .route(
+            &format!("{PUBLIC}/drives/{{drive_id}}/items"),
+            get(list_items),
+        )
+        .route(
+            &format!("{PUBLIC}/drives/{{drive_id}}/trash"),
+            get(list_trash),
+        )
+        .route(&format!("{PUBLIC}/folders"), post(create_folder))
+        .route(&format!("{PUBLIC}/items/move"), post(move_items))
+        .route(&format!("{PUBLIC}/items/trash"), post(trash_items))
+        .route(
+            &format!("{PUBLIC}/items/{{item_id}}"),
+            get(get_item).patch(rename_item),
+        )
+        .route(&format!("{PUBLIC}/items/{{item_id}}/copy"), post(copy_item))
+        .route(
+            &format!("{PUBLIC}/items/{{item_id}}/restore"),
+            post(restore_item),
+        )
+        .route(&format!("{PUBLIC}/search"), get(search_items))
+        .route(&format!("{PUBLIC}/recent"), get(recent_items))
+        .route(&format!("{PUBLIC}/starred"), get(starred_items))
+        .merge(super::download::public_router())
+        .merge(super::uploads::public_router())
 }
 
 #[derive(Serialize, ToSchema)]
@@ -242,7 +296,7 @@ struct SetMemberBody {
 async fn list_drives(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<DriveList>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/drives");
@@ -260,7 +314,7 @@ async fn list_drives(
 async fn personal_drive(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<DriveRecord>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/personal");
@@ -278,7 +332,7 @@ async fn personal_drive(
 async fn create_drive(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<CreateDriveBody>,
 ) -> Result<Response, ApiError> {
@@ -306,7 +360,7 @@ async fn create_drive(
 async fn update_drive(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<UpdateDriveBody>,
 ) -> Result<Json<DriveRecord>, ApiError> {
@@ -328,7 +382,7 @@ async fn update_drive(
 async fn admin_update_drive(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<UpdateDriveBody>,
 ) -> Result<Json<DriveRecord>, ApiError> {
@@ -352,7 +406,7 @@ async fn update_drive_as(
     state: &DriveState,
     workspace: &str,
     drive: &str,
-    headers: &HeaderMap,
+    headers: &Caller,
     request_id: Option<&Extension<RequestId>>,
     body: UpdateDriveBody,
     instance: String,
@@ -389,7 +443,7 @@ async fn trash_drive(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
     ApiQuery(query): ApiQuery<MutationQuery>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<StatusCode, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}");
@@ -414,7 +468,7 @@ async fn trash_drive(
 async fn list_members(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<DriveMemberList>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}/members");
@@ -433,7 +487,7 @@ async fn list_members(
 async fn set_member(
     State(state): State<DriveState>,
     Path((workspace, drive, user)): Path<(String, String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<SetMemberBody>,
 ) -> Result<Json<DriveMemberRecord>, ApiError> {
@@ -456,7 +510,7 @@ async fn set_member(
 async fn admin_set_member(
     State(state): State<DriveState>,
     Path((workspace, drive, user)): Path<(String, String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<SetMemberBody>,
 ) -> Result<Json<DriveMemberRecord>, ApiError> {
@@ -482,7 +536,7 @@ async fn set_member_as(
     workspace: &str,
     drive: &str,
     user: &str,
-    headers: &HeaderMap,
+    headers: &Caller,
     request_id: Option<&Extension<RequestId>>,
     body: SetMemberBody,
     instance: String,
@@ -525,7 +579,7 @@ async fn set_member_as(
 async fn remove_member(
     State(state): State<DriveState>,
     Path((workspace, drive, user)): Path<(String, String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<StatusCode, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}/members/{user}");
@@ -546,7 +600,7 @@ async fn remove_member(
 async fn admin_remove_member(
     State(state): State<DriveState>,
     Path((workspace, drive, user)): Path<(String, String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<StatusCode, ApiError> {
     let instance =
@@ -570,7 +624,7 @@ async fn remove_member_as(
     workspace: &str,
     drive: &str,
     user: &str,
-    headers: &HeaderMap,
+    headers: &Caller,
     request_id: Option<&Extension<RequestId>>,
     instance: String,
     admin: bool,
@@ -661,7 +715,7 @@ async fn list_items(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
     ApiQuery(query): ApiQuery<ItemsQuery>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<ItemPage>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}/items");
@@ -692,7 +746,7 @@ async fn list_items(
 async fn get_item(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<ItemView>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}");
@@ -711,7 +765,7 @@ async fn get_item(
 async fn create_folder(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<CreateFolderBody>,
 ) -> Result<Response, ApiError> {
@@ -751,7 +805,7 @@ struct SaveBody {
 async fn save_to_drive(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<SaveBody>,
 ) -> Result<Response, ApiError> {
@@ -783,7 +837,7 @@ async fn save_to_drive(
 async fn rename_item(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<RenameBody>,
 ) -> Result<Json<DriveItemRecord>, ApiError> {
@@ -810,7 +864,7 @@ async fn rename_item(
 async fn move_items(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<MoveBody>,
 ) -> Result<Json<ItemList>, ApiError> {
@@ -836,7 +890,7 @@ async fn move_items(
 async fn copy_item(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<CopyBody>,
 ) -> Result<Response, ApiError> {
@@ -863,7 +917,7 @@ async fn copy_item(
 async fn star_item(
     state: State<DriveState>,
     path: Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<StatusCode, ApiError> {
     star(state, path, headers, request_id, true).await
@@ -873,7 +927,7 @@ async fn star_item(
 async fn unstar_item(
     state: State<DriveState>,
     path: Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<StatusCode, ApiError> {
     star(state, path, headers, request_id, false).await
@@ -882,7 +936,7 @@ async fn unstar_item(
 async fn star(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     on: bool,
 ) -> Result<StatusCode, ApiError> {
@@ -902,7 +956,7 @@ async fn star(
 async fn view_item(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<StatusCode, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/view");
@@ -929,7 +983,7 @@ struct TrashBody {
 async fn trash_items(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<TrashBody>,
 ) -> Result<Json<ItemList>, ApiError> {
@@ -953,7 +1007,7 @@ async fn trash_items(
 async fn restore_item(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<DriveItemRecord>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/restore");
@@ -977,7 +1031,7 @@ async fn restore_item(
 async fn delete_item_forever(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<StatusCode, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}");
@@ -1001,7 +1055,7 @@ async fn delete_item_forever(
 async fn list_trash(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<ItemList>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}/trash");
@@ -1020,7 +1074,7 @@ async fn list_trash(
 async fn empty_trash(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<StatusCode, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}/trash");
@@ -1040,29 +1094,219 @@ async fn empty_trash(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
+/// Who sends a Drive request: the headers, the method and the path it came in on. The same handlers serve the
+/// session routes (`/api/v1/…`) and the public API (`/api/public/v1/…`, API tokens); the path tells which.
+pub(crate) struct Caller {
+    headers: HeaderMap,
+    method: Method,
+    path: String,
+}
+
+impl Caller {
+    pub(super) fn from_parts(parts: &Parts) -> Self {
+        Self {
+            headers: parts.headers.clone(),
+            method: parts.method.clone(),
+            path: parts
+                .extensions
+                .get::<OriginalUri>()
+                .map_or(&parts.uri, |original| &original.0)
+                .path()
+                .to_owned(),
+        }
+    }
+
+    /// The path of the request, as the client sent it.
+    pub(super) fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// Whether the request came in on the public API, which takes API tokens and never a cookie.
+    fn is_public(&self) -> bool {
+        self.path.starts_with("/api/public/")
+    }
+
+    /// Reads and the tus `OPTIONS` need `drive:read`; every other method needs `drive:write`.
+    fn needs_write(&self) -> bool {
+        !matches!(self.method, Method::GET | Method::HEAD | Method::OPTIONS)
+    }
+}
+
+impl std::ops::Deref for Caller {
+    type Target = HeaderMap;
+
+    fn deref(&self) -> &HeaderMap {
+        &self.headers
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for Caller {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        Ok(Self::from_parts(parts))
+    }
+}
+
+/// The user behind a request, and the session when it came with one.
+pub(super) struct Identity {
+    pub(super) user_id: Id,
+    pub(super) session: Option<AuthenticatedSession>,
+}
+
+/// Authenticates the request: a session on `/api/v1`, an API token with `drive:read` (or, for a write or a
+/// tus request when `write` is set, `drive:write`) on `/api/public/v1`. Everything after this (the member check,
+/// `access`) is the same for both, so a token never sees more than its user does.
+pub(super) async fn identify(
+    state: &DriveState,
+    caller: &Caller,
+    workspace: &str,
+    instance: &str,
+    request_id: Option<&Extension<RequestId>>,
+    write: bool,
+) -> Result<Identity, ApiError> {
+    if !caller.is_public() {
+        let session = authenticate_session(
+            &state.identity,
+            state.cookie_mode,
+            caller,
+            instance,
+            request_id,
+        )
+        .await?;
+        return Ok(Identity {
+            user_id: session.user.id,
+            session: Some(session),
+        });
+    }
+    let unauthorized = || {
+        ApiError::new(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "Unauthorized",
+            "Send a valid, unexpired API token as `Authorization: Bearer <token>`.",
+            instance,
+            request_id,
+        )
+    };
+    let not_found = || drive_problem(DriveError::NotFound, instance.to_owned(), request_id);
+    let mut values = caller.get_all(header::AUTHORIZATION).iter();
+    let token = values
+        .next()
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split_once(' '))
+        .filter(|(scheme, token)| scheme.eq_ignore_ascii_case("bearer") && !token.is_empty())
+        .map(|(_, token)| token.trim().to_owned());
+    let (true, Some(token), Some(tokens)) = (values.next().is_none(), token, &state.tokens) else {
+        return Err(unauthorized());
+    };
+    let scope = if write || caller.needs_write() {
+        ApiTokenScope::DriveWrite
+    } else {
+        ApiTokenScope::DriveRead
+    };
+    let principal = match tokens
+        .authenticate(&token, Some(scope), TimestampMillis::now())
+        .await
+    {
+        Ok(principal) => principal,
+        Err(ApiTokenError::NotFound) => return Err(unauthorized()),
+        Err(ApiTokenError::Forbidden) => {
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "insufficient_scope",
+                "Insufficient scope",
+                "The API token does not have the scope that this request needs.",
+                instance,
+                request_id,
+            ));
+        }
+        Err(error) => {
+            return Err(ApiError::new(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal_error",
+                "Internal server error",
+                "An unexpected error occurred. Use the request ID when contacting support.",
+                instance,
+                request_id,
+            )
+            .cause(error));
+        }
+    };
+    // A token belongs to one workspace; another one is as good as missing. A service account never holds a
+    // drive scope, but a stored one would act as the workspace owner, which Drive does not allow.
+    if principal.service_account.is_some()
+        || workspace.parse::<Id>().ok() != Some(principal.workspace_id)
+    {
+        return Err(not_found());
+    }
+    if scope == ApiTokenScope::DriveWrite {
+        match write_access(state.identity.database(), principal.workspace_id).await {
+            Ok(WorkspaceAccess::ReadOnly) => {
+                return Err(ApiError::new(
+                    StatusCode::PAYMENT_REQUIRED,
+                    "workspace_read_only",
+                    "Workspace is read-only",
+                    READ_ONLY_DETAIL,
+                    instance,
+                    request_id,
+                ));
+            }
+            Ok(_) => {}
+            Err(error) => {
+                return Err(ApiError::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "service_unavailable",
+                    "Service unavailable",
+                    "Billing is unavailable. Try again later.",
+                    instance,
+                    request_id,
+                )
+                .cause(error));
+            }
+        }
+    }
+    Ok(Identity {
+        user_id: principal.actor_id,
+        session: None,
+    })
+}
+
 /// The workspace id of the path and the non-guest member who sends the request.
 pub(super) async fn scope(
     state: &DriveState,
-    headers: &HeaderMap,
+    caller: &Caller,
     workspace: &str,
     instance: &str,
     request_id: Option<&Extension<RequestId>>,
 ) -> Result<(Id, Actor), ApiError> {
-    let (workspace_id, actor, _) =
-        scope_session(state, headers, workspace, instance, request_id).await?;
+    let identity = identify(state, caller, workspace, instance, request_id, false).await?;
+    let workspace_id = parse_id(workspace, instance, request_id)?;
+    let actor = state
+        .drives
+        .actor(workspace_id, identity.user_id)
+        .await
+        .map_err(|error| drive_problem(error, instance.to_owned(), request_id))?;
     Ok((workspace_id, actor))
 }
 
 /// [`scope`] for the admin routes: only a workspace owner or admin passes; a member gets 403. Admin powers
-/// never give access to the content of a drive: that stays with `access`.
+/// never give access to the content of a drive: that stays with `access`. The public API has no admin routes.
 pub(super) async fn admin_scope(
     state: &DriveState,
-    headers: &HeaderMap,
+    caller: &Caller,
     workspace: &str,
     instance: &str,
     request_id: Option<&Extension<RequestId>>,
 ) -> Result<(Id, Actor), ApiError> {
-    let (workspace_id, actor) = scope(state, headers, workspace, instance, request_id).await?;
+    if caller.is_public() {
+        return Err(drive_problem(
+            DriveError::NotFound,
+            instance.to_owned(),
+            request_id,
+        ));
+    }
+    let (workspace_id, actor) = scope(state, caller, workspace, instance, request_id).await?;
     if !matches!(actor.role, WorkspaceRole::Owner | WorkspaceRole::Admin) {
         return Err(drive_problem(
             DriveError::Forbidden,
@@ -1073,26 +1317,25 @@ pub(super) async fn admin_scope(
     Ok((workspace_id, actor))
 }
 
-/// [`scope`] that also returns the session, for a route that runs the download check of another feature.
+/// [`scope`] that also returns the session, for a route that runs the download check of another feature. A
+/// session only: the public API does not have these routes.
 pub(super) async fn scope_session(
     state: &DriveState,
-    headers: &HeaderMap,
+    caller: &Caller,
     workspace: &str,
     instance: &str,
     request_id: Option<&Extension<RequestId>>,
 ) -> Result<(Id, Actor, AuthenticatedSession), ApiError> {
-    let session = authenticate_session(
-        &state.identity,
-        state.cookie_mode,
-        headers,
-        instance,
-        request_id,
-    )
-    .await?;
+    let not_found = || drive_problem(DriveError::NotFound, instance.to_owned(), request_id);
+    if caller.is_public() {
+        return Err(not_found());
+    }
+    let identity = identify(state, caller, workspace, instance, request_id, false).await?;
+    let session = identity.session.ok_or_else(not_found)?;
     let workspace_id = parse_id(workspace, instance, request_id)?;
     let actor = state
         .drives
-        .actor(workspace_id, session.user.id)
+        .actor(workspace_id, identity.user_id)
         .await
         .map_err(|error| drive_problem(error, instance.to_owned(), request_id))?;
     Ok((workspace_id, actor, session))
@@ -1194,7 +1437,7 @@ async fn search_items(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
     ApiQuery(query): ApiQuery<SearchParams>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<HitPage>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/search");
@@ -1223,7 +1466,7 @@ async fn recent_items(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
     ApiQuery(query): ApiQuery<LimitParams>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<HitPage>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/recent");
@@ -1242,7 +1485,7 @@ async fn starred_items(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
     ApiQuery(query): ApiQuery<LimitParams>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<HitPage>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/starred");
@@ -1281,7 +1524,7 @@ struct SharedParams {
 async fn item_access(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<AccessList>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/access");
@@ -1300,7 +1543,7 @@ async fn item_access(
 async fn set_share(
     State(state): State<DriveState>,
     Path((workspace, item, user)): Path<(String, String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<SetShareBody>,
 ) -> Result<Json<DriveShareRecord>, ApiError> {
@@ -1336,7 +1579,7 @@ async fn set_share(
 async fn remove_share(
     State(state): State<DriveState>,
     Path((workspace, item, user)): Path<(String, String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<StatusCode, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/shares/{user}");
@@ -1364,7 +1607,7 @@ async fn shared_with_me(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
     ApiQuery(query): ApiQuery<SharedParams>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<ItemPage>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/shared-with-me");

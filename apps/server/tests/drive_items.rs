@@ -5,6 +5,7 @@ use drive_fixture::{Fixture, TestUser};
 use image::ImageEncoder;
 use orbit_domain::WorkspaceRole;
 use orbit_platform::{Id, TimestampMillis};
+use orbit_server::repositories::api_tokens::ApiTokenScope;
 use serde_json::{Value, json};
 
 fn base(fixture: &Fixture) -> String {
@@ -1050,5 +1051,322 @@ async fn copy_leaves_out_files_that_are_not_ready() {
             .await;
         assert_eq!(status, StatusCode::CONFLICT, "{body}");
         assert_eq!(body["code"], "item_not_ready");
+    }
+}
+
+fn public(fixture: &Fixture) -> String {
+    format!("/api/public/v1/workspaces/{}/drive", fixture.workspace_id)
+}
+
+#[tokio::test]
+async fn personal_token_with_drive_read_lists_items() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let file = fixture.item(drive, None, "plan.txt", false).await;
+    fixture.item(drive, None, "Reports", true).await;
+    let token = fixture
+        .token_user(&owner, &[ApiTokenScope::DriveRead])
+        .await;
+
+    let (status, body) = fixture
+        .request("GET", &format!("{}/drives", public(&fixture)), &token, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["items"][0]["id"], drive.to_string());
+
+    let (status, body) = fixture
+        .request(
+            "GET",
+            &format!("{}/drives/{drive}/items", public(&fixture)),
+            &token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(names(&body), ["Reports", "plan.txt"]);
+
+    let (status, body) = fixture
+        .request(
+            "GET",
+            &format!("{}/items/{file}", public(&fixture)),
+            &token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["item"]["name"], "plan.txt");
+
+    let (status, body) = fixture
+        .request(
+            "GET",
+            &format!("{}/search?q=plan", public(&fixture)),
+            &token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // The token sees what its user sees: another member's personal drive is not there.
+    let member = fixture.member("Mia", WorkspaceRole::Member).await;
+    let theirs = fixture.personal_drive(&member).await;
+    let secret = fixture.item(theirs, None, "secret.txt", false).await;
+    let (status, _) = fixture
+        .request(
+            "GET",
+            &format!("{}/items/{secret}", public(&fixture)),
+            &token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = fixture
+        .request(
+            "GET",
+            &format!("{}/drives/{theirs}/items", public(&fixture)),
+            &token,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A cookie does not open the public API, and a token does not open the session routes.
+    let (status, _) = fixture
+        .request("GET", &format!("{}/drives", public(&fixture)), &owner, None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = fixture
+        .request("GET", &format!("{}/drives", base(&fixture)), &token, None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // A token of another scope has no Drive.
+    let tasks = fixture.token_user(&owner, &[ApiTokenScope::DocsRead]).await;
+    let (status, body) = fixture
+        .request("GET", &format!("{}/drives", public(&fixture)), &tasks, None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "insufficient_scope");
+}
+
+#[tokio::test]
+async fn drive_read_token_cannot_create_folder_403() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let file = fixture.item(drive, None, "a.txt", false).await;
+    let read = fixture
+        .token_user(&owner, &[ApiTokenScope::DriveRead])
+        .await;
+    let folder = json!({ "drive_id": drive.to_string(), "parent_id": null, "name": "New" });
+
+    let (status, body) = fixture
+        .request(
+            "POST",
+            &format!("{}/folders", public(&fixture)),
+            &read,
+            Some(folder.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["code"], "insufficient_scope");
+    let (status, body) = fixture
+        .request(
+            "PATCH",
+            &format!("{}/items/{file}", public(&fixture)),
+            &read,
+            Some(json!({ "expected_version": 0, "name": "b.txt" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, _) = fixture
+        .request(
+            "POST",
+            &format!("{}/items/trash", public(&fixture)),
+            &read,
+            Some(json!({ "item_ids": [file.to_string()] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // drive:write includes drive:read, and writes go through the same checks as a session.
+    let write = fixture
+        .token_user(&owner, &[ApiTokenScope::DriveWrite])
+        .await;
+    let (status, body) = fixture
+        .request(
+            "POST",
+            &format!("{}/folders", public(&fixture)),
+            &write,
+            Some(folder),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let folder_id = id_of(&body);
+    let (status, body) = fixture
+        .request(
+            "PATCH",
+            &format!("{}/items/{file}", public(&fixture)),
+            &write,
+            Some(json!({ "expected_version": 0, "name": "b.txt" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture
+        .request(
+            "POST",
+            &format!("{}/items/{file}/copy", public(&fixture)),
+            &write,
+            Some(json!({ "drive_id": drive.to_string(), "parent_id": folder_id.to_string() })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, body) = fixture
+        .request(
+            "POST",
+            &format!("{}/items/trash", public(&fixture)),
+            &write,
+            Some(json!({ "item_ids": [file.to_string()] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture
+        .request(
+            "POST",
+            &format!("{}/items/{file}/restore", public(&fixture)),
+            &write,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, _) = fixture
+        .request(
+            "GET",
+            &format!("{}/drives/{drive}/items", public(&fixture)),
+            &write,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    // Not in the public API: deleting forever and the admin routes.
+    let (status, _) = fixture
+        .request(
+            "DELETE",
+            &format!("{}/items/{file}", public(&fixture)),
+            &write,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
+    let (status, _) = fixture
+        .request(
+            "PATCH",
+            &format!("{}/admin/drives/{drive}", public(&fixture)),
+            &write,
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn service_account_cannot_get_drive_scopes_422() {
+    let fixture = Fixture::new().await;
+    let project = fixture.project_id().await;
+    let path = format!("/api/v1/workspaces/{}/api-tokens", fixture.workspace_id);
+    for scope in ["drive:read", "drive:write"] {
+        let (status, body) = fixture
+            .request(
+                "POST",
+                &path,
+                &fixture.owner,
+                Some(json!({
+                    "name": "Drive bot",
+                    "project_ids": [project],
+                    "scopes": ["tasks:read", scope],
+                    "service_account": true,
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{scope}: {body}");
+        assert_eq!(body["code"], "invalid_api_token");
+    }
+    // A personal token may hold them.
+    let (status, body) = fixture
+        .request(
+            "POST",
+            &path,
+            &fixture.owner,
+            Some(json!({ "name": "Drive", "scopes": ["drive:write"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["scopes"], json!(["drive:write"]));
+}
+
+#[tokio::test]
+async fn token_of_removed_member_404() {
+    let fixture = Fixture::new().await;
+    let admin = fixture.member("Ada", WorkspaceRole::Admin).await;
+    let drive = fixture.personal_drive(&admin).await;
+    let item = fixture.item(drive, None, "mine.txt", false).await;
+    let token = fixture
+        .token_user(&admin, &[ApiTokenScope::DriveRead])
+        .await;
+    let url = format!("{}/items/{item}", public(&fixture));
+    let (status, body) = fixture.request("GET", &url, &token, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    sqlx::query("DELETE FROM memberships WHERE workspace_id = $1 AND user_id = $2")
+        .bind(&fixture.workspace_id)
+        .bind(&admin.id)
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    // The token authenticates only for a current member, so the removed member's token is dead (401), and the
+    // item is not reachable through it. The drive stays hidden from everyone else.
+    let (status, _) = fixture.request("GET", &url, &token, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = fixture
+        .request(
+            "GET",
+            &format!("{}/items/{item}", base(&fixture)),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn guest_token_has_no_drive_access() {
+    let fixture = Fixture::new().await;
+    let admin = fixture.member("Gus", WorkspaceRole::Admin).await;
+    let token = fixture
+        .token_user(&admin, &[ApiTokenScope::DriveWrite])
+        .await;
+    let url = format!("{}/drives", public(&fixture));
+    let (status, _) = fixture.request("GET", &url, &token, None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    sqlx::query("UPDATE memberships SET role = 'guest' WHERE workspace_id = $1 AND user_id = $2")
+        .bind(&fixture.workspace_id)
+        .bind(&admin.id)
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    for (method, path, body) in [
+        ("GET", url.clone(), None),
+        ("GET", format!("{}/drives/personal", public(&fixture)), None),
+        (
+            "POST",
+            format!("{}/folders", public(&fixture)),
+            Some(json!({ "drive_id": Id::new_v7().to_string(), "name": "x" })),
+        ),
+    ] {
+        let (status, _) = fixture.request(method, &path, &token, body).await;
+        assert!(
+            matches!(status, StatusCode::UNAUTHORIZED | StatusCode::NOT_FOUND),
+            "{method} {path}: {status}"
+        );
     }
 }

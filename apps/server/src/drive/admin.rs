@@ -6,7 +6,7 @@
 //! its admin override. Every write takes `workspace_transaction`; the events go out after the commit.
 
 use axum::extract::{Extension, Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use orbit_domain::Actor;
@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 use super::drives::{self, DriveError};
 use super::events::{self, DriveChange};
 use super::items::{MAX_DEPTH, item_name, name_key, unique_name_with};
-use super::routes::{DriveState, admin_scope, drive_problem, parse_id};
+use super::routes::{Caller, DriveState, admin_scope, drive_problem, parse_id};
 use crate::audit::{self, AuditOutcome};
 use crate::repositories::membership;
 use crate::task_routes::{ApiError, ApiJson, request_id_value, validation};
@@ -554,7 +554,7 @@ struct TransferToBody {
 async fn list_shared(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<AdminDriveList>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/admin/drives");
@@ -572,7 +572,7 @@ async fn list_shared(
 async fn list_orphans(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Json<OrphanList>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/admin/orphans");
@@ -590,7 +590,7 @@ async fn list_orphans(
 async fn transfer_orphan(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<TransferBody>,
 ) -> Result<StatusCode, ApiError> {
@@ -621,7 +621,7 @@ async fn transfer_orphan(
 async fn delete_orphan(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<StatusCode, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/admin/orphans/{drive}");

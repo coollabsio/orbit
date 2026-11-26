@@ -17,19 +17,33 @@ use orbit_platform::{
 use orbit_server::auth_routes::{AuthState, CookieMode, auth_router};
 use orbit_server::drive::routes::{DriveState, drive_router};
 use orbit_server::page_routes::{PageState, page_router};
+use orbit_server::repositories::api_tokens::{ApiTokenRepository, ApiTokenScope};
 use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
 use orbit_server::repositories::mail::MailRepository;
 use orbit_server::task_routes::{TaskState, task_router};
+use orbit_server::workspace_routes::{WorkspaceState, workspace_router};
 use serde_json::Value;
 use tower::ServiceExt;
 
 pub const MAIL_APP_KEY: [u8; 32] = [23; 32];
 
-/// A signed-in user: the id and the session cookie to send.
+/// A signed-in user: the id and the session cookie to send. An API token user (see [`Fixture::token_user`])
+/// holds `Bearer orb_…` in `cookie`, and `apply` sends it as the `Authorization` header instead.
 #[derive(Clone, Debug)]
 pub struct TestUser {
     pub id: String,
     pub cookie: String,
+}
+
+impl TestUser {
+    /// Adds the credential of this user to a request.
+    pub fn apply(&self, builder: axum::http::request::Builder) -> axum::http::request::Builder {
+        if self.cookie.starts_with("Bearer ") {
+            builder.header(header::AUTHORIZATION, &self.cookie)
+        } else {
+            builder.header(header::COOKIE, &self.cookie)
+        }
+    }
 }
 
 pub struct Fixture {
@@ -98,8 +112,14 @@ impl Fixture {
             .merge(drive_router(
                 DriveState::new(Arc::clone(&identity), CookieMode::secure())
                     .with_uploads(uploads.clone(), storage.clone())
-                    .with_mail(Arc::clone(&mail)),
+                    .with_mail(Arc::clone(&mail))
+                    .with_tokens(Arc::new(ApiTokenRepository::new((*database).clone()))),
             ))
+            .merge(workspace_router(WorkspaceState::new(
+                Arc::clone(&identity),
+                "https://orbit.test".to_owned(),
+                CookieMode::secure(),
+            )))
             .merge(auth_router(AuthState::new(
                 Arc::clone(&identity),
                 CookieMode::secure(),
@@ -277,6 +297,29 @@ impl Fixture {
             .unwrap()
     }
 
+    /// An API token of `user` (an owner or admin) with `scopes`, as a user that `request` and the test helpers
+    /// send as a bearer.
+    pub async fn token_user(&self, user: &TestUser, scopes: &[ApiTokenScope]) -> TestUser {
+        let issued = ApiTokenRepository::new((*self.database).clone())
+            .create(
+                self.workspace_id.parse().unwrap(),
+                user.id.parse().unwrap(),
+                format!("drive-{}", Id::new_v7()),
+                Vec::<Id>::new(),
+                scopes,
+                false,
+                None,
+                "test",
+                TimestampMillis::now(),
+            )
+            .await
+            .unwrap();
+        TestUser {
+            id: user.id.clone(),
+            cookie: format!("Bearer {}", issued.token),
+        }
+    }
+
     /// Sends a request as `user`. An empty response body comes back as `Value::Null`.
     pub async fn request(
         &self,
@@ -285,10 +328,8 @@ impl Fixture {
         user: &TestUser,
         body: Option<Value>,
     ) -> (StatusCode, Value) {
-        let builder = Request::builder()
-            .method(method)
-            .uri(path)
-            .header(header::COOKIE, &user.cookie);
+        let builder = Request::builder().method(method).uri(path);
+        let builder = user.apply(builder);
         let request = match body {
             Some(value) => builder
                 .header(header::CONTENT_TYPE, "application/json")

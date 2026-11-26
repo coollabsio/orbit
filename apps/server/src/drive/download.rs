@@ -33,7 +33,7 @@ use zip::{CompressionMethod, ZipWriter};
 use super::access;
 use super::drives::DriveError;
 use super::items::item_row;
-use super::routes::{DriveState, drive_problem, parse_id, scope};
+use super::routes::{Caller, DriveState, drive_problem, parse_id, scope};
 use crate::attachment_routes::content_headers;
 use crate::export::names::{ascii_file_name, rfc5987};
 use crate::export::zip_time;
@@ -54,6 +54,19 @@ pub(crate) fn router() -> axum::Router<DriveState> {
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/zip",
+            get(zip_folder),
+        )
+}
+
+/// The same routes for the public API.
+pub(crate) fn public_router() -> axum::Router<DriveState> {
+    axum::Router::new()
+        .route(
+            "/api/public/v1/workspaces/{workspace_id}/drive/items/{item_id}/download",
+            get(download_item),
+        )
+        .route(
+            "/api/public/v1/workspaces/{workspace_id}/drive/items/{item_id}/zip",
             get(zip_folder),
         )
 }
@@ -205,7 +218,7 @@ async fn download_item(
     Path((workspace, item)): Path<(String, String)>,
     method: axum::http::Method,
     crate::task_routes::ApiQuery(params): crate::task_routes::ApiQuery<DownloadParams>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Response, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/download");
@@ -678,7 +691,7 @@ fn too_large(instance: String, request_id: Option<&Extension<RequestId>>) -> Api
 async fn zip_folder(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
-    headers: HeaderMap,
+    headers: Caller,
     request_id: Option<Extension<RequestId>>,
 ) -> Result<Response, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/items/{item}/zip");

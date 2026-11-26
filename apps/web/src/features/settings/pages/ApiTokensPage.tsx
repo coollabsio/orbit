@@ -47,6 +47,7 @@ function tokenResources(serviceAccount: boolean, projects: ReactNode): ScopeReso
     { name: 'Docs', hint: 'Including your private docs', read: 'docs:read', write: 'docs:write', disabled: serviceAccount },
     { name: 'Chat', hint: 'Including your private channels and DMs. Read only.', read: 'chat:read', disabled: serviceAccount },
     { name: 'Mail', hint: 'Your mailboxes, drafts and mail settings. Write includes sending mail.', read: 'mail:read', write: 'mail:write', disabled: serviceAccount },
+    { name: 'Drive', hint: 'The drives and files you can open. Read lists and downloads; write also uploads, renames, moves, copies and trashes.', read: 'drive:read', write: 'drive:write', disabled: serviceAccount },
   ]
 }
 

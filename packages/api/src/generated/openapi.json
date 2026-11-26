@@ -100884,7 +100884,7 @@
       },
       "ApiTokenScope": {
         "type": "string",
-        "description": "What a credential may do. API tokens and OAuth grants use the same names; `tasks:write`\nincludes `tasks:read`, `docs:write` includes `docs:read`, and `mail:write` includes\n`mail:read`. The two export scopes are for personal API tokens only, each as the token's only\nscope (see [`ApiTokenScope::export_mode`]).",
+        "description": "What a credential may do. API tokens and OAuth grants use the same names; `tasks:write`\nincludes `tasks:read`, `docs:write` includes `docs:read`, `mail:write` includes\n`mail:read`, and `drive:write` includes `drive:read`. The two export scopes are for personal\nAPI tokens only, each as the token's only scope (see [`ApiTokenScope::export_mode`]).",
         "enum": [
           "tasks:read",
           "tasks:write",
@@ -100895,7 +100895,9 @@
           "mail:read",
           "mail:write",
           "workspace:export",
-          "workspace:export:personal"
+          "workspace:export:personal",
+          "drive:read",
+          "drive:write"
         ]
       },
       "ApnsDeviceBody": {

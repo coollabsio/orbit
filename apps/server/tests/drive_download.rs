@@ -12,6 +12,7 @@ use orbit_domain::WorkspaceRole;
 use orbit_platform::{Id, ObjectStorageState, S3Bucket, start_fake_s3_with_stats};
 use orbit_server::drive::finalize::finalize_upload;
 use orbit_server::drive::uploads::DriveUploads;
+use orbit_server::repositories::api_tokens::ApiTokenScope;
 use tower::ServiceExt;
 
 struct Reply {
@@ -38,7 +39,7 @@ async fn get(
 ) -> Reply {
     let mut builder = Request::builder().method("GET").uri(path);
     if let Some(user) = user {
-        builder = builder.header(header::COOKIE, &user.cookie);
+        builder = user.apply(builder);
     }
     for (name, value) in headers {
         builder = builder.header(*name, *value);
@@ -663,5 +664,51 @@ async fn zip_names_get_their_suffix_before_the_extension() {
     assert!(
         names.iter().any(|name| name.ends_with(" (1).txt")),
         "{names:?}"
+    );
+}
+
+#[tokio::test]
+async fn token_download_range_works() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let bytes = pattern(100);
+    let item = ready_file(&fixture, &owner, drive, None, "data.bin", &bytes).await;
+    let path = format!(
+        "/api/public/v1/workspaces/{}/drive/items/{item}/download",
+        fixture.workspace_id
+    );
+    let token = fixture
+        .token_user(&owner, &[ApiTokenScope::DriveRead])
+        .await;
+
+    let full = get(&fixture, Some(&token), &path, &[]).await;
+    assert_eq!(full.status, StatusCode::OK);
+    assert_eq!(full.bytes, bytes);
+    let part = get(&fixture, Some(&token), &path, &[("range", "bytes=10-19")]).await;
+    assert_eq!(part.status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(part.bytes, bytes[10..20]);
+    assert_eq!(part.header("content-range"), "bytes 10-19/100");
+    let beyond = get(&fixture, Some(&token), &path, &[("range", "bytes=500-")]).await;
+    assert_eq!(beyond.status, StatusCode::RANGE_NOT_SATISFIABLE);
+
+    // The ZIP of a folder works with the token, too.
+    let folder = fixture.item(drive, None, "Folder", true).await;
+    let zip = format!(
+        "/api/public/v1/workspaces/{}/drive/items/{folder}/zip",
+        fixture.workspace_id
+    );
+    assert_eq!(
+        get(&fixture, Some(&token), &zip, &[]).await.status,
+        StatusCode::OK
+    );
+    // No token, no bytes; a cookie is not a token here.
+    assert_eq!(
+        get(&fixture, None, &path, &[]).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        get(&fixture, Some(&owner), &path, &[]).await.status,
+        StatusCode::UNAUTHORIZED
     );
 }

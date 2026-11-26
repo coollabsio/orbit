@@ -157,11 +157,11 @@ export type ApiTokenRecord = {
 
 /**
  * What a credential may do. API tokens and OAuth grants use the same names; `tasks:write`
- * includes `tasks:read`, `docs:write` includes `docs:read`, and `mail:write` includes
- * `mail:read`. The two export scopes are for personal API tokens only, each as the token's only
- * scope (see [`ApiTokenScope::export_mode`]).
+ * includes `tasks:read`, `docs:write` includes `docs:read`, `mail:write` includes
+ * `mail:read`, and `drive:write` includes `drive:read`. The two export scopes are for personal
+ * API tokens only, each as the token's only scope (see [`ApiTokenScope::export_mode`]).
  */
-export type ApiTokenScope = 'tasks:read' | 'tasks:write' | 'tasks:import' | 'docs:read' | 'docs:write' | 'chat:read' | 'mail:read' | 'mail:write' | 'workspace:export' | 'workspace:export:personal';
+export type ApiTokenScope = 'tasks:read' | 'tasks:write' | 'tasks:import' | 'docs:read' | 'docs:write' | 'chat:read' | 'mail:read' | 'mail:write' | 'workspace:export' | 'workspace:export:personal' | 'drive:read' | 'drive:write';
 
 export type ApnsDeviceBody = {
     /**

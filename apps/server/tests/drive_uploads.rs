@@ -11,6 +11,7 @@ use orbit_platform::{
 };
 use orbit_server::drive::finalize::finalize_upload;
 use orbit_server::drive::uploads::DriveUploads;
+use orbit_server::repositories::api_tokens::ApiTokenScope;
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -56,7 +57,7 @@ async fn send(
 ) -> Reply {
     let mut builder = Request::builder().method(method).uri(path);
     if let Some(user) = user {
-        builder = builder.header(header::COOKIE, &user.cookie);
+        builder = user.apply(builder);
     }
     for (name, value) in headers {
         builder = builder.header(*name, value);
@@ -1530,4 +1531,134 @@ async fn stuck_processing_upload_fails_on_expiry() {
     );
     finalize(&fixture, stuck).await;
     assert_eq!(item_state(&fixture, stuck_item).await.0, "failed");
+}
+
+fn public_uploads_path(fixture: &Fixture) -> String {
+    format!(
+        "/api/public/v1/workspaces/{}/drive/uploads",
+        fixture.workspace_id
+    )
+}
+
+#[tokio::test]
+async fn token_tus_upload_completes() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let token = fixture
+        .token_user(&owner, &[ApiTokenScope::DriveWrite])
+        .await;
+    let drive_text = drive.to_string();
+    let pairs = [("drive_id", drive_text.as_str()), ("name", "api.txt")];
+    let created = send(
+        &fixture,
+        "POST",
+        &public_uploads_path(&fixture),
+        Some(&token),
+        &[
+            ("tus-resumable", TUS.to_owned()),
+            ("upload-length", "11".to_owned()),
+            ("upload-metadata", metadata(&pairs)),
+        ],
+        Body::empty(),
+    )
+    .await;
+    let (path, id) = location(&created);
+    // The Location points back into the public API, so the client keeps using its token.
+    assert!(path.starts_with("/api/public/v1/"), "{path}");
+
+    let state = head(&fixture, &token, &path).await;
+    assert_eq!(state.status, StatusCode::OK);
+    assert_eq!(state.header("upload-offset"), Some("0"));
+    let first = patch(&fixture, &token, &path, 0, b"hello ".to_vec()).await;
+    assert_eq!(first.status, StatusCode::NO_CONTENT, "{}", first.body);
+    let last = patch(&fixture, &token, &path, 6, b"world".to_vec()).await;
+    assert_eq!(last.status, StatusCode::NO_CONTENT, "{}", last.body);
+    let item: Id = last.header("orbit-item-id").unwrap().parse().unwrap();
+    let created_by: String = sqlx::query_scalar("SELECT created_by FROM drive_items WHERE id = $1")
+        .bind(item.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(created_by, owner.id);
+    assert_eq!(upload_offset(&fixture, id).await, 11);
+
+    // Another user's token does not see the upload, and a session still works on the session route.
+    let other = fixture.member("Otto", WorkspaceRole::Admin).await;
+    let other_token = fixture
+        .token_user(&other, &[ApiTokenScope::DriveWrite])
+        .await;
+    assert_eq!(
+        head(&fixture, &other_token, &path).await.status,
+        StatusCode::NOT_FOUND
+    );
+    let session_path = path.replace("/api/public/v1/", "/api/v1/");
+    assert_eq!(
+        head(&fixture, &owner, &session_path).await.status,
+        StatusCode::OK
+    );
+    // A cookie is not a token on the public path.
+    assert_eq!(
+        head(&fixture, &owner, &path).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn drive_read_token_cannot_patch_tus_403() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let write = fixture
+        .token_user(&owner, &[ApiTokenScope::DriveWrite])
+        .await;
+    let read = fixture
+        .token_user(&owner, &[ApiTokenScope::DriveRead])
+        .await;
+    let drive_text = drive.to_string();
+    let pairs = [("drive_id", drive_text.as_str()), ("name", "ro.txt")];
+    let headers = [
+        ("tus-resumable", TUS.to_owned()),
+        ("upload-length", "5".to_owned()),
+        ("upload-metadata", metadata(&pairs)),
+    ];
+    let refused = send(
+        &fixture,
+        "POST",
+        &public_uploads_path(&fixture),
+        Some(&read),
+        &headers,
+        Body::empty(),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.body);
+    assert_eq!(refused.body["code"], "insufficient_scope");
+    assert_eq!(uploads_count(&fixture).await, 0);
+
+    let created = send(
+        &fixture,
+        "POST",
+        &public_uploads_path(&fixture),
+        Some(&write),
+        &headers,
+        Body::empty(),
+    )
+    .await;
+    let (path, id) = location(&created);
+    for reply in [
+        head(&fixture, &read, &path).await,
+        patch(&fixture, &read, &path, 0, b"abc".to_vec()).await,
+        send(
+            &fixture,
+            "DELETE",
+            &path,
+            Some(&read),
+            &[("tus-resumable", TUS.to_owned())],
+            Body::empty(),
+        )
+        .await,
+    ] {
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{}", reply.body);
+    }
+    assert_eq!(upload_offset(&fixture, id).await, 0);
 }
