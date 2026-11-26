@@ -885,3 +885,34 @@ HTTP path at 5,001 rows. The sort cases have 0 cases on the memory engine (befor
 
 **Not done.** Search in relation, files, formula, rollup and timestamp columns still blocks on a large database. No
 benchmark was run at 1,000,000 rows.
+
+### 9.13 Export, duplicate, restore and import in batches (2026-11-26)
+
+Before `MAX_ROWS` goes up, these paths no longer read every row at once or hold a write lock for every row:
+
+| Path | Before | Now |
+|---|---|---|
+| Page and workspace export (`export_data`) | `rows_in_tx` and `computed::fill` for all rows | 2,000 rows at a time by `(position, id)` (`rows_after`), computed per batch, in one read transaction (`REPEATABLE READ READ ONLY` on Postgres, so the batches read one snapshot) |
+| Duplicate (`duplicate_page`) | Every page of the subtree in one `immediate_transaction` | A database with more than 200 rows: the request copies its page, properties, views and templates. The `docs.copy_rows` job copies its rows with their sub-pages, 200 rows per `workspace_transaction` |
+| Backup page restore (`write_pages`) | Every page, value and file in one `immediate_transaction` | The checks, the blobs and the first 200 pages commit together. After that, each 200 pages, the values of 200 pages, or 200 files go in one `workspace_transaction` (`WriteBatches`) |
+| CSV import (`import_csv`) and a new database from a CSV | Every row in one `immediate_transaction` (200 rows per statement) | The schema change commits with the first 200 rows, then 200 rows per `workspace_transaction`. A new database gets its rows after the commit that made it |
+
+- **`docs.copy_rows`.** The payload holds the source and copy database ids and the copied property ids. Each row copy gets
+  an id derived from the copy database id and the row id (a UUIDv7 with the copy's time). A batch skips the rows that
+  already have a copy, so a run after a stop goes on where it stopped. A link from one row's content to another row
+  of the same database points at the other row's copy, which has the same derived id. The job ends when the copy or
+  the original database goes to the trash. The `docs.copy_rows` job copies only databases outside the rows of other
+  databases. A database nested in a row of another database is copied with that row.
+- **Archive.** It is not streamed. `export::plan` builds the Markdown and CSV text of every page in memory, and the
+  workspace export loads every page first. The page export refuses an archive larger than 200 MB only after the plan
+  is built.
+- **Partial results.** A restore or an import that fails part way keeps the pages or rows that it already
+  committed. It cannot continue: a resumable job needs the snapshot rows or the CSV rows saved first.
+- **Not batched yet.** After an import into a database with a unique-ID property, `unique_id::number_rows` numbers
+  all new rows in the last transaction. The copy job does not check `MAX_ROWS` again, so rows that users add to the
+  copy while the job runs can take it a little over the cap.
+- **Tests.** `database_export::a_database_larger_than_a_read_batch_exports_every_row_in_order` (2,050 rows),
+  `pages_api::duplicate_copies_a_large_database_in_batches_by_a_job` (450 rows, one batch, then two full runs),
+  `backup_items_api::a_large_database_restores_every_row_in_order` (452 rows) and
+  `database_csv::an_import_larger_than_a_write_batch_writes_every_row_in_order` (450 rows, existing and new
+  database). They pass on SQLite and Postgres.
