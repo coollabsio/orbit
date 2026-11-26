@@ -54,8 +54,8 @@ export function useUpdateDrive(workspaceId: string) {
 export function useTrashDrive(workspaceId: string) {
   const invalidate = useInvalidateDrive(workspaceId)
   return useMutation({
-    mutationFn: async (driveId: string) => {
-      await trashDrive({ client: apiClient, path: { workspace_id: workspaceId, drive_id: driveId }, throwOnError: true })
+    mutationFn: async ({ driveId, version }: { driveId: string; version: number }) => {
+      await trashDrive({ client: apiClient, path: { workspace_id: workspaceId, drive_id: driveId }, query: { expected_version: version }, throwOnError: true })
     },
     onSettled: invalidate,
   })

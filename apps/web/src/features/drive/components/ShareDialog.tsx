@@ -112,7 +112,7 @@ export function ShareDialog({ item, onClose }: { item: DriveItem; onClose: () =>
                       {group.direct && canShare ? (
                         <>
                           <RoleSelect label={`Role of ${nameOf(row.userId)}`} value={row.role} roles={roles} disabled={busy} onChange={(next) => changeRole(row.userId, next)} />
-                          <Button
+                          {row.userId === currentUserId ? null : <Button
                             type="button"
                             variant="ghost"
                             size="icon-xs"
@@ -121,7 +121,7 @@ export function ShareDialog({ item, onClose }: { item: DriveItem; onClose: () =>
                             onClick={() => removeShare.mutate({ itemId: item.id, userId: row.userId }, { onError: (reason) => toast.error(driveErrorMessage(reason, 'The share was not removed.')) })}
                           >
                             <Xmark />
-                          </Button>
+                          </Button>}
                         </>
                       ) : (
                         <span className="text-xs text-muted-foreground">{roleLabel(row.role)}</span>

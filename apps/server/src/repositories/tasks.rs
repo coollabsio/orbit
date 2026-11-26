@@ -340,6 +340,12 @@ pub struct NotificationRecord {
     /// The shared drive of a `drive_shared` notification for a drive the recipient was added to.
     #[schema(value_type = Option<String>)]
     pub drive_id: Option<Id>,
+    /// The name of the item of a `drive_shared` notification.
+    pub drive_item_name: Option<String>,
+    /// `file` or `folder`: the kind of the item of a `drive_shared` notification.
+    pub drive_item_kind: Option<String>,
+    /// The name of the shared drive of a `drive_shared` notification for a drive the recipient was added to.
+    pub drive_name: Option<String>,
     #[schema(value_type = Option<String>, format = DateTime)]
     pub read_at: Option<TimestampMillis>,
     #[schema(value_type = String, format = DateTime)]
@@ -3911,7 +3917,11 @@ impl TaskRepository {
         let after = cursor_i64_pair(cursor, &fingerprint)?;
         let mut query = SqlBuilder::new(
             "SELECT id, workspace_id, recipient_user_id, actor_user_id, kind, task_id, comment_id, page_id, \
-             page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, chat_report_id, drive_item_id, drive_id, read_at, created_at FROM notifications WHERE workspace_id = ",
+             page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, chat_report_id, drive_item_id, drive_id, \
+             (SELECT di.name FROM drive_items di WHERE di.id = notifications.drive_item_id) AS drive_item_name, \
+             (SELECT di.kind FROM drive_items di WHERE di.id = notifications.drive_item_id) AS drive_item_kind, \
+             (SELECT d.name FROM drives d WHERE d.id = notifications.drive_id) AS drive_name, \
+             read_at, created_at FROM notifications WHERE workspace_id = ",
         );
         query
             .push_bind(workspace_id.to_string())
@@ -4003,7 +4013,11 @@ impl TaskRepository {
         .await?;
         let row = sqlx::query(
             "SELECT id, workspace_id, recipient_user_id, actor_user_id, kind, task_id, comment_id, page_id, \
-             page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, chat_report_id, drive_item_id, drive_id, read_at, created_at FROM notifications WHERE id = $1 AND workspace_id = $2 AND recipient_user_id = $3",
+             page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, chat_report_id, drive_item_id, drive_id, \
+             (SELECT di.name FROM drive_items di WHERE di.id = notifications.drive_item_id) AS drive_item_name, \
+             (SELECT di.kind FROM drive_items di WHERE di.id = notifications.drive_item_id) AS drive_item_kind, \
+             (SELECT d.name FROM drives d WHERE d.id = notifications.drive_id) AS drive_name, \
+             read_at, created_at FROM notifications WHERE id = $1 AND workspace_id = $2 AND recipient_user_id = $3",
         )
         .bind(notification_id.to_string())
         .bind(workspace_id.to_string())
@@ -6048,6 +6062,9 @@ fn notification_from_row(row: sqlx::any::AnyRow) -> Result<NotificationRecord, T
         chat_report_id: optional_id(row.get("chat_report_id"))?,
         drive_item_id: optional_id(row.get("drive_item_id"))?,
         drive_id: optional_id(row.get("drive_id"))?,
+        drive_item_name: row.get("drive_item_name"),
+        drive_item_kind: row.get("drive_item_kind"),
+        drive_name: row.get("drive_name"),
         read_at: row
             .get::<Option<i64>, _>("read_at")
             .map(TimestampMillis::from_millis),

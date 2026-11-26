@@ -136,7 +136,7 @@ export function notificationPull(notification: NotificationRecord): PullRef | nu
 }
 
 /** Where a notification leads: the task, the page with the comment thread open, the page at the mention, the chat message, or the import. */
-export function notificationTarget(notification: NotificationRecord, driveItemKind?: string): string | null {
+export function notificationTarget(notification: NotificationRecord): string | null {
   if (notification.kind.startsWith('github_')) {
     const [owner, repo] = (notification.github_repository ?? '').split('/')
     return owner && repo && notification.github_pull_number ? pullPath({ owner, repo, number: notification.github_pull_number }) : null
@@ -144,7 +144,7 @@ export function notificationTarget(notification: NotificationRecord, driveItemKi
   if (notification.kind === 'chat_reported') return '/settings/reports'
   if (notification.kind === 'drive_shared') {
     // The file route sends a folder on to its drive, so an item whose kind is not known yet still opens.
-    if (notification.drive_item_id) return `/drive/${driveItemKind === 'folder' ? 'folder' : 'file'}/${notification.drive_item_id}`
+    if (notification.drive_item_id) return `/drive/${notification.drive_item_kind === 'folder' ? 'folder' : 'file'}/${notification.drive_item_id}`
     return notification.drive_id ? `/drive/${notification.drive_id}` : null
   }
   if (notification.kind === 'import_finished') {
@@ -181,14 +181,14 @@ export function isMention(notification: NotificationRecord): boolean {
   )
 }
 
-/** What a `drive_shared` notice names: the item's name, or the shared drive's name when the notice is about a drive. */
-export function notificationCopy(notification: NotificationRecord, pageTitle?: string, actorName?: string, driveSubject?: string): { title: string; body: string } {
+export function notificationCopy(notification: NotificationRecord, pageTitle?: string, actorName?: string): { title: string; body: string } {
   if (notification.kind === 'drive_shared') {
     const who = actorName ?? 'Someone'
     if (notification.drive_item_id) {
-      return { title: `${who} shared ${driveSubject === undefined ? 'an item' : `“${driveSubject}”`} with you`, body: 'Open it in Drive.' }
+      const name = notification.drive_item_name
+      return { title: `${who} shared ${name ? `“${name}”` : 'an item'} with you`, body: 'Open it in Drive.' }
     }
-    return { title: `${who} added you to a shared drive`, body: driveSubject === undefined ? 'Open the drive.' : driveSubject }
+    return { title: `${who} added you to a shared drive`, body: notification.drive_name ?? 'Open the drive.' }
   }
   if (notification.kind.startsWith('github_')) {
     // the GitHub login: who acted may have no Orbit account

@@ -54,6 +54,7 @@ export function accessGroups(access: DriveAccessList, folderName: (folderId: str
 export function driveErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiProblem) {
     if (error.code === 'last_manager') return 'A shared drive needs at least one manager. Make someone else a manager first.'
+    if (error.code === 'conflict') return 'The drive changed while you were editing. It was reloaded: check it and try again.'
     if (error.code === 'share_guest') return 'Guests cannot open Drive files.'
     if (error.code === 'share_with_self') return 'You already have access.'
     if (error.code === 'item_trashed') return 'Restore the item from the trash first.'

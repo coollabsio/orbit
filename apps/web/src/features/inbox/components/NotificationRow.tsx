@@ -14,7 +14,7 @@ type Rows = ReturnType<typeof useNotificationRows>
 /** One notification: unread dot, actor, what happened and when. On hover, an unread row offers "Mark as read". */
 export function NotificationRow({ notification, rows, onOpen }: { notification: NotificationRecord; rows: Rows; /** After the row opens its target (the popover closes). */ onOpen?: () => void }) {
   const actor = rows.actor(notification)
-  const copy = notificationCopy(notification, rows.pageTitle(notification), actor?.name, rows.driveSubject(notification))
+  const copy = notificationCopy(notification, rows.pageTitle(notification), actor?.name)
   const unread = !notification.read_at
   return (
     // the avatar and the read button are beside the row button, not inside it: a button cannot hold another one

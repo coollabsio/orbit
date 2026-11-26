@@ -129,6 +129,9 @@ async fn share_creates_inbox_notification_once() {
     assert_eq!(notices[0]["kind"], "drive_shared");
     assert_eq!(notices[0]["drive_item_id"], file.to_string());
     assert_eq!(notices[0]["drive_id"], Value::Null);
+    assert_eq!(notices[0]["drive_item_name"], "launch.mp4");
+    assert_eq!(notices[0]["drive_item_kind"], "file");
+    assert_eq!(notices[0]["drive_name"], Value::Null);
     assert_eq!(
         count(
             &fixture,
@@ -540,6 +543,8 @@ async fn adding_a_drive_member_notifies_once_and_removal_hides_it() {
     assert_eq!(notices.len(), 1, "{notices:?}");
     assert_eq!(notices[0]["drive_id"], drive.to_string());
     assert_eq!(notices[0]["drive_item_id"], Value::Null);
+    assert_eq!(notices[0]["drive_name"], "Design");
+    assert_eq!(notices[0]["drive_item_name"], Value::Null);
     let key: String =
         sqlx::query_scalar("SELECT dedupe_key FROM notifications WHERE kind = 'drive_shared'")
             .fetch_one(fixture.db().pool())

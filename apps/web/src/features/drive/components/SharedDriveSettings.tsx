@@ -1,7 +1,8 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Xmark } from 'reicon-react'
 import { toast } from 'sonner'
+import { ApiProblem } from '@orbit/api/problem'
 import type { Drive, DriveMember } from '@orbit/api/generated/types.gen'
 import { Button } from '@/components/ui/button'
 import { DialogClose, DialogFooter } from '@/components/ui/dialog'
@@ -29,14 +30,28 @@ const NO_PROJECT = 'none'
 function General({ drive, manager }: { drive: Drive; manager: boolean }) {
   const { workspace } = useWorkspace()
   const projects = useProjects(workspace.id)
+  const drives = useDrives(workspace.id)
   const update = useUpdateDrive(workspace.id)
   const [name, setName] = useState(drive.name ?? '')
   const [icon, setIcon] = useState(drive.icon ?? '')
   const [projectId, setProjectId] = useState(drive.project_id ?? NO_PROJECT)
   const nameId = useId()
   const iconId = useId()
-  const projectItems = [{ value: NO_PROJECT, label: 'No project' }, ...(projects.data ?? []).map((project) => ({ value: project.id, label: project.name }))]
+  // A project links to one drive: the ones another drive holds stay in the list but cannot be picked.
+  const held = new Set((drives.data ?? []).flatMap((other) => (other.id !== drive.id && other.project_id ? [other.project_id] : [])))
+  const projectItems = [{ value: NO_PROJECT, label: 'No project' }, ...(projects.data ?? []).map((project) => ({ value: project.id, label: held.has(project.id) ? `${project.name} (linked to another drive)` : project.name }))]
   const dirty = name.trim() !== (drive.name ?? '') || icon.trim() !== (drive.icon ?? '') || projectId !== (drive.project_id ?? NO_PROJECT)
+  // The drive reloads after a change (and after a version conflict). Edits that are still unsaved stay; a form
+  // with no edits follows the new values.
+  const baseline = useRef({ name: drive.name ?? '', icon: drive.icon ?? '', projectId: drive.project_id ?? NO_PROJECT })
+  useEffect(() => {
+    const next = { name: drive.name ?? '', icon: drive.icon ?? '', projectId: drive.project_id ?? NO_PROJECT }
+    const before = baseline.current
+    baseline.current = next
+    setName((current) => (current.trim() === before.name ? next.name : current))
+    setIcon((current) => (current.trim() === before.icon ? next.icon : current))
+    setProjectId((current) => (current === before.projectId ? next.projectId : current))
+  }, [drive.name, drive.icon, drive.project_id])
 
   const save = (event: React.FormEvent) => {
     event.preventDefault()
@@ -70,7 +85,7 @@ function General({ drive, manager }: { drive: Drive; manager: boolean }) {
             </SelectTrigger>
             <SelectContent>
               {projectItems.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
+                <SelectItem key={item.value} value={item.value} disabled={held.has(item.value)}>
                   {item.label}
                 </SelectItem>
               ))}
@@ -90,7 +105,7 @@ function General({ drive, manager }: { drive: Drive; manager: boolean }) {
   )
 }
 
-function Members({ drive, manager }: { drive: Drive; manager: boolean }) {
+function Members({ drive, manager, onLeft }: { drive: Drive; manager: boolean; onLeft: () => void }) {
   const { workspace } = useWorkspace()
   const list = useDriveMembers(workspace.id, drive.id)
   const team = useTeamMembers(workspace.id)
@@ -153,7 +168,10 @@ function Members({ drive, manager }: { drive: Drive; manager: boolean }) {
                       disabled={busy}
                       onClick={() => {
                         setError(null)
-                        removeMember.mutate({ driveId: drive.id, userId: member.user_id }, { onError: (reason) => fail(reason, 'The member was not removed.') })
+                        removeMember.mutate(
+                          { driveId: drive.id, userId: member.user_id },
+                          { onSuccess: () => (member.user_id === currentUserId ? onLeft() : undefined), onError: (reason) => fail(reason, 'The member was not removed.') },
+                        )
                       }}
                     >
                       <Xmark />
@@ -207,12 +225,12 @@ export function SharedDriveSettings({ driveId, onClose }: { driveId: string; onC
       danger: true,
     })
     if (!ok) return
-    trash.mutate(drive.id, {
+    trash.mutate({ driveId: drive.id, version: drive.version }, {
       onSuccess: () => {
         onClose()
         void navigate('/drive')
       },
-      onError: (reason) => toast.error(driveErrorMessage(reason, 'The drive was not deleted.')),
+      onError: (reason) => toast.error(driveErrorMessage(reason, 'The drive was not deleted.'), reason instanceof ApiProblem && reason.code === 'conflict' ? { description: 'The drive was reloaded. Try Delete drive again.' } : undefined),
     })
   }
 
@@ -222,8 +240,16 @@ export function SharedDriveSettings({ driveId, onClose }: { driveId: string; onC
       {!drives.isPending && !drive ? <p className="text-sm text-muted-foreground">This drive was not found, or you cannot open it.</p> : null}
       {drive ? (
         <div className="grid max-h-[70vh] gap-4 overflow-y-auto">
-          <General key={`${drive.id}:${drive.version}`} drive={drive} manager={manager} />
-          <Members drive={drive} manager={manager} />
+          <General drive={drive} manager={manager} />
+          <Members
+            drive={drive}
+            manager={manager}
+            onLeft={() => {
+              // Removing yourself ends your access to the drive (unless a project still gives it): leave it.
+              onClose()
+              void navigate('/drive')
+            }}
+          />
           {manager ? (
             <SettingsCard title="Delete drive" description="Moves the drive and everything in it to the trash.">
               <Button type="button" variant="destructive" disabled={trash.isPending} onClick={() => void remove()}>

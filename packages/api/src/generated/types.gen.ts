@@ -6623,6 +6623,18 @@ export type NotificationRecord = {
      */
     drive_item_id?: string | null;
     /**
+     * `file` or `folder`: the kind of the item of a `drive_shared` notification.
+     */
+    drive_item_kind?: string | null;
+    /**
+     * The name of the item of a `drive_shared` notification.
+     */
+    drive_item_name?: string | null;
+    /**
+     * The name of the shared drive of a `drive_shared` notification for a drive the recipient was added to.
+     */
+    drive_name?: string | null;
+    /**
      * Who acted on GitHub (their GitHub login; they may have no Orbit account).
      */
     github_actor_login?: string | null;
@@ -7831,6 +7843,18 @@ export type PageNotificationRecord = {
          * The item of a `drive_shared` notification for an item shared with the recipient.
          */
         drive_item_id?: string | null;
+        /**
+         * `file` or `folder`: the kind of the item of a `drive_shared` notification.
+         */
+        drive_item_kind?: string | null;
+        /**
+         * The name of the item of a `drive_shared` notification.
+         */
+        drive_item_name?: string | null;
+        /**
+         * The name of the shared drive of a `drive_shared` notification for a drive the recipient was added to.
+         */
+        drive_name?: string | null;
         /**
          * Who acted on GitHub (their GitHub login; they may have no Orbit account).
          */

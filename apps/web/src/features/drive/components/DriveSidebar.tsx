@@ -55,7 +55,7 @@ export function DriveSidebar({ onSettings }: { onSettings?: (driveId: string) =>
           {shared.map((drive) => (
             <div key={drive.id} className="group/drive relative">
               <Row to={`/drive/${drive.id}`} end={false} icon={Folder} label={drive.name ?? 'Shared drive'} />
-              {onSettings ? (
+              {onSettings && drive.role === 'manager' ? (
                 <Button
                   type="button"
                   variant="ghost"

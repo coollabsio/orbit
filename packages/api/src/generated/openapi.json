@@ -126764,6 +126764,27 @@
             ],
             "description": "The item of a `drive_shared` notification for an item shared with the recipient."
           },
+          "drive_item_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`file` or `folder`: the kind of the item of a `drive_shared` notification."
+          },
+          "drive_item_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the item of a `drive_shared` notification."
+          },
+          "drive_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the shared drive of a `drive_shared` notification for a drive the recipient was added to."
+          },
           "github_actor_login": {
             "type": [
               "string",
@@ -129714,6 +129735,27 @@
                     "null"
                   ],
                   "description": "The item of a `drive_shared` notification for an item shared with the recipient."
+                },
+                "drive_item_kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`file` or `folder`: the kind of the item of a `drive_shared` notification."
+                },
+                "drive_item_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The name of the item of a `drive_shared` notification."
+                },
+                "drive_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The name of the shared drive of a `drive_shared` notification for a drive the recipient was added to."
                 },
                 "github_actor_login": {
                   "type": [
