@@ -174,15 +174,18 @@ function Chooser({ item, tree }: { item: OrbitImport; tree: OrbitImportTree }) {
   const [teamspaces, setTeamspaces] = useState<ReadonlySet<string>>(() => new Set(initial.teamspace_ids))
   const [privatePages, setPrivatePages] = useState(initial.include_private_pages)
   const [channels, setChannels] = useState<ReadonlySet<string>>(() => new Set(initial.channel_ids))
+  const [drives, setDrives] = useState<ReadonlySet<string>>(() => new Set(initial.drive_ids))
   const start = useStartImport('orbit')
   const selection = {
     project_ids: full ? [...projects] : [],
     teamspace_ids: full ? [...teamspaces] : [],
     include_private_pages: privatePages,
     channel_ids: [...channels],
+    drive_ids: [...drives],
   }
-  const empty = !selection.project_ids.length && !selection.teamspace_ids.length && !privatePages && !selection.channel_ids.length
-  const nothing = (full ? tree.projects.length + tree.teamspaces.length : 0) + tree.private_page_count + tree.channels.length === 0
+  const driveList = tree.drives ?? []
+  const empty = !selection.project_ids.length && !selection.teamspace_ids.length && !privatePages && !selection.channel_ids.length && !selection.drive_ids.length
+  const nothing = (full ? tree.projects.length + tree.teamspaces.length : 0) + tree.private_page_count + tree.channels.length + driveList.length === 0
   return (
     <View className="flex-1">
       <ScrollView className="flex-1" contentContainerClassName="gap-3 p-2">
@@ -199,6 +202,7 @@ function Chooser({ item, tree }: { item: OrbitImport; tree: OrbitImportTree }) {
             <Text className="text-[12px] text-muted-foreground tabular-nums">{plural(tree.private_page_count, 'page', 'pages')}</Text>
           </ChoiceRow>
         ) : null}
+        <ChoiceGroup title="Drives" selected={drives} onChange={setDrives} choices={driveList.map((drive) => ({ id: drive.id, name: drive.kind === 'personal' ? `${drive.name} (My Drive)` : drive.name, count: plural(drive.item_count, 'item', 'items') }))} />
         {CHANNEL_GROUPS.map((group) => (
           <ChoiceGroup
             key={group.kind}
@@ -233,7 +237,7 @@ function Result({ item }: { item: OrbitImport }) {
       source={SOURCE}
       item={item}
       summary={item.error ? <Text className="text-[14px] leading-[20px] text-muted-foreground">{item.error}</Text> : null}
-      stats={created ? [['Projects', created.projects ?? 0], ['Tasks', created.tasks ?? 0], ['Pages', created.pages ?? 0], ['Channels', created.channels ?? 0], ['Messages', created.messages ?? 0], ['Files', created.files ?? 0]] : null}
+      stats={created ? [['Projects', created.projects ?? 0], ['Tasks', created.tasks ?? 0], ['Pages', created.pages ?? 0], ['Channels', created.channels ?? 0], ['Messages', created.messages ?? 0], ['Files', created.files ?? 0], ...((created.drives ?? 0) + (created.drive_folders ?? 0) > 0 ? ([['Drives', created.drives ?? 0], ['Drive folders', created.drive_folders ?? 0]] as [string, number][]) : [])] : null}
       columns={2}
       notes={importNotes('orbit', item).map((note) => <NoteLine key={note}>{note}</NoteLine>)}
       notesTitle="Notes"
