@@ -26,7 +26,7 @@ const DEFAULT_PAGE: usize = 100;
 const MAX_PAGE: usize = 200;
 pub(super) const MAX_MOVE_ITEMS: usize = 100;
 /// The deepest an item may sit: a root item is at depth 1.
-pub(super) const MAX_DEPTH: i64 = 100;
+pub(crate) const MAX_DEPTH: i64 = 100;
 /// Rows per multi-row `INSERT`.
 const BATCH: usize = 200;
 /// A copy runs in one transaction, so a subtree has an upper size.
@@ -1129,7 +1129,7 @@ fn split_name(name: &str) -> (&str, &str) {
     }
 }
 
-pub(super) fn name_key(name: &str) -> String {
+pub(crate) fn name_key(name: &str) -> String {
     name.to_lowercase()
 }
 
@@ -1138,7 +1138,7 @@ pub(super) fn parent_key(parent: Option<Id>) -> String {
     parent.map(|parent| parent.to_string()).unwrap_or_default()
 }
 
-pub(super) fn item_name(value: &str) -> Result<String, DriveError> {
+pub(crate) fn item_name(value: &str) -> Result<String, DriveError> {
     let value = value.trim();
     if value.is_empty()
         || value.chars().count() > NAME_LIMIT

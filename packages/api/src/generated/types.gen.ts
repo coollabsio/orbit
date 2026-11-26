@@ -7166,6 +7166,10 @@ export type OrbitImportReport = {
  */
 export type OrbitImportSelection = {
     channel_ids?: Array<string>;
+    /**
+     * Drives to import: a shared drive, or a My Drive (which is merged into a folder when the owner has one here).
+     */
+    drive_ids?: Array<string>;
     include_private_pages?: boolean;
     project_ids?: Array<string>;
     teamspace_ids?: Array<string>;
@@ -7200,6 +7204,10 @@ export type OrbitImportStatus = 'scanning' | 'ready' | 'queued' | 'importing' | 
 export type OrbitImportTree = {
     channels: Array<OrbitImportTreeChannel>;
     /**
+     * Drives of the archive. Archives made before Drive have none.
+     */
+    drives?: Array<OrbitImportTreeDrive>;
+    /**
      * Private pages of the member who made the export.
      */
     private_page_count: number;
@@ -7217,6 +7225,19 @@ export type OrbitImportTreeChannel = {
     /**
      * A DM is named after its members.
      */
+    name: string;
+};
+
+export type OrbitImportTreeDrive = {
+    id: string;
+    /**
+     * Folders and files the archive holds for the drive.
+     */
+    item_count: number;
+    /**
+     * `personal` (a member's My Drive) or `shared`.
+     */
+    kind: string;
     name: string;
 };
 

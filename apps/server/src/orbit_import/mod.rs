@@ -24,6 +24,7 @@
 mod archive;
 mod chat;
 pub mod client;
+mod drive;
 mod model;
 mod pages;
 mod tasks;
@@ -326,6 +327,16 @@ pub struct OrbitImportTreeChannel {
     pub message_count: u64,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+pub struct OrbitImportTreeDrive {
+    pub id: String,
+    /// `personal` (a member's My Drive) or `shared`.
+    pub kind: String,
+    pub name: String,
+    /// Folders and files the archive holds for the drive.
+    pub item_count: u64,
+}
+
 /// What the archive holds, for the selection.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, ToSchema)]
 pub struct OrbitImportTree {
@@ -334,6 +345,9 @@ pub struct OrbitImportTree {
     /// Private pages of the member who made the export.
     pub private_page_count: u64,
     pub channels: Vec<OrbitImportTreeChannel>,
+    /// Drives of the archive. Archives made before Drive have none.
+    #[serde(default)]
+    pub drives: Vec<OrbitImportTreeDrive>,
 }
 
 /// What to import. Personal mode accepts only `include_private_pages` and `channel_ids`.
@@ -344,6 +358,8 @@ pub struct OrbitImportSelection {
     pub teamspace_ids: Vec<String>,
     pub include_private_pages: bool,
     pub channel_ids: Vec<String>,
+    /// Drives to import: a shared drive, or a My Drive (which is merged into a folder when the owner has one here).
+    pub drive_ids: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, ToSchema)]
@@ -1378,6 +1394,7 @@ impl OrbitImportService {
         tasks::import_tasks(self, &mut run, &workspace).await?;
         pages::import_pages(self, &mut run).await?;
         chat::import_channels(self, &mut run).await?;
+        drive::import_drives(self, &mut run).await?;
         self.save_report(&run).await?;
 
         sqlx::query(
@@ -1592,6 +1609,8 @@ impl OrbitImportService {
             "page_thread" => "page_threads",
             "page_comment" => "page_comments",
             "channel" => "chat_conversations",
+            "drive" => "drives",
+            "drive_item" => "drive_items",
             "message" => "chat_messages",
             "message_file" => "chat_message_files",
             _ => return Ok(false),
@@ -2095,9 +2114,16 @@ fn checked_selection(
             |id| tree.channels.iter().any(|channel| channel.id == id),
             "channel_ids",
         )?,
+        drive_ids: keep(
+            selection.drive_ids,
+            |id| tree.drives.iter().any(|drive| drive.id == id),
+            "drive_ids",
+        )?,
     };
-    let count =
-        selection.project_ids.len() + selection.teamspace_ids.len() + selection.channel_ids.len();
+    let count = selection.project_ids.len()
+        + selection.teamspace_ids.len()
+        + selection.channel_ids.len()
+        + selection.drive_ids.len();
     if count == 0 && !selection.include_private_pages {
         return Err(OrbitImportError::Invalid { field: "selection" });
     }
@@ -2171,6 +2197,7 @@ fn build_tree(archive: &Archive) -> Result<OrbitImportTree, ArchiveError> {
             message_count,
         });
     }
+    tree.drives = drive::tree(archive)?;
     Ok(tree)
 }
 

@@ -128004,6 +128004,14 @@
             },
             "default": []
           },
+          "drive_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Drives to import: a shared drive, or a My Drive (which is merged into a folder when the owner has one here).",
+            "default": []
+          },
           "include_private_pages": {
             "type": "boolean",
             "default": false
@@ -128097,6 +128105,13 @@
               "$ref": "#/components/schemas/OrbitImportTreeChannel"
             }
           },
+          "drives": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrbitImportTreeDrive"
+            },
+            "description": "Drives of the archive. Archives made before Drive have none."
+          },
           "private_page_count": {
             "type": "integer",
             "format": "int64",
@@ -128141,6 +128156,33 @@
           "name": {
             "type": "string",
             "description": "A DM is named after its members."
+          }
+        }
+      },
+      "OrbitImportTreeDrive": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "item_count"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "item_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Folders and files the archive holds for the drive.",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "`personal` (a member's My Drive) or `shared`."
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

@@ -170,6 +170,42 @@ impl Archive {
         Ok(bytes)
     }
 
+    /// Copies one entry to the file `destination` without holding it in memory, refusing more bytes than its header
+    /// declared or than `max`. The file is removed on an error. Blocking.
+    pub fn extract(
+        &self,
+        path: &str,
+        destination: &std::path::Path,
+        max: u64,
+    ) -> Result<u64, ArchiveError> {
+        let (index, size) = *self
+            .entries
+            .get(path)
+            .ok_or_else(|| ArchiveError::Read(format!("{path} is not in the archive")))?;
+        if size > max {
+            return Err(ArchiveError::EntryTooLarge(path.to_owned(), max));
+        }
+        let copied = (|| {
+            let mut zip = self
+                .zip
+                .lock()
+                .map_err(|_| ArchiveError::Read("archive lock poisoned".to_owned()))?;
+            let entry = zip.by_index(index).map_err(read_error)?;
+            let mut file = File::create(destination)
+                .map_err(|error| ArchiveError::Read(error.to_string()))?;
+            let copied = std::io::copy(&mut entry.take(size.saturating_add(1)), &mut file)
+                .map_err(|error| ArchiveError::Read(error.to_string()))?;
+            if copied > size {
+                return Err(ArchiveError::Bomb(path.chars().take(200).collect()));
+            }
+            Ok(copied)
+        })();
+        if copied.is_err() {
+            let _ = std::fs::remove_file(destination);
+        }
+        copied
+    }
+
     /// Parses a JSON entry. Blocking.
     pub fn read_json<T: DeserializeOwned>(&self, path: &str) -> Result<T, ArchiveError> {
         let bytes = self.read(path, MAX_JSON_BYTES)?;

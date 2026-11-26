@@ -16,6 +16,8 @@ use tokio_util::sync::CancellationToken;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+mod drive;
+
 use super::{ExportError, ExportMode};
 use crate::export::names::{
     NameSet, STEM_MAX_CHARS, sanitize_segment, split_file_name, with_extension,
@@ -38,7 +40,7 @@ manifest.json
     \"orbit_version\", \"exported_at\", \"workspace_id\", \"workspace_name\",
     \"exported_by\": {\"user_id\", \"email\"}}. \"mode\" is \"full\" (the workspace as the
     member who started the export sees it) or \"personal\" (only that member's private pages,
-    the private channels and direct messages they are in, and the people who appear in them;
+    the private channels and direct messages they are in, their My Drive, and the people who appear in them;
     no tasks, projects, teamspaces or public channels).
 
 workspace.json
@@ -72,13 +74,27 @@ chat/<channel>.json, chat/DM - <names>.json
     thread replies (\"replies\"). Public channels are all included. Private channels and
     direct messages are included only if the member who started the export is in them.
 
+drive/drives.json
+    The drives: id, kind (\"personal\" for a My Drive, else \"shared\"), name, icon, project_id (the linked project,
+    if any), owner (the member of a My Drive), created_by, created_at and the members of a shared drive with their
+    role (manager, editor, commenter or viewer). A full export holds the member's own My Drive and the shared drives
+    the member has a role on, a personal export only the member's My Drive. Another member's My Drive is never in an
+    archive.
+drive/<drive-id>/items-<n>.json
+    The folders and files of a drive, 500 to a file, parents before children: id, parent_id, kind (\"folder\" or
+    \"file\"), name, media_type, size_bytes, depth (1 for the top level), created_by, updated_by, created_at,
+    updated_at, blob_id, path (the file in files/, or null when it could not be read from storage) and shares (the
+    members the item is shared with: user, role, shared_by, created_at). Trashed items and uploads that are not
+    finished are not included.
+
 files/<blob-id>/<name>
-    The files attached to tasks, comments and chat messages, once per stored blob. The JSON
+    The files attached to tasks, comments and chat messages and the files of drives, once per stored blob. The JSON
     files refer to them by \"path\" and \"blob_id\". A file that was deleted from storage
     has \"path\": null.
 
-Not included: trashed pages, page version history, notifications, saved views, API tokens,
-integrations, custom emoji and stickers, and other members' private pages.
+Not included: trashed pages and trashed Drive items, page version history, notifications, saved views,
+Drive stars and recent items, API tokens, integrations, custom emoji and stickers, and other members' private
+pages and My Drives.
 ";
 
 /// What the export reads and as whom.
@@ -326,6 +342,7 @@ async fn contents(source: &Source<'_>, zip: &ZipSink) -> Result<(), ExportError>
     }
     pages(source, zip, &people).await?;
     chat(source, zip, &people, &mut files).await?;
+    drive::drives(source, zip, &people, &mut files).await?;
     // Last, so a personal export lists only the people that its content named.
     workspace_json(source, zip, &people).await?;
 

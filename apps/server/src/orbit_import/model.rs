@@ -338,3 +338,65 @@ pub struct Reaction {
     #[serde(default)]
     pub users: Vec<Person>,
 }
+
+/// `drive/drives.json`.
+#[derive(Debug, Default, Deserialize)]
+pub struct DriveIndex {
+    #[serde(default)]
+    pub drives: Vec<Drive>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Drive {
+    #[serde(default)]
+    pub id: String,
+    /// `personal` or `shared`.
+    #[serde(default)]
+    pub kind: String,
+    /// `null` for a My Drive.
+    pub name: Option<String>,
+    pub project_id: Option<String>,
+    /// The member a My Drive belongs to.
+    pub owner: Option<Person>,
+    #[serde(default)]
+    pub members: Vec<DriveMember>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DriveMember {
+    pub user: Option<Person>,
+    #[serde(default)]
+    pub role: String,
+}
+
+/// One entry of `drive/<drive-id>/items-<n>.json`, parents before children.
+#[derive(Debug, Deserialize)]
+pub struct DriveItem {
+    #[serde(default)]
+    pub id: String,
+    pub parent_id: Option<String>,
+    /// `folder` or `file`.
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub name: String,
+    pub media_type: Option<String>,
+    pub created_by: Option<Person>,
+    pub updated_by: Option<Person>,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
+    /// The archive entry that holds the file; `None` when it could not be read from storage.
+    pub path: Option<String>,
+    #[serde(default)]
+    pub shares: Vec<DriveShare>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DriveShare {
+    pub user: Option<Person>,
+    #[serde(default)]
+    pub role: String,
+    pub shared_by: Option<Person>,
+}
