@@ -339,37 +339,13 @@ impl UploadFinalization<'_> {
         &self,
         object: &AdoptedObject,
     ) -> Result<PreparedBlob, UploadError> {
-        let staged = StagedUpload {
-            id: Id::new_v7(),
-            workspace_id: object.workspace_id,
-            owner_id: Id::new_v7(),
-            sha256: object.sha256.clone(),
-            size_bytes: object.size_bytes,
-            detected_media_type: object.detected_media_type.clone(),
-            display_name: String::new(),
-            temporary_path: PathBuf::new(),
-        };
         let claimed = self
             .service
-            .claim_blob(&staged, Claim::MeteredBytes)
+            .claim_blob(&adopted_upload(object), Claim::MeteredBytes)
             .await?;
-        let storage_key = claimed.blob.storage_key.clone();
-        let copied = async {
-            // Not a self-copy as in an install (`touch`): S3 refuses copy sources over 5 GiB, and the request has
-            // a short timeout. The claim refreshed the row's quarantine, so reconcile keeps the object, and the
-            // row tracks it, so the untracked-object sweep does not delete it.
-            if object.bucket.last_modified(&storage_key).await?.is_none() {
-                object
-                    .bucket
-                    .copy(&object.key, &storage_key, object.size_bytes)
-                    .await?;
-            }
-            Ok::<_, super::S3Error>(())
-        }
-        .await;
-        if let Err(error) = copied {
+        if let Err(error) = copy_adopted(object, &claimed).await {
             self.service.unclaim(&claimed).await;
-            return Err(BlobStoreError::from(error).into());
+            return Err(error);
         }
         Ok(PreparedBlob { claimed })
     }
@@ -472,6 +448,40 @@ impl UploadFinalization<'_> {
         require_claimed(transaction, &prepared.claimed.blob).await?;
         Ok(prepared.claimed.blob.clone())
     }
+}
+
+/// The blob claim of an adopted object: its hash and size, with no pending upload behind it.
+fn adopted_upload(object: &AdoptedObject) -> StagedUpload {
+    StagedUpload {
+        id: Id::new_v7(),
+        workspace_id: object.workspace_id,
+        owner_id: Id::new_v7(),
+        sha256: object.sha256.clone(),
+        size_bytes: object.size_bytes,
+        detected_media_type: object.detected_media_type.clone(),
+        display_name: String::new(),
+        temporary_path: PathBuf::new(),
+    }
+}
+
+/// Copies an adopted object to the key of its claimed blob on the bucket's server, unless the bucket already has
+/// it (checked with a HEAD).
+async fn copy_adopted(object: &AdoptedObject, claimed: &ClaimedBlob) -> Result<(), UploadError> {
+    let storage_key = &claimed.blob.storage_key;
+    let copied = async {
+        // Not a self-copy as in an install (`touch`): S3 refuses copy sources over 5 GiB, and the request has
+        // a short timeout. The claim refreshed the row's quarantine, so reconcile keeps the object, and the
+        // row tracks it, so the untracked-object sweep does not delete it.
+        if object.bucket.last_modified(storage_key).await?.is_none() {
+            object
+                .bucket
+                .copy(&object.key, storage_key, object.size_bytes)
+                .await?;
+        }
+        Ok::<_, super::S3Error>(())
+    }
+    .await;
+    copied.map_err(|error| BlobStoreError::from(error).into())
 }
 
 async fn require_staged(
@@ -943,6 +953,30 @@ impl UploadService {
 
     /// Holds upload/reconciliation coordination while a server-owned transaction performs
     /// domain authorization and attachment finalization.
+    /// [`UploadFinalization::prepare_adopted`] that holds this process's blob operation lock only for the claim,
+    /// not for the copy: an S3 server-side copy of a large file takes minutes, and every other upload of this
+    /// server waits for that lock. The copy needs no lock. The claim committed the blob row with a fresh
+    /// quarantine, so reconcile (on this server or another, which never held this lock) keeps the row and its
+    /// object, and the untracked-object sweep leaves the tracked key alone. A row that was still reclaimed or
+    /// changed meanwhile fails [`UploadFinalization::finalize_bytes_in_transaction`], which checks it. Finalize
+    /// the result under a new [`Self::begin_finalization`].
+    pub async fn prepare_adopted_unlocked(
+        &self,
+        object: &AdoptedObject,
+    ) -> Result<PreparedBlob, UploadError> {
+        let claimed = {
+            let _operation = self.mutations.begin_operation().await;
+            self.claim_blob(&adopted_upload(object), Claim::MeteredBytes)
+                .await?
+        };
+        if let Err(error) = copy_adopted(object, &claimed).await {
+            let _operation = self.mutations.begin_operation().await;
+            self.unclaim(&claimed).await;
+            return Err(error);
+        }
+        Ok(PreparedBlob { claimed })
+    }
+
     pub async fn begin_finalization(&self) -> UploadFinalization<'_> {
         UploadFinalization {
             service: self,

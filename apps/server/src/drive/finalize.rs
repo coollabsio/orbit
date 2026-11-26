@@ -274,14 +274,16 @@ async fn store_s3(
     if object.size_bytes != upload.size {
         return Ok(Finished::Failed(Failure::SizeMismatch));
     }
-    let finalization = service.begin_finalization().await;
-    let prepared = match finalization.prepare_adopted(&object).await {
+    // The blob operation lock of this server is held for the claim and the final transaction, not for the S3
+    // copy, which can take minutes for a large file while every other upload of this server would wait.
+    let prepared = match service.prepare_adopted_unlocked(&object).await {
         Ok(prepared) => prepared,
         Err(UploadError::StorageQuotaExceeded { .. }) => {
             return Ok(Finished::Failed(Failure::QuotaExceeded));
         }
         Err(error) => return Err(storage(error)),
     };
+    let finalization = service.begin_finalization().await;
     let media_type = media_type(
         &object.detected_media_type,
         upload.declared_media_type.as_deref(),
