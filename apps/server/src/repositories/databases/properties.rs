@@ -360,17 +360,33 @@ impl DatabaseRepository {
         request_id: &str,
         now: TimestampMillis,
     ) -> Result<(), DatabaseError> {
-        let mut tx = self.database.immediate_transaction().await?;
-        let page = open(&mut tx, workspace_id, database_id, actor_id).await?;
-        unlocked(&page)?;
-        let mut properties = properties_in_tx(&mut tx, database_id).await?;
-        let index = properties
-            .iter()
-            .position(|property| property.id == property_id)
-            .ok_or(DatabaseError::PropertyNotFound)?;
-        if properties[index].kind == PropertyKind::Title {
-            return Err(DatabaseError::TitleProperty);
+        let mut read = self.database.transaction().await?;
+        deletable(&mut read, workspace_id, database_id, property_id, actor_id).await?;
+        read.rollback().await?;
+        // A cascade of every value in the global transaction held the write lock for 1.2 s at
+        // 50,000 rows. A stop in the middle leaves the property with fewer values; a retry
+        // finishes the delete.
+        for table in ["page_property_values", "page_computed_values"] {
+            loop {
+                let mut tx = self.database.workspace_transaction(workspace_id).await?;
+                let deleted = sqlx::query(sqlx::AssertSqlSafe(format!(
+                    "DELETE FROM {table} WHERE property_id = $1 AND page_id IN \
+                     (SELECT page_id FROM {table} WHERE property_id = $2 LIMIT {DELETE_BATCH})"
+                )))
+                .bind(property_id.to_string())
+                .bind(property_id.to_string())
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+                tx.commit().await?;
+                if deleted == 0 {
+                    break;
+                }
+            }
         }
+        let mut tx = self.database.immediate_transaction().await?;
+        let (mut properties, index) =
+            deletable(&mut tx, workspace_id, database_id, property_id, actor_id).await?;
         relations::detach(&mut tx, &properties[index], true).await?;
         // Its values go by cascade.
         sqlx::query("DELETE FROM database_properties WHERE id = $1")
@@ -401,6 +417,31 @@ impl DatabaseRepository {
         tx.commit().await?;
         Ok(())
     }
+}
+
+/// Values of a deleted property removed per transaction.
+const DELETE_BATCH: usize = 200;
+
+/// The database's properties and the index of `property_id` among them, when the actor may
+/// delete it.
+async fn deletable(
+    tx: &mut Transaction<'_, Any>,
+    workspace_id: Id,
+    database_id: Id,
+    property_id: Id,
+    actor_id: Id,
+) -> Result<(Vec<Property>, usize), DatabaseError> {
+    let page = open(tx, workspace_id, database_id, actor_id).await?;
+    unlocked(&page)?;
+    let properties = properties_in_tx(tx, database_id).await?;
+    let index = properties
+        .iter()
+        .position(|property| property.id == property_id)
+        .ok_or(DatabaseError::PropertyNotFound)?;
+    if properties[index].kind == PropertyKind::Title {
+        return Err(DatabaseError::TitleProperty);
+    }
+    Ok((properties, index))
 }
 
 /// Every stored value of a property (live and trashed rows), parsed under its kind.

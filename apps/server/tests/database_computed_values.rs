@@ -859,3 +859,57 @@ async fn a_volatile_formula_is_computed_in_the_zone_of_the_read() {
         "the stored formula of the same row is read"
     );
 }
+
+/// A property delete removes its values in batches of 200 outside the global transaction: more
+/// than two batches of plain values and of stored formula values all go.
+#[tokio::test]
+async fn deleting_a_property_removes_its_values_in_batches() {
+    let f = Fixture::new().await;
+    let db = f.create_database("Big").await;
+    let points = f.property_id(&db, "Points", "number", None).await;
+    let double = formula(&f, &db, "Double", "prop(\"Points\") * 2").await;
+    f.seed_rows(&db, 450).await;
+    sqlx::query(
+        "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, updated_at) \
+         SELECT id, $1, workspace_id, '3', 0 FROM pages WHERE parent_id = $2",
+    )
+    .bind(&points)
+    .bind(&db)
+    .execute(f.database.pool())
+    .await
+    .unwrap();
+    job(&f).await;
+    let count = async |table: &str, property: &str| -> i64 {
+        f.database
+            .scalar(&format!(
+                "SELECT COUNT(*) FROM {table} WHERE property_id = '{property}'"
+            ))
+            .await
+            .unwrap()
+    };
+    assert_eq!(count("page_property_values", &points).await, 450);
+    assert_eq!(count("page_computed_values", &double).await, 450);
+
+    for (property, table) in [
+        (&double, "page_computed_values"),
+        (&points, "page_property_values"),
+    ] {
+        let (status, body) = f
+            .call(
+                "DELETE",
+                &format!("databases/{db}/properties/{property}"),
+                None,
+            )
+            .await;
+        assert!(status.is_success(), "{status} {body}");
+        assert_eq!(count(table, property).await, 0, "{table}");
+    }
+    let detail = f.ok("GET", &format!("databases/{db}"), None).await;
+    let names: Vec<&str> = detail["properties"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Name", "Tags"]);
+}
