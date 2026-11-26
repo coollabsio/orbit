@@ -66,6 +66,7 @@ impl Default for ListQuery {
 
 /// One page of a folder. `next_cursor` is opaque; `null` on the last page.
 #[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = DriveItemPage)]
 pub(crate) struct ItemPage {
     pub(crate) items: Vec<DriveItemRecord>,
     #[schema(required = true)]
@@ -74,6 +75,7 @@ pub(crate) struct ItemPage {
 
 /// One step of a path.
 #[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = DriveCrumb)]
 pub(crate) struct Crumb {
     #[schema(value_type = String)]
     pub(crate) id: Id,
@@ -82,6 +84,7 @@ pub(crate) struct Crumb {
 
 /// An item with what a screen needs to show it.
 #[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = DriveItemView)]
 pub(crate) struct ItemView {
     pub(crate) item: DriveItemRecord,
     /// The caller's role on the item.
@@ -920,6 +923,7 @@ fn escape_like(value: &str) -> String {
 
 /// An item the caller sees, with the path they may see.
 #[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = DriveItemHit)]
 pub(crate) struct ItemHit {
     pub(crate) item: DriveItemRecord,
     /// The ancestors the caller may see, top first.
@@ -928,6 +932,7 @@ pub(crate) struct ItemHit {
 
 /// One page of hits. `next_cursor` is opaque; `null` on the last page (and always for Recent and Starred).
 #[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = DriveHitPage)]
 pub(crate) struct HitPage {
     pub(crate) items: Vec<ItemHit>,
     #[schema(required = true)]

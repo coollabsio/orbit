@@ -77,6 +77,27 @@ export type ActiveUserCounts = {
     weekly: number;
 };
 
+export type AdminDriveList = {
+    items: Array<AdminDriveRecord>;
+};
+
+/**
+ * A shared drive in the admin list.
+ */
+export type AdminDriveRecord = {
+    /**
+     * The sum of the sizes of all files, the trashed ones included.
+     */
+    byte_size: number;
+    created_at: string;
+    icon?: string | null;
+    id: string;
+    members: number;
+    name?: string | null;
+    project_id?: string | null;
+    version: number;
+};
+
 export type AdminEmailBody = {
     /**
      * The new address.
@@ -1674,6 +1695,18 @@ export type CreateDatabaseViewBody = {
     type: DatabaseViewType;
 };
 
+export type CreateDriveBody = {
+    icon?: string | null;
+    /**
+     * 1 to 100 characters after trimming.
+     */
+    name: string;
+    /**
+     * Link the drive to this project (needs the manager role, which the creator has).
+     */
+    project_id?: string | null;
+};
+
 export type CreateLinearImportBody = {
     /**
      * A Linear personal API key (`lin_api_…`). Validated with Linear, stored encrypted, and
@@ -2628,6 +2661,349 @@ export type DisplayOptions = {
  * What a collaborative document belongs to.
  */
 export type DocKind = 'page' | 'task';
+
+/**
+ * A personal ("My Drive") or shared drive.
+ */
+export type Drive = {
+    created_at: string;
+    created_by: string;
+    deleted_at: string | null;
+    icon: string | null;
+    id: string;
+    /**
+     * `personal` or `shared`.
+     */
+    kind: string;
+    /**
+     * The name of a shared drive; `null` for a personal drive.
+     */
+    name: string | null;
+    /**
+     * The owner of a personal drive; `null` for a shared drive.
+     */
+    owner_user_id: string | null;
+    /**
+     * The project a shared drive is linked to.
+     */
+    project_id: string | null;
+    /**
+     * The caller's role on the drive: `owner` (personal), `manager`, `editor`, `commenter` or `viewer`.
+     */
+    role: string | null;
+    updated_at: string;
+    /**
+     * Changes with every rename, icon or project change; send it back as `expected_version`.
+     */
+    version: number;
+    workspace_id: string;
+};
+
+/**
+ * Who can reach an item, and how.
+ */
+export type DriveAccessList = {
+    /**
+     * The members of the item's shared drive. Empty for a user who reaches the item only through a share.
+     */
+    drive_members: Array<DriveMember>;
+    /**
+     * Shares on ancestor folders. For a user who reaches the item only through a share, only the ones from
+     * the shared folder down.
+     */
+    inherited: Array<DriveInheritedShare>;
+    project: null | DriveProjectRef;
+    /**
+     * Shares on the item itself.
+     */
+    shares: Array<DriveShare>;
+};
+
+export type DriveCopyBody = {
+    drive_id: string;
+    /**
+     * `null`: the drive root.
+     */
+    parent_id?: string | null;
+};
+
+export type DriveCreateFolderBody = {
+    drive_id: string;
+    /**
+     * 1 to 255 characters, no `/`. A name that is taken gets a ` (1)` suffix.
+     */
+    name: string;
+    /**
+     * `null`: the drive root.
+     */
+    parent_id?: string | null;
+};
+
+/**
+ * One step of a path.
+ */
+export type DriveCrumb = {
+    id: string;
+    name: string;
+};
+
+/**
+ * The bytes of a file.
+ */
+export type DriveFileBytes = Blob | File;
+
+/**
+ * One page of hits. `next_cursor` is opaque; `null` on the last page (and always for Recent and Starred).
+ */
+export type DriveHitPage = {
+    items: Array<DriveItemHit>;
+    next_cursor: string | null;
+};
+
+/**
+ * A share on an ancestor folder, which reaches the item too.
+ */
+export type DriveInheritedShare = {
+    from_item_id: string;
+    role: string;
+    user_id: string;
+};
+
+/**
+ * A folder or a file of a drive.
+ */
+export type DriveItem = {
+    byte_size: number;
+    created_at: string;
+    created_by: string;
+    drive_id: string;
+    id: string;
+    kind: string;
+    media_type: string | null;
+    name: string;
+    /**
+     * `null` for an item at the drive root.
+     */
+    parent_id: string | null;
+    /**
+     * The caller's role on the item: `viewer`, `commenter`, `editor`, `manager` or `owner`.
+     */
+    role: string | null;
+    status: string;
+    trashed_at: string | null;
+    updated_at: string;
+    updated_by: string;
+    version: number;
+};
+
+/**
+ * An item the caller sees, with the path they may see.
+ */
+export type DriveItemHit = {
+    item: DriveItem;
+    /**
+     * The ancestors the caller may see, top first.
+     */
+    path: Array<DriveCrumb>;
+};
+
+export type DriveItemList = {
+    items: Array<DriveItem>;
+};
+
+/**
+ * One page of a folder. `next_cursor` is opaque; `null` on the last page.
+ */
+export type DriveItemPage = {
+    items: Array<DriveItem>;
+    next_cursor: string | null;
+};
+
+/**
+ * An item with what a screen needs to show it.
+ */
+export type DriveItemView = {
+    item: DriveItem;
+    /**
+     * The ancestors of the item, top first (the item itself is not in it). For a user who reaches the item
+     * only through a share, it starts at the shared folder.
+     */
+    path: Array<DriveCrumb>;
+    /**
+     * The caller's role on the item.
+     */
+    role: string;
+    starred: boolean;
+};
+
+export type DriveList = {
+    items: Array<Drive>;
+};
+
+/**
+ * A user's explicit role on a shared drive.
+ */
+export type DriveMember = {
+    added_by: string;
+    created_at: string;
+    drive_id: string;
+    role: string;
+    user_id: string;
+};
+
+export type DriveMemberList = {
+    items: Array<DriveMember>;
+};
+
+export type DriveMemberRoleBody = 'manager' | 'editor' | 'commenter' | 'viewer';
+
+export type DriveMoveBody = {
+    drive_id: string;
+    /**
+     * 1 to 200 items.
+     */
+    item_ids: Array<string>;
+    /**
+     * `null`: the drive root.
+     */
+    parent_id?: string | null;
+};
+
+export type DriveOrphanList = {
+    items: Array<DriveOrphanRecord>;
+};
+
+/**
+ * The personal drive of a user who left the workspace.
+ */
+export type DriveOrphanRecord = {
+    byte_size: number;
+    created_at: string;
+    drive_id: string;
+    owner_email: string;
+    /**
+     * The owner's last known name and email.
+     */
+    owner_name: string;
+    owner_user_id: string;
+};
+
+/**
+ * The problem body of the Drive routes (`application/problem+json`). `code` is one of:
+ * `drive_not_found`, `drive_forbidden`, `validation_failed`, `conflict` (a stale `expected_version`),
+ * `name_taken`, `last_manager`, `project_has_drive`, `item_not_ready`, `upload_busy`, `upload_complete`,
+ * `upload_offset_mismatch`, `copy_too_large`, `item_is_folder`, `item_not_folder`, `item_trashed`,
+ * `move_into_descendant`, `not_trashed`, `parent_unavailable`, `share_guest`, `share_with_self`, `too_deep`,
+ * `too_many_items`, `drive_file_too_large`, `storage_quota_exceeded`, `upload_length_exceeded`,
+ * `upload_locked`, `unsupported_media_type`, `invalid_header`, `invalid_upload_metadata`, `part_too_small`,
+ * `too_many_parts`, `upload_body_incomplete`, `upload_defer_length_unsupported`, `upload_length_required`,
+ * `upload_offset_required`, `zip_busy`, `zip_too_large`, `workspace_read_only`, `insufficient_scope`,
+ * `service_unavailable` and `internal_error`.
+ */
+export type DriveProblem = {
+    code: string;
+    detail: string;
+    instance: string;
+    request_id: string;
+    status: number;
+    title: string;
+    type: string;
+};
+
+/**
+ * The project a shared drive is linked to.
+ */
+export type DriveProjectRef = {
+    id: string;
+    name: string;
+};
+
+export type DriveRenameBody = {
+    expected_version: number;
+    /**
+     * 1 to 255 characters, no `/`. A name that a sibling holds is a 409 `name_taken`.
+     */
+    name: string;
+};
+
+export type DriveSaveBody = {
+    drive_id: string;
+    /**
+     * `null`: the drive root.
+     */
+    parent_id?: string | null;
+    source: DriveSaveSource;
+};
+
+export type DriveSaveSource = {
+    id: string;
+    kind: DriveSourceKind;
+    /**
+     * For `mail_part` only: the id of the attachment inside the message `id`.
+     */
+    part_id?: string | null;
+};
+
+export type DriveSetMemberBody = {
+    role: DriveMemberRoleBody;
+};
+
+export type DriveSetShareBody = {
+    role: DriveShareRoleBody;
+};
+
+/**
+ * An item shared with one user.
+ */
+export type DriveShare = {
+    created_at: string;
+    item_id: string;
+    role: string;
+    shared_by: string;
+    user_id: string;
+};
+
+export type DriveShareRoleBody = 'editor' | 'commenter' | 'viewer';
+
+/**
+ * Where the file comes from.
+ */
+export type DriveSourceKind = 'task_attachment' | 'page_file' | 'chat_file' | 'mail_file' | 'mail_part';
+
+export type DriveTransferBody = {
+    to: DriveTransferToBody;
+};
+
+/**
+ * Exactly one of the two.
+ */
+export type DriveTransferToBody = {
+    /**
+     * A shared drive of the workspace: the files go into its root.
+     */
+    drive_id?: string | null;
+    /**
+     * A current non-guest member: the files go into a new folder in their My Drive.
+     */
+    user_id?: string | null;
+};
+
+export type DriveTrashBody = {
+    /**
+     * 1 to 100 items; a folder takes its subtree with it.
+     */
+    item_ids: Array<string>;
+};
+
+/**
+ * The next bytes of an upload.
+ */
+export type DriveUploadBytes = Blob | File;
+
+/**
+ * A ZIP archive.
+ */
+export type DriveZipBytes = Blob | File;
 
 export type DuplicatePageBody = {
     /**
@@ -6206,6 +6582,11 @@ export type NotificationPrefs = {
     chat_mentions: boolean;
     direct_messages: boolean;
     /**
+     * Drive items shared with the user and shared drives they are added to. Missing in a request from an
+     * older app: on.
+     */
+    drive?: boolean;
+    /**
      * GitHub pull request notices. Missing in a request from an older app: on.
      */
     github?: boolean;
@@ -6233,6 +6614,14 @@ export type NotificationRecord = {
      */
     comment_id?: string | null;
     created_at: string;
+    /**
+     * The shared drive of a `drive_shared` notification for a drive the recipient was added to.
+     */
+    drive_id?: string | null;
+    /**
+     * The item of a `drive_shared` notification for an item shared with the recipient.
+     */
+    drive_item_id?: string | null;
     /**
      * Who acted on GitHub (their GitHub login; they may have no Orbit account).
      */
@@ -6266,7 +6655,8 @@ export type NotificationRecord = {
      * description), `page_comment_mentioned`, `page_mentioned` (an @mention in a page body) or
      * `chat_mentioned` (a chat message), `import_finished` (a long import ended), `chat_reported` (a member
      * reported a chat message), or a GitHub pull request notice: `github_review_requested`, `github_review`,
-     * `github_merged`.
+     * `github_merged`, or `drive_shared` (a Drive item shared with the recipient, or a shared drive they were
+     * added to).
      */
     kind: string;
     /**
@@ -7404,6 +7794,14 @@ export type PageNotificationRecord = {
         comment_id?: string | null;
         created_at: string;
         /**
+         * The shared drive of a `drive_shared` notification for a drive the recipient was added to.
+         */
+        drive_id?: string | null;
+        /**
+         * The item of a `drive_shared` notification for an item shared with the recipient.
+         */
+        drive_item_id?: string | null;
+        /**
          * Who acted on GitHub (their GitHub login; they may have no Orbit account).
          */
         github_actor_login?: string | null;
@@ -7436,7 +7834,8 @@ export type PageNotificationRecord = {
          * description), `page_comment_mentioned`, `page_mentioned` (an @mention in a page body) or
          * `chat_mentioned` (a chat message), `import_finished` (a long import ended), `chat_reported` (a member
          * reported a chat message), or a GitHub pull request notice: `github_review_requested`, `github_review`,
-         * `github_merged`.
+         * `github_merged`, or `drive_shared` (a Drive item shared with the recipient, or a shared drive they were
+         * added to).
          */
         kind: string;
         /**
@@ -12061,6 +12460,22 @@ export type UpdateDatabaseViewBody = {
      * Index among the views.
      */
     position?: number | null;
+};
+
+export type UpdateDriveBody = {
+    expected_version: number;
+    /**
+     * Absent: unchanged. `null`: cleared.
+     */
+    icon?: string | null;
+    /**
+     * 1 to 100 characters after trimming.
+     */
+    name?: string | null;
+    /**
+     * Absent: unchanged. `null`: unlinked. A project links to at most one drive.
+     */
+    project_id?: string | null;
 };
 
 export type UpdateImportPersonBody = {
@@ -17275,6 +17690,1655 @@ export type PublicRestoreDocVersionResponses = {
 };
 
 export type PublicRestoreDocVersionResponse = PublicRestoreDocVersionResponses[keyof PublicRestoreDocVersionResponses];
+
+export type PublicListDrivesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/drives';
+};
+
+export type PublicListDrivesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicListDrivesError = PublicListDrivesErrors[keyof PublicListDrivesErrors];
+
+export type PublicListDrivesResponses = {
+    /**
+     * The drives the caller can open (scope `drive:read`)
+     */
+    200: DriveList;
+};
+
+export type PublicListDrivesResponse = PublicListDrivesResponses[keyof PublicListDrivesResponses];
+
+export type PublicGetPersonalDriveData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/drives/personal';
+};
+
+export type PublicGetPersonalDriveErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicGetPersonalDriveError = PublicGetPersonalDriveErrors[keyof PublicGetPersonalDriveErrors];
+
+export type PublicGetPersonalDriveResponses = {
+    /**
+     * The caller's My Drive (created on first use) (scope `drive:read`)
+     */
+    200: Drive;
+};
+
+export type PublicGetPersonalDriveResponse = PublicGetPersonalDriveResponses[keyof PublicGetPersonalDriveResponses];
+
+export type PublicListDriveItemsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+    };
+    query?: {
+        /**
+         * The folder to list; absent: the drive root
+         */
+        parent_id?: string;
+        /**
+         * The `next_cursor` of the previous page
+         */
+        cursor?: string;
+        /**
+         * `name` (default), `modified` or `size`. Folders come first
+         */
+        sort?: string;
+        /**
+         * Sort descending
+         */
+        desc?: boolean;
+        /**
+         * 1 to 200
+         */
+        limit?: number;
+    };
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/items';
+};
+
+export type PublicListDriveItemsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicListDriveItemsError = PublicListDriveItemsErrors[keyof PublicListDriveItemsErrors];
+
+export type PublicListDriveItemsResponses = {
+    /**
+     * One page of a folder (scope `drive:read`)
+     */
+    200: DriveItemPage;
+};
+
+export type PublicListDriveItemsResponse = PublicListDriveItemsResponses[keyof PublicListDriveItemsResponses];
+
+export type PublicListDriveTrashData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/trash';
+};
+
+export type PublicListDriveTrashErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicListDriveTrashError = PublicListDriveTrashErrors[keyof PublicListDriveTrashErrors];
+
+export type PublicListDriveTrashResponses = {
+    /**
+     * The trashed items of a drive (scope `drive:read`)
+     */
+    200: DriveItemList;
+};
+
+export type PublicListDriveTrashResponse = PublicListDriveTrashResponses[keyof PublicListDriveTrashResponses];
+
+export type PublicCreateDriveFolderData = {
+    body: DriveCreateFolderBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/folders';
+};
+
+export type PublicCreateDriveFolderErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed, too_deep
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicCreateDriveFolderError = PublicCreateDriveFolderErrors[keyof PublicCreateDriveFolderErrors];
+
+export type PublicCreateDriveFolderResponses = {
+    /**
+     * Create a folder (scope `drive:write`)
+     */
+    201: DriveItem;
+};
+
+export type PublicCreateDriveFolderResponse = PublicCreateDriveFolderResponses[keyof PublicCreateDriveFolderResponses];
+
+export type PublicMoveDriveItemsData = {
+    body: DriveMoveBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/items/move';
+};
+
+export type PublicMoveDriveItemsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch, name_taken
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed, move_into_descendant, too_deep, too_many_items
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicMoveDriveItemsError = PublicMoveDriveItemsErrors[keyof PublicMoveDriveItemsErrors];
+
+export type PublicMoveDriveItemsResponses = {
+    /**
+     * Move up to 200 items into a folder or drive root (scope `drive:write`)
+     */
+    200: DriveItemList;
+};
+
+export type PublicMoveDriveItemsResponse = PublicMoveDriveItemsResponses[keyof PublicMoveDriveItemsResponses];
+
+export type PublicTrashDriveItemsData = {
+    body: DriveTrashBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/items/trash';
+};
+
+export type PublicTrashDriveItemsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed, too_many_items
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicTrashDriveItemsError = PublicTrashDriveItemsErrors[keyof PublicTrashDriveItemsErrors];
+
+export type PublicTrashDriveItemsResponses = {
+    /**
+     * Move up to 100 items to the trash (scope `drive:write`)
+     */
+    200: DriveItemList;
+};
+
+export type PublicTrashDriveItemsResponse = PublicTrashDriveItemsResponses[keyof PublicTrashDriveItemsResponses];
+
+export type PublicGetDriveItemData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/items/{item_id}';
+};
+
+export type PublicGetDriveItemErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicGetDriveItemError = PublicGetDriveItemErrors[keyof PublicGetDriveItemErrors];
+
+export type PublicGetDriveItemResponses = {
+    /**
+     * An item with its path and the caller's role (scope `drive:read`)
+     */
+    200: DriveItemView;
+};
+
+export type PublicGetDriveItemResponse = PublicGetDriveItemResponses[keyof PublicGetDriveItemResponses];
+
+export type PublicRenameDriveItemData = {
+    body: DriveRenameBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/items/{item_id}';
+};
+
+export type PublicRenameDriveItemErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch, conflict, name_taken
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicRenameDriveItemError = PublicRenameDriveItemErrors[keyof PublicRenameDriveItemErrors];
+
+export type PublicRenameDriveItemResponses = {
+    /**
+     * Rename an item (scope `drive:write`)
+     */
+    200: DriveItem;
+};
+
+export type PublicRenameDriveItemResponse = PublicRenameDriveItemResponses[keyof PublicRenameDriveItemResponses];
+
+export type PublicCopyDriveItemData = {
+    body: DriveCopyBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/items/{item_id}/copy';
+};
+
+export type PublicCopyDriveItemErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch, item_not_ready
+     */
+    409: Problem;
+    /**
+     * request_too_large, storage_quota_exceeded
+     */
+    413: Problem;
+    /**
+     * validation_failed, copy_too_large, move_into_descendant, too_deep, too_many_items
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicCopyDriveItemError = PublicCopyDriveItemErrors[keyof PublicCopyDriveItemErrors];
+
+export type PublicCopyDriveItemResponses = {
+    /**
+     * Copy an item (a folder with its subtree) (scope `drive:write`)
+     */
+    201: DriveItem;
+};
+
+export type PublicCopyDriveItemResponse = PublicCopyDriveItemResponses[keyof PublicCopyDriveItemResponses];
+
+export type PublicDownloadDriveItemData = {
+    body?: never;
+    headers: {
+        /**
+         * `bytes=a-b`, `a-` or `-n`: one range. More than one range or another unit is ignored (the whole file is served)
+         */
+        Range: string;
+        /**
+         * An ETag; a range is honoured only when it still matches
+         */
+        'If-Range': string;
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: {
+        /**
+         * `1`: show the file in the browser (only for types that are safe to show); otherwise it downloads
+         */
+        inline?: string;
+    };
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/items/{item_id}/download';
+};
+
+export type PublicDownloadDriveItemErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch, item_not_ready
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * The range cannot be satisfied (an empty file with a Range header always is); Content-Range: bytes *size
+     */
+    416: unknown;
+    /**
+     * validation_failed, item_is_folder
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicDownloadDriveItemError = PublicDownloadDriveItemErrors[keyof PublicDownloadDriveItemErrors];
+
+export type PublicDownloadDriveItemResponses = {
+    /**
+     * The whole file
+     */
+    200: DriveFileBytes;
+    /**
+     * The requested byte range (Content-Range)
+     */
+    206: DriveFileBytes;
+};
+
+export type PublicDownloadDriveItemResponse = PublicDownloadDriveItemResponses[keyof PublicDownloadDriveItemResponses];
+
+export type PublicRestoreDriveItemData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/items/{item_id}/restore';
+};
+
+export type PublicRestoreDriveItemErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch, name_taken
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * not_trashed, parent_unavailable
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicRestoreDriveItemError = PublicRestoreDriveItemErrors[keyof PublicRestoreDriveItemErrors];
+
+export type PublicRestoreDriveItemResponses = {
+    /**
+     * Restore an item from the trash (scope `drive:write`)
+     */
+    200: DriveItem;
+};
+
+export type PublicRestoreDriveItemResponse = PublicRestoreDriveItemResponses[keyof PublicRestoreDriveItemResponses];
+
+export type PublicDownloadDriveZipData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/items/{item_id}/zip';
+};
+
+export type PublicDownloadDriveZipErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large, zip_too_large
+     */
+    413: Problem;
+    /**
+     * item_not_folder
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * zip_busy
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicDownloadDriveZipError = PublicDownloadDriveZipErrors[keyof PublicDownloadDriveZipErrors];
+
+export type PublicDownloadDriveZipResponses = {
+    /**
+     * The ZIP stream
+     */
+    200: DriveZipBytes;
+};
+
+export type PublicDownloadDriveZipResponse = PublicDownloadDriveZipResponses[keyof PublicDownloadDriveZipResponses];
+
+export type PublicListDriveRecentData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * 1 to 200
+         */
+        limit?: number;
+    };
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/recent';
+};
+
+export type PublicListDriveRecentErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicListDriveRecentError = PublicListDriveRecentErrors[keyof PublicListDriveRecentErrors];
+
+export type PublicListDriveRecentResponses = {
+    /**
+     * Items the caller opened lately (scope `drive:read`)
+     */
+    200: DriveHitPage;
+};
+
+export type PublicListDriveRecentResponse = PublicListDriveRecentResponses[keyof PublicListDriveRecentResponses];
+
+export type PublicSearchDriveData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * Part of a name, without regard to case. May be empty when `kind` is set
+         */
+        q?: string;
+        /**
+         * `folder`, `image`, `video`, `audio`, `pdf`, `text` or `other`
+         */
+        kind?: string;
+        /**
+         * Search one drive only
+         */
+        drive_id?: string;
+        /**
+         * The `next_cursor` of the previous page
+         */
+        cursor?: string;
+        /**
+         * 1 to 200
+         */
+        limit?: number;
+    };
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/search';
+};
+
+export type PublicSearchDriveErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicSearchDriveError = PublicSearchDriveErrors[keyof PublicSearchDriveErrors];
+
+export type PublicSearchDriveResponses = {
+    /**
+     * Search the items the caller can open by name (scope `drive:read`)
+     */
+    200: DriveHitPage;
+};
+
+export type PublicSearchDriveResponse = PublicSearchDriveResponses[keyof PublicSearchDriveResponses];
+
+export type PublicListDriveStarredData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * 1 to 200
+         */
+        limit?: number;
+    };
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/starred';
+};
+
+export type PublicListDriveStarredErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicListDriveStarredError = PublicListDriveStarredErrors[keyof PublicListDriveStarredErrors];
+
+export type PublicListDriveStarredResponses = {
+    /**
+     * Items the caller starred (scope `drive:read`)
+     */
+    200: DriveHitPage;
+};
+
+export type PublicListDriveStarredResponse = PublicListDriveStarredResponses[keyof PublicListDriveStarredResponses];
+
+export type PublicDriveUploadOptionsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/uploads';
+};
+
+export type PublicDriveUploadOptionsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicDriveUploadOptionsError = PublicDriveUploadOptionsErrors[keyof PublicDriveUploadOptionsErrors];
+
+export type PublicDriveUploadOptionsResponses = {
+    /**
+     * Tus-Version, Tus-Extension and Tus-Max-Size describe the server
+     */
+    204: void;
+};
+
+export type PublicDriveUploadOptionsResponse = PublicDriveUploadOptionsResponses[keyof PublicDriveUploadOptionsResponses];
+
+export type PublicCreateDriveUploadData = {
+    body?: never;
+    headers: {
+        /**
+         * `1.0.0`; any other version gets 412 with a `Tus-Version` header
+         */
+        'Tus-Resumable': string;
+        /**
+         * The file's size in bytes (required; deferred length is not supported)
+         */
+        'Upload-Length': string;
+        /**
+         * tus metadata, `key base64(value)` pairs: `drive_id` (required), `parent_id`, `name` (required) and `type` (a media type)
+         */
+        'Upload-Metadata': string;
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/uploads';
+};
+
+export type PublicCreateDriveUploadErrors = {
+    /**
+     * invalid_proxy_headers, invalid_header, invalid_upload_metadata, upload_length_required, upload_defer_length_unsupported
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header
+     */
+    412: unknown;
+    /**
+     * request_too_large, upload_length_exceeded, drive_file_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed, too_deep
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * storage_quota_exceeded
+     */
+    507: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicCreateDriveUploadError = PublicCreateDriveUploadErrors[keyof PublicCreateDriveUploadErrors];
+
+export type PublicCreateDriveUploadResponses = {
+    /**
+     * The upload exists; Location is its URL
+     */
+    201: unknown;
+};
+
+export type PublicDeleteDriveUploadData = {
+    body?: never;
+    headers: {
+        /**
+         * `1.0.0`; any other version gets 412 with a `Tus-Version` header
+         */
+        'Tus-Resumable': string;
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}';
+};
+
+export type PublicDeleteDriveUploadErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header
+     */
+    412: unknown;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * upload_locked
+     */
+    423: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicDeleteDriveUploadError = PublicDeleteDriveUploadErrors[keyof PublicDeleteDriveUploadErrors];
+
+export type PublicDeleteDriveUploadResponses = {
+    /**
+     * The upload and its stored bytes are gone
+     */
+    204: void;
+};
+
+export type PublicDeleteDriveUploadResponse = PublicDeleteDriveUploadResponses[keyof PublicDeleteDriveUploadResponses];
+
+export type PublicGetDriveUploadData = {
+    body?: never;
+    headers: {
+        /**
+         * `1.0.0`; any other version gets 412 with a `Tus-Version` header
+         */
+        'Tus-Resumable': string;
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}';
+};
+
+export type PublicGetDriveUploadErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header
+     */
+    412: unknown;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicGetDriveUploadError = PublicGetDriveUploadErrors[keyof PublicGetDriveUploadErrors];
+
+export type PublicGetDriveUploadResponses = {
+    /**
+     * The current offset and length
+     */
+    200: unknown;
+};
+
+export type PublicAppendDriveUploadData = {
+    body: DriveUploadBytes;
+    headers: {
+        /**
+         * `1.0.0`; any other version gets 412 with a `Tus-Version` header
+         */
+        'Tus-Resumable': string;
+        /**
+         * The offset where these bytes start; it must equal the stored offset
+         */
+        'Upload-Offset': string;
+        /**
+         * `application/offset+octet-stream`
+         */
+        'Content-Type': string;
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}';
+};
+
+export type PublicAppendDriveUploadErrors = {
+    /**
+     * invalid_proxy_headers, invalid_header, upload_offset_required, upload_body_incomplete, part_too_small, too_many_parts
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, drive_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found, drive_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch, upload_offset_mismatch, upload_busy, upload_complete
+     */
+    409: Problem;
+    /**
+     * Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header
+     */
+    412: unknown;
+    /**
+     * request_too_large, upload_length_exceeded
+     */
+    413: Problem;
+    /**
+     * unsupported_media_type
+     */
+    415: Problem;
+    /**
+     * upload_locked
+     */
+    423: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * storage_quota_exceeded
+     */
+    507: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicAppendDriveUploadError = PublicAppendDriveUploadErrors[keyof PublicAppendDriveUploadErrors];
+
+export type PublicAppendDriveUploadResponses = {
+    /**
+     * The bytes were stored; Upload-Offset is the new offset
+     */
+    204: void;
+};
+
+export type PublicAppendDriveUploadResponse = PublicAppendDriveUploadResponses[keyof PublicAppendDriveUploadResponses];
 
 export type PublicDownloadMailAttachmentData = {
     body?: never;
@@ -39228,6 +41292,2968 @@ export type UpdateDatabaseViewResponses = {
 };
 
 export type UpdateDatabaseViewResponse = UpdateDatabaseViewResponses[keyof UpdateDatabaseViewResponses];
+
+export type ListDriveAdminDrivesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/admin/drives';
+};
+
+export type ListDriveAdminDrivesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type ListDriveAdminDrivesError = ListDriveAdminDrivesErrors[keyof ListDriveAdminDrivesErrors];
+
+export type ListDriveAdminDrivesResponses = {
+    /**
+     * Every shared drive of the workspace, for owners and admins
+     */
+    200: AdminDriveList;
+};
+
+export type ListDriveAdminDrivesResponse = ListDriveAdminDrivesResponses[keyof ListDriveAdminDrivesResponses];
+
+export type AdminUpdateDriveData = {
+    body: UpdateDriveBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/admin/drives/{drive_id}';
+};
+
+export type AdminUpdateDriveErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, conflict, name_taken, project_has_drive
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type AdminUpdateDriveError = AdminUpdateDriveErrors[keyof AdminUpdateDriveErrors];
+
+export type AdminUpdateDriveResponses = {
+    /**
+     * Update any shared drive as a workspace owner or admin
+     */
+    200: Drive;
+};
+
+export type AdminUpdateDriveResponse = AdminUpdateDriveResponses[keyof AdminUpdateDriveResponses];
+
+export type AdminRemoveDriveMemberData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/admin/drives/{drive_id}/members/{user_id}';
+};
+
+export type AdminRemoveDriveMemberErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, last_manager
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type AdminRemoveDriveMemberError = AdminRemoveDriveMemberErrors[keyof AdminRemoveDriveMemberErrors];
+
+export type AdminRemoveDriveMemberResponses = {
+    /**
+     * Remove a member as a workspace owner or admin
+     */
+    204: void;
+};
+
+export type AdminRemoveDriveMemberResponse = AdminRemoveDriveMemberResponses[keyof AdminRemoveDriveMemberResponses];
+
+export type AdminSetDriveMemberData = {
+    body: DriveSetMemberBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/admin/drives/{drive_id}/members/{user_id}';
+};
+
+export type AdminSetDriveMemberErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, last_manager
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type AdminSetDriveMemberError = AdminSetDriveMemberErrors[keyof AdminSetDriveMemberErrors];
+
+export type AdminSetDriveMemberResponses = {
+    /**
+     * Add a member or change a role as a workspace owner or admin
+     */
+    200: DriveMember;
+};
+
+export type AdminSetDriveMemberResponse = AdminSetDriveMemberResponses[keyof AdminSetDriveMemberResponses];
+
+export type ListDriveOrphansData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/admin/orphans';
+};
+
+export type ListDriveOrphansErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type ListDriveOrphansError = ListDriveOrphansErrors[keyof ListDriveOrphansErrors];
+
+export type ListDriveOrphansResponses = {
+    /**
+     * Personal drives of members who left, for owners and admins
+     */
+    200: DriveOrphanList;
+};
+
+export type ListDriveOrphansResponse = ListDriveOrphansResponses[keyof ListDriveOrphansResponses];
+
+export type DeleteDriveOrphanData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/admin/orphans/{drive_id}';
+};
+
+export type DeleteDriveOrphanErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type DeleteDriveOrphanError = DeleteDriveOrphanErrors[keyof DeleteDriveOrphanErrors];
+
+export type DeleteDriveOrphanResponses = {
+    /**
+     * Delete an orphaned personal drive and its files
+     */
+    204: void;
+};
+
+export type DeleteDriveOrphanResponse = DeleteDriveOrphanResponses[keyof DeleteDriveOrphanResponses];
+
+export type TransferDriveOrphanData = {
+    body: DriveTransferBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/admin/orphans/{drive_id}/transfer';
+};
+
+export type TransferDriveOrphanErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, name_taken
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed, too_deep
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type TransferDriveOrphanError = TransferDriveOrphanErrors[keyof TransferDriveOrphanErrors];
+
+export type TransferDriveOrphanResponses = {
+    /**
+     * Move an orphaned personal drive's files to a member or a shared drive
+     */
+    204: void;
+};
+
+export type TransferDriveOrphanResponse = TransferDriveOrphanResponses[keyof TransferDriveOrphanResponses];
+
+export type ListDrivesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/drives';
+};
+
+export type ListDrivesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type ListDrivesError = ListDrivesErrors[keyof ListDrivesErrors];
+
+export type ListDrivesResponses = {
+    /**
+     * The drives the caller can open
+     */
+    200: DriveList;
+};
+
+export type ListDrivesResponse = ListDrivesResponses[keyof ListDrivesResponses];
+
+export type CreateDriveData = {
+    body: CreateDriveBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/drives';
+};
+
+export type CreateDriveErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, name_taken, project_has_drive
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type CreateDriveError = CreateDriveErrors[keyof CreateDriveErrors];
+
+export type CreateDriveResponses = {
+    /**
+     * Create a shared drive
+     */
+    201: Drive;
+};
+
+export type CreateDriveResponse = CreateDriveResponses[keyof CreateDriveResponses];
+
+export type GetPersonalDriveData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/drives/personal';
+};
+
+export type GetPersonalDriveErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type GetPersonalDriveError = GetPersonalDriveErrors[keyof GetPersonalDriveErrors];
+
+export type GetPersonalDriveResponses = {
+    /**
+     * The caller's My Drive (created on first use)
+     */
+    200: Drive;
+};
+
+export type GetPersonalDriveResponse = GetPersonalDriveResponses[keyof GetPersonalDriveResponses];
+
+export type TrashDriveData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+    };
+    query: {
+        /**
+         * The drive's current version
+         */
+        expected_version: number;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}';
+};
+
+export type TrashDriveErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, conflict
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type TrashDriveError = TrashDriveErrors[keyof TrashDriveErrors];
+
+export type TrashDriveResponses = {
+    /**
+     * Move a shared drive to the trash
+     */
+    204: void;
+};
+
+export type TrashDriveResponse = TrashDriveResponses[keyof TrashDriveResponses];
+
+export type UpdateDriveData = {
+    body: UpdateDriveBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}';
+};
+
+export type UpdateDriveErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, conflict, name_taken, project_has_drive
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type UpdateDriveError = UpdateDriveErrors[keyof UpdateDriveErrors];
+
+export type UpdateDriveResponses = {
+    /**
+     * Rename, re-icon or link a shared drive
+     */
+    200: Drive;
+};
+
+export type UpdateDriveResponse = UpdateDriveResponses[keyof UpdateDriveResponses];
+
+export type ListDriveItemsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+    };
+    query?: {
+        /**
+         * The folder to list; absent: the drive root
+         */
+        parent_id?: string;
+        /**
+         * The `next_cursor` of the previous page
+         */
+        cursor?: string;
+        /**
+         * `name` (default), `modified` or `size`. Folders come first
+         */
+        sort?: string;
+        /**
+         * Sort descending
+         */
+        desc?: boolean;
+        /**
+         * 1 to 200
+         */
+        limit?: number;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/items';
+};
+
+export type ListDriveItemsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type ListDriveItemsError = ListDriveItemsErrors[keyof ListDriveItemsErrors];
+
+export type ListDriveItemsResponses = {
+    /**
+     * One page of a folder
+     */
+    200: DriveItemPage;
+};
+
+export type ListDriveItemsResponse = ListDriveItemsResponses[keyof ListDriveItemsResponses];
+
+export type ListDriveMembersData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/members';
+};
+
+export type ListDriveMembersErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type ListDriveMembersError = ListDriveMembersErrors[keyof ListDriveMembersErrors];
+
+export type ListDriveMembersResponses = {
+    /**
+     * The members of a shared drive
+     */
+    200: DriveMemberList;
+};
+
+export type ListDriveMembersResponse = ListDriveMembersResponses[keyof ListDriveMembersResponses];
+
+export type RemoveDriveMemberData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/members/{user_id}';
+};
+
+export type RemoveDriveMemberErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, last_manager
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type RemoveDriveMemberError = RemoveDriveMemberErrors[keyof RemoveDriveMemberErrors];
+
+export type RemoveDriveMemberResponses = {
+    /**
+     * Remove a member from a shared drive
+     */
+    204: void;
+};
+
+export type RemoveDriveMemberResponse = RemoveDriveMemberResponses[keyof RemoveDriveMemberResponses];
+
+export type SetDriveMemberData = {
+    body: DriveSetMemberBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/members/{user_id}';
+};
+
+export type SetDriveMemberErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, project_has_drive, last_manager
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type SetDriveMemberError = SetDriveMemberErrors[keyof SetDriveMemberErrors];
+
+export type SetDriveMemberResponses = {
+    /**
+     * Add a member or change a member's role
+     */
+    200: DriveMember;
+};
+
+export type SetDriveMemberResponse = SetDriveMemberResponses[keyof SetDriveMemberResponses];
+
+export type EmptyDriveTrashData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/trash';
+};
+
+export type EmptyDriveTrashErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type EmptyDriveTrashError = EmptyDriveTrashErrors[keyof EmptyDriveTrashErrors];
+
+export type EmptyDriveTrashResponses = {
+    /**
+     * Delete everything in a drive's trash forever
+     */
+    204: void;
+};
+
+export type EmptyDriveTrashResponse = EmptyDriveTrashResponses[keyof EmptyDriveTrashResponses];
+
+export type ListDriveTrashData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        drive_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/trash';
+};
+
+export type ListDriveTrashErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type ListDriveTrashError = ListDriveTrashErrors[keyof ListDriveTrashErrors];
+
+export type ListDriveTrashResponses = {
+    /**
+     * The trashed items of a drive
+     */
+    200: DriveItemList;
+};
+
+export type ListDriveTrashResponse = ListDriveTrashResponses[keyof ListDriveTrashResponses];
+
+export type CreateDriveFolderData = {
+    body: DriveCreateFolderBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/folders';
+};
+
+export type CreateDriveFolderErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed, too_deep
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type CreateDriveFolderError = CreateDriveFolderErrors[keyof CreateDriveFolderErrors];
+
+export type CreateDriveFolderResponses = {
+    /**
+     * Create a folder
+     */
+    201: DriveItem;
+};
+
+export type CreateDriveFolderResponse = CreateDriveFolderResponses[keyof CreateDriveFolderResponses];
+
+export type MoveDriveItemsData = {
+    body: DriveMoveBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/move';
+};
+
+export type MoveDriveItemsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, name_taken
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed, move_into_descendant, too_deep, too_many_items
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type MoveDriveItemsError = MoveDriveItemsErrors[keyof MoveDriveItemsErrors];
+
+export type MoveDriveItemsResponses = {
+    /**
+     * Move up to 200 items into a folder or drive root
+     */
+    200: DriveItemList;
+};
+
+export type MoveDriveItemsResponse = MoveDriveItemsResponses[keyof MoveDriveItemsResponses];
+
+export type TrashDriveItemsData = {
+    body: DriveTrashBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/trash';
+};
+
+export type TrashDriveItemsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed, too_many_items
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type TrashDriveItemsError = TrashDriveItemsErrors[keyof TrashDriveItemsErrors];
+
+export type TrashDriveItemsResponses = {
+    /**
+     * Move up to 100 items to the trash
+     */
+    200: DriveItemList;
+};
+
+export type TrashDriveItemsResponse = TrashDriveItemsResponses[keyof TrashDriveItemsResponses];
+
+export type DeleteDriveItemData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}';
+};
+
+export type DeleteDriveItemErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * not_trashed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type DeleteDriveItemError = DeleteDriveItemErrors[keyof DeleteDriveItemErrors];
+
+export type DeleteDriveItemResponses = {
+    /**
+     * Delete a trashed item forever
+     */
+    204: void;
+};
+
+export type DeleteDriveItemResponse = DeleteDriveItemResponses[keyof DeleteDriveItemResponses];
+
+export type GetDriveItemData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}';
+};
+
+export type GetDriveItemErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type GetDriveItemError = GetDriveItemErrors[keyof GetDriveItemErrors];
+
+export type GetDriveItemResponses = {
+    /**
+     * An item with its path and the caller's role
+     */
+    200: DriveItemView;
+};
+
+export type GetDriveItemResponse = GetDriveItemResponses[keyof GetDriveItemResponses];
+
+export type RenameDriveItemData = {
+    body: DriveRenameBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}';
+};
+
+export type RenameDriveItemErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, conflict, name_taken
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type RenameDriveItemError = RenameDriveItemErrors[keyof RenameDriveItemErrors];
+
+export type RenameDriveItemResponses = {
+    /**
+     * Rename an item
+     */
+    200: DriveItem;
+};
+
+export type RenameDriveItemResponse = RenameDriveItemResponses[keyof RenameDriveItemResponses];
+
+export type GetDriveItemAccessData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/access';
+};
+
+export type GetDriveItemAccessErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type GetDriveItemAccessError = GetDriveItemAccessErrors[keyof GetDriveItemAccessErrors];
+
+export type GetDriveItemAccessResponses = {
+    /**
+     * Who can open an item, and why
+     */
+    200: DriveAccessList;
+};
+
+export type GetDriveItemAccessResponse = GetDriveItemAccessResponses[keyof GetDriveItemAccessResponses];
+
+export type CopyDriveItemData = {
+    body: DriveCopyBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/copy';
+};
+
+export type CopyDriveItemErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, item_not_ready
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large, storage_quota_exceeded
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed, copy_too_large, move_into_descendant, too_deep, too_many_items
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type CopyDriveItemError = CopyDriveItemErrors[keyof CopyDriveItemErrors];
+
+export type CopyDriveItemResponses = {
+    /**
+     * Copy an item (a folder with its subtree)
+     */
+    201: DriveItem;
+};
+
+export type CopyDriveItemResponse = CopyDriveItemResponses[keyof CopyDriveItemResponses];
+
+export type DownloadDriveItemData = {
+    body?: never;
+    headers: {
+        /**
+         * `bytes=a-b`, `a-` or `-n`: one range. More than one range or another unit is ignored (the whole file is served)
+         */
+        Range: string;
+        /**
+         * An ETag; a range is honoured only when it still matches
+         */
+        'If-Range': string;
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: {
+        /**
+         * `1`: show the file in the browser (only for types that are safe to show); otherwise it downloads
+         */
+        inline?: string;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/download';
+};
+
+export type DownloadDriveItemErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, item_not_ready
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * The range cannot be satisfied (an empty file with a Range header always is); Content-Range: bytes *size
+     */
+    416: unknown;
+    /**
+     * validation_failed, item_is_folder
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type DownloadDriveItemError = DownloadDriveItemErrors[keyof DownloadDriveItemErrors];
+
+export type DownloadDriveItemResponses = {
+    /**
+     * The whole file
+     */
+    200: DriveFileBytes;
+    /**
+     * The requested byte range (Content-Range)
+     */
+    206: DriveFileBytes;
+};
+
+export type DownloadDriveItemResponse = DownloadDriveItemResponses[keyof DownloadDriveItemResponses];
+
+export type RestoreDriveItemData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/restore';
+};
+
+export type RestoreDriveItemErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, name_taken
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * not_trashed, parent_unavailable
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type RestoreDriveItemError = RestoreDriveItemErrors[keyof RestoreDriveItemErrors];
+
+export type RestoreDriveItemResponses = {
+    /**
+     * Restore an item from the trash
+     */
+    200: DriveItem;
+};
+
+export type RestoreDriveItemResponse = RestoreDriveItemResponses[keyof RestoreDriveItemResponses];
+
+export type RemoveDriveShareData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/shares/{user_id}';
+};
+
+export type RemoveDriveShareErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type RemoveDriveShareError = RemoveDriveShareErrors[keyof RemoveDriveShareErrors];
+
+export type RemoveDriveShareResponses = {
+    /**
+     * Stop sharing an item with a member
+     */
+    204: void;
+};
+
+export type RemoveDriveShareResponse = RemoveDriveShareResponses[keyof RemoveDriveShareResponses];
+
+export type SetDriveShareData = {
+    body: DriveSetShareBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/shares/{user_id}';
+};
+
+export type SetDriveShareErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed, item_trashed, share_guest, share_with_self
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type SetDriveShareError = SetDriveShareErrors[keyof SetDriveShareErrors];
+
+export type SetDriveShareResponses = {
+    /**
+     * Share an item with a workspace member (never a guest)
+     */
+    200: DriveShare;
+};
+
+export type SetDriveShareResponse = SetDriveShareResponses[keyof SetDriveShareResponses];
+
+export type UnstarDriveItemData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/star';
+};
+
+export type UnstarDriveItemErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type UnstarDriveItemError = UnstarDriveItemErrors[keyof UnstarDriveItemErrors];
+
+export type UnstarDriveItemResponses = {
+    /**
+     * Remove the caller's star
+     */
+    204: void;
+};
+
+export type UnstarDriveItemResponse = UnstarDriveItemResponses[keyof UnstarDriveItemResponses];
+
+export type StarDriveItemData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/star';
+};
+
+export type StarDriveItemErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type StarDriveItemError = StarDriveItemErrors[keyof StarDriveItemErrors];
+
+export type StarDriveItemResponses = {
+    /**
+     * Star an item for the caller
+     */
+    204: void;
+};
+
+export type StarDriveItemResponse = StarDriveItemResponses[keyof StarDriveItemResponses];
+
+export type ViewDriveItemData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/view';
+};
+
+export type ViewDriveItemErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type ViewDriveItemError = ViewDriveItemErrors[keyof ViewDriveItemErrors];
+
+export type ViewDriveItemResponses = {
+    /**
+     * Record that the caller opened an item (feeds Recent)
+     */
+    204: void;
+};
+
+export type ViewDriveItemResponse = ViewDriveItemResponses[keyof ViewDriveItemResponses];
+
+export type DownloadDriveZipData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        item_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/zip';
+};
+
+export type DownloadDriveZipErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large, zip_too_large
+     */
+    413: DriveProblem;
+    /**
+     * item_not_folder
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * zip_busy
+     */
+    503: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type DownloadDriveZipError = DownloadDriveZipErrors[keyof DownloadDriveZipErrors];
+
+export type DownloadDriveZipResponses = {
+    /**
+     * The ZIP stream
+     */
+    200: DriveZipBytes;
+};
+
+export type DownloadDriveZipResponse = DownloadDriveZipResponses[keyof DownloadDriveZipResponses];
+
+export type ListDriveRecentData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * 1 to 200
+         */
+        limit?: number;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/drive/recent';
+};
+
+export type ListDriveRecentErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type ListDriveRecentError = ListDriveRecentErrors[keyof ListDriveRecentErrors];
+
+export type ListDriveRecentResponses = {
+    /**
+     * Items the caller opened lately
+     */
+    200: DriveHitPage;
+};
+
+export type ListDriveRecentResponse = ListDriveRecentResponses[keyof ListDriveRecentResponses];
+
+export type SaveToDriveData = {
+    body: DriveSaveBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/save';
+};
+
+export type SaveToDriveErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large, storage_quota_exceeded, drive_file_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed, too_deep
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type SaveToDriveError = SaveToDriveErrors[keyof SaveToDriveErrors];
+
+export type SaveToDriveResponses = {
+    /**
+     * Save a file that Orbit holds (an attachment, page file, chat file or mail file) into a drive
+     */
+    201: DriveItem;
+};
+
+export type SaveToDriveResponse = SaveToDriveResponses[keyof SaveToDriveResponses];
+
+export type SearchDriveData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * Part of a name, without regard to case. May be empty when `kind` is set
+         */
+        q?: string;
+        /**
+         * `folder`, `image`, `video`, `audio`, `pdf`, `text` or `other`
+         */
+        kind?: string;
+        /**
+         * Search one drive only
+         */
+        drive_id?: string;
+        /**
+         * The `next_cursor` of the previous page
+         */
+        cursor?: string;
+        /**
+         * 1 to 200
+         */
+        limit?: number;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/drive/search';
+};
+
+export type SearchDriveErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type SearchDriveError = SearchDriveErrors[keyof SearchDriveErrors];
+
+export type SearchDriveResponses = {
+    /**
+     * Search the items the caller can open by name
+     */
+    200: DriveHitPage;
+};
+
+export type SearchDriveResponse = SearchDriveResponses[keyof SearchDriveResponses];
+
+export type ListDriveSharedWithMeData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * The `next_cursor` of the previous page
+         */
+        cursor?: string;
+        /**
+         * 1 to 200
+         */
+        limit?: number;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/drive/shared-with-me';
+};
+
+export type ListDriveSharedWithMeErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type ListDriveSharedWithMeError = ListDriveSharedWithMeErrors[keyof ListDriveSharedWithMeErrors];
+
+export type ListDriveSharedWithMeResponses = {
+    /**
+     * Items others shared with the caller
+     */
+    200: DriveItemPage;
+};
+
+export type ListDriveSharedWithMeResponse = ListDriveSharedWithMeResponses[keyof ListDriveSharedWithMeResponses];
+
+export type ListDriveStarredData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: {
+        /**
+         * 1 to 200
+         */
+        limit?: number;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/drive/starred';
+};
+
+export type ListDriveStarredErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type ListDriveStarredError = ListDriveStarredErrors[keyof ListDriveStarredErrors];
+
+export type ListDriveStarredResponses = {
+    /**
+     * Items the caller starred
+     */
+    200: DriveHitPage;
+};
+
+export type ListDriveStarredResponse = ListDriveStarredResponses[keyof ListDriveStarredResponses];
+
+export type DriveUploadOptionsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/uploads';
+};
+
+export type DriveUploadOptionsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type DriveUploadOptionsError = DriveUploadOptionsErrors[keyof DriveUploadOptionsErrors];
+
+export type DriveUploadOptionsResponses = {
+    /**
+     * Tus-Version, Tus-Extension and Tus-Max-Size describe the server
+     */
+    204: void;
+};
+
+export type DriveUploadOptionsResponse = DriveUploadOptionsResponses[keyof DriveUploadOptionsResponses];
+
+export type CreateDriveUploadData = {
+    body?: never;
+    headers: {
+        /**
+         * `1.0.0`; any other version gets 412 with a `Tus-Version` header
+         */
+        'Tus-Resumable': string;
+        /**
+         * The file's size in bytes (required; deferred length is not supported)
+         */
+        'Upload-Length': string;
+        /**
+         * tus metadata, `key base64(value)` pairs: `drive_id` (required), `parent_id`, `name` (required) and `type` (a media type)
+         */
+        'Upload-Metadata': string;
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/uploads';
+};
+
+export type CreateDriveUploadErrors = {
+    /**
+     * invalid_proxy_headers, invalid_header, invalid_upload_metadata, upload_length_required, upload_defer_length_unsupported
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header
+     */
+    412: unknown;
+    /**
+     * request_too_large, upload_length_exceeded, drive_file_too_large
+     */
+    413: DriveProblem;
+    /**
+     * validation_failed, too_deep
+     */
+    422: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * storage_quota_exceeded
+     */
+    507: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type CreateDriveUploadError = CreateDriveUploadErrors[keyof CreateDriveUploadErrors];
+
+export type CreateDriveUploadResponses = {
+    /**
+     * The upload exists; Location is its URL
+     */
+    201: unknown;
+};
+
+export type DeleteDriveUploadData = {
+    body?: never;
+    headers: {
+        /**
+         * `1.0.0`; any other version gets 412 with a `Tus-Version` header
+         */
+        'Tus-Resumable': string;
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}';
+};
+
+export type DeleteDriveUploadErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header
+     */
+    412: unknown;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * upload_locked
+     */
+    423: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type DeleteDriveUploadError = DeleteDriveUploadErrors[keyof DeleteDriveUploadErrors];
+
+export type DeleteDriveUploadResponses = {
+    /**
+     * The upload and its stored bytes are gone
+     */
+    204: void;
+};
+
+export type DeleteDriveUploadResponse = DeleteDriveUploadResponses[keyof DeleteDriveUploadResponses];
+
+export type GetDriveUploadData = {
+    body?: never;
+    headers: {
+        /**
+         * `1.0.0`; any other version gets 412 with a `Tus-Version` header
+         */
+        'Tus-Resumable': string;
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}';
+};
+
+export type GetDriveUploadErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch
+     */
+    409: DriveProblem;
+    /**
+     * Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header
+     */
+    412: unknown;
+    /**
+     * request_too_large
+     */
+    413: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type GetDriveUploadError = GetDriveUploadErrors[keyof GetDriveUploadErrors];
+
+export type GetDriveUploadResponses = {
+    /**
+     * The current offset and length
+     */
+    200: unknown;
+};
+
+export type AppendDriveUploadData = {
+    body: DriveUploadBytes;
+    headers: {
+        /**
+         * `1.0.0`; any other version gets 412 with a `Tus-Version` header
+         */
+        'Tus-Resumable': string;
+        /**
+         * The offset where these bytes start; it must equal the stored offset
+         */
+        'Upload-Offset': string;
+        /**
+         * `application/offset+octet-stream`
+         */
+        'Content-Type': string;
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        upload_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}';
+};
+
+export type AppendDriveUploadErrors = {
+    /**
+     * invalid_proxy_headers, invalid_header, upload_offset_required, upload_body_incomplete, part_too_small, too_many_parts
+     */
+    400: DriveProblem;
+    /**
+     * authentication_required
+     */
+    401: DriveProblem;
+    /**
+     * origin_forbidden, drive_forbidden
+     */
+    403: DriveProblem;
+    /**
+     * drive_not_found
+     */
+    404: DriveProblem;
+    /**
+     * contract_mismatch, upload_offset_mismatch, upload_busy, upload_complete
+     */
+    409: DriveProblem;
+    /**
+     * Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header
+     */
+    412: unknown;
+    /**
+     * request_too_large, upload_length_exceeded
+     */
+    413: DriveProblem;
+    /**
+     * unsupported_media_type
+     */
+    415: DriveProblem;
+    /**
+     * upload_locked
+     */
+    423: DriveProblem;
+    /**
+     * internal_error
+     */
+    500: DriveProblem;
+    /**
+     * storage_quota_exceeded
+     */
+    507: DriveProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: DriveProblem;
+};
+
+export type AppendDriveUploadError = AppendDriveUploadErrors[keyof AppendDriveUploadErrors];
+
+export type AppendDriveUploadResponses = {
+    /**
+     * The bytes were stored; Upload-Offset is the new offset
+     */
+    204: void;
+};
+
+export type AppendDriveUploadResponse = AppendDriveUploadResponses[keyof AppendDriveUploadResponses];
 
 export type ListWorkspaceExportsData = {
     body?: never;

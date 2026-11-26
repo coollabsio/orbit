@@ -51,6 +51,7 @@ impl ShareRole {
 
 /// The project a shared drive is linked to.
 #[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = DriveProjectRef)]
 pub(crate) struct ProjectRef {
     #[schema(value_type = String)]
     pub(crate) id: Id,
@@ -59,6 +60,7 @@ pub(crate) struct ProjectRef {
 
 /// A share on an ancestor folder, which reaches the item too.
 #[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = DriveInheritedShare)]
 pub(crate) struct InheritedShare {
     #[schema(value_type = String)]
     pub(crate) from_item_id: Id,
@@ -69,6 +71,7 @@ pub(crate) struct InheritedShare {
 
 /// Who can reach an item, and how.
 #[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = DriveAccessList)]
 pub(crate) struct AccessList {
     /// Shares on the item itself.
     pub(crate) shares: Vec<DriveShareRecord>,

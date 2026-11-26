@@ -13,6 +13,8 @@ use orbit_platform::{Id, ObjectStorage, RequestId, TimestampMillis, UploadServic
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+pub(crate) mod api_docs;
+
 use super::drives::{CreateDrive, DriveError, DriveRepository, MemberRole, UpdateDrive};
 use super::items::{HitPage, ItemPage, ItemRepository, ItemView, ListQuery, SearchQuery, SortKey};
 use super::model::{DriveItemRecord, DriveMemberRecord, DriveRecord, DriveShareRecord};
@@ -242,18 +244,18 @@ fn public_router() -> Router<DriveState> {
 }
 
 #[derive(Serialize, ToSchema)]
-struct DriveList {
+pub(super) struct DriveList {
     items: Vec<DriveRecord>,
 }
 
 #[derive(Serialize, ToSchema)]
-struct DriveMemberList {
+pub(super) struct DriveMemberList {
     items: Vec<DriveMemberRecord>,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct CreateDriveBody {
+pub(super) struct CreateDriveBody {
     /// 1 to 100 characters after trimming.
     name: String,
     icon: Option<String>,
@@ -264,7 +266,7 @@ struct CreateDriveBody {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct UpdateDriveBody {
+pub(super) struct UpdateDriveBody {
     expected_version: u64,
     /// 1 to 100 characters after trimming.
     name: Option<String>,
@@ -279,6 +281,7 @@ struct UpdateDriveBody {
 
 #[derive(Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = DriveMemberRoleBody)]
 enum MemberRoleBody {
     Manager,
     Editor,
@@ -288,11 +291,11 @@ enum MemberRoleBody {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct SetMemberBody {
+#[schema(as = DriveSetMemberBody)]
+pub(super) struct SetMemberBody {
     role: MemberRoleBody,
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/drives", params(("workspace_id" = String, Path)), responses((status = 200, body = DriveList)))]
 async fn list_drives(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -310,7 +313,6 @@ async fn list_drives(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/drives/personal", params(("workspace_id" = String, Path)), responses((status = 200, body = DriveRecord)))]
 async fn personal_drive(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -328,7 +330,6 @@ async fn personal_drive(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/drives", params(("workspace_id" = String, Path)), request_body = CreateDriveBody, responses((status = 201, body = DriveRecord)))]
 async fn create_drive(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -356,7 +357,6 @@ async fn create_drive(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(patch, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), request_body = UpdateDriveBody, responses((status = 200, body = DriveRecord)))]
 async fn update_drive(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
@@ -378,7 +378,6 @@ async fn update_drive(
     .await
 }
 
-#[utoipa::path(patch, path = "/api/v1/workspaces/{workspace_id}/drive/admin/drives/{drive_id}", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), request_body = UpdateDriveBody, responses((status = 200, body = DriveRecord)))]
 async fn admin_update_drive(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
@@ -438,7 +437,6 @@ async fn update_drive_as(
         .map_err(|error| drive_problem(error, instance, request_id))
 }
 
-#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}", params(MutationQuery, ("workspace_id" = String, Path), ("drive_id" = String, Path)), responses((status = 204)))]
 async fn trash_drive(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
@@ -464,7 +462,6 @@ async fn trash_drive(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/members", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), responses((status = 200, body = DriveMemberList)))]
 async fn list_members(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
@@ -483,7 +480,6 @@ async fn list_members(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(put, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/members/{user_id}", params(("workspace_id" = String, Path), ("drive_id" = String, Path), ("user_id" = String, Path)), request_body = SetMemberBody, responses((status = 200, body = DriveMemberRecord)))]
 async fn set_member(
     State(state): State<DriveState>,
     Path((workspace, drive, user)): Path<(String, String, String)>,
@@ -506,7 +502,6 @@ async fn set_member(
     .await
 }
 
-#[utoipa::path(put, path = "/api/v1/workspaces/{workspace_id}/drive/admin/drives/{drive_id}/members/{user_id}", params(("workspace_id" = String, Path), ("drive_id" = String, Path), ("user_id" = String, Path)), request_body = SetMemberBody, responses((status = 200, body = DriveMemberRecord)))]
 async fn admin_set_member(
     State(state): State<DriveState>,
     Path((workspace, drive, user)): Path<(String, String, String)>,
@@ -575,7 +570,6 @@ async fn set_member_as(
         .map_err(|error| drive_problem(error, instance, request_id))
 }
 
-#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/members/{user_id}", params(("workspace_id" = String, Path), ("drive_id" = String, Path), ("user_id" = String, Path)), responses((status = 204)))]
 async fn remove_member(
     State(state): State<DriveState>,
     Path((workspace, drive, user)): Path<(String, String, String)>,
@@ -596,7 +590,6 @@ async fn remove_member(
     .await
 }
 
-#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/admin/drives/{drive_id}/members/{user_id}", params(("workspace_id" = String, Path), ("drive_id" = String, Path), ("user_id" = String, Path)), responses((status = 204)))]
 async fn admin_remove_member(
     State(state): State<DriveState>,
     Path((workspace, drive, user)): Path<(String, String, String)>,
@@ -663,13 +656,15 @@ struct ItemsQuery {
 }
 
 #[derive(Serialize, ToSchema)]
-struct ItemList {
+#[schema(as = DriveItemList)]
+pub(super) struct ItemList {
     items: Vec<DriveItemRecord>,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct CreateFolderBody {
+#[schema(as = DriveCreateFolderBody)]
+pub(super) struct CreateFolderBody {
     #[schema(value_type = String)]
     drive_id: Id,
     /// `null`: the drive root.
@@ -681,7 +676,8 @@ struct CreateFolderBody {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct RenameBody {
+#[schema(as = DriveRenameBody)]
+pub(super) struct RenameBody {
     expected_version: u64,
     /// 1 to 255 characters, no `/`. A name that a sibling holds is a 409 `name_taken`.
     name: String,
@@ -689,7 +685,8 @@ struct RenameBody {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct MoveBody {
+#[schema(as = DriveMoveBody)]
+pub(super) struct MoveBody {
     /// 1 to 200 items.
     #[schema(value_type = Vec<String>)]
     item_ids: Vec<Id>,
@@ -702,7 +699,8 @@ struct MoveBody {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct CopyBody {
+#[schema(as = DriveCopyBody)]
+pub(super) struct CopyBody {
     #[schema(value_type = String)]
     drive_id: Id,
     /// `null`: the drive root.
@@ -710,7 +708,6 @@ struct CopyBody {
     parent_id: Option<Id>,
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/items", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), responses((status = 200, body = ItemPage)))]
 async fn list_items(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
@@ -742,7 +739,6 @@ async fn list_items(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 200, body = ItemView)))]
 async fn get_item(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
@@ -761,7 +757,6 @@ async fn get_item(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/folders", params(("workspace_id" = String, Path)), request_body = CreateFolderBody, responses((status = 201, body = DriveItemRecord)))]
 async fn create_folder(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -789,7 +784,8 @@ async fn create_folder(
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct SaveBody {
+#[schema(as = DriveSaveBody)]
+pub(super) struct SaveBody {
     source: SaveSource,
     #[schema(value_type = String)]
     drive_id: Id,
@@ -801,7 +797,6 @@ struct SaveBody {
 /// Saves a file Orbit holds (a task attachment, page file, chat file, mail file link or mail part) into a drive.
 /// The caller needs the editor role on the target and the right to open the source. Blob-backed sources share the
 /// blob; a mail part is stored as a new blob and counts toward the storage quota.
-#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/save", params(("workspace_id" = String, Path)), request_body = SaveBody, responses((status = 201, body = DriveItemRecord)))]
 async fn save_to_drive(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -833,7 +828,6 @@ async fn save_to_drive(
     .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(patch, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}", params(("workspace_id" = String, Path), ("item_id" = String, Path)), request_body = RenameBody, responses((status = 200, body = DriveItemRecord)))]
 async fn rename_item(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
@@ -860,7 +854,6 @@ async fn rename_item(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/items/move", params(("workspace_id" = String, Path)), request_body = MoveBody, responses((status = 200, body = ItemList)))]
 async fn move_items(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -886,7 +879,6 @@ async fn move_items(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/copy", params(("workspace_id" = String, Path), ("item_id" = String, Path)), request_body = CopyBody, responses((status = 201, body = DriveItemRecord)))]
 async fn copy_item(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
@@ -913,7 +905,6 @@ async fn copy_item(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(put, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/star", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 204)))]
 async fn star_item(
     state: State<DriveState>,
     path: Path<(String, String)>,
@@ -923,7 +914,6 @@ async fn star_item(
     star(state, path, headers, request_id, true).await
 }
 
-#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/star", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 204)))]
 async fn unstar_item(
     state: State<DriveState>,
     path: Path<(String, String)>,
@@ -952,7 +942,6 @@ async fn star(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/view", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 204)))]
 async fn view_item(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
@@ -973,13 +962,13 @@ async fn view_item(
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct TrashBody {
+#[schema(as = DriveTrashBody)]
+pub(super) struct TrashBody {
     /// 1 to 100 items; a folder takes its subtree with it.
     #[schema(value_type = Vec<String>)]
     item_ids: Vec<Id>,
 }
 
-#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/items/trash", params(("workspace_id" = String, Path)), request_body = TrashBody, responses((status = 200, body = ItemList)))]
 async fn trash_items(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -1003,7 +992,6 @@ async fn trash_items(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/restore", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 200, body = DriveItemRecord)))]
 async fn restore_item(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
@@ -1027,7 +1015,6 @@ async fn restore_item(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 204)))]
 async fn delete_item_forever(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
@@ -1051,7 +1038,6 @@ async fn delete_item_forever(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/trash", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), responses((status = 200, body = ItemList)))]
 async fn list_trash(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
@@ -1070,7 +1056,6 @@ async fn list_trash(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/trash", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), responses((status = 204)))]
 async fn empty_trash(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
@@ -1432,7 +1417,6 @@ struct LimitParams {
     limit: Option<usize>,
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/search", params(("workspace_id" = String, Path)), responses((status = 200, body = HitPage)))]
 async fn search_items(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -1461,7 +1445,6 @@ async fn search_items(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/recent", params(("workspace_id" = String, Path)), responses((status = 200, body = HitPage)))]
 async fn recent_items(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -1480,7 +1463,6 @@ async fn recent_items(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/starred", params(("workspace_id" = String, Path)), responses((status = 200, body = HitPage)))]
 async fn starred_items(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -1501,6 +1483,7 @@ async fn starred_items(
 
 #[derive(Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = DriveShareRoleBody)]
 enum ShareRoleBody {
     Editor,
     Commenter,
@@ -1509,7 +1492,8 @@ enum ShareRoleBody {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct SetShareBody {
+#[schema(as = DriveSetShareBody)]
+pub(super) struct SetShareBody {
     role: ShareRoleBody,
 }
 
@@ -1520,7 +1504,6 @@ struct SharedParams {
     limit: Option<usize>,
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/access", params(("workspace_id" = String, Path), ("item_id" = String, Path)), responses((status = 200, body = AccessList)))]
 async fn item_access(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
@@ -1539,7 +1522,6 @@ async fn item_access(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(put, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/shares/{user_id}", params(("workspace_id" = String, Path), ("item_id" = String, Path), ("user_id" = String, Path)), request_body = SetShareBody, responses((status = 200, body = DriveShareRecord)))]
 async fn set_share(
     State(state): State<DriveState>,
     Path((workspace, item, user)): Path<(String, String, String)>,
@@ -1575,7 +1557,6 @@ async fn set_share(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}/shares/{user_id}", params(("workspace_id" = String, Path), ("item_id" = String, Path), ("user_id" = String, Path)), responses((status = 204)))]
 async fn remove_share(
     State(state): State<DriveState>,
     Path((workspace, item, user)): Path<(String, String, String)>,
@@ -1602,7 +1583,6 @@ async fn remove_share(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/shared-with-me", params(("workspace_id" = String, Path)), responses((status = 200, body = ItemPage)))]
 async fn shared_with_me(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,

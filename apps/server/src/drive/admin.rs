@@ -43,6 +43,7 @@ pub struct AdminDriveRecord {
 
 /// The personal drive of a user who left the workspace.
 #[derive(Clone, Debug, Serialize, ToSchema)]
+#[schema(as = DriveOrphanRecord)]
 pub struct OrphanRecord {
     #[schema(value_type = String)]
     pub drive_id: Id,
@@ -523,25 +524,28 @@ pub(crate) fn router() -> Router<DriveState> {
 }
 
 #[derive(Serialize, ToSchema)]
-struct AdminDriveList {
+pub(super) struct AdminDriveList {
     items: Vec<AdminDriveRecord>,
 }
 
 #[derive(Serialize, ToSchema)]
-struct OrphanList {
+#[schema(as = DriveOrphanList)]
+pub(super) struct OrphanList {
     items: Vec<OrphanRecord>,
 }
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct TransferBody {
+#[schema(as = DriveTransferBody)]
+pub(super) struct TransferBody {
     to: TransferToBody,
 }
 
 /// Exactly one of the two.
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-struct TransferToBody {
+#[schema(as = DriveTransferToBody)]
+pub(super) struct TransferToBody {
     /// A current non-guest member: the files go into a new folder in their My Drive.
     #[schema(value_type = Option<String>)]
     user_id: Option<Id>,
@@ -550,7 +554,6 @@ struct TransferToBody {
     drive_id: Option<Id>,
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/admin/drives", params(("workspace_id" = String, Path)), responses((status = 200, body = AdminDriveList)))]
 async fn list_shared(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -568,7 +571,6 @@ async fn list_shared(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/drive/admin/orphans", params(("workspace_id" = String, Path)), responses((status = 200, body = OrphanList)))]
 async fn list_orphans(
     State(state): State<DriveState>,
     Path(workspace): Path<String>,
@@ -586,7 +588,6 @@ async fn list_orphans(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/admin/orphans/{drive_id}/transfer", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), request_body = TransferBody, responses((status = 204)))]
 async fn transfer_orphan(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,
@@ -617,7 +618,6 @@ async fn transfer_orphan(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
-#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/admin/orphans/{drive_id}", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), responses((status = 204)))]
 async fn delete_orphan(
     State(state): State<DriveState>,
     Path((workspace, drive)): Path<(String, String)>,

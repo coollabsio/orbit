@@ -41,6 +41,7 @@ const NAME_LIMIT: usize = 255;
 /// Where the file comes from.
 #[derive(Clone, Copy, Debug, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = DriveSourceKind)]
 pub(crate) enum SourceKind {
     /// An attachment of a task or a task comment; `id` is the attachment id.
     TaskAttachment,
@@ -69,6 +70,7 @@ impl SourceKind {
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+#[schema(as = DriveSaveSource)]
 pub(crate) struct SaveSource {
     pub(crate) kind: SourceKind,
     #[schema(value_type = String)]
