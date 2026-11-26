@@ -15,7 +15,10 @@ test('the PDF message holds a same-origin download path and the token, never in 
 test('the WebView may load only the embed page', () => {
   const server = 'https://orbit.test'
   expect(allowPdfEmbedRequest('https://orbit.test/pdf-embed.html', server)).toBe(true)
-  expect(allowPdfEmbedRequest('about:blank', server)).toBe(true)
+  expect(allowPdfEmbedRequest('about:blank', server)).toBe(false)
+  expect(allowPdfEmbedRequest('https://orbit.test/pdf-embed.html?x=1', server)).toBe(true)
+  expect(allowPdfEmbedRequest('http://orbit.test/pdf-embed.html', server)).toBe(false)
+  expect(allowPdfEmbedRequest('', server)).toBe(false)
   expect(allowPdfEmbedRequest('https://evil.test/pdf-embed.html', server)).toBe(false)
   expect(allowPdfEmbedRequest('https://orbit.test/other', server)).toBe(false)
   expect(allowPdfEmbedRequest('not a url', server)).toBe(false)

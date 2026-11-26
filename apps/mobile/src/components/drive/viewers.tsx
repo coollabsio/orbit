@@ -2,7 +2,7 @@ import { useEvent } from 'expo'
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio'
 import { useVideoPlayer, VideoView } from 'expo-video'
 import { type ComponentType, type ReactElement, type Ref, useEffect, useRef, useState } from 'react'
-import { Image, ScrollView, View } from 'react-native'
+import { FlatList, Image, ScrollView, View } from 'react-native'
 import { WebView as NativeWebView } from 'react-native-webview'
 
 import type { DriveItem } from '@orbit/api/generated/types.gen'
@@ -19,7 +19,10 @@ import { openFile } from '../tasks/files'
 /** What a viewer needs: the API url of the file's bytes, and the bearer headers for it (never put in a URL). */
 function useSource(item: DriveItem) {
   const { session, workspaceId } = useOrbit()
-  return { token: session.token, uri: `${session.server}${downloadPath(workspaceId, item)}`, headers: { Authorization: `Bearer ${session.token}` } }
+  // `token` is for `openFile` and the fetch only; the players and the Image get `media` (uri and headers, nothing else)
+  const uri = `${session.server}${downloadPath(workspaceId, item)}`
+  const headers = { Authorization: `Bearer ${session.token}` }
+  return { token: session.token, uri, headers, media: { uri, headers } }
 }
 
 /** Download the file with the session and hand it to the system preview (where it can be saved or shared). */
@@ -62,12 +65,15 @@ export function ImageBody({ item }: { item: DriveItem }) {
   const source = useSource(item)
   const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(true)
+  // The scroll view's size, measured: a percentage height inside a scroll view's content can resolve to 0.
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null)
+  const { width, height } = box ?? { width: 0, height: 0 }
   if (failed) return <NoPreview item={item} reason="This image cannot be shown. Download it to open it." />
   return (
-    <View className="flex-1 bg-black">
+    <View className="flex-1 bg-black" onLayout={(event) => setBox({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}>
       <ScrollView
         className="flex-1"
-        contentContainerClassName="min-h-full min-w-full items-center justify-center"
+        contentContainerStyle={{ width, height }}
         maximumZoomScale={5}
         minimumZoomScale={1}
         bouncesZoom
@@ -78,9 +84,9 @@ export function ImageBody({ item }: { item: DriveItem }) {
         <Image
           accessibilityLabel={item.name}
           accessibilityIgnoresInvertColors
-          source={source}
+          source={source.media}
           resizeMode="contain"
-          className="h-full w-full"
+          style={{ width, height }}
           onLoadEnd={() => setLoading(false)}
           onError={() => setFailed(true)}
         />
@@ -96,7 +102,7 @@ export function ImageBody({ item }: { item: DriveItem }) {
 
 export function VideoBody({ item }: { item: DriveItem }) {
   const source = useSource(item)
-  const player = useVideoPlayer({ uri: source.uri, headers: source.headers }, (instance) => {
+  const player = useVideoPlayer(source.media, (instance) => {
     instance.loop = false
   })
   const { status } = useEvent(player, 'statusChange', { status: player.status })
@@ -121,13 +127,13 @@ const clock = (seconds: number) => {
 export function AudioBody({ item }: { item: DriveItem }) {
   const { colors } = useTheme()
   const source = useSource(item)
-  const player = useAudioPlayer({ uri: source.uri, headers: source.headers })
+  const player = useAudioPlayer(source.media)
   const status = useAudioPlayerStatus(player)
   const [slow, setSlow] = useState(false)
-  // No error event: a file that is still not loaded after a while cannot be played.
+  // expo-audio has no error signal on the player status: a file still not loaded after a minute cannot be played.
   useEffect(() => {
     if (status.isLoaded) return
-    const timer = setTimeout(() => setSlow(true), 15_000)
+    const timer = setTimeout(() => setSlow(true), 60_000)
     return () => clearTimeout(timer)
   }, [status.isLoaded])
   if (slow && !status.isLoaded) return <NoPreview item={item} reason="This audio cannot be played. Download it to open it." />
@@ -182,7 +188,8 @@ interface PdfWebViewProps {
   javaScriptCanOpenWindowsAutomatically: boolean
   cacheEnabled: boolean
   incognito: boolean
-  onLoadEnd: () => void
+  onLoadEnd: (event: { nativeEvent: { url: string } }) => void
+  onNavigationStateChange: (state: { url: string }) => void
   onError: () => void
   onHttpError: () => void
   startInLoadingState: boolean
@@ -199,8 +206,12 @@ export function PdfBody({ item }: { item: DriveItem }) {
   const webView = useRef<PdfWebViewHandle>(null)
   const [failed, setFailed] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const current = useRef('')
   useEffect(() => () => clearTimeout(timer.current), [])
-  const send = () => webView.current?.postMessage(pdfEmbedMessage(workspaceId, item.id, session.token))
+  // The token goes only to the embed page: never post while another page (or none) is showing.
+  const send = () => {
+    if (allowPdfEmbedRequest(current.current, session.server)) webView.current?.postMessage(pdfEmbedMessage(workspaceId, item.id, session.token))
+  }
   if (failed) return <NoPreview item={item} reason="This PDF cannot be shown here. Download it to open it." />
   return (
     <WebView
@@ -215,7 +226,11 @@ export function PdfBody({ item }: { item: DriveItem }) {
       javaScriptCanOpenWindowsAutomatically={false}
       cacheEnabled={false}
       incognito
-      onLoadEnd={() => {
+      onNavigationStateChange={(state) => {
+        current.current = state.url
+      }}
+      onLoadEnd={(event) => {
+        current.current = event.nativeEvent.url
         send()
         // The page has no "ready" signal and its listener can start just after the load event: say it again.
         clearTimeout(timer.current)
@@ -234,7 +249,7 @@ export function PdfBody({ item }: { item: DriveItem }) {
   )
 }
 
-type Preview = { text: string; truncated: boolean }
+type Preview = { lines: string[]; truncated: boolean }
 
 /** The first 2 MB of a text file, fetched with `Range`: 200 and 206 carry it, 416 is an empty file. */
 export function TextBody({ item }: { item: DriveItem }) {
@@ -247,7 +262,7 @@ export function TextBody({ item }: { item: DriveItem }) {
       try {
         const response = await fetch(source.uri, { headers: { ...source.headers, Range: TEXT_PREVIEW_RANGE }, signal: controller.signal })
         const kind = previewStatus(response.status)
-        if (kind === 'empty') return live ? setState({ text: '', truncated: false }) : undefined
+        if (kind === 'empty') return live ? setState({ lines: [], truncated: false }) : undefined
         if (kind === 'failed') throw new Error(`HTTP ${response.status}`)
         // A server that ignores `Range` would send the whole file: stop before the body is read.
         const length = Number(response.headers.get('content-length') ?? 0)
@@ -258,7 +273,7 @@ export function TextBody({ item }: { item: DriveItem }) {
         const total = previewTotal(response.headers.get('content-range'), item.byte_size)
         const truncated = isTruncated(total)
         const text = cutPreview(await response.text(), truncated)
-        if (live) setState({ text, truncated })
+        if (live) setState({ lines: text === '' ? [] : text.split('\n'), truncated })
       } catch {
         if (live) setState('failed')
       }
@@ -276,16 +291,28 @@ export function TextBody({ item }: { item: DriveItem }) {
     )
   }
   if (state === 'failed') return <NoPreview item={item} reason="The preview could not be loaded. Download the file to open it." />
-  return (
-    <ScrollView className="flex-1" contentContainerClassName="p-4">
-      {state.text === '' && !state.truncated ? (
+  if (state.lines.length === 0 && !state.truncated) {
+    return (
+      <View className="p-4">
         <Text className="text-[14px] text-muted-foreground">This file is empty.</Text>
-      ) : (
+      </View>
+    )
+  }
+  // One Text per line in a virtualized list: a single 2 MB Text is slow to lay out.
+  return (
+    <FlatList
+      className="flex-1"
+      contentContainerClassName="p-4"
+      data={state.lines}
+      keyExtractor={(_, index) => String(index)}
+      initialNumToRender={60}
+      windowSize={11}
+      renderItem={({ item: line }) => (
         <Text selectable className="font-mono text-[12px] leading-[18px] text-foreground/90">
-          {state.text}
+          {line === '' ? ' ' : line}
         </Text>
       )}
-      {state.truncated ? <Text className="mt-3 text-[12px] text-muted-foreground">Preview shows the first {formatBytes(TEXT_PREVIEW_MAX)}. Download the file to see all of it.</Text> : null}
-    </ScrollView>
+      ListFooterComponent={state.truncated ? <Text className="mt-3 text-[12px] text-muted-foreground">Preview shows the first {formatBytes(TEXT_PREVIEW_MAX)}. Download the file to see all of it.</Text> : undefined}
+    />
   )
 }

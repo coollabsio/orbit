@@ -80,6 +80,7 @@ function Orphans({ confirmAction }: { confirmAction: (request: ConfirmRequest) =
   const [transferring, setTransferring] = useState<DriveOrphanRecord | null>(null)
 
   const del = (orphan: DriveOrphanRecord) =>
+    !remove.isPending &&
     confirmAction({
       title: `Delete the files of ${orphan.owner_name}?`,
       description: 'Their My Drive and everything in it is deleted for good. This cannot be undone.',
@@ -105,7 +106,7 @@ function Orphans({ confirmAction }: { confirmAction: (request: ConfirmRequest) =
         <SettingsRow key={orphan.drive_id} first={index === 0}>
           <RowText title={orphan.owner_name} subtitle={`${orphan.owner_email} · ${formatBytes(orphan.byte_size)}`} />
           <SmallOutlineButton label="Transfer" accessibilityLabel={`Transfer files of ${orphan.owner_name}`} onPress={() => setTransferring(orphan)} />
-          <SmallOutlineButton label="Delete" accessibilityLabel={`Delete files of ${orphan.owner_name}`} onPress={() => del(orphan)} />
+          <SmallOutlineButton label="Delete" accessibilityLabel={`Delete files of ${orphan.owner_name}`} onPress={() => void del(orphan)} />
         </SettingsRow>
       ))}
       <TransferDialog orphan={transferring} onClose={() => setTransferring(null)} />
@@ -141,8 +142,12 @@ export default function DrivesScreen() {
       description: 'To change the settings of a drive you must be one of its managers. You will also be able to open its files.',
       confirmLabel: 'Join as manager',
       onConfirm: () => {
+        // the drives list must show the new membership before the settings screen reads it
         join.mutateAsync({ driveId: drive.id, userId: user.id, role: 'manager' }).then(
-          () => open(drive.id),
+          async () => {
+            await mine.refetch()
+            open(drive.id)
+          },
           (error: unknown) => Alert.alert(driveErrorMessage(error, 'You were not added to the drive.')),
         )
       },

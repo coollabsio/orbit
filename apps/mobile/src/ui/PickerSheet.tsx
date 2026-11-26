@@ -49,18 +49,18 @@ export function PickerSheet({
         <ScrollView>
           {options.map((option) => (
             <View key={option.key} className={option.disabled ? 'opacity-50' : ''}>
-            <ListRow
-              title={option.label}
-              subtitle={option.subtitle}
-              leading={option.leading}
-              trailing={option.trailing || option.selected ? (
-                <View className="flex-row items-center gap-2">
-                  {option.trailing}
-                  {option.selected ? <Icon name="check" size={18} color={colors.primary} /> : null}
-                </View>
-              ) : undefined}
-              onPress={option.disabled ? undefined : () => onSelect(option.key)}
-            />
+              <ListRow
+                title={option.label}
+                subtitle={option.subtitle}
+                leading={option.leading}
+                trailing={option.trailing || option.selected ? (
+                  <View className="flex-row items-center gap-2">
+                    {option.trailing}
+                    {option.selected ? <Icon name="check" size={18} color={colors.primary} /> : null}
+                  </View>
+                ) : undefined}
+                onPress={option.disabled ? undefined : () => onSelect(option.key)}
+              />
             </View>
           ))}
         </ScrollView>

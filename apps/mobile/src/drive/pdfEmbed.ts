@@ -13,9 +13,8 @@ export const pdfEmbedUri = (server: string) => `${server.replace(/\/+$/, '')}${P
 export const pdfEmbedMessage = (workspaceId: string, itemId: string, token: string): string =>
   JSON.stringify({ url: downloadPath(workspaceId, { id: itemId, kind: 'file' }), token })
 
-/** The WebView may load only the embed page (the page makes its own fetches; the WebView itself never navigates away). */
+/** The WebView may load only the embed page (the page makes its own fetches; the WebView itself never navigates away). Also the test for "the page showing now is the embed page", before the token is posted. */
 export function allowPdfEmbedRequest(requestUrl: string, server: string): boolean {
-  if (requestUrl === 'about:blank') return true
   try {
     const wanted = new URL(pdfEmbedUri(server))
     const asked = new URL(requestUrl)
