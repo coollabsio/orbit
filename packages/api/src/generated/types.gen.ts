@@ -7105,6 +7105,14 @@ export type OrbitImport = {
 
 export type OrbitImportCreated = {
     channels?: number;
+    /**
+     * Folders of drives.
+     */
+    drive_folders?: number;
+    /**
+     * Drives created, and My Drives that received a folder.
+     */
+    drives?: number;
     files?: number;
     messages?: number;
     pages?: number;
@@ -7162,7 +7170,8 @@ export type OrbitImportReport = {
 };
 
 /**
- * What to import. Personal mode accepts only `include_private_pages` and `channel_ids`.
+ * What to import. Personal mode accepts only `include_private_pages`, `channel_ids` and the member's My Drive in
+ * `drive_ids`.
  */
 export type OrbitImportSelection = {
     channel_ids?: Array<string>;

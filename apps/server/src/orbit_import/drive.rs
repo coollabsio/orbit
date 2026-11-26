@@ -20,8 +20,10 @@ use orbit_platform::{
 use super::archive::{self, Archive, ArchiveError};
 use super::model::{self, DriveItem, Person};
 use super::tasks::source_time;
-use super::{OrbitImportService, OrbitImportTreeDrive, Run, record_link_in};
+use super::{OrbitImportService, OrbitImportTreeDrive, Run, StoredFailure, record_link_in};
+use crate::drive::access::DriveRole;
 use crate::drive::download::normalize_media_type;
+use crate::drive::finalize::media_type;
 use crate::drive::items::{MAX_DEPTH, item_name, name_key, unique_name_with};
 use crate::notion::import::clamp;
 use crate::task_import::{Failure, stopped};
@@ -31,6 +33,10 @@ use crate::workspace_export::ExportMode;
 const BATCH_ROWS: usize = 200;
 /// Files of one write transaction: the staged bytes of a batch wait on disk until it commits.
 const BATCH_FILES: usize = 16;
+/// Staged bytes of one write transaction.
+const BATCH_BYTES: u64 = 1024 * 1024 * 1024;
+/// Files left out that the report names.
+const MAX_SKIPPED_LISTED: usize = 200;
 /// Rows of one multi-row statement of shares: 5 binds each.
 const SHARE_ROWS: usize = 500;
 const ITEM_NAME_CHARS: usize = 255;
@@ -41,14 +47,18 @@ fn items_prefix(drive_id: &str) -> String {
 }
 
 /// The drives of the archive with their item counts. Blocking.
-pub(super) fn tree(archive: &Archive) -> Result<Vec<OrbitImportTreeDrive>, ArchiveError> {
+pub(super) fn tree(
+    archive: &Archive,
+    mode: ExportMode,
+) -> Result<Vec<OrbitImportTreeDrive>, ArchiveError> {
     if archive.size("drive/drives.json").is_none() {
         return Ok(Vec::new());
     }
     let index: model::DriveIndex = archive.read_json("drive/drives.json")?;
     let mut drives = Vec::new();
     for drive in index.drives {
-        if drive.id.is_empty() {
+        // A personal archive holds only the member's My Drive; a crafted one does not bring a shared drive.
+        if drive.id.is_empty() || (mode == ExportMode::Personal && drive.kind != "personal") {
             continue;
         }
         let mut item_count = 0;
@@ -144,8 +154,28 @@ pub(super) async fn import_drives(
             .fetch_one(service.database().pool())
             .await?;
     let max_file = u64::try_from(max_file).unwrap_or(0);
+    // The items count toward the progress once, not again when the job runs after a stop.
+    if run.report.drive_items_planned == 0 {
+        let mode = run.mode;
+        let counts = archive::blocking(&run.archive, move |archive| tree(archive, mode)).await?;
+        let planned: u64 = counts
+            .iter()
+            .filter(|drive| selected.contains(&drive.id))
+            .map(|drive| drive.item_count)
+            .sum();
+        run.report.drive_items_planned = planned.max(1);
+        sqlx::query("UPDATE orbit_imports SET total = total + $1, updated_at = $2 WHERE id = $3")
+            .bind(i64::try_from(planned).unwrap_or(i64::MAX))
+            .bind(TimestampMillis::now().as_millis())
+            .bind(run.import_id.to_string())
+            .execute(service.database().pool())
+            .await?;
+        service.save_report(run).await?;
+    }
     for drive in index.drives {
-        if !selected.contains(&drive.id) {
+        if !selected.contains(&drive.id)
+            || (run.mode == ExportMode::Personal && drive.kind != "personal")
+        {
             continue;
         }
         if service.should_stop(run).await? {
@@ -197,8 +227,9 @@ async fn import_drive(
             if item.id.is_empty() || (!folder && item.kind != "file") {
                 continue;
             }
-            if let Some((id, parent)) = existing.get(&item.id) {
-                if folder {
+            if let Some((id, parent, trashed)) = existing.get(&item.id) {
+                // Trashed since an earlier run: left in the trash, with what was in it.
+                if folder && !trashed {
                     let depth = if *parent == parent_slot.id {
                         parent_slot.depth + 1
                     } else {
@@ -257,11 +288,8 @@ async fn import_drive(
                 else {
                     continue;
                 };
-                let role = match share.role.as_str() {
-                    "editor" => "editor",
-                    "commenter" => "commenter",
-                    "viewer" => "viewer",
-                    _ => continue,
+                let Some(role) = role(&share.role, false) else {
+                    continue;
                 };
                 if Some(user) != state.owner {
                     shares.push((user, role, person(run, share.shared_by.as_ref())));
@@ -283,13 +311,25 @@ async fn import_drive(
                 shares,
             });
             let files = pending.iter().filter(|row| row.staged.is_some()).count();
-            if pending.len() >= BATCH_ROWS || files >= BATCH_FILES {
+            let bytes: u64 = pending
+                .iter()
+                .filter_map(|row| row.staged.as_ref())
+                .map(|staged| staged.size_bytes)
+                .sum();
+            if pending.len() >= BATCH_ROWS || files >= BATCH_FILES || bytes >= BATCH_BYTES {
                 flush(service, run, &state, &mut pending).await?;
             }
         }
         flush(service, run, &state, &mut pending).await?;
     }
     Ok(())
+}
+
+/// A role of the archive as the stored name; never the owner, and a manager only where `manager` is allowed.
+fn role(value: &str, manager: bool) -> Option<&'static str> {
+    DriveRole::parse(value)
+        .filter(|role| *role != DriveRole::Owner && (manager || *role != DriveRole::Manager))
+        .map(DriveRole::as_str)
 }
 
 /// Who an imported record names: the member here with that person's email, else the importer. In a personal import
@@ -321,12 +361,12 @@ async fn existing_items(
     service: &OrbitImportService,
     run: &Run,
     ids: &[&str],
-) -> Result<HashMap<String, (Id, Option<Id>)>, Failure> {
+) -> Result<HashMap<String, (Id, Option<Id>, bool)>, Failure> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
     let mut query = SqlBuilder::new(
-        "SELECT orbit_import_links.source_id, drive_items.id, drive_items.parent_id FROM orbit_import_links \
+        "SELECT orbit_import_links.source_id, drive_items.id, drive_items.parent_id, drive_items.trashed_at FROM orbit_import_links \
          JOIN drive_items ON drive_items.id = orbit_import_links.orbit_id \
          WHERE orbit_import_links.workspace_id = ",
     );
@@ -352,7 +392,8 @@ async fn existing_items(
         let parent = row
             .get::<Option<String>, _>("parent_id")
             .and_then(|parent| parent.parse::<Id>().ok());
-        found.insert(row.get("source_id"), (id, parent));
+        let trashed = row.get::<Option<i64>, _>("trashed_at").is_some();
+        found.insert(row.get("source_id"), (id, parent, trashed));
     }
     Ok(found)
 }
@@ -383,13 +424,39 @@ async fn ensure_drive(
         return Ok(None);
     }
     let root_source = format!("{}#root", drive.id);
-    if let Some(drive_id) = service.linked(run, "drive", &drive.id).await? {
+    // A drive that was deleted since an earlier run is made again; it gets nothing from this run otherwise.
+    let linked = match service.linked(run, "drive", &drive.id).await? {
+        Some(drive_id) => {
+            let live: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM drives WHERE id = $1 AND deleted_at IS NULL",
+            )
+            .bind(drive_id.to_string())
+            .fetch_one(service.database().pool())
+            .await?;
+            (live > 0).then_some(drive_id)
+        }
+        None => None,
+    };
+    if let Some(drive_id) = linked {
         let root = match service.linked(run, "drive_item", &root_source).await? {
-            Some(folder) => Slot {
-                id: Some(folder),
-                depth: 1,
-                parent: None,
-            },
+            Some(folder) => {
+                // The folder of a merge that was trashed since: the drive is left alone, not filled again.
+                let live: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM drive_items WHERE id = $1 AND trashed_at IS NULL",
+                )
+                .bind(folder.to_string())
+                .fetch_one(service.database().pool())
+                .await?;
+                if live == 0 {
+                    tracing::warn!(drive = %drive.id, "a drive was left out: its import folder is in the trash");
+                    return Ok(None);
+                }
+                Slot {
+                    id: Some(folder),
+                    depth: 1,
+                    parent: None,
+                }
+            }
             None => Slot {
                 id: None,
                 depth: 0,
@@ -416,12 +483,8 @@ async fn ensure_drive(
             else {
                 continue;
             };
-            let role = match member.role.as_str() {
-                "manager" => "manager",
-                "editor" => "editor",
-                "commenter" => "commenter",
-                "viewer" => "viewer",
-                _ => continue,
+            let Some(role) = role(&member.role, true) else {
+                continue;
             };
             if user != run.user_id {
                 members.push((user, role));
@@ -579,6 +642,7 @@ async fn ensure_drive(
     )
     .await?;
     tx.commit().await?;
+    run.report.created.drives += 1;
     Ok(Some(DriveState {
         drive_id,
         owner,
@@ -587,11 +651,22 @@ async fn ensure_drive(
     }))
 }
 
+/// Logs a file that is left out and lists it in the report (the first [`MAX_SKIPPED_LISTED`]).
+fn skip_file(run: &mut Run, item: &DriveItem, reason: &str) {
+    tracing::warn!(item = %item.id, reason, "a drive file was left out");
+    if run.report.skipped_drive_files.len() < MAX_SKIPPED_LISTED {
+        run.report.skipped_drive_files.push(StoredFailure {
+            title: clamp(&item.name, 255, 1_000),
+            error: reason.to_owned(),
+        });
+    }
+}
+
 /// Copies the file out of the archive and stages it with its exact bytes. `None` when it is left out: no bytes in
 /// the archive, too large or unreadable.
 async fn stage_file(
     service: &OrbitImportService,
-    run: &Run,
+    run: &mut Run,
     item: &DriveItem,
     name: &str,
     max_file: u64,
@@ -601,17 +676,21 @@ async fn stage_file(
         .as_deref()
         .filter(|path| path.starts_with("files/"))
     else {
-        tracing::warn!(item = %item.id, "a drive file was left out: the archive has no bytes for it");
+        skip_file(run, item, "The archive has no bytes for this file.");
         return Ok(None);
     };
     match run.archive.size(path) {
         Some(size) if size <= max_file => {}
         Some(_) => {
-            tracing::warn!(item = %item.id, "a drive file was left out: it is larger than the Drive limit");
+            skip_file(
+                run,
+                item,
+                "The file is larger than the Drive file size limit.",
+            );
             return Ok(None);
         }
         None => {
-            tracing::warn!(item = %item.id, "a drive file was left out: it is not in the archive");
+            skip_file(run, item, "The file is not in the archive.");
             return Ok(None);
         }
     }
@@ -626,7 +705,10 @@ async fn stage_file(
     .await
     {
         Ok(_) => {}
-        Err(ArchiveError::EntryTooLarge(..) | ArchiveError::Read(_)) => return Ok(None),
+        Err(error @ (ArchiveError::EntryTooLarge(..) | ArchiveError::Read(_))) => {
+            skip_file(run, item, &format!("The file could not be read: {error}"));
+            return Ok(None);
+        }
         Err(error) => return Err(Failure::from(error)),
     }
     let staged = match uploads
@@ -645,7 +727,7 @@ async fn stage_file(
     match staged {
         Ok(staged) => Ok(Some(staged)),
         Err(error) => {
-            tracing::warn!(item = %item.id, %error, "a drive file was left out: it could not be staged");
+            skip_file(run, item, &format!("The file could not be stored: {error}"));
             Ok(None)
         }
     }
@@ -685,7 +767,7 @@ async fn write_batch(
     let uploads = &service.inner.uploads;
     let has_files = batch.iter().any(|row| row.staged.is_some());
     let mut left_out: Vec<usize> = Vec::new();
-    let written = {
+    let written = async {
         // Installing the bytes takes the storage's operation lock, held until the transaction ends.
         let finalization = if has_files {
             Some(uploads.begin_finalization().await)
@@ -733,7 +815,7 @@ async fn write_batch(
                 name = unique_name_with(&mut *tx, state.drive_id, row.parent, &name, !row.folder)
                     .await?;
             }
-            let (mut blob_id, mut media_type, mut size) = (None, None, 0);
+            let (mut blob_id, mut stored_type, mut size) = (None, None, 0);
             if let (Some(finalization), Some(staged), Some(upload)) =
                 (&finalization, &row.staged, prepared.get(&index))
             {
@@ -743,14 +825,8 @@ async fn write_batch(
                     .map_err(|error| Failure::Transient(error.to_string()))?;
                 blob_id = Some(blob.id);
                 size = i64::try_from(staged.size_bytes).unwrap_or(i64::MAX);
-                media_type = Some(
-                    match (staged.detected_media_type.as_str(), &row.declared_type) {
-                        ("application/octet-stream", Some(declared)) => {
-                            normalize_media_type(declared)
-                        }
-                        (sniffed, _) => sniffed.to_owned(),
-                    },
-                );
+                let declared = row.declared_type.as_deref().map(normalize_media_type);
+                stored_type = Some(media_type(&staged.detected_media_type, declared.as_deref()));
             }
             inserts.push(Insert {
                 id: row.id,
@@ -758,7 +834,7 @@ async fn write_batch(
                 folder: row.folder,
                 name,
                 blob_id,
-                media_type,
+                media_type: stored_type,
                 size,
                 created_by: row.created_by,
                 updated_by: row.updated_by,
@@ -827,7 +903,7 @@ async fn write_batch(
         }
         let committed = (batch.len() - left_out.len()) as u64;
         sqlx::query(
-            "UPDATE orbit_imports SET total = total + $1, done = done + $1, updated_at = $2 WHERE id = $3",
+            "UPDATE orbit_imports SET done = done + $1, updated_at = $2 WHERE id = $3",
         )
         .bind(i64::try_from(committed).unwrap_or(i64::MAX))
         .bind(now.as_millis())
@@ -836,14 +912,28 @@ async fn write_batch(
         .await?;
         tx.commit().await?;
         Ok::<(), Failure>(())
-    };
+    }
+    .await;
     // The batch's lock is released: files that were left out are given up now.
     for index in &left_out {
         if let Some(staged) = &batch[*index].staged {
             let _ = uploads.discard(staged).await;
         }
     }
+    for index in &left_out {
+        if run.report.skipped_drive_files.len() < MAX_SKIPPED_LISTED {
+            run.report.skipped_drive_files.push(StoredFailure {
+                title: clamp(&batch[*index].name, 255, 1_000),
+                error: "The workspace's storage quota is full.".to_owned(),
+            });
+        }
+    }
     written?;
+    run.report.created.drive_folders += batch
+        .iter()
+        .enumerate()
+        .filter(|(index, row)| row.folder && !left_out.contains(index))
+        .count() as u64;
     run.report.created.files += batch
         .iter()
         .enumerate()

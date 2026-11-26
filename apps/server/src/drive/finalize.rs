@@ -158,7 +158,7 @@ async fn load(uploads: &DriveUploads, upload_id: Id) -> Result<Option<UploadRow>
 }
 
 /// The stored type: the sniffed one, else the type the client declared, else `application/octet-stream`.
-fn media_type(sniffed: &str, declared: Option<&str>) -> String {
+pub(crate) fn media_type(sniffed: &str, declared: Option<&str>) -> String {
     match (sniffed, declared) {
         ("application/octet-stream", Some(declared)) => declared.to_owned(),
         (sniffed, _) => sniffed.to_owned(),

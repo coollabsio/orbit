@@ -191,8 +191,8 @@ impl Archive {
                 .lock()
                 .map_err(|_| ArchiveError::Read("archive lock poisoned".to_owned()))?;
             let entry = zip.by_index(index).map_err(read_error)?;
-            let mut file = File::create(destination)
-                .map_err(|error| ArchiveError::Read(error.to_string()))?;
+            let mut file =
+                File::create(destination).map_err(|error| ArchiveError::Read(error.to_string()))?;
             let copied = std::io::copy(&mut entry.take(size.saturating_add(1)), &mut file)
                 .map_err(|error| ArchiveError::Read(error.to_string()))?;
             if copied > size {

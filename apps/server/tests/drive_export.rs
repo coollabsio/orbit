@@ -13,6 +13,7 @@ use orbit_domain::WorkspaceRole;
 use orbit_platform::{BlobStore, Id};
 use orbit_server::orbit_import::{
     OrbitImportSelection, OrbitImportService, OrbitImportSettings, OrbitImportStatus,
+    OrbitImportTreeDrive,
 };
 use orbit_server::task_import::JobRun;
 use orbit_server::workspace_export::{ExportMode, WorkspaceExportService};
@@ -265,8 +266,11 @@ async fn export_skips_processing_items() {
     assert_eq!(files.len(), 1, "{files:?}");
 }
 
-/// Imports the archive at `zip` into `target` as its owner, with every drive of the archive selected.
-async fn import(target: &Fixture, zip: &Path) -> (OrbitImportService, Id, Id) {
+/// Uploads the archive at `zip` as the owner of `target` and scans it.
+async fn scan(
+    target: &Fixture,
+    zip: &Path,
+) -> (OrbitImportService, Id, Id, Id, Vec<OrbitImportTreeDrive>) {
     let root = tempfile::tempdir().unwrap().keep();
     let service = OrbitImportService::new(
         (**target.db()).clone(),
@@ -298,18 +302,27 @@ async fn import(target: &Fixture, zip: &Path) -> (OrbitImportService, Id, Id) {
         .await
         .unwrap();
     assert_eq!(ready.status, OrbitImportStatus::Ready, "{:?}", ready.error);
-    let drive_ids = ready
-        .tree
-        .unwrap()
-        .drives
-        .into_iter()
-        .map(|drive| drive.id)
-        .collect();
+    (
+        service,
+        workspace,
+        owner,
+        created.id,
+        ready.tree.unwrap().drives,
+    )
+}
+
+async fn run_selected(
+    service: &OrbitImportService,
+    workspace: Id,
+    owner: Id,
+    import_id: Id,
+    drive_ids: Vec<String>,
+) {
     service
         .start(
             workspace,
             owner,
-            created.id,
+            import_id,
             OrbitImportSelection {
                 drive_ids,
                 ..OrbitImportSelection::default()
@@ -318,11 +331,11 @@ async fn import(target: &Fixture, zip: &Path) -> (OrbitImportService, Id, Id) {
         .await
         .unwrap();
     service
-        .run_import(created.id, &JobRun::default())
+        .run_import(import_id, &JobRun::default())
         .await
         .unwrap();
     let done = service
-        .get(workspace, owner, created.id, false)
+        .get(workspace, owner, import_id, false)
         .await
         .unwrap();
     assert_eq!(
@@ -331,7 +344,39 @@ async fn import(target: &Fixture, zip: &Path) -> (OrbitImportService, Id, Id) {
         "{:?}",
         done.error
     );
-    (service, workspace, created.id)
+}
+
+/// Imports the archive at `zip` into `target` as its owner, with every drive of the archive selected.
+async fn import(target: &Fixture, zip: &Path) -> (OrbitImportService, Id, Id) {
+    let (service, workspace, owner, import_id, drives) = scan(target, zip).await;
+    let drive_ids = drives.into_iter().map(|drive| drive.id).collect();
+    run_selected(&service, workspace, owner, import_id, drive_ids).await;
+    (service, workspace, import_id)
+}
+
+/// A copy of the archive whose manifest says it is a personal export, as a crafted upload would.
+fn as_personal(zip: &Path) -> PathBuf {
+    use std::io::Write;
+    let mut reader = zip::ZipArchive::new(std::fs::File::open(zip).unwrap()).unwrap();
+    let out = zip.with_extension("personal.zip");
+    let mut writer = zip::ZipWriter::new(std::fs::File::create(&out).unwrap());
+    for index in 0..reader.len() {
+        let mut entry = reader.by_index(index).unwrap();
+        let name = entry.name().unwrap().into_owned();
+        let mut bytes = Vec::new();
+        entry.read_to_end(&mut bytes).unwrap();
+        if name == "manifest.json" {
+            let mut manifest: Value = serde_json::from_slice(&bytes).unwrap();
+            manifest["mode"] = Value::from("personal");
+            bytes = serde_json::to_vec(&manifest).unwrap();
+        }
+        writer
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(&bytes).unwrap();
+    }
+    writer.finish().unwrap();
+    out
 }
 
 /// `name` → (id, parent id) of the live items of the drives of `target`, by drive name (`My Drive` for a personal one).
@@ -606,7 +651,7 @@ async fn import_can_run_again_after_a_stop() {
     let (zip, _) = export(&source, &source.owner.id, ExportMode::Full).await;
 
     let target = Fixture::new().await;
-    let (service, workspace, import_id) = import(&target, &zip).await;
+    let (service, _, import_id) = import(&target, &zip).await;
     let before: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM drive_items WHERE workspace_id = $1")
             .bind(&target.workspace_id)
@@ -630,5 +675,92 @@ async fn import_can_run_again_after_a_stop() {
         .unwrap();
     assert_eq!(before, 2);
     assert_eq!(after, before);
-    let _ = workspace;
+}
+
+#[tokio::test]
+async fn personal_import_lists_and_imports_only_my_drive() {
+    let source = Fixture::new().await;
+    let mine = source.personal_drive(&source.owner).await;
+    file(&source, mine, None, "mine.txt", b"mine").await;
+    let team = source.shared_drive("Team", None).await;
+    source.drive_member(team, &source.owner, "manager").await;
+    file(&source, team, None, "plan.txt", b"plan").await;
+    let (full, _) = export(&source, &source.owner.id, ExportMode::Full).await;
+    // A crafted upload: a personal manifest on an archive that holds a shared drive.
+    let crafted = as_personal(&full);
+
+    let target = Fixture::new().await;
+    let (service, workspace, owner, import_id, drives) = scan(&target, &crafted).await;
+    assert_eq!(
+        drives
+            .iter()
+            .map(|drive| drive.kind.as_str())
+            .collect::<Vec<_>>(),
+        ["personal"]
+    );
+    let refused = service
+        .start(
+            workspace,
+            owner,
+            import_id,
+            OrbitImportSelection {
+                drive_ids: vec![team.to_string()],
+                ..OrbitImportSelection::default()
+            },
+        )
+        .await;
+    assert!(refused.is_err());
+    run_selected(
+        &service,
+        workspace,
+        owner,
+        import_id,
+        drives.into_iter().map(|drive| drive.id).collect(),
+    )
+    .await;
+    let shared: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM drives WHERE workspace_id = $1 AND kind = 'shared'",
+    )
+    .bind(&target.workspace_id)
+    .fetch_one(target.db().pool())
+    .await
+    .unwrap();
+    assert_eq!(shared, 0);
+    assert_eq!(
+        items_of(&target, "My Drive")
+            .await
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>(),
+        ["mine.txt"]
+    );
+}
+
+#[tokio::test]
+async fn personal_import_gives_the_importer_their_my_drive() {
+    let source = Fixture::new().await;
+    let bob = source.member("Bob", WorkspaceRole::Member).await;
+    let mine = source.personal_drive(&bob).await;
+    let docs = source.item(mine, None, "docs", true).await;
+    file(&source, mine, Some(docs), "a.txt", b"bob's bytes").await;
+    let (zip, _) = export(&source, &bob.id, ExportMode::Personal).await;
+
+    // The importer is the target's owner, not Bob: the archive is their own upload.
+    let target = Fixture::new().await;
+    import(&target, &zip).await;
+
+    let items = items_of(&target, "My Drive").await;
+    assert_eq!(items.keys().cloned().collect::<Vec<_>>(), ["a.txt", "docs"]);
+    assert_eq!(items["a.txt"].1, Some(items["docs"].0.clone()));
+    assert_eq!(blob_bytes(&target, &items["a.txt"].0).await, b"bob's bytes");
+    let (owner, creator): (String, String) = sqlx::query_as(
+        "SELECT drives.owner_user_id, drive_items.created_by FROM drive_items \
+         JOIN drives ON drives.id = drive_items.drive_id WHERE drive_items.id = $1",
+    )
+    .bind(&items["a.txt"].0)
+    .fetch_one(target.db().pool())
+    .await
+    .unwrap();
+    assert_eq!(owner, target.owner.id);
+    assert_eq!(creator, target.owner.id);
 }

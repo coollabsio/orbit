@@ -127853,6 +127853,20 @@
             "default": 0,
             "minimum": 0
           },
+          "drive_folders": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Folders of drives.",
+            "default": 0,
+            "minimum": 0
+          },
+          "drives": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Drives created, and My Drives that received a folder.",
+            "default": 0,
+            "minimum": 0
+          },
           "files": {
             "type": "integer",
             "format": "int64",
@@ -127995,7 +128009,7 @@
       },
       "OrbitImportSelection": {
         "type": "object",
-        "description": "What to import. Personal mode accepts only `include_private_pages` and `channel_ids`.",
+        "description": "What to import. Personal mode accepts only `include_private_pages`, `channel_ids` and the member's My Drive in\n`drive_ids`.",
         "properties": {
           "channel_ids": {
             "type": "array",

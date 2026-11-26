@@ -350,7 +350,8 @@ pub struct OrbitImportTree {
     pub drives: Vec<OrbitImportTreeDrive>,
 }
 
-/// What to import. Personal mode accepts only `include_private_pages` and `channel_ids`.
+/// What to import. Personal mode accepts only `include_private_pages`, `channel_ids` and the member's My Drive in
+/// `drive_ids`.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct OrbitImportSelection {
@@ -371,6 +372,10 @@ pub struct OrbitImportCreated {
     pub channels: u64,
     pub messages: u64,
     pub files: u64,
+    /// Drives created, and My Drives that received a folder.
+    pub drives: u64,
+    /// Folders of drives.
+    pub drive_folders: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -410,6 +415,17 @@ struct StoredReport {
     created: OrbitImportCreated,
     skipped_existing: u64,
     unmatched_users: Vec<OrbitImportUnmatchedUser>,
+    /// Drive items counted into the import's total, once.
+    drive_items_planned: u64,
+    /// The first drive files that were left out, with the reason.
+    skipped_drive_files: Vec<StoredFailure>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct StoredFailure {
+    title: String,
+    error: String,
 }
 
 /// An Orbit import. Never contains the token.
@@ -1950,6 +1966,14 @@ impl OrbitImportService {
                 error: row.get::<Option<String>, _>("error").unwrap_or_default(),
             })
             .collect();
+            let mut failures: Vec<OrbitImportFailure> = failures;
+            failures.extend(stored.skipped_drive_files.into_iter().map(|file| {
+                OrbitImportFailure {
+                    kind: "drive_file".to_owned(),
+                    title: file.title,
+                    error: file.error,
+                }
+            }));
             Some(OrbitImportReport {
                 created: stored.created,
                 skipped_existing: stored.skipped_existing,
@@ -2097,6 +2121,17 @@ fn checked_selection(
             field: "project_ids",
         });
     }
+    // The tree of a personal archive lists only the member's My Drive; the check also holds for a stored tree.
+    if mode == ExportMode::Personal
+        && selection.drive_ids.iter().any(|id| {
+            !tree
+                .drives
+                .iter()
+                .any(|drive| drive.id == *id && drive.kind == "personal")
+        })
+    {
+        return Err(OrbitImportError::Invalid { field: "drive_ids" });
+    }
     let selection = OrbitImportSelection {
         project_ids: keep(
             selection.project_ids,
@@ -2197,7 +2232,7 @@ fn build_tree(archive: &Archive) -> Result<OrbitImportTree, ArchiveError> {
             message_count,
         });
     }
-    tree.drives = drive::tree(archive)?;
+    tree.drives = drive::tree(archive, manifest.mode)?;
     Ok(tree)
 }
 
