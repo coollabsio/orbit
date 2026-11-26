@@ -35,6 +35,7 @@ function FolderRedirect({ folderId }: { folderId: string }) {
       />
     )
   }
+  if (item.data.item.kind !== 'folder') return <Navigate to={`/drive/file/${folderId}`} replace />
   return <Navigate to={`/drive/${item.data.item.drive_id}/${folderId}`} replace />
 }
 
@@ -43,7 +44,7 @@ function FolderRedirect({ folderId }: { folderId: string }) {
  * the file browser and the viewers land.
  */
 export function DrivePage({ view = 'mine' }: { view?: DriveView }) {
-  const { folderId, itemId } = useParams()
+  const { folderId } = useParams()
   const body =
     view === 'folder' && folderId ? (
       <FolderRedirect folderId={folderId} />
@@ -53,7 +54,7 @@ export function DrivePage({ view = 'mine' }: { view?: DriveView }) {
   return (
     <>
       <DriveSidebar />
-      <Pane data-view={view} data-item={itemId}>
+      <Pane data-view={view}>
         {body}
       </Pane>
     </>
