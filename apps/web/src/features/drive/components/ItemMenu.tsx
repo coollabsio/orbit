@@ -17,6 +17,8 @@ export interface ItemHandlers {
   onShare: (item: DriveItem) => void
   onDetails: (item: DriveItem) => void
   onTrash: (item: DriveItem) => void
+  /** A failed upload: delete it for good, no confirm. */
+  onRemove: (item: DriveItem) => void
   onRestore: (item: DriveItem) => void
   onDeleteForever: (item: DriveItem) => void
 }
@@ -25,9 +27,11 @@ export interface ItemMenuContext {
   workspaceId: string
   inTrash: boolean
   starred: boolean
+  /** False when the selection spans several drives: move and copy need one. */
+  sameDrive: boolean
 }
 
-type Entry = { key: string; label: string; icon: ComponentType<{ className?: string }>; run?: () => void; href?: string; destructive?: boolean; separatorBefore?: boolean }
+type Entry = { key: string; label: string; icon: ComponentType<{ className?: string }>; run?: () => void; href?: string; destructive?: boolean; separatorBefore?: boolean; disabled?: boolean }
 
 /** The entries of an item's menu; both the `…` button and the right-click menu show this list. */
 function entriesFor(item: DriveItem, ctx: ItemMenuContext, handlers: ItemHandlers): Entry[] {
@@ -39,7 +43,7 @@ function entriesFor(item: DriveItem, ctx: ItemMenuContext, handlers: ItemHandler
   }
   if (item.status !== 'ready') {
     return item.status === 'failed'
-      ? [{ key: 'remove', label: 'Remove', icon: Trash, run: () => handlers.onTrash(item), destructive: true }]
+      ? [{ key: 'remove', label: 'Remove', icon: Trash, run: () => handlers.onRemove(item), destructive: true }]
       : [{ key: 'details', label: 'Details', icon: InfoCircle, run: () => handlers.onDetails(item) }]
   }
   const edit = canEditRole(item.role)
@@ -47,9 +51,9 @@ function entriesFor(item: DriveItem, ctx: ItemMenuContext, handlers: ItemHandler
     { key: 'open', label: 'Open', icon: Folder, run: () => handlers.onOpen(item) },
     { key: 'download', label: 'Download', icon: Download, href: downloadUrl(ctx.workspaceId, item) },
   ]
-  if (edit) entries.push({ key: 'rename', label: 'Rename', icon: Edit, run: () => handlers.onRename(item), separatorBefore: true }, { key: 'move', label: 'Move', icon: ArrowRight, run: () => handlers.onMove(item) })
+  if (edit) entries.push({ key: 'rename', label: 'Rename', icon: Edit, run: () => handlers.onRename(item), separatorBefore: true }, { key: 'move', label: 'Move', icon: ArrowRight, run: () => handlers.onMove(item), disabled: !ctx.sameDrive })
   entries.push(
-    { key: 'copy', label: 'Copy', icon: Copy, run: () => handlers.onCopy(item), separatorBefore: !edit },
+    { key: 'copy', label: 'Copy', icon: Copy, run: () => handlers.onCopy(item), separatorBefore: !edit, disabled: !ctx.sameDrive },
     { key: 'star', label: ctx.starred ? 'Unstar' : 'Star', icon: Star, run: () => handlers.onStar(item, !ctx.starred) },
     { key: 'share', label: 'Share', icon: Share, run: () => handlers.onShare(item), separatorBefore: true },
     { key: 'details', label: 'Details', icon: InfoCircle, run: () => handlers.onDetails(item) },
@@ -73,10 +77,10 @@ export function ItemMenuButton({ item, ctx, handlers }: MenuProps) {
         <MoreH />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-40">
-        {entries.map(({ key, label, icon: Icon, run, href, destructive, separatorBefore }) => (
+        {entries.map(({ key, label, icon: Icon, run, href, destructive, separatorBefore, disabled }) => (
           <span key={key} className="contents">
             {separatorBefore ? <DropdownMenuSeparator /> : null}
-            <DropdownMenuItem variant={destructive ? 'destructive' : 'default'} onClick={run} {...(href ? { render: <a href={href} download /> } : {})}>
+            <DropdownMenuItem variant={destructive ? 'destructive' : 'default'} disabled={disabled} onClick={run} {...(href ? { render: <a href={href} download /> } : {})}>
               <Icon className="size-4" />
               {label}
             </DropdownMenuItem>
@@ -94,10 +98,10 @@ export function ItemContextMenu({ item, ctx, handlers, trigger, onOpenChange, ch
     <ContextMenu onOpenChange={onOpenChange}>
       <ContextMenuTrigger render={trigger}>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-auto min-w-40">
-        {entries.map(({ key, label, icon: Icon, run, href, destructive, separatorBefore }) => (
+        {entries.map(({ key, label, icon: Icon, run, href, destructive, separatorBefore, disabled }) => (
           <span key={key} className="contents">
             {separatorBefore ? <ContextMenuSeparator /> : null}
-            <ContextMenuItem variant={destructive ? 'destructive' : 'default'} onClick={run} {...(href ? { render: <a href={href} download /> } : {})}>
+            <ContextMenuItem variant={destructive ? 'destructive' : 'default'} disabled={disabled} onClick={run} {...(href ? { render: <a href={href} download /> } : {})}>
               <Icon className="size-4" />
               {label}
             </ContextMenuItem>

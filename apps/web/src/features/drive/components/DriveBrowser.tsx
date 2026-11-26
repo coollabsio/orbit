@@ -120,12 +120,14 @@ export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps
   const [overKey, setOverKey] = useState<string | null>(null)
 
   const folder = source.kind === 'folder' && !query ? source : null
+  // The breadcrumb stays while a search runs inside a folder.
+  const crumbSource = source.kind === 'folder' ? source : null
   const trashSource = source.kind === 'trash' && !query ? source : null
   const folderId = folder?.folderId ?? null
 
   const drives = useDrives(workspaceId)
   const members = useMembers(workspaceId)
-  const openFolder = useItem(workspaceId, folder?.folderId)
+  const openFolder = useItem(workspaceId, crumbSource?.folderId)
   const children = useChildren(workspaceId, folder?.driveId, folderId, sort, Boolean(folder))
   const shared = useSharedWithMe(workspaceId, kind === 'shared')
   const recent = useRecent(workspaceId, kind === 'recent')
@@ -230,6 +232,10 @@ export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps
     onShare: (item) => onShare?.(item),
     onDetails: setDetails,
     onTrash: (item) => trashTargets(targetsOf(item)),
+    // Nothing to recover from a failed upload: the server wants it trashed first, then deleted for good.
+    onRemove: (item) => {
+      trashItems.mutateAsync([item.id]).then(() => deleteForever.mutateAsync(item.id)).catch((error: unknown) => toast.error(message(error)))
+    },
     onRestore: (item) => {
       for (const target of targetsOf(item)) restore.mutate(target.id, { onError: (error) => toast.error(message(error)) })
     },
@@ -323,7 +329,10 @@ export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps
   const containerDrop = folder ? makeDrop({ driveId: folder.driveId, parentId: folderId }, false) : {}
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if ((event.target as HTMLElement).closest('input, textarea')) return
+    const target = event.target as HTMLElement
+    // Menus are portaled, but React bubbles their keys through the region: only keys on the list itself count.
+    if (!event.currentTarget.contains(target) || target.closest('[role=menu], input, textarea')) return
+    if ((event.key === 'Enter' || event.key === 'Delete') && target.closest('button, a, [contenteditable]')) return
     const ids = rows.map((row) => row.item.id)
     if (event.key === 'Escape') setSelected(new Set())
     else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
@@ -341,6 +350,8 @@ export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps
       const next = ids[Math.min(ids.length - 1, Math.max(0, at + (event.key === 'ArrowDown' ? 1 : -1)))]!
       anchor.current = next
       setSelected(new Set([next]))
+      const region = event.currentTarget
+      requestAnimationFrame(() => region.querySelector<HTMLElement>(`[data-item-id="${next}"]`)?.focus())
     }
   }
 
@@ -354,16 +365,16 @@ export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps
     }
   }
 
-  const personal = folder ? driveById.get(folder.driveId)?.kind === 'personal' : false
+  const personal = crumbSource ? driveById.get(crumbSource.driveId)?.kind === 'personal' : false
   const crumbs = openFolder.data ? [...openFolder.data.path, { id: openFolder.data.item.id, name: openFolder.data.item.name }] : []
-  const title = TITLES[kind === 'folder' ? 'search' : kind]
+  const title = kind === 'folder' ? 'Files' : TITLES[kind]
   const viewProps: BrowserViewProps = {
     rows,
     selected,
     sort,
     onSort,
     ownerOf,
-    menuCtx: (item) => ({ workspaceId, inTrash, starred: kind === 'starred' || starredIds.has(item.id) }),
+    menuCtx: (item) => ({ workspaceId, inTrash, starred: kind === 'starred' || starredIds.has(item.id), sameDrive: new Set(targetsOf(item).map((target) => target.drive_id)).size <= 1 }),
     handlers,
     onSelect: select,
     onContextSelect: (item) => {
@@ -385,8 +396,11 @@ export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps
   return (
     <>
       <PaneHeader>
-        {folder ? (
-          <Breadcrumbs driveId={folder.driveId} driveName={driveName(folder.driveId)} path={crumbs} personal={personal} dropProps={dropProps} overKey={overKey} />
+        {crumbSource ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Breadcrumbs driveId={crumbSource.driveId} driveName={driveName(crumbSource.driveId)} path={crumbs} personal={personal} dropProps={dropProps} overKey={overKey} />
+            {query ? <span className="shrink-0 text-xs text-muted-foreground">Search results</span> : null}
+          </div>
         ) : (
           <PaneTitle render={<h1 />} className="flex-1">
             {trashSource ? `Trash · ${driveName(trashSource.driveId)}` : title}

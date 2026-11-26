@@ -72,3 +72,66 @@ test('trash view offers restore and delete forever only', async () => {
   const names = (await screen.findAllByRole('menuitem')).map((entry) => entry.textContent)
   expect(names).toEqual(['Restore', 'Delete forever'])
 })
+
+function mountWithCalls(items: unknown[]) {
+  const calls: { method: string; path: string; body: string }[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const request = input as Request
+    const url = new URL(request.url)
+    if (request.method !== 'GET') {
+      calls.push({ method: request.method, path: url.pathname, body: await request.text() })
+      return Response.json({ items: [] })
+    }
+    if (url.pathname.endsWith('/drive/drives')) return Response.json({ items: [drive] })
+    if (url.pathname.endsWith('/members')) return Response.json({ items: [], next_cursor: null })
+    return Response.json({ items, next_cursor: null })
+  }) as unknown as typeof fetch
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const workspace = { id: 'w1' } as WorkspaceRecord
+  const Where = () => <output data-testid="where">{useLocation().pathname}</output>
+  const screen = render(
+    <QueryClientProvider client={client}>
+      <WorkspaceContext value={{ workspace, workspaces: [workspace], selectWorkspace: () => {} }}>
+        <MemoryRouter initialEntries={['/drive']}>
+          <DriveBrowser source={{ kind: 'folder', driveId: 'd1' }} />
+          <Where />
+        </MemoryRouter>
+      </WorkspaceContext>
+    </QueryClientProvider>,
+  )
+  return { screen, calls }
+}
+
+test('Enter on a menu item does not open the selected item', async () => {
+  const { screen } = mountWithCalls([item('a')])
+  await waitFor(() => expect(screen.getByText('a')).toBeTruthy())
+  fireEvent.click(rowOf(screen, 'a'))
+  await userEvent.click(within(rowOf(screen, 'a')).getByLabelText('Actions for a'))
+  const details = await screen.findByRole('menuitem', { name: 'Details' })
+  fireEvent.keyDown(details, { key: 'Enter' })
+  expect(screen.getByTestId('where').textContent).toBe('/drive')
+})
+
+test('Delete trashes the selection', async () => {
+  const { screen, calls } = mountWithCalls([item('a'), item('b'), item('c')])
+  await waitFor(() => expect(screen.getByText('a')).toBeTruthy())
+  fireEvent.click(rowOf(screen, 'a'))
+  fireEvent.click(rowOf(screen, 'b'), { ctrlKey: true })
+  fireEvent.keyDown(screen.getByRole('region', { name: 'Files' }), { key: 'Delete' })
+  await waitFor(() => expect(calls.length).toBe(1))
+  expect(calls[0]!.path).toBe('/api/v1/workspaces/w1/drive/items/trash')
+  expect(JSON.parse(calls[0]!.body).item_ids.sort()).toEqual(['a', 'b'])
+})
+
+test('dragging items onto a folder row moves them', async () => {
+  const { screen, calls } = mountWithCalls([item('f', { kind: 'folder', media_type: null }), item('a')])
+  await waitFor(() => expect(screen.getByText('a')).toBeTruthy())
+  const data = new Map<string, string>()
+  const dataTransfer = { types: ['application/x-orbit-drive'], files: [], setData: (k: string, v: string) => data.set(k, v), effectAllowed: '' }
+  fireEvent.dragStart(rowOf(screen, 'a'), { dataTransfer })
+  fireEvent.dragOver(rowOf(screen, 'f'), { dataTransfer })
+  fireEvent.drop(rowOf(screen, 'f'), { dataTransfer })
+  await waitFor(() => expect(calls.length).toBe(1))
+  expect(calls[0]!.path).toBe('/api/v1/workspaces/w1/drive/items/move')
+  expect(JSON.parse(calls[0]!.body)).toEqual({ drive_id: 'd1', item_ids: ['a'], parent_id: 'f' })
+})

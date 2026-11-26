@@ -48,7 +48,7 @@ function PersonalBrowser({ kind }: { kind: 'folder' | 'trash' }) {
   if (drives.isPending) return <Spinner className="m-auto text-muted-foreground" />
   const personal = drives.data?.find((drive) => drive.kind === 'personal')
   if (!personal) return <EmptyState icon={Folder} title="Drive unavailable" description="Your drive could not be loaded." />
-  return <DriveBrowser source={{ kind, driveId: personal.id }} />
+  return <DriveBrowser key={`${kind}/${personal.id}`} source={{ kind, driveId: personal.id }} />
 }
 
 /**
@@ -58,10 +58,10 @@ export function DrivePage({ view = 'mine' }: { view?: DriveView }) {
   const { folderId, driveId } = useParams()
   let body
   if (view === 'folder' && folderId) body = <FolderRedirect folderId={folderId} />
-  else if (view === 'mine') body = <PersonalBrowser kind="folder" />
+  else if (view === 'mine') body = <PersonalBrowser key="mine" kind="folder" />
   else if (view === 'drive' && driveId) body = <DriveBrowser key={`${driveId}/${folderId ?? ""}`} source={{ kind: 'folder', driveId, ...(folderId ? { folderId } : {}) } satisfies DriveSource} />
-  else if (view === 'trash') body = driveId ? <DriveBrowser key={driveId} source={{ kind: 'trash', driveId }} /> : <PersonalBrowser kind="trash" />
-  else if (view === 'shared' || view === 'recent' || view === 'starred') body = <DriveBrowser source={{ kind: view }} />
+  else if (view === 'trash') body = driveId ? <DriveBrowser key={driveId} source={{ kind: 'trash', driveId }} /> : <PersonalBrowser key="trash" kind="trash" />
+  else if (view === 'shared' || view === 'recent' || view === 'starred') body = <DriveBrowser key={view} source={{ kind: view }} />
   else body = <EmptyState icon={Folder} title={TITLES[view]} />
   return (
     <>

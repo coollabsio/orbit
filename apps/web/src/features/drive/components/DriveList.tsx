@@ -147,6 +147,7 @@ export function DriveList(props: BrowserViewProps) {
                 <TableRow
                   data-item-id={item.id}
                   aria-selected={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
                   data-state={isSelected ? 'selected' : undefined}
                   className={cn('group cursor-default select-none', overKey === item.id && 'bg-primary/10 outline outline-1 -outline-offset-1 outline-primary')}
                   onClick={(event: MouseEvent) => onSelect(item, event)}
@@ -168,7 +169,7 @@ export function DriveList(props: BrowserViewProps) {
                       {path.length > 0 ? <span className="block truncate text-xs text-muted-foreground">{path.map((crumb) => crumb.name).join(' / ')}</span> : null}
                     </span>
                   )}
-                  {item.status === 'failed' ? <FailedBadge onRemove={() => handlers.onTrash(item)} /> : null}
+                  {item.status === 'failed' ? <FailedBadge onRemove={() => handlers.onRemove(item)} /> : null}
                 </div>
               </TableCell>
               <TableCell className="hidden truncate text-muted-foreground md:table-cell">{ownerOf(item)}</TableCell>
