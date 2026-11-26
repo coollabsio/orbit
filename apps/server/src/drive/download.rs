@@ -16,10 +16,10 @@ use axum::body::{Body, Bytes};
 use axum::extract::{Extension, Path, State};
 use axum::http::header::{
     ACCEPT_RANGES, CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE,
-    ETAG, IF_RANGE, RANGE,
+    ETAG, IF_RANGE, LAST_MODIFIED, RANGE, RETRY_AFTER,
 };
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use futures_util::StreamExt;
 use orbit_domain::Actor;
@@ -164,10 +164,38 @@ fn disposition(kind: &str, name: &str) -> Option<HeaderValue> {
 
 /// The same policy on every Drive download: an HTML or SVG file that a browser opens cannot run script or reach
 /// the app.
-const DOWNLOAD_CSP: &str = "default-src 'none'; sandbox; frame-ancestors 'none'";
+const DOWNLOAD_CSP: &str =
+    "default-src 'none'; img-src 'self'; media-src 'self'; sandbox; frame-ancestors 'none'";
+
+/// ZIP streams that one server builds at once.
+const MAX_ZIP_STREAMS: usize = 8;
+static ZIP_STREAMS: std::sync::LazyLock<std::sync::Arc<tokio::sync::Semaphore>> =
+    std::sync::LazyLock::new(|| std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_ZIP_STREAMS)));
+
+/// The `type/subtype` of a media type, lowercase, without parameters. Anything that is not exactly one such pair
+/// of RFC 7230 token characters (a list, a space, a comma) becomes `application/octet-stream`, so a stored value
+/// can never put a second type in a `Content-Type` header.
+pub(crate) fn normalize_media_type(value: &str) -> String {
+    const FALLBACK: &str = "application/octet-stream";
+    let essence = value
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let token = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte))
+    };
+    match essence.split_once('/') {
+        Some((kind, subtype)) if token(kind) && token(subtype) => essence,
+        _ => FALLBACK.to_owned(),
+    }
+}
 
 #[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
 struct DownloadParams {
     inline: Option<String>,
 }
@@ -175,6 +203,7 @@ struct DownloadParams {
 async fn download_item(
     State(state): State<DriveState>,
     Path((workspace, item)): Path<(String, String)>,
+    method: axum::http::Method,
     crate::task_routes::ApiQuery(params): crate::task_routes::ApiQuery<DownloadParams>,
     headers: HeaderMap,
     request_id: Option<Extension<RequestId>>,
@@ -263,13 +292,13 @@ async fn download_item(
         return Ok(response);
     }
 
-    let metadata = UploadService::download_metadata(
+    let media_type = normalize_media_type(
         record
             .media_type
             .as_deref()
             .unwrap_or("application/octet-stream"),
-        &record.name,
     );
+    let metadata = UploadService::download_metadata(&media_type, &record.name);
     let inline = params.inline.as_deref() == Some("1")
         && metadata.disposition == orbit_platform::ContentDisposition::Inline;
     let mut content = content_headers(&metadata)
@@ -282,7 +311,32 @@ async fn download_item(
         HeaderValue::from_static(DOWNLOAD_CSP),
     );
     content.insert(CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+    if let Ok(value) =
+        HeaderValue::from_str(&super::uploads::http_date(record.updated_at.as_millis()))
+    {
+        content.insert(LAST_MODIFIED, value);
+    }
     response_headers.extend(content);
+
+    if method == axum::http::Method::HEAD {
+        // Headers only: no blob is opened and no view is recorded.
+        let (status, length) = match outcome {
+            RangeOutcome::Partial { start, end } => {
+                response_headers.insert(
+                    CONTENT_RANGE,
+                    HeaderValue::from_str(&format!("bytes {start}-{end}/{size}"))
+                        .map_err(|error| internal(instance.clone(), request_id, error))?,
+                );
+                (StatusCode::PARTIAL_CONTENT, end - start + 1)
+            }
+            _ => (StatusCode::OK, size),
+        };
+        response_headers.insert(CONTENT_LENGTH, HeaderValue::from(length));
+        let mut response = Response::new(Body::empty());
+        *response.status_mut() = status;
+        response.headers_mut().extend(response_headers);
+        return Ok(response);
+    }
 
     let (status, reader, length) = match outcome {
         RangeOutcome::Partial { start, end } => {
@@ -341,6 +395,15 @@ fn entry_name(name: &str) -> String {
     }
 }
 
+/// Text, JSON and XML (by essence) shrink well; everything else, including Office files, is stored.
+fn deflates(media_type: &str) -> bool {
+    media_type.starts_with("text/")
+        || media_type == "application/json"
+        || media_type == "application/xml"
+        || media_type.ends_with("+json")
+        || media_type.ends_with("+xml")
+}
+
 enum Entry {
     Folder {
         path: String,
@@ -374,13 +437,14 @@ async fn zip_entries(
          b.storage_key FROM tree JOIN drive_items AS i ON i.id = tree.id \
          LEFT JOIN attachment_blobs AS b ON b.id = i.blob_id \
          WHERE EXISTS (SELECT 1 FROM visible WHERE visible.item_id = i.id) \
-         ORDER BY tree.depth, i.name_key, i.id",
+         ORDER BY tree.depth, i.name_key, i.id LIMIT $4",
         access::visible_items_cte("$1")
     );
     let rows = sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(actor.user_id.to_string())
         .bind(workspace_id.to_string())
         .bind(folder_id.to_string())
+        .bind(i64::try_from(MAX_ZIP_ENTRIES + 1).unwrap_or(i64::MAX))
         .fetch_all(state.identity.database().pool())
         .await?;
     let root = folder_id.to_string();
@@ -403,20 +467,30 @@ async fn zip_entries(
         let name: String = row.get("name");
         let kind: String = row.get("kind");
         let modified: i64 = row.get("updated_at");
-        let mut path = format!("{prefix}{}", entry_name(&name));
-        if kind == "folder" {
-            path.push('/');
-        }
-        let mut unique = path.clone();
+        let is_folder = kind == "folder";
+        let base = format!("{prefix}{}", entry_name(&name));
+        let mut unique = base.clone();
         let mut copy = 1;
         while !used.insert(unique.to_lowercase()) {
-            let stem = path.trim_end_matches('/');
-            let slash = if path.ends_with('/') { "/" } else { "" };
-            unique = format!("{stem} ({copy}){slash}");
+            // `a (1).txt`: the suffix goes before the extension of the last segment.
+            let segment = base.rfind('/').map_or(0, |slash| slash + 1);
+            unique = match base[segment..]
+                .rfind('.')
+                .filter(|dot| *dot > 0 && !is_folder)
+            {
+                Some(dot) => {
+                    let dot = segment + dot;
+                    format!("{} ({copy}){}", &base[..dot], &base[dot..])
+                }
+                None => format!("{base} ({copy})"),
+            };
             copy += 1;
         }
-        let path = unique;
-        if kind == "folder" {
+        let mut path = unique;
+        if is_folder {
+            path.push('/');
+        }
+        if is_folder {
             folders.insert(id, path.clone());
             entries.push(Entry::Folder { path, modified });
             continue;
@@ -435,9 +509,7 @@ async fn zip_entries(
             modified,
             storage_key,
             size,
-            deflate: media_type.starts_with("text/")
-                || media_type.contains("json")
-                || media_type.contains("xml"),
+            deflate: deflates(&normalize_media_type(&media_type)),
         });
     }
     Ok((entries, total))
@@ -522,6 +594,7 @@ async fn feed_zip(
     entries: Vec<Entry>,
     messages: mpsc::Sender<Message>,
     output: mpsc::Sender<Result<Bytes, io::Error>>,
+    _permit: tokio::sync::OwnedSemaphorePermit,
 ) {
     for entry in entries {
         match entry {
@@ -646,6 +719,20 @@ async fn zip_folder(
         return Err(too_large(instance, request_id));
     }
 
+    let Ok(permit) = std::sync::Arc::clone(&ZIP_STREAMS).try_acquire_owned() else {
+        let mut busy = ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "zip_busy",
+            "Too many downloads",
+            "This server is building other folder downloads. Try again shortly.",
+            instance,
+            request_id,
+        )
+        .into_response();
+        busy.headers_mut()
+            .insert(RETRY_AFTER, HeaderValue::from_static("5"));
+        return Ok(busy);
+    };
     let (message_tx, message_rx) = mpsc::channel(4);
     let (output_tx, output_rx) = mpsc::channel(4);
     let writer_output = output_tx.clone();
@@ -653,6 +740,7 @@ async fn zip_folder(
         if let Err(error) = write_zip(message_rx, ChannelWriter(writer_output.clone()))
             && error.kind() != io::ErrorKind::BrokenPipe
         {
+            tracing::warn!(%error, "a Drive ZIP could not be written");
             let _ = writer_output.blocking_send(Err(error));
         }
     });
@@ -661,6 +749,7 @@ async fn zip_folder(
         entries,
         message_tx,
         output_tx,
+        permit,
     ));
 
     let mut response = Response::new(Body::from_stream(ReceiverStream::new(output_rx)));
@@ -735,6 +824,31 @@ mod tests {
     fn a_range_of_an_empty_file_is_unsatisfiable() {
         for value in ["bytes=0-", "bytes=0-0", "bytes=-1"] {
             assert_eq!(range(value, 0), RangeOutcome::Unsatisfiable, "{value}");
+        }
+    }
+
+    #[test]
+    fn media_types_are_one_lowercase_essence() {
+        assert_eq!(normalize_media_type("TEXT/HTML"), "text/html");
+        assert_eq!(
+            normalize_media_type("text/plain; charset=utf-8"),
+            "text/plain"
+        );
+        for bad in [
+            "text/plain, text/html",
+            "video/mp4,text/html",
+            "text",
+            "a/b/c",
+            "",
+            "/x",
+            "x/",
+            "te xt/plain",
+        ] {
+            assert_eq!(
+                normalize_media_type(bad),
+                "application/octet-stream",
+                "{bad}"
+            );
         }
     }
 

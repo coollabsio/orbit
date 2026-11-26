@@ -1422,7 +1422,7 @@ fn parse_metadata(value: &str) -> Result<HashMap<String, String>, TusError> {
     Ok(pairs)
 }
 
-fn http_date(millis: i64) -> String {
+pub(super) fn http_date(millis: i64) -> String {
     chrono::DateTime::from_timestamp_millis(millis)
         .unwrap_or_default()
         .format("%a, %d %b %Y %H:%M:%S GMT")
@@ -1495,8 +1495,8 @@ async fn create_upload(
             .ok_or(DriveError::Validation("name"))?;
         let media_type = match metadata.get("type").map(|value| value.trim()) {
             None | Some("") => None,
-            Some(value) if value.len() <= 255 && !value.chars().any(char::is_control) => {
-                Some(value.to_owned())
+            Some(value) if value.len() <= 255 => {
+                Some(super::download::normalize_media_type(value))
             }
             Some(_) => return Err(DriveError::Validation("type").into()),
         };

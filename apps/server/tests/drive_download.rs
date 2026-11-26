@@ -308,6 +308,9 @@ async fn html_is_never_inline() {
     )
     .await;
     for media_type in [
+        "text/plain, text/html",
+        "video/mp4,text/html",
+        "TEXT/HTML",
         "text/html",
         "image/svg+xml",
         "application/xml",
@@ -329,6 +332,7 @@ async fn html_is_never_inline() {
             "{media_type}: {}",
             reply.header("content-disposition")
         );
+        assert!(!reply.header("content-type").contains(','));
         assert_eq!(reply.header("x-content-type-options"), "nosniff");
         assert!(reply.header("content-security-policy").contains("sandbox"));
     }
@@ -562,4 +566,102 @@ async fn zip_of_a_shared_folder_has_paths_relative_to_it() {
     assert_eq!(names, ["a.txt"]);
     let outside = get(&fixture, Some(&bob), &zip_path(&fixture, top), &[]).await;
     assert_eq!(outside.status, StatusCode::NOT_FOUND);
+}
+
+async fn views(fixture: &Fixture, item: Id) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM drive_item_views WHERE item_id = $1")
+        .bind(item.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+async fn head(fixture: &Fixture, user: &TestUser, path: &str) -> Reply {
+    let response = fixture
+        .app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("HEAD")
+                .uri(path)
+                .header(header::COOKIE, &user.cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    Reply {
+        status: response.status(),
+        headers: response.headers().clone(),
+        bytes: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn plain_get_records_a_view_and_head_does_not() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let item = ready_file(&fixture, &owner, drive, None, "v.bin", &pattern(20)).await;
+    let path = download_path(&fixture, item, "");
+    let reply = head(&fixture, &owner, &path).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.header("content-length"), "20");
+    assert!(reply.header("last-modified").ends_with("GMT"));
+    assert_eq!(views(&fixture, item).await, 0);
+    get(&fixture, Some(&owner), &path, &[]).await;
+    assert_eq!(views(&fixture, item).await, 1);
+}
+
+#[tokio::test]
+async fn guest_gets_403_and_trashed_item_downloads_for_the_owner() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let guest = fixture.member("Guest", WorkspaceRole::Guest).await;
+    let drive = fixture.personal_drive(&owner).await;
+    let folder = fixture.item(drive, None, "Folder", true).await;
+    let item = ready_file(&fixture, &owner, drive, Some(folder), "t.bin", b"trash").await;
+    for path in [
+        download_path(&fixture, item, ""),
+        zip_path(&fixture, folder),
+    ] {
+        let reply = get(&fixture, Some(&guest), &path, &[]).await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{path}");
+    }
+    sqlx::query("UPDATE drive_items SET trashed_at = $1 WHERE id = $2")
+        .bind(1_i64)
+        .bind(item.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let reply = get(
+        &fixture,
+        Some(&owner),
+        &download_path(&fixture, item, ""),
+        &[],
+    )
+    .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.bytes, b"trash");
+}
+
+#[tokio::test]
+async fn zip_names_get_their_suffix_before_the_extension() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let folder = fixture.item(drive, None, "Dupes", true).await;
+    // Names that collide once `/` is replaced, or that differ only by case.
+    ready_file(&fixture, &owner, drive, Some(folder), "a_b.txt", b"1").await;
+    ready_file(&fixture, &owner, drive, Some(folder), "A_B.txt", b"2").await;
+    let reply = get(&fixture, Some(&owner), &zip_path(&fixture, folder), &[]).await;
+    let names: Vec<_> = zip_entries(&reply.bytes)
+        .into_iter()
+        .map(|entry| entry.0)
+        .collect();
+    assert_eq!(names.len(), 2);
+    assert!(
+        names.iter().any(|name| name.ends_with(" (1).txt")),
+        "{names:?}"
+    );
 }
