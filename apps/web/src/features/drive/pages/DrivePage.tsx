@@ -9,6 +9,7 @@ import { useItem } from '../api/items'
 import { useDrives } from '../api/drives'
 import { DriveBrowser, type DriveSource } from '../components/DriveBrowser'
 import { DriveSidebar } from '../components/DriveSidebar'
+import { UploadTray } from '../components/UploadTray'
 
 export type DriveView = 'mine' | 'drive' | 'shared' | 'recent' | 'starred' | 'trash' | 'folder' | 'file'
 
@@ -56,6 +57,7 @@ function PersonalBrowser({ kind }: { kind: 'folder' | 'trash' }) {
  */
 export function DrivePage({ view = 'mine' }: { view?: DriveView }) {
   const { folderId, driveId } = useParams()
+  const { workspace } = useWorkspace()
   let body
   if (view === 'folder' && folderId) body = <FolderRedirect folderId={folderId} />
   else if (view === 'mine') body = <PersonalBrowser key="mine" kind="folder" />
@@ -67,6 +69,7 @@ export function DrivePage({ view = 'mine' }: { view?: DriveView }) {
     <>
       <DriveSidebar />
       <Pane data-view={view}>{body}</Pane>
+      <UploadTray workspaceId={workspace.id} />
     </>
   )
 }

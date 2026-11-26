@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { Clock, Folder, Grid, Menu, People, SearchNormal, Star, Trash } from 'reicon-react'
+import { Add as Plus, Clock, Folder, Grid, Menu, People, SearchNormal, Star, Trash } from 'reicon-react'
 import type { DriveItem } from '@orbit/api/generated/types.gen'
 import { confirmAction } from '@/components/common/confirmAction'
 import { EmptyState } from '@/components/common/EmptyState'
 import { PaneHeader, PaneTitle } from '@/components/common/Pane'
 import { Tip } from '@/components/common/Tip'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { useMembers } from '@/features/workspaces/api'
@@ -34,6 +35,7 @@ import {
 } from '../api/items'
 import { canEditRole, itemPath } from '../driveLib'
 import { Breadcrumbs } from './Breadcrumbs'
+import { enqueue } from '../uploadQueue'
 import { DetailsPanel } from './DetailsPanel'
 import { DriveGrid } from './DriveGrid'
 import { DriveList, type BrowserRow, type BrowserViewProps, type DropTarget, type SelectEvent } from './DriveList'
@@ -47,8 +49,8 @@ export type DriveSource =
 
 export interface DriveBrowserProps {
   source: DriveSource
-  /** Called with the files of an OS drag dropped on the open folder or on a folder row. Uploading is not built here. */
-  onDropFiles?: (files: File[], target: DropTarget) => void
+  /** Replaces the default for files dropped from the OS on the open folder or on a folder row: the upload queue. */
+  onDropFiles?: (files: (File | FileSystemEntry)[], target: DropTarget) => void
   /** Opens the share dialog of an item. */
   onShare?: (item: DriveItem) => void
 }
@@ -74,6 +76,14 @@ const EMPTY = {
   search: { icon: SearchNormal, title: 'No results', description: 'Nothing matches that name.' },
   trash: { icon: Trash, title: 'Trash is empty', description: 'Items you trash stay here for 30 days.' },
 } as const
+
+/** What an OS drop holds: file system entries when the browser gives them (so folders work), else plain files. */
+function droppedSources(data: DataTransfer): (File | FileSystemEntry)[] {
+  // The entries must be read before the first await: the browser empties the drop afterwards.
+  const entries = [...(data.items ?? [])].map((item) => (item.kind === 'file' ? item.webkitGetAsEntry?.() : null))
+  if (entries.length > 0 && entries.every(Boolean)) return entries as FileSystemEntry[]
+  return [...data.files]
+}
 
 const message = (error: unknown) => (error instanceof Error && error.message ? error.message : 'Something went wrong.')
 const noun = (count: number) => (count === 1 ? '1 item' : `${count} items`)
@@ -288,10 +298,22 @@ export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps
     },
   })
 
+  const canUpload = canEditRole(driveById.get(folder?.driveId ?? '')?.role)
+  const upload = (sources: (File | FileSystemEntry)[], target: DropTarget) => {
+    enqueue(workspaceId, target, sources).catch((error) => toast.error(message(error)))
+  }
+  const filesInput = useRef<HTMLInputElement>(null)
+  const folderInput = useRef<HTMLInputElement>(null)
+  const picked = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(event.target.files ?? [])]
+    event.target.value = ''
+    if (folder && files.length > 0) upload(files, { driveId: folder.driveId, parentId: folderId })
+  }
+
   const makeDrop = (target: DropTarget, highlight: boolean): ReturnType<BrowserViewProps['dropProps']> => {
     const key = target.parentId ?? 'root'
     const accepts = (event: DragEvent) => {
-      if (event.dataTransfer.types.includes('Files')) return Boolean(onDropFiles)
+      if (event.dataTransfer.types.includes('Files')) return Boolean(onDropFiles) || (Boolean(target.driveId) && canUpload)
       const dragged = drag.current
       return Boolean(dragged) && dragged!.driveId === target.driveId && target.parentId !== folderId && !(target.parentId && dragged!.ids.includes(target.parentId))
     }
@@ -310,9 +332,10 @@ export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps
         event.preventDefault()
         event.stopPropagation()
         setOverKey(null)
-        const files = [...event.dataTransfer.files]
+        const files = droppedSources(event.dataTransfer)
         if (files.length > 0) {
-          onDropFiles?.(files, target)
+          if (onDropFiles) onDropFiles(files, target)
+          else upload(files, target)
           return
         }
         const dragged = drag.current
@@ -418,6 +441,21 @@ export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps
           >
             Empty trash
           </Button>
+        ) : null}
+        {folder && canUpload ? (
+          <>
+            <input ref={filesInput} type="file" multiple hidden aria-label="Choose files" onChange={picked} />
+            <input ref={folderInput} type="file" multiple hidden aria-label="Choose a folder" onChange={picked} {...{ webkitdirectory: '' }} />
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button type="button" size="sm" />}>
+                <Plus /> Upload
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto min-w-40">
+                <DropdownMenuItem onClick={() => filesInput.current?.click()}>Files</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => folderInput.current?.click()}>Folder</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
         ) : null}
         <div className="relative w-44 sm:w-56">
           <SearchNormal className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />

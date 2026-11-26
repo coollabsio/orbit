@@ -1,0 +1,121 @@
+import * as tus from 'tus-js-client'
+import { apiClient, CONTRACT_ID } from '@/api/client'
+import { formatBytes } from '../driveLib'
+import { createDriveFolder, getDriveItem } from '@orbit/api/generated/sdk.gen'
+import type { DriveCreateFolderBody, DriveItem } from '@orbit/api/generated/types.gen'
+
+/** Chunks of 32 MiB (S3 parts need at least 5 MiB). */
+export const CHUNK_SIZE = 32 * 1024 * 1024
+const RETRY_DELAYS = [0, 1000, 3000, 5000, 10000]
+
+export function uploadEndpoint(workspaceId: string): string {
+  return `${globalThis.location?.origin ?? ''}/api/v1/workspaces/${workspaceId}/drive/uploads`
+}
+
+export interface StartUploadOptions {
+  workspaceId: string
+  driveId: string
+  parentId: string | null
+  file: File
+  onProgress: (sent: number, total: number) => void
+  /** The id of the new item, read from the `Orbit-Item-Id` header of the last response. */
+  onItemId: (itemId: string) => void
+  onSuccess: () => void
+  onError: (message: string) => void
+}
+
+export interface UploadHandle {
+  start: () => void
+  abort: () => void
+}
+
+type TusError = Error & { originalResponse?: tus.DetailedError['originalResponse'] }
+
+function problemOf(error: TusError): { status: number | null; code: string | null; detail: string | null; body: Record<string, unknown> } {
+  const response = error.originalResponse
+  if (!response) return { status: null, code: null, detail: null, body: {} }
+  let body: Record<string, unknown> = {}
+  try {
+    const parsed: unknown = JSON.parse(response.getBody())
+    if (parsed && typeof parsed === 'object') body = parsed as Record<string, unknown>
+  } catch {
+    // The body is not a problem document.
+  }
+  return {
+    status: response.getStatus(),
+    code: typeof body.code === 'string' ? body.code : null,
+    detail: typeof body.detail === 'string' ? body.detail : null,
+    body,
+  }
+}
+
+/** What to tell the user about a failed upload. */
+export function uploadErrorMessage(error: unknown): string {
+  const { status, code, detail, body } = problemOf(error as TusError)
+  if (status === 507) return 'Not enough storage'
+  if (status === 413 && (code === null || code === 'drive_file_too_large')) {
+    const limit = [body.limit, body.max_bytes, body.limit_bytes].find((value): value is number => typeof value === 'number' && value > 0)
+    return limit ? `This file is larger than the Drive limit (${formatBytes(limit)})` : 'This file is larger than the Drive limit'
+  }
+  if (detail) return detail
+  return error instanceof Error && error.message ? error.message : 'The upload failed.'
+}
+
+/** A resumable (tus) upload of one file. It retries only a locked upload (423), a lost connection and a gateway error. */
+export function createTusUpload(options: StartUploadOptions): UploadHandle {
+  const { file } = options
+  const upload = new tus.Upload(file, {
+    endpoint: uploadEndpoint(options.workspaceId),
+    chunkSize: CHUNK_SIZE,
+    retryDelays: RETRY_DELAYS,
+    metadata: { drive_id: options.driveId, parent_id: options.parentId ?? '', name: file.name, type: file.type },
+    headers: { 'X-Orbit-Contract': CONTRACT_ID },
+    storeFingerprintForResuming: true,
+    removeFingerprintOnSuccess: true,
+    onShouldRetry: (error) => {
+      const status = error.originalResponse?.getStatus()
+      return status === undefined || status === 423 || status === 502 || status === 503 || status === 504
+    },
+    onAfterResponse: (_request, response) => {
+      const itemId = response.getHeader('Orbit-Item-Id')
+      if (itemId) options.onItemId(itemId)
+    },
+    onProgress: options.onProgress,
+    onSuccess: () => options.onSuccess(),
+    onError: (error) => options.onError(uploadErrorMessage(error)),
+  })
+  let aborted = false
+  return {
+    start: () => {
+      // Continue an interrupted upload of the same file when the browser remembers one.
+      upload
+        .findPreviousUploads()
+        .then((previous) => {
+          if (previous[0]) upload.resumeFromPreviousUpload(previous[0])
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!aborted) upload.start()
+        })
+    },
+    // Never terminate: an interrupted upload resumes, and the server removes it after 24 hours.
+    abort: () => {
+      aborted = true
+      void upload.abort(false)
+    },
+  }
+}
+
+export async function createFolderRequest(workspaceId: string, body: DriveCreateFolderBody): Promise<DriveItem> {
+  const { data } = await createDriveFolder({ client: apiClient, path: { workspace_id: workspaceId }, body, throwOnError: true })
+  if (!data) throw new Error('Create folder response was empty.')
+  return data
+}
+
+/** The status of an uploaded item: `processing` until the server stored the bytes. */
+export async function fetchItemStatus(workspaceId: string, itemId: string): Promise<DriveItem['status']> {
+  const { data } = await getDriveItem({ client: apiClient, path: { workspace_id: workspaceId, item_id: itemId }, throwOnError: true })
+  if (!data) throw new Error('Item response was empty.')
+  return data.item.status
+}
+
