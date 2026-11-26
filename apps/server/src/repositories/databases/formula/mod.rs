@@ -32,6 +32,7 @@ use utoipa::ToSchema;
 use orbit_platform::Row;
 use sqlx::{Any, Transaction};
 
+use super::computed::Served;
 use super::{
     ComputeScope, DatabaseError, DatabaseRow, Property, PropertyKind, PropertyType, RelatedPage,
 };
@@ -648,14 +649,36 @@ pub struct FillScope<'a> {
 /// Writes every formula value of `rows` into `values`: the result in its type's JSON shape,
 /// nothing for no value, `{"error": message}` for a failed cell. Never fails the read.
 pub fn fill(properties: &[Property], rows: &mut [DatabaseRow], scope: &FillScope<'_>) {
+    fill_except(properties, rows, scope, &Served::default());
+}
+
+/// [`fill`] that keeps the `served` values (stored values the read put in `rows`). A served
+/// formula is still evaluated when an evaluated formula reads it, so that one reads the value
+/// it reads in [`fill`].
+fn fill_except(
+    properties: &[Property],
+    rows: &mut [DatabaseRow],
+    scope: &FillScope<'_>,
+    served: &Served,
+) {
     let compiled = compile_all(properties);
     if compiled.is_empty() {
         return;
     }
     let mut used = vec![false; properties.len()];
-    for compiled in &compiled {
-        if let Ok((ir, _)) = &compiled.program {
-            mark_used(ir, &mut used);
+    let reads: Vec<Vec<bool>> = compiled
+        .iter()
+        .map(|compiled| {
+            let mut reads = vec![false; properties.len()];
+            if let Ok((ir, _)) = &compiled.program {
+                mark_used(ir, &mut reads);
+            }
+            reads
+        })
+        .collect();
+    for reads in &reads {
+        for (at, read) in reads.iter().enumerate() {
+            used[at] |= read;
         }
     }
     let names: Vec<String> = properties
@@ -670,6 +693,26 @@ pub fn fill(properties: &[Property], rows: &mut [DatabaseRow], scope: &FillScope
         names: &names,
     };
     for row in rows.iter_mut() {
+        let mut evaluate: Vec<bool> = compiled
+            .iter()
+            .map(|compiled| !served.has(row.id, properties[compiled.index].id))
+            .collect();
+        // Until no change: a formula in a cycle can come before one that reads it.
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for at in 0..compiled.len() {
+                if !evaluate[at]
+                    && (0..compiled.len()).any(|by| evaluate[by] && reads[by][compiled[at].index])
+                {
+                    evaluate[at] = true;
+                    changed = true;
+                }
+            }
+        }
+        if !evaluate.contains(&true) {
+            continue;
+        }
         let mut inputs: Vec<Result<Val, ()>> = properties
             .iter()
             .enumerate()
@@ -686,7 +729,11 @@ pub fn fill(properties: &[Property], rows: &mut [DatabaseRow], scope: &FillScope
                 })
             })
             .collect();
-        for compiled in &compiled {
+        for (compiled, _) in compiled
+            .iter()
+            .zip(&evaluate)
+            .filter(|(_, evaluate)| **evaluate)
+        {
             let key = properties[compiled.index].id.to_string();
             let result = match &compiled.program {
                 Err(error) => Err(error.message.clone()),
@@ -852,12 +899,13 @@ pub(super) async fn fill_rows(
     properties: &[Property],
     rows: &mut [DatabaseRow],
     pages: &BTreeMap<String, RelatedPage>,
+    served: &Served,
 ) -> Result<(), DatabaseError> {
     if rows.is_empty() || !has_formulas(properties) {
         return Ok(());
     }
     let people = members(tx, scope.workspace_id).await?;
-    fill(
+    fill_except(
         properties,
         rows,
         &FillScope {
@@ -865,6 +913,7 @@ pub(super) async fn fill_rows(
             people: &people,
             pages,
         },
+        served,
     );
     Ok(())
 }

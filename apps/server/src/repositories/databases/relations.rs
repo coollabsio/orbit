@@ -293,17 +293,6 @@ pub(super) async fn fill(
     Ok(computed)
 }
 
-/// Rollups of `rows` (relations already filled); see `rollups::fill`.
-pub(super) async fn fill_rollups(
-    tx: &mut Transaction<'_, Any>,
-    scope: &ComputeScope,
-    properties: &[Property],
-    rows: &mut [DatabaseRow],
-    depth: u8,
-) -> Result<(), DatabaseError> {
-    rollups::fill(tx, scope, properties, rows, depth).await
-}
-
 /// Pages per query of [`readable_among`] and [`links`], well below the bind limits of both
 /// backends.
 const PAGE_BATCH: usize = 500;

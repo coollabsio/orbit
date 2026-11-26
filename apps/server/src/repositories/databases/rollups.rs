@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{Any, Transaction};
 
-use super::computed::{ComputeScope, Computed, fill_nested};
+use super::computed::{ComputeScope, Computed, Served, Source, fill_nested};
 use super::rows::rows_among;
 use super::{
     CellValue, DatabaseError, DatabaseRow, Property, PropertyKind, display_text, parse_value,
@@ -194,14 +194,17 @@ struct Target {
     computed: Computed,
 }
 
-/// Puts the rollup values of `rows` into their `values`. The relation values are already there.
-/// Target rows are loaded once per target database and computed one level deeper.
+/// Puts the rollup values of `rows` into their `values`, except the `served` ones, which hold
+/// their stored value. The relation values are already there. Target rows are loaded once per
+/// target database and computed one level deeper.
 pub(super) async fn fill(
     tx: &mut Transaction<'_, Any>,
     scope: &ComputeScope,
     properties: &[Property],
     rows: &mut [DatabaseRow],
     depth: u8,
+    source: Source,
+    served: &Served,
 ) -> Result<(), DatabaseError> {
     let rollups: Vec<(&Property, &RollupConfig, Id)> = properties
         .iter()
@@ -217,14 +220,15 @@ pub(super) async fn fill(
             };
             Some((property, config, relation.database_id))
         })
+        .filter(|(property, _, _)| rows.iter().any(|row| !served.has(row.id, property.id)))
         .collect();
     // Only the pages that `rows` link to are read and computed, so one row's write does not
     // compute the whole target database.
     let mut linked: HashMap<Id, HashSet<String>> = HashMap::new();
-    for (_, config, database_id) in &rollups {
+    for (property, config, database_id) in &rollups {
         let key = config.relation_property_id.to_string();
         let ids = linked.entry(*database_id).or_default();
-        for row in rows.iter() {
+        for row in rows.iter().filter(|row| !served.has(row.id, property.id)) {
             let links = row.values.get(&key).and_then(Value::as_array);
             ids.extend(
                 links
@@ -257,6 +261,7 @@ pub(super) async fn fill(
                 &target_properties,
                 &mut target_rows,
                 depth,
+                source,
             )
             .await?;
             targets.insert(
@@ -285,7 +290,10 @@ pub(super) async fn fill(
         let names = members.as_ref();
         let relation_key = config.relation_property_id.to_string();
         let key = property.id.to_string();
-        for row in rows.iter_mut() {
+        for row in rows
+            .iter_mut()
+            .filter(|row| !served.has(row.id, property.id))
+        {
             let pages: Vec<Vec<Item>> = row
                 .values
                 .get(&relation_key)

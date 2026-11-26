@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use sqlx::{Any, Transaction};
 
 use super::cells::{CellKey, KeyColumns, text_key};
-use super::computed::{self, ComputeScope};
+use super::computed::{self, ComputeScope, Served};
 use super::computed_deps::{Form, Storage, Stored, Target, storage};
 use super::query::{Cell, computed_cell};
 use super::rows::rows_among;
@@ -229,6 +229,115 @@ pub(super) async fn usable(
     Ok(usable)
 }
 
+/// Rows per query of [`read_stored`] by id; a larger read takes the database's values at once.
+const STORED_ROWS: usize = 500;
+
+/// Puts into `rows` (rows of `database_id`) the stored value of each formula and rollup that is
+/// current for the row, and returns those pairs. Current: the property's fingerprint is the one
+/// its config gives, it is ready, the value has its epoch, the row is live and not a template,
+/// and the row has no mark. One statement checks all of it, so a job commit cannot fall between
+/// the checks.
+pub(super) async fn read_stored(
+    tx: &mut Transaction<'_, Any>,
+    database_id: Id,
+    properties: &[Property],
+    rows: &mut [DatabaseRow],
+) -> Result<Served, DatabaseError> {
+    let mut served = Served::default();
+    let ready: Vec<(String, String)> = sqlx::query(
+        "SELECT property_id, fingerprint FROM page_computed_properties \
+         WHERE database_id = $1 AND ready = 1",
+    )
+    .bind(database_id.to_string())
+    .fetch_all(&mut **tx)
+    .await?
+    .iter()
+    .map(|row| (row.get("property_id"), row.get("fingerprint")))
+    .collect();
+    if ready.is_empty() {
+        return Ok(served);
+    }
+    let targets = targets(tx, properties).await?;
+    let current: Vec<(String, String)> = properties
+        .iter()
+        .filter_map(|property| match storage(property, properties, &targets) {
+            Storage::Stored(stored) => {
+                let id = property.id.to_string();
+                ready
+                    .iter()
+                    .any(|(ready, fingerprint)| *ready == id && *fingerprint == stored.fingerprint)
+                    .then_some((id, stored.fingerprint))
+            }
+            Storage::NotStored(_) => None,
+        })
+        .collect();
+    if current.is_empty() {
+        return Ok(served);
+    }
+    let ids: Vec<String> = rows.iter().map(|row| row.id.to_string()).collect();
+    let batches: Vec<Option<&[String]>> = if ids.len() > STORED_ROWS * 4 {
+        vec![None]
+    } else {
+        ids.chunks(STORED_ROWS).map(Some).collect()
+    };
+    let mut values: HashMap<(String, String), Option<String>> = HashMap::new();
+    for batch in batches {
+        let mut query = SqlBuilder::new(format!(
+            "SELECT v.page_id AS page_id, v.property_id AS property_id, \
+             v.value_json AS value_json FROM page_computed_values v \
+             JOIN page_computed_properties p ON p.property_id = v.property_id \
+             AND p.epoch = v.epoch AND p.ready = 1 \
+             JOIN pages ON pages.id = v.page_id AND pages.deleted_at IS NULL AND {NOT_TEMPLATE} \
+             WHERE NOT EXISTS (SELECT 1 FROM page_computed_dirty d \
+             WHERE d.property_id = v.property_id AND d.page_id = v.page_id) AND ("
+        ));
+        for (at, (property, fingerprint)) in current.iter().enumerate() {
+            if at > 0 {
+                query.push(" OR ");
+            }
+            query.push("(v.property_id = ");
+            query.push_bind(property.clone());
+            query.push(" AND p.fingerprint = ");
+            query.push_bind(fingerprint.clone());
+            query.push(")");
+        }
+        query.push(") AND pages.parent_id = ");
+        query.push_bind(database_id.to_string());
+        if let Some(batch) = batch {
+            query.push(" AND v.page_id IN (");
+            let mut list = query.separated(", ");
+            for id in batch {
+                list.push_bind(id.clone());
+            }
+            query.push(")");
+        }
+        for row in query.build().fetch_all(&mut **tx).await? {
+            values.insert(
+                (row.get("page_id"), row.get("property_id")),
+                row.get("value_json"),
+            );
+        }
+    }
+    for (row, page) in rows.iter_mut().zip(&ids) {
+        for (property, _) in &current {
+            let Some(value) = values.remove(&(page.clone(), property.clone())) else {
+                continue;
+            };
+            match value {
+                Some(json) => {
+                    let value = serde_json::from_str(&json).map_err(|_| DatabaseError::Corrupt)?;
+                    row.values.insert(property.clone(), value);
+                }
+                None => {
+                    row.values.remove(property);
+                }
+            }
+            served.insert(row.id, parse_id(property)?);
+        }
+    }
+    Ok(served)
+}
+
 /// The rows of `ids` with their computed values, as every reader sees them: the actor is the
 /// database itself, which owns no page, so only teamspace pages count as readable.
 async fn computed_rows(
@@ -240,7 +349,7 @@ async fn computed_rows(
 ) -> Result<Vec<DatabaseRow>, DatabaseError> {
     let mut rows = rows_among(tx, database_id, ids).await?;
     let scope = ComputeScope::utc(workspace_id, database_id);
-    computed::fill(tx, &scope, database_id, properties, &mut rows).await?;
+    computed::compute(tx, &scope, database_id, properties, &mut rows).await?;
     Ok(rows)
 }
 
@@ -911,7 +1020,7 @@ impl DatabaseRepository {
             let mut rows = super::rows::rows_in_tx(&mut tx, database_id, None).await?;
             let scope = ComputeScope::with_tz(workspace_id, Id::new_v7(), Some(tz))
                 .ok_or_else(|| DatabaseError::invalid("tz"))?;
-            computed::fill(&mut tx, &scope, database_id, &properties, &mut rows).await?;
+            computed::compute(&mut tx, &scope, database_id, &properties, &mut rows).await?;
             for property in properties.iter().filter(|p| usable.contains_key(&p.id)) {
                 let key = property.id.to_string();
                 let held = held_values(&mut tx, &key).await?;

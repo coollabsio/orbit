@@ -1,6 +1,8 @@
-//! Stored formula and rollup values (spec 2026-11-24 sections 5.2 and 9.10): after each event
-//! that can change a value, every stored value of a usable property equals what a read computes,
-//! and a view query over the column runs on the SQL engine exactly when the values are usable.
+//! Stored formula and rollup values (spec 2026-11-24 sections 5.2, 9.10 and 9.12): after each
+//! event that can change a value, every stored value of a usable property equals what a read
+//! computes, a read that uses the stored values returns what a read that computes every value
+//! returns, and a view query over the column runs on the SQL engine exactly when the values are
+//! usable.
 use crate::database_fixture;
 
 use database_fixture::{Fixture, id_of, option_id, property};
@@ -21,7 +23,7 @@ async fn job(f: &Fixture) {
 }
 
 /// Every stored value of a usable property is what a read computes now, in any time zone and
-/// for any reader.
+/// for any reader; and the reads that use stored values return what reads that compute return.
 async fn assert_stored(f: &Fixture, label: &str) {
     for tz in ["UTC", "Europe/Budapest", "Pacific/Kiritimati"] {
         let mismatches = repository(f)
@@ -29,7 +31,97 @@ async fn assert_stored(f: &Fixture, label: &str) {
             .await
             .unwrap();
         assert!(mismatches.is_empty(), "{label} ({tz}): {mismatches:#?}");
+        assert_reads_compute(f, label, tz).await;
     }
+}
+
+/// The first page of `POST …/query` of `db` in `tz`, and `GET …/rows/{id}` of each of its rows.
+/// Formulas and rollups that are never stored are left out: they read the clock.
+async fn reads(f: &Fixture, db: &str, tz: &str) -> Value {
+    let mut page = f
+        .ok(
+            "POST",
+            &format!("databases/{db}/query"),
+            Some(json!({"tz": tz, "limit": 200})),
+        )
+        .await;
+    let stored: Vec<String> = sqlx::query_scalar(
+        "SELECT property_id FROM page_computed_properties WHERE database_id = $1",
+    )
+    .bind(db)
+    .fetch_all(f.database.pool())
+    .await
+    .unwrap();
+    let detail = f.database(db).await;
+    let unstored: Vec<String> = detail["properties"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| ["formula", "rollup"].contains(&p["type"].as_str().unwrap()))
+        .map(|p| id_of(p).to_owned())
+        .filter(|id| !stored.contains(id))
+        .collect();
+    let strip = |row: &mut Value| {
+        for id in &unstored {
+            row["values"].as_object_mut().unwrap().remove(id);
+        }
+    };
+    let mut rows = Vec::new();
+    for row in page["rows"].as_array_mut().unwrap() {
+        strip(row);
+        let id = row["id"].as_str().unwrap();
+        let tz = tz.replace('/', "%2F");
+        let mut read = f
+            .ok("GET", &format!("databases/{db}/rows/{id}?tz={tz}"), None)
+            .await;
+        strip(&mut read["row"]);
+        rows.push(read);
+    }
+    json!({"page": page, "rows": rows})
+}
+
+/// [`reads`] of each live database of the workspace with stored values, against the same reads
+/// while its properties are not ready (so every value is computed).
+async fn assert_reads_compute(f: &Fixture, label: &str, tz: &str) {
+    let databases: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT p.database_id FROM page_computed_properties p \
+         JOIN pages ON pages.id = p.database_id \
+         WHERE pages.workspace_id = $1 AND pages.deleted_at IS NULL ORDER BY p.database_id",
+    )
+    .bind(&f.workspace_id)
+    .fetch_all(f.database.pool())
+    .await
+    .unwrap();
+    for db in databases {
+        let stored = reads(f, &db, tz).await;
+        let ready: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT property_id, ready FROM page_computed_properties WHERE database_id = $1",
+        )
+        .bind(&db)
+        .fetch_all(f.database.pool())
+        .await
+        .unwrap();
+        set_ready(f, &db, 0).await;
+        let computed = reads(f, &db, tz).await;
+        for (property, ready) in ready {
+            sqlx::query("UPDATE page_computed_properties SET ready = $1 WHERE property_id = $2")
+                .bind(ready)
+                .bind(property)
+                .execute(f.database.pool())
+                .await
+                .unwrap();
+        }
+        assert_eq!(stored, computed, "{label} ({tz}): reads of {db}");
+    }
+}
+
+async fn set_ready(f: &Fixture, db: &str, ready: i64) {
+    sqlx::query("UPDATE page_computed_properties SET ready = $1 WHERE database_id = $2")
+        .bind(ready)
+        .bind(db)
+        .execute(f.database.pool())
+        .await
+        .unwrap();
 }
 
 async fn usable(f: &Fixture, db: &str, property: &str) -> bool {
@@ -635,4 +727,135 @@ async fn a_rollup_over_a_private_database_is_never_stored() {
         .to_owned();
         assert_eq!(query(&f, &main, &view).await.0, "memory", "{property}");
     }
+}
+
+/// Replaces the stored value of `property` of `row`, as a value only the stored table holds.
+async fn plant(f: &Fixture, property: &str, row: &str, value: &str) {
+    let changed = sqlx::query(
+        "UPDATE page_computed_values SET value_json = $1 WHERE property_id = $2 AND page_id = $3",
+    )
+    .bind(value)
+    .bind(property)
+    .bind(row)
+    .execute(f.database.pool())
+    .await
+    .unwrap()
+    .rows_affected();
+    assert_eq!(changed, 1, "{row} has a stored value of {property}");
+}
+
+/// The value of `property` in `row`, through `POST …/query` and through `GET …/rows/{row}`.
+async fn read_both(f: &Fixture, db: &str, row: &str, property: &str, tz: &str) -> (Value, Value) {
+    let page = f
+        .ok(
+            "POST",
+            &format!("databases/{db}/query"),
+            Some(json!({"tz": tz, "limit": 200})),
+        )
+        .await;
+    let listed = page["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|candidate| candidate["id"] == row)
+        .unwrap()["values"][property]
+        .clone();
+    let tz = tz.replace('/', "%2F");
+    let single = f
+        .ok("GET", &format!("databases/{db}/rows/{row}?tz={tz}"), None)
+        .await["row"]["values"][property]
+        .clone();
+    (listed, single)
+}
+
+#[tokio::test]
+async fn a_read_uses_the_stored_value_unless_its_row_is_marked() {
+    let f = Fixture::new().await;
+    let db = f.create_database("Tasks").await;
+    let n = f.property_id(&db, "N", "number", None).await;
+    let double = formula(&f, &db, "Double", "prop(\"N\") * 2").await;
+    let first = row(&f, &db, "First", json!({&n: 1})).await;
+    let second = row(&f, &db, "Second", json!({&n: 2})).await;
+    job(&f).await;
+    assert!(usable(&f, &db, &double).await, "Double is stored");
+
+    plant(&f, &double, &first, "999").await;
+    assert_eq!(
+        read_both(&f, &db, &first, &double, "UTC").await,
+        (json!(999), json!(999)),
+        "a current stored value is read, not computed"
+    );
+    mark(&f, &double, &first).await;
+    assert_eq!(
+        read_both(&f, &db, &first, &double, "UTC").await,
+        (json!(2.0), json!(2.0)),
+        "a marked row is computed"
+    );
+    assert_eq!(
+        read_both(&f, &db, &second, &double, "UTC").await,
+        (json!(4.0), json!(4.0)),
+        "the other row of the property"
+    );
+}
+
+#[tokio::test]
+async fn a_property_that_is_not_ready_or_changed_is_computed() {
+    let f = Fixture::new().await;
+    let db = f.create_database("Tasks").await;
+    let n = f.property_id(&db, "N", "number", None).await;
+    let double = formula(&f, &db, "Double", "prop(\"N\") * 2").await;
+    let first = row(&f, &db, "First", json!({&n: 1})).await;
+    job(&f).await;
+
+    plant(&f, &double, &first, "999").await;
+    set_ready(&f, &db, 0).await;
+    assert_eq!(
+        read_both(&f, &db, &first, &double, "UTC").await,
+        (json!(2.0), json!(2.0)),
+        "a property that is not ready is computed"
+    );
+    set_ready(&f, &db, 1).await;
+    assert_eq!(
+        read_both(&f, &db, &first, &double, "UTC").await,
+        (json!(999), json!(999)),
+        "ready again, the stored value is read"
+    );
+    patch_property(
+        &f,
+        &db,
+        &double,
+        json!({"config": {"expression": "prop(\"N\") * 3"}}),
+    )
+    .await;
+    assert_eq!(
+        read_both(&f, &db, &first, &double, "UTC").await,
+        (json!(3.0), json!(3.0)),
+        "a changed expression is computed before the job stores it"
+    );
+}
+
+#[tokio::test]
+async fn a_volatile_formula_is_computed_in_the_zone_of_the_read() {
+    let f = Fixture::new().await;
+    let db = f.create_database("Diary").await;
+    let n = f.property_id(&db, "N", "number", None).await;
+    let double = formula(&f, &db, "Double", "prop(\"N\") * 2").await;
+    let today = formula(&f, &db, "Today", "format(today())").await;
+    let entry = row(&f, &db, "Entry", json!({&n: 1})).await;
+    job(&f).await;
+    assert!(usable(&f, &db, &double).await, "Double is stored");
+    plant(&f, &double, &entry, "999").await;
+
+    // UTC+14 and UTC-11 are 25 hours apart: their dates always differ.
+    let east = read_both(&f, &db, &entry, &today, "Pacific/Kiritimati").await;
+    let west = read_both(&f, &db, &entry, &today, "Pacific/Pago_Pago").await;
+    assert_eq!(east.0, east.1, "the page and the row agree");
+    assert_eq!(west.0, west.1, "the page and the row agree");
+    assert!(east.0.is_string(), "a date: {east:?}");
+    assert_ne!(east.0, west.0, "two zones give two dates");
+    assert_eq!(
+        read_both(&f, &db, &entry, &double, "Pacific/Kiritimati").await,
+        (json!(999), json!(999)),
+        "the stored formula of the same row is read"
+    );
 }

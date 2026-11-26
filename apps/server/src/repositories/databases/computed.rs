@@ -16,24 +16,31 @@
 //! - Passes run in a fixed order, and a pass sees the results of the earlier ones in
 //!   `row.values`:
 //!   1. relations (`relations::fill`): link ids per cell, only pages the actor can read;
-//!   2. rollups (`relations::fill_rollups`): computes the related rows of the target database
+//!   2. rollups (`rollups::fill`): computes the related rows of the target database
 //!      one level deeper first, so a rollup over a formula or a rollup works one level deep;
 //!   3. formulas (item 13): `formula::fill_rows` in [`fill_at`]. It gets every value
 //!      of the row, relations and rollups included, and `scope.tz`.
+//! - Stored values ([`computed_store::read_stored`]): before the rollup and formula passes, a
+//!   fill puts the stored value of each formula and rollup that is current for a row into its
+//!   `values`, and the passes skip that pair. Only reader- and zone-independent values are
+//!   stored (`computed_deps`), so the result is the one the passes give. [`compute`] reads none:
+//!   the writer of the stored values and its checks use it.
 //! - [`is_computed`]: kinds whose values are never in `page_property_values` and never written
 //!   through `PATCH …/values` as stored values. A new computed type adds its kind there.
 //!
 //! A computed value that fails (a formula's runtime error) is written as the type's error
 //! shape, never as a request error: one bad cell must not fail the whole read.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use orbit_platform::Id;
 use serde::Serialize;
 use sqlx::{Any, Transaction};
 use utoipa::ToSchema;
 
-use super::{DatabaseError, DatabaseRow, Property, PropertyKind, formula, relations};
+use super::{
+    DatabaseError, DatabaseRow, Property, PropertyKind, computed_store, formula, relations, rollups,
+};
 
 /// How deep a read follows rollups into other databases: rollups of the read's own rows (depth
 /// 0) and of their target rows (1) are computed; at depth 2 only relations and formulas are.
@@ -105,6 +112,29 @@ impl Computed {
     }
 }
 
+/// Whether a fill reads the stored formula and rollup values that are current.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Source {
+    Stored,
+    Computed,
+}
+
+/// The (row, property) pairs whose value a fill read from the stored values; the rollup and
+/// formula passes skip them.
+#[derive(Debug, Default)]
+pub(super) struct Served(HashSet<(Id, Id)>);
+
+impl Served {
+    pub(super) fn insert(&mut self, row: Id, property: Id) {
+        self.0.insert((row, property));
+    }
+
+    #[must_use]
+    pub(super) fn has(&self, row: Id, property: Id) -> bool {
+        self.0.contains(&(row, property))
+    }
+}
+
 /// Kinds that have no stored value: computed on read, or (relation) stored in their own table.
 #[must_use]
 pub fn is_computed(kind: &PropertyKind) -> bool {
@@ -122,7 +152,27 @@ pub(super) async fn fill(
     properties: &[Property],
     rows: &mut [DatabaseRow],
 ) -> Result<Computed, DatabaseError> {
-    fill_at(tx, scope, database_id, properties, rows, 0).await
+    fill_at(tx, scope, database_id, properties, rows, 0, Source::Stored).await
+}
+
+/// [`fill`] that computes every value and reads no stored one.
+pub(super) async fn compute(
+    tx: &mut Transaction<'_, Any>,
+    scope: &ComputeScope,
+    database_id: Id,
+    properties: &[Property],
+    rows: &mut [DatabaseRow],
+) -> Result<Computed, DatabaseError> {
+    fill_at(
+        tx,
+        scope,
+        database_id,
+        properties,
+        rows,
+        0,
+        Source::Computed,
+    )
+    .await
 }
 
 /// [`fill`] for rows of another database that a computed value of the read reads (the targets of
@@ -135,8 +185,18 @@ pub(super) async fn fill_nested(
     properties: &[Property],
     rows: &mut [DatabaseRow],
     depth: u8,
+    source: Source,
 ) -> Result<Computed, DatabaseError> {
-    Box::pin(fill_at(tx, scope, database_id, properties, rows, depth + 1)).await
+    Box::pin(fill_at(
+        tx,
+        scope,
+        database_id,
+        properties,
+        rows,
+        depth + 1,
+        source,
+    ))
+    .await
 }
 
 async fn fill_at(
@@ -146,6 +206,7 @@ async fn fill_at(
     properties: &[Property],
     rows: &mut [DatabaseRow],
     depth: u8,
+    source: Source,
 ) -> Result<Computed, DatabaseError> {
     let mut computed = Computed::default();
     if rows.is_empty()
@@ -155,11 +216,26 @@ async fn fill_at(
     {
         return Ok(computed);
     }
-    let _ = database_id;
     computed.merge(relations::fill(tx, scope, properties, rows).await?);
+    // At the last depth no rollup is computed, so a formula there reads none: a stored value,
+    // computed with its rollups, could differ.
+    let served = match source {
+        Source::Stored if depth < MAX_ROLLUP_DEPTH => {
+            computed_store::read_stored(tx, database_id, properties, rows).await?
+        }
+        Source::Stored | Source::Computed => Served::default(),
+    };
     if depth < MAX_ROLLUP_DEPTH {
-        relations::fill_rollups(tx, scope, properties, rows, depth).await?;
+        rollups::fill(tx, scope, properties, rows, depth, source, &served).await?;
     }
-    formula::fill_rows(tx, scope, properties, rows, &computed.related_pages).await?;
+    formula::fill_rows(
+        tx,
+        scope,
+        properties,
+        rows,
+        &computed.related_pages,
+        &served,
+    )
+    .await?;
     Ok(computed)
 }
