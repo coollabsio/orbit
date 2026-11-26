@@ -4,7 +4,6 @@
 //!
 //! Run it only through `scripts/scale-bench <rows> [sqlite|postgres]`: it sets memory, CPU and disk
 //! limits (an unlimited 1,000,000-row run froze the dev machine twice).
-//! (add `ORBIT_TEST_POSTGRES_URL=…` for Postgres, `BENCH_RUNS=…` for more than 3 runs a step).
 
 use crate::database_fixture;
 
