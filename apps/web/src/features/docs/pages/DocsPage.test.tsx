@@ -265,9 +265,9 @@ test('the trash view lists trashed pages and restores them', async () => {
   expect(calls.find((call) => call.path === '/pages/old/restore')?.body).toEqual({ expected_version: 3 })
 })
 
-const ROW_LIMIT_TOAST = 'This database has the most rows it can hold (5,000).'
+const ROW_LIMIT_TOAST = 'This database has the most rows it can hold (1,000,000).'
 
-test('restoring a row into a database at its 5,000-row cap says so', async () => {
+test('restoring a row into a database at its row cap says so', async () => {
   const { view } = setup(
     '/docs/trash',
     (call) => {
@@ -828,7 +828,7 @@ test('the page menu of a row opened as a full page duplicates the row and opens 
   expect(within(properties).getAllByText('Empty')).toHaveLength(1)
 })
 
-test('duplicating a row of a database at its 5,000-row cap says so', async () => {
+test('duplicating a row of a database at its row cap says so', async () => {
   const { view } = setup(
     '/docs/r1',
     (call) => {

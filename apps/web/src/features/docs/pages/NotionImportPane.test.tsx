@@ -335,7 +335,7 @@ test('done: database notes read as sentences; other kinds stay in the lists', as
       )
   })
   expect(await view.findByText('2 Notion databases became Orbit databases with properties, views and rows.')).toBeTruthy()
-  expect(view.getByText('1 row was not imported: an Orbit database holds at most 5,000 rows.')).toBeTruthy()
+  expect(view.getByText('1 row was not imported: an Orbit database holds at most 1,000,000 rows.')).toBeTruthy()
   expect(view.getByText('1 formula property was imported as fixed values (Orbit does not recompute them).')).toBeTruthy()
   expect(view.getByText('3 people in person properties have no Orbit member with the same email and were left out.')).toBeTruthy()
   expect(view.getByText('Views imported as tables (Orbit has table and board views only): calendar (2), gallery (1).')).toBeTruthy()

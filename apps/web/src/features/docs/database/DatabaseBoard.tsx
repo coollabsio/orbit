@@ -21,7 +21,7 @@ import { PROPERTY_TYPES } from './propertyMeta'
 import { cachedRows, loadPage, useRowPages } from './rowsApi'
 
 const COLUMN_WIDTH = 260
-/** Cards each column loads before "Show more"; a column can hold all 5,000 rows. */
+/** Cards each column loads before "Show more"; a column can hold every row. */
 const PAGE = 50
 /** Cards each cell of a board with lanes renders before "Show more" (spec P2 8.5). */
 const LANE_PAGE = 25
