@@ -113,7 +113,7 @@ test('413 shows the size limit message', async () => {
   started[0]!.options.onError(failure(413, { code: 'drive_file_too_large', detail: 'The file is larger than the upload limit of this Orbit.' }))
   expect(getUploads()[0]!.error).toBe('This file is larger than the Drive limit')
   expect(uploadErrorMessage(failure(413, { code: 'drive_file_too_large', limit: 5_000_000_000 }))).toBe('This file is larger than the Drive limit (5 GB)')
-  expect(uploadErrorMessage(failure(507, { code: 'storage_quota_exceeded' }))).toBe('Not enough storage')
+  expect(uploadErrorMessage(failure(413, { code: 'storage_quota_exceeded' }))).toBe('Not enough storage')
 })
 
 test('success reads the item id and goes to done when the item is ready', async () => {
@@ -133,7 +133,6 @@ test('only a locked upload is retried, and cancel aborts', async () => {
   expect(retryDelays).toEqual([0, 1000, 3000, 5000, 10000])
   expect(onShouldRetry(failure(423, {}))).toBe(true)
   expect(onShouldRetry(failure(409, {}))).toBe(true)
-  expect(onShouldRetry(failure(507, {}))).toBe(false)
   expect(onShouldRetry(failure(413, {}))).toBe(false)
   cancel(getUploads()[0]!.id)
   expect(started[0]!.aborted).toBe(true)

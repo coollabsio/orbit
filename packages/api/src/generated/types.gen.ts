@@ -11598,7 +11598,7 @@ export type StorageFileUse = {
     title?: string | null;
 };
 
-export type StorageFileUseKind = 'task' | 'page' | 'channel' | 'emoji' | 'sticker' | 'private';
+export type StorageFileUseKind = 'task' | 'page' | 'channel' | 'emoji' | 'sticker' | 'private' | 'drive';
 
 export type StorageOptionsBody = {
     /**
@@ -19092,7 +19092,7 @@ export type PublicCreateDriveUploadErrors = {
      */
     412: unknown;
     /**
-     * request_too_large, upload_length_exceeded, drive_file_too_large
+     * request_too_large, upload_length_exceeded, drive_file_too_large, storage_quota_exceeded
      */
     413: Problem;
     /**
@@ -19111,10 +19111,6 @@ export type PublicCreateDriveUploadErrors = {
      * service_unavailable
      */
     503: Problem;
-    /**
-     * storage_quota_exceeded
-     */
-    507: Problem;
     /**
      * internal_error or another documented stable code
      */
@@ -19354,7 +19350,7 @@ export type PublicAppendDriveUploadErrors = {
      */
     412: unknown;
     /**
-     * request_too_large, upload_length_exceeded
+     * request_too_large, upload_length_exceeded, storage_quota_exceeded
      */
     413: Problem;
     /**
@@ -19377,10 +19373,6 @@ export type PublicAppendDriveUploadErrors = {
      * service_unavailable
      */
     503: Problem;
-    /**
-     * storage_quota_exceeded
-     */
-    507: Problem;
     /**
      * internal_error or another documented stable code
      */
@@ -42048,7 +42040,7 @@ export type TrashDriveError = TrashDriveErrors[keyof TrashDriveErrors];
 
 export type TrashDriveResponses = {
     /**
-     * Move a shared drive to the trash
+     * The drive is deleted
      */
     204: void;
 };
@@ -44051,7 +44043,7 @@ export type CreateDriveUploadErrors = {
      */
     412: unknown;
     /**
-     * request_too_large, upload_length_exceeded, drive_file_too_large
+     * request_too_large, upload_length_exceeded, drive_file_too_large, storage_quota_exceeded
      */
     413: DriveProblem;
     /**
@@ -44062,10 +44054,6 @@ export type CreateDriveUploadErrors = {
      * internal_error
      */
     500: DriveProblem;
-    /**
-     * storage_quota_exceeded
-     */
-    507: DriveProblem;
     /**
      * internal_error or another documented stable code
      */
@@ -44277,7 +44265,7 @@ export type AppendDriveUploadErrors = {
      */
     412: unknown;
     /**
-     * request_too_large, upload_length_exceeded
+     * request_too_large, upload_length_exceeded, storage_quota_exceeded
      */
     413: DriveProblem;
     /**
@@ -44292,10 +44280,6 @@ export type AppendDriveUploadErrors = {
      * internal_error
      */
     500: DriveProblem;
-    /**
-     * storage_quota_exceeded
-     */
-    507: DriveProblem;
     /**
      * internal_error or another documented stable code
      */

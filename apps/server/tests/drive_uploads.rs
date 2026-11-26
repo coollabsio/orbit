@@ -430,14 +430,14 @@ async fn over_drive_limit_is_413() {
 }
 
 #[tokio::test]
-async fn over_quota_is_507() {
+async fn over_quota_is_413() {
     let fixture = Fixture::new().await;
     let owner = fixture.owner.clone();
     let drive = fixture.personal_drive(&owner).await;
     set_instance(&fixture, "workspace_storage_quota_bytes", 10).await;
 
     let reply = create(&fixture, &owner, drive, None, "big.bin", 11).await;
-    assert_eq!(reply.status, StatusCode::INSUFFICIENT_STORAGE);
+    assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(reply.body["code"], "storage_quota_exceeded");
     assert_eq!(uploads_count(&fixture).await, 0);
 }

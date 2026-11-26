@@ -61,7 +61,6 @@ function problemOf(error: TusError): { status: number | null; code: string | nul
 export function uploadErrorMessage(error: unknown): string {
   const { status, code, detail, body } = problemOf(error as TusError)
   if (status === 413 && code === 'storage_quota_exceeded') return 'Not enough storage'
-  if (status === 507) return 'Not enough storage'
   if (status === 413 && (code === null || code === 'drive_file_too_large')) {
     const limit = [body.limit, body.max_bytes, body.limit_bytes].find((value): value is number => typeof value === 'number' && value > 0)
     return limit ? `This file is larger than the Drive limit (${formatBytes(limit)})` : 'This file is larger than the Drive limit'
@@ -89,7 +88,7 @@ export function memoryUrlStorage(): tus.UploadOptions['urlStorage'] {
 
 const urlStorage = memoryUrlStorage()
 
-/** Whether tus-js-client retries a failed request: no response (a lost connection), a locked upload (423) or a gateway error. Never 507 or 413. */
+/** Whether tus-js-client retries a failed request: no response (a lost connection), a locked upload (423) or a gateway error. Never 413. */
 export function shouldRetry(error: TusError): boolean {
   const status = error.originalResponse?.getStatus()
   return status === undefined || status === 409 || status === 423 || status === 502 || status === 503 || status === 504

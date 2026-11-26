@@ -52,7 +52,7 @@ function problemOf(error: TusError): { status: number | null; code: string | nul
 /** What to tell the user about a failed upload. */
 export function uploadErrorMessage(error: unknown): string {
   const { status, code, detail, body } = problemOf(error as TusError)
-  if (status === 507) return 'Not enough storage'
+  if (status === 413 && code === 'storage_quota_exceeded') return 'Not enough storage'
   if (status === 413 && (code === null || code === 'drive_file_too_large')) {
     const limit = [body.limit, body.max_bytes, body.limit_bytes].find((value): value is number => typeof value === 'number' && value > 0)
     return limit ? `This file is larger than the Drive limit (${formatBytes(limit)})` : 'This file is larger than the Drive limit'

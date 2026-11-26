@@ -12963,7 +12963,7 @@
             "description": "Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header"
           },
           "413": {
-            "description": "request_too_large, upload_length_exceeded, drive_file_too_large",
+            "description": "request_too_large, upload_length_exceeded, drive_file_too_large, storage_quota_exceeded",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13004,16 +13004,6 @@
           },
           "503": {
             "description": "service_unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "507": {
-            "description": "storage_quota_exceeded",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13745,7 +13735,7 @@
             "description": "Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header"
           },
           "413": {
-            "description": "request_too_large, upload_length_exceeded",
+            "description": "request_too_large, upload_length_exceeded, storage_quota_exceeded",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13796,16 +13786,6 @@
           },
           "503": {
             "description": "service_unavailable",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "507": {
-            "description": "storage_quota_exceeded",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -63214,7 +63194,8 @@
         "tags": [
           "crate::drive::routes::api_docs"
         ],
-        "summary": "Move a shared drive to the trash",
+        "summary": "Delete a shared drive",
+        "description": "The drive disappears at once and frees its linked project. It and all its files are deleted for good after 30 days; there is no restore.",
         "operationId": "trash_drive",
         "parameters": [
           {
@@ -63256,7 +63237,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Move a shared drive to the trash"
+            "description": "The drive is deleted"
           },
           "400": {
             "description": "invalid_proxy_headers, invalid_request",
@@ -67579,7 +67560,7 @@
             "description": "Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header"
           },
           "413": {
-            "description": "request_too_large, upload_length_exceeded, drive_file_too_large",
+            "description": "request_too_large, upload_length_exceeded, drive_file_too_large, storage_quota_exceeded",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -67600,16 +67581,6 @@
           },
           "500": {
             "description": "internal_error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DriveProblem"
-                }
-              }
-            }
-          },
-          "507": {
-            "description": "storage_quota_exceeded",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -68241,7 +68212,7 @@
             "description": "Tus-Resumable is missing or not 1.0.0; the response has a Tus-Version header"
           },
           "413": {
-            "description": "request_too_large, upload_length_exceeded",
+            "description": "request_too_large, upload_length_exceeded, storage_quota_exceeded",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -68272,16 +68243,6 @@
           },
           "500": {
             "description": "internal_error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DriveProblem"
-                }
-              }
-            }
-          },
-          "507": {
-            "description": "storage_quota_exceeded",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -138075,7 +138036,8 @@
           "channel",
           "emoji",
           "sticker",
-          "private"
+          "private",
+          "drive"
         ]
       },
       "StorageOptionsBody": {

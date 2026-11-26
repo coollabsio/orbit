@@ -5541,7 +5541,9 @@ export const getPersonalDrive = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
- * Move a shared drive to the trash
+ * Delete a shared drive
+ *
+ * The drive disappears at once and frees its linked project. It and all its files are deleted for good after 30 days; there is no restore.
  */
 export const trashDrive = <ThrowOnError extends boolean = false>(options: Options<TrashDriveData, ThrowOnError>): RequestResult<TrashDriveResponses, TrashDriveErrors, ThrowOnError> => (options.client ?? client).delete<TrashDriveResponses, TrashDriveErrors, ThrowOnError>({
     security: [{

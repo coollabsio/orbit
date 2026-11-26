@@ -1351,14 +1351,7 @@ fn tus_problem(
     request_id: Option<&Extension<RequestId>>,
 ) -> Response {
     match error {
-        TusError::Drive(DriveError::QuotaExceeded) => ApiError::new(
-            StatusCode::INSUFFICIENT_STORAGE,
-            "storage_quota_exceeded",
-            "Storage quota exceeded",
-            "This file does not fit in the workspace's storage quota.",
-            instance,
-            request_id,
-        ),
+        // Over the storage quota: 413 `storage_quota_exceeded`, as attachments and Save to Drive answer.
         TusError::Drive(error) => drive_problem(error, instance, request_id),
         TusError::BadRequest(code) => ApiError::new(
             StatusCode::BAD_REQUEST,

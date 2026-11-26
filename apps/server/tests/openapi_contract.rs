@@ -1825,7 +1825,8 @@ fn drive_routes_are_documented() {
             "{header}"
         );
     }
-    assert!(create["responses"]["507"].is_object());
+    assert!(create["responses"]["413"].is_object());
+    assert!(create["responses"]["507"].is_null());
     let append = operation(&document, &upload, "patch");
     assert!(append["responses"]["204"]["headers"]["Upload-Offset"].is_object());
     for status in ["409", "412", "413", "423"] {

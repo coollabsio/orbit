@@ -97,12 +97,12 @@ test('the fingerprint includes the target, so another folder never resumes an up
   expect(a).toContain('"f1"')
 })
 
-test('retries only no response, 409, 423, 502, 503 and 504; never 507 or 413', async () => {
+test('retries only no response, 409, 423, 502, 503 and 504; never 413', async () => {
   enqueue(auth, 'w1', target, [file('a')])
   await flush()
   const { onShouldRetry } = started[0]!.options
   for (const status of [409, 423, 502, 503, 504]) expect(onShouldRetry(failure(status, {}))).toBe(true)
-  for (const status of [400, 401, 404, 413, 500, 507]) expect(onShouldRetry(failure(status, {}))).toBe(false)
+  for (const status of [400, 401, 404, 413, 500]) expect(onShouldRetry(failure(status, {}))).toBe(false)
   expect(onShouldRetry(Object.assign(new Error('network'), { originalResponse: null }))).toBe(true)
 })
 

@@ -2251,7 +2251,7 @@ fn drive_errors(
             add_code(responses, "413", "drive_file_too_large");
             add_code(responses, "422", "validation_failed");
             add_code(responses, "422", "too_deep");
-            add_code(responses, "507", "storage_quota_exceeded");
+            add_code(responses, "413", "storage_quota_exceeded");
         }
         "append_drive_upload" => {
             add_code(responses, "400", "invalid_header");
@@ -2265,7 +2265,7 @@ fn drive_errors(
             add_code(responses, "413", "upload_length_exceeded");
             add_code(responses, "415", "unsupported_media_type");
             add_code(responses, "423", "upload_locked");
-            add_code(responses, "507", "storage_quota_exceeded");
+            add_code(responses, "413", "storage_quota_exceeded");
         }
         "delete_drive_upload" => add_code(responses, "423", "upload_locked"),
         _ => {}
