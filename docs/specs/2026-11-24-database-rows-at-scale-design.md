@@ -294,7 +294,7 @@ blocks the merge.
 
 ### 5.4 Removing the cap
 
-- `MAX_ROWS` becomes 1,000,000: a safety limit for import, export and backup, not a product limit.
+- `MAX_ROWS` is 50,000 (9.14). The plan was 1,000,000, but the page query gate failed at 100,000 rows.
 - `ensure_row_capacity` keeps the `COUNT(*)`; it uses the `pages_workspace_parent_position` index.
 - Export, duplicate and backup stream in batches (section 4.5).
 
@@ -324,7 +324,7 @@ Benchmark at 1,000,000 rows, 20 properties, on SQLite and on Postgres:
 | 7 | Key columns, items table, backfill job, `sql_ready` (5.1). | Migration on a copy of a large dev database |
 | 8 | Stored formulas and rollups (5.2). | Tests: change a related row, wait for the job, query |
 | 9 | SQL compiler and planner (5.3); shared cases on 3 engines. | Tests on both backends |
-| 10 | Benchmark gate 5.5. Cap to 1,000,000 (5.4). | Benchmark numbers in this file |
+| 10 | Benchmark gate 5.5. Cap to 1,000,000 (5.4). **Gate failed at 100,000 rows; the cap is 50,000 (9.14).** | Benchmark numbers in this file |
 
 Steps 1–6 are Phase 1. Steps 7–10 are Phase 2.
 
@@ -916,3 +916,37 @@ Before `MAX_ROWS` goes up, these paths no longer read every row at once or hold 
   `backup_items_api::a_large_database_restores_every_row_in_order` (452 rows) and
   `database_csv::an_import_larger_than_a_write_batch_writes_every_row_in_order` (450 rows, existing and new
   database). They pass on SQLite and Postgres.
+
+### 9.14 Step 10 result: the cap is 50,000 (2026-11-26)
+
+Two unlimited runs of the bench at 1,000,000 rows froze the dev machine: a 17.5 GB SQLite file plus a 6 GB WAL, and no
+out-of-memory kill in the log. Benches now run only through `scripts/scale-bench <rows> [sqlite|postgres]`, which
+sets a 6 GB memory limit with no swap, 4 cores, a low I/O weight, and stops below 40 GB of free disk.
+
+**Gate 5.5 at 100,000 rows (SQLite), median of 3:** first page 457 ms (limit 200), next page 460 ms (limit 100),
+board counts 412 ms, footer sum 443 ms. A page costs time in proportion to the matching rows (224 ms at 50,000, 457 ms
+at 100,000), and the next page costs as much as the first. So the gate cannot pass at 1,000,000 without a change to
+the query, and the cap is 50,000, the Phase 1 target (gate 4.6).
+
+**50,000 rows, 20 properties, release build, median (p95) of 3:**
+
+| Measure | SQLite | Postgres | Gate 4.6 / 5.5 limit |
+|---|---|---|---|
+| First page, 2 sorts + 3 filters | 229 (231) ms | 214 (219) ms | 300 ms pass |
+| Next page (keyset) | 220 (225) ms | 198 (203) ms | 300 ms pass |
+| Board group counts | 199 (200) ms | 332 (349) ms | 300 ms: Postgres over; 500 ms pass |
+| Footer sum | 225 (226) ms | 348 (359) ms | 300 ms: Postgres over; 500 ms pass |
+| Edit a value (keys + own formulas) | 17 (161) ms | 18 (19) ms | 50 ms: one SQLite run over |
+| Create a row / move a row | 12 / 12 ms | 27 / 25 ms | 50 ms pass |
+| RSS added by queries and writes | +24 MB | +9 MB | flat |
+| `docs.cell_keys` fill, slowest transaction | 64 s, 373 ms | 148 s, 641 ms | 500 ms: Postgres over |
+| `docs.computed_values` fill, slowest transaction | 21 s, 378 ms | 30 s, 431 ms | 500 ms pass |
+| `ANALYZE page_property_values` (holds the SQLite write lock) | 455 ms | n/a | 500 ms pass |
+| Delete a text property (request) | 3,548 ms | 3,501 ms | see below |
+
+- **Property delete.** It cascaded every value in the global write transaction (1,227 ms at 50,000 on SQLite). Now
+  `delete_property` checks access first, deletes the values and stored values 200 per workspace transaction, and
+  then deletes the property in the global transaction. The request takes longer (3.5 s), but no transaction holds a
+  lock for long.
+- **Open.** The Postgres board counts and footer sum are between 300 and 500 ms. The first keys fill on Postgres has
+  one 641 ms batch. A page query reads every matching row; a faster page needs an order that an index can give.
