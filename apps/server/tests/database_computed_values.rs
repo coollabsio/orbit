@@ -860,7 +860,7 @@ async fn a_volatile_formula_is_computed_in_the_zone_of_the_read() {
     );
 }
 
-/// A property delete removes its values in batches of 200 outside the global transaction: more
+/// A property delete removes its values in batches of 1,000 outside the global transaction: more
 /// than two batches of plain values and of stored formula values all go.
 #[tokio::test]
 async fn deleting_a_property_removes_its_values_in_batches() {
@@ -868,7 +868,7 @@ async fn deleting_a_property_removes_its_values_in_batches() {
     let db = f.create_database("Big").await;
     let points = f.property_id(&db, "Points", "number", None).await;
     let double = formula(&f, &db, "Double", "prop(\"Points\") * 2").await;
-    f.seed_rows(&db, 450).await;
+    f.seed_rows(&db, 2_100).await;
     sqlx::query(
         "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, updated_at) \
          SELECT id, $1, workspace_id, '3', 0 FROM pages WHERE parent_id = $2",
@@ -887,8 +887,8 @@ async fn deleting_a_property_removes_its_values_in_batches() {
             .await
             .unwrap()
     };
-    assert_eq!(count("page_property_values", &points).await, 450);
-    assert_eq!(count("page_computed_values", &double).await, 450);
+    assert_eq!(count("page_property_values", &points).await, 2_100);
+    assert_eq!(count("page_computed_values", &double).await, 2_100);
 
     for (property, table) in [
         (&double, "page_computed_values"),

@@ -942,11 +942,12 @@ the query, and the cap is 50,000, the Phase 1 target (gate 4.6).
 | `docs.cell_keys` fill, slowest transaction | 64 s, 373 ms | 148 s, 641 ms | 500 ms: Postgres over |
 | `docs.computed_values` fill, slowest transaction | 21 s, 378 ms | 30 s, 431 ms | 500 ms pass |
 | `ANALYZE page_property_values` (holds the SQLite write lock) | 455 ms | n/a | 500 ms pass |
-| Delete a text property (request) | 3,548 ms | 3,501 ms | see below |
+| Delete a text property (request) | 1,672 ms | 2,841 ms | see below |
 
 - **Property delete.** It cascaded every value in the global write transaction (1,227 ms at 50,000 on SQLite). Now
-  `delete_property` checks access first, deletes the values and stored values 200 per workspace transaction, and
-  then deletes the property in the global transaction. The request takes longer (3.5 s), but no transaction holds a
+  `delete_property` checks access first, deletes the values and stored values 1,000 per workspace transaction, and
+  then deletes the property in the global transaction. With 200 per transaction the request took 3.5 s on both
+  databases; with 1,000 it takes 1.7 s (SQLite) and 2.8 s (Postgres). It is longer than before, but no transaction holds a
   lock for long.
 - **Open.** The Postgres board counts and footer sum are between 300 and 500 ms. The first keys fill on Postgres has
   one 641 ms batch. A page query reads every matching row; a faster page needs an order that an index can give.
