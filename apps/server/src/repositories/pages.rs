@@ -18,9 +18,9 @@ use utoipa::ToSchema;
 
 use super::billing::{TrialCapacityError, TrialLimitReached, ensure_trial_capacity};
 use super::databases::{
-    DatabaseSchema, LinkCopy, NOT_TEMPLATE, RowCapacityError, block_links, carry_row_values,
-    copy_database_data, copy_links, ensure_row_capacity, insert_schema, is_template,
-    linked_databases, renumber_copy, row_search_lines, title_key,
+    DatabaseSchema, LinkCopy, NOT_TEMPLATE, RowCapacityError, RowsInto, block_links,
+    carry_row_values, copy_database_data, copy_links, ensure_row_capacity, insert_schema,
+    is_template, linked_databases, renumber_copy, row_search_lines, title_key,
 };
 use super::page_files::{page_file_url, page_has_file, parse_page_file_url};
 use super::page_mentions::notify_new_mentions;
@@ -36,6 +36,10 @@ use crate::collab::markdown_merge::{MAX_BLOCKS, block_count, merge};
 use crate::collab::sanitize::sanitize_blocks_for;
 use crate::collab::{CollabError, CollabHub, CollabLock, DocKey, DocKind, LinkPolicy};
 use crate::export::markdown::LinkResolver;
+
+mod copy_rows;
+
+pub use copy_rows::{COPY_ROWS_JOB, copy_rows_job_kind};
 
 const TRASH_RETENTION_MILLIS: i64 = 30 * 24 * 60 * 60 * 1_000;
 /// Pages deleted per write transaction when purging, so one purge never holds the writer lock long.
@@ -2111,13 +2115,20 @@ impl PageRepository {
         if let Some(database_id) = row_of {
             ensure_row_capacity(&mut tx, database_id, 1).await?;
         }
-        // A database's rows are its content: they are always copied.
+        // A database's rows are its content: they are always copied. The rows of a large
+        // database are copied after the commit, by a job.
         let include_children = include_children || source.kind == PageKind::Database;
         let mut originals = vec![source];
+        let mut large = Vec::new();
         if include_children {
-            originals.extend(live_subtree(&mut tx, page_id).await?);
+            large = copy_rows::large_databases(&mut tx, workspace_id, page_id).await?;
+            let deferred: Vec<Id> = large.iter().map(|(id, _)| *id).collect();
+            originals.extend(copy_rows::subtree_without_rows(&mut tx, page_id, &deferred).await?);
         }
-        let copies = i64::try_from(originals.len()).unwrap_or(i64::MAX);
+        let deferred: i64 = large.iter().map(|(_, rows)| rows).sum();
+        let copies = i64::try_from(originals.len())
+            .unwrap_or(i64::MAX)
+            .saturating_add(deferred);
         ensure_trial_capacity(
             &self.database,
             &mut tx,
@@ -2130,7 +2141,7 @@ impl PageRepository {
             .iter()
             .map(|page| (page.id, Id::new_v7()))
             .collect();
-        copy_pages(
+        let properties = copy_pages(
             &mut tx,
             workspace_id,
             &originals,
@@ -2139,8 +2150,24 @@ impl PageRepository {
             actor_id,
             request_id,
             now,
+            None,
         )
         .await?;
+        for (database_id, _) in &large {
+            copy_rows::queue(
+                &mut tx,
+                copy_rows::CopyRows {
+                    workspace_id,
+                    source_id: *database_id,
+                    copy_id: pages[database_id],
+                    actor_id,
+                    request_id: request_id.to_owned(),
+                    properties: properties.clone(),
+                },
+                now,
+            )
+            .await?;
+        }
         if let Some(database_id) = row_of {
             renumber_copy(
                 &mut tx,
@@ -3384,7 +3411,8 @@ pub(in crate::repositories) async fn live_subtree(
 /// Files are shared: each copy gets its own `page_files` rows for the same blobs. Linked view
 /// blocks get their own links, databases come with their properties, views and templates, and
 /// file URLs, `page` blocks and `/docs/<id>` links that point at a page of `pages` point at its
-/// copy.
+/// copy. With `into`, the rows among `originals` go into a database copy made before. Returns
+/// the copied property ids (original id → copy id).
 #[allow(clippy::too_many_arguments)]
 pub(in crate::repositories) async fn copy_pages(
     tx: &mut Transaction<'_, Any>,
@@ -3395,7 +3423,8 @@ pub(in crate::repositories) async fn copy_pages(
     actor_id: Id,
     request_id: &str,
     now: TimestampMillis,
-) -> Result<(), PageError> {
+    into: Option<&CopyInto<'_>>,
+) -> Result<HashMap<Id, Id>, PageError> {
     let mut files = HashMap::new();
     let mut file_rows = Vec::new();
     for page in originals {
@@ -3436,14 +3465,20 @@ pub(in crate::repositories) async fn copy_pages(
         .iter()
         .map(|copy| (copy.link_id, copy.copy_id))
         .collect();
+    let mut linked = HashMap::new();
+    let mut child_positions: HashMap<Id, i64> = HashMap::new();
+    if let Some(into) = into {
+        child_positions.insert(into.copy_id, into.first_position);
+        linked.extend(pages);
+        linked.extend(into.linked);
+    }
     let remap = Remap {
         workspace_id,
-        pages,
+        pages: if into.is_some() { &linked } else { pages },
         files: &files,
         links: &links,
     };
 
-    let mut child_positions: HashMap<Id, i64> = HashMap::new();
     for original in originals {
         let id = pages[&original.id];
         let copied_parent = original
@@ -3535,8 +3570,17 @@ pub(in crate::repositories) async fn copy_pages(
         .iter()
         .map(|page| (page.id, pages[&page.id]))
         .collect();
-    let property_ids =
-        copy_database_data(tx, workspace_id, &databases, &copied, &files, actor_id, now).await?;
+    let property_ids = copy_database_data(
+        tx,
+        workspace_id,
+        &databases,
+        &copied,
+        into.map(|into| &into.rows),
+        &files,
+        actor_id,
+        now,
+    )
+    .await?;
     copy_links(
         tx,
         workspace_id,
@@ -3547,7 +3591,18 @@ pub(in crate::repositories) async fn copy_pages(
         now,
     )
     .await?;
-    Ok(())
+    Ok(property_ids)
+}
+
+/// Rows that [`copy_pages`] puts into a database copy made before (a batch of the
+/// `docs.copy_rows` job).
+pub(in crate::repositories) struct CopyInto<'a> {
+    /// The database copy; the copied rows take the positions from `first_position` on.
+    pub copy_id: Id,
+    pub first_position: i64,
+    pub rows: RowsInto<'a>,
+    /// The copies of rows outside the batch that the batch's content links to.
+    pub linked: &'a HashMap<Id, Id>,
 }
 
 pub(super) async fn page_in_tx(

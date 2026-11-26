@@ -533,6 +533,7 @@ pub(super) async fn copy_into_row(
         actor_id,
         request_id,
         now,
+        None,
     )
     .await?;
     Ok(copies)

@@ -71,7 +71,7 @@ pub(super) use computed_store::queue_if_needed as queue_computed_values;
 use computed_store::store_rows as store_computed_rows;
 pub use computed_store::{COMPUTED_VALUES_JOB, ComputedValuesRun, computed_values_job_kind};
 pub(super) use copy::{
-    DatabaseData, copy_database_data, retain_fitting_values, write_database_data,
+    DatabaseData, RowsInto, copy_database_data, retain_fitting_values, write_database_data,
 };
 pub use export::{ExportDatabase, ExportRow, cell_text, is_number};
 pub(super) use files::FileCopies;
@@ -96,6 +96,7 @@ use properties::{insert_property, properties_ids, properties_in_tx, renumber_row
 pub use relation_import::{ImportedRelation, ImportedRollup, ImportedSide};
 pub use relations::{MAX_LINKS, RelationConfig, RelationLimit};
 pub use rollups::{RollupConfig, RollupFunction};
+pub(super) use rows::{RowKey, row_keys_after};
 use rows::{
     children_in_tx, insert_index, parse_values, require_row, rows_in_tx, single_row, write_values,
 };

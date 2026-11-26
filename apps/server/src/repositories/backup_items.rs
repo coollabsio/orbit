@@ -606,6 +606,7 @@ impl BackupItemRepository {
             workspace_id,
             data,
             &page_ids,
+            &HashMap::new(),
             &file_ids,
             actor_id,
             now,

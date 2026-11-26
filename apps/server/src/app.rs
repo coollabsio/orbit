@@ -38,10 +38,10 @@ use crate::integration_routes::IntegrationState;
 use crate::linear::client::LinearClientConfig;
 use crate::linear::import::{LinearImportService, LinearImportSettings};
 use crate::linear_import_routes::LinearImportState;
+use crate::mail_certificate::{MailCertificates, RENEW_JOB as MAIL_CERTIFICATE_RENEW};
 use crate::mail_delivery::ProviderIntake;
 use crate::mail_dns::{DnsChecker, DnsLookup, HickoryDns};
 use crate::mail_intake::MailIntake;
-use crate::mail_certificate::{MailCertificates, RENEW_JOB as MAIL_CERTIFICATE_RENEW};
 use crate::mail_listener::{MailListener, MailListenerStatus, TRACE_HEADROOM};
 use crate::mail_routes::{MailSettings, MailState};
 use crate::mail_send::{run_send_job, send_job_outbound};
@@ -1422,6 +1422,25 @@ async fn initialize_production_services(
                             .await
                             .map_err(|error| {
                                 JobError::Retryable(format!("filling search text failed: {error}"))
+                            })
+                    }
+                },
+            )
+        })
+        .and_then(|worker| {
+            let pages = crate::repositories::pages::PageRepository::new(database.clone());
+            worker.with_handler(
+                crate::repositories::pages::copy_rows_job_kind(),
+                move |context| {
+                    let pages = pages.clone();
+                    async move {
+                        pages
+                            .run_copy_rows_job(&context.job.payload)
+                            .await
+                            .map_err(|error| {
+                                JobError::Retryable(format!(
+                                    "copying database rows failed: {error}"
+                                ))
                             })
                     }
                 },

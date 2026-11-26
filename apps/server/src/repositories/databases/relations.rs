@@ -804,12 +804,24 @@ pub(super) async fn copy_links(
         else {
             continue;
         };
-        let links = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {mine} AS row_id, {other} AS page_id, position FROM page_relations WHERE property_id = $1"
-        )))
-        .bind(key.to_string())
-        .fetch_all(&mut **tx)
-        .await?;
+        // Only the links of the copied rows: a batch of a large copy reads its own.
+        let rows: Vec<String> = pages.keys().map(Id::to_string).collect();
+        let mut links = Vec::new();
+        for chunk in rows.chunks(500) {
+            let mut query = SqlBuilder::new(format!(
+                "SELECT {mine} AS row_id, {other} AS page_id, position FROM page_relations \
+                 WHERE property_id = "
+            ));
+            query
+                .push_bind(key.to_string())
+                .push(format_args!(" AND {mine} IN ("));
+            let mut list = query.separated(", ");
+            for row in chunk {
+                list.push_bind(row.clone());
+            }
+            query.push(")");
+            links.extend(query.build().fetch_all(&mut **tx).await?);
+        }
         for link in links {
             let Some(row) = pages.get(&parse_id(&link.get::<String, _>("row_id"))?) else {
                 continue;

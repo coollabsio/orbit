@@ -1,7 +1,7 @@
 //! Database data copied with pages: the properties, views, templates and values of a set of
 //! pages, loaded for a duplicate or a backup and written back under new ids.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use orbit_platform::Row;
 use orbit_platform::{Id, TimestampMillis};
@@ -71,23 +71,26 @@ pub(in crate::repositories) async fn load_database_data(
 }
 
 /// Writes `data` under the copies in `pages` (original id → copy id): properties and views get
-/// new ids, views point at the copied properties, and values move to the copied property. A
-/// value of a property that was not copied (a duplicated row stays in its database) keeps its
-/// property.
+/// new ids, views point at the copied properties, and values move to the copied property.
+/// `copied` names properties copied before (rows put into a database copy that exists). A value
+/// of a property that is in neither (a duplicated row stays in its database) keeps its property.
+#[allow(clippy::too_many_arguments)]
 pub(in crate::repositories) async fn write_database_data(
     tx: &mut Transaction<'_, Any>,
     workspace_id: Id,
     data: DatabaseData,
     pages: &HashMap<Id, Id>,
+    copied: &HashMap<Id, Id>,
     files: &FileCopies,
     actor_id: Id,
     now: TimestampMillis,
 ) -> Result<HashMap<Id, Id>, PageError> {
-    let property_ids: HashMap<Id, Id> = data
-        .properties
-        .iter()
-        .map(|(_, property)| (property.id, Id::new_v7()))
-        .collect();
+    let mut property_ids = copied.clone();
+    property_ids.extend(
+        data.properties
+            .iter()
+            .map(|(_, property)| (property.id, Id::new_v7())),
+    );
     for (database_id, property) in &data.properties {
         let copy = Property {
             id: property_ids[&property.id],
@@ -185,18 +188,70 @@ pub(in crate::repositories) async fn retain_fitting_values(
     Ok(())
 }
 
+/// Rows copied into a copy of their database that was made before (a batch of a large
+/// duplicate): `properties` maps the database's properties to the copy's.
+pub(in crate::repositories) struct RowsInto<'a> {
+    pub database_id: Id,
+    pub properties: &'a HashMap<Id, Id>,
+}
+
 /// Copies database data for a page duplicate: the properties and views of each database in
-/// `databases` and the values of every copied page (`pages`: original id → copy id). Returns
-/// the copied property ids (original id → copy id).
+/// `databases` and the values of every copied page (`pages`: original id → copy id). With
+/// `into`, the copied rows of that database get their values and relation links under the
+/// copy's properties, and values of other properties are left out. Returns the copied property
+/// ids (original id → copy id).
+#[allow(clippy::too_many_arguments)]
 pub(in crate::repositories) async fn copy_database_data(
     tx: &mut Transaction<'_, Any>,
     workspace_id: Id,
     databases: &[Id],
     pages: &HashMap<Id, Id>,
+    into: Option<&RowsInto<'_>>,
     files: &FileCopies,
     actor_id: Id,
     now: TimestampMillis,
 ) -> Result<HashMap<Id, Id>, PageError> {
-    let data = load_database_data(tx, databases, pages.keys().copied()).await?;
-    write_database_data(tx, workspace_id, data, pages, files, actor_id, now).await
+    let mut data = load_database_data(tx, databases, pages.keys().copied()).await?;
+    let Some(into) = into else {
+        return write_database_data(
+            tx,
+            workspace_id,
+            data,
+            pages,
+            &HashMap::new(),
+            files,
+            actor_id,
+            now,
+        )
+        .await;
+    };
+    let ours: HashSet<Id> = data
+        .properties
+        .iter()
+        .map(|(_, property)| property.id)
+        .collect();
+    data.values.retain(|(_, property, _)| {
+        into.properties.contains_key(property) || ours.contains(property)
+    });
+    let ids = write_database_data(
+        tx,
+        workspace_id,
+        data,
+        pages,
+        into.properties,
+        files,
+        actor_id,
+        now,
+    )
+    .await?;
+    let properties: Vec<(Id, Property)> = properties_in_tx(tx, into.database_id)
+        .await
+        .map_err(page_error)?
+        .into_iter()
+        .map(|property| (into.database_id, property))
+        .collect();
+    relations::copy_links(tx, workspace_id, &properties, into.properties, pages, now)
+        .await
+        .map_err(page_error)?;
+    Ok(ids)
 }

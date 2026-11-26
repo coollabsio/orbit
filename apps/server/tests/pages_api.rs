@@ -2385,3 +2385,138 @@ async fn content_writes_drop_unsafe_link_and_file_urls() {
         updated["content"]
     );
 }
+
+/// A database of 450 rows is more than one copy batch (200): the duplicate copies the database
+/// page and its properties, and the `docs.copy_rows` job copies the rows. A stop after the first
+/// batch and a second run leave each row copied once, in order, with its value, its sub-page and
+/// a link to another row pointing at that row's copy.
+#[tokio::test]
+async fn duplicate_copies_a_large_database_in_batches_by_a_job() {
+    let fixture = crate::database_fixture::Fixture::new().await;
+    let pool = fixture.database.pool();
+    let db = fixture.create_database("Big").await;
+    let notes = fixture
+        .add_property(&db, json!({"name": "Notes", "type": "text"}))
+        .await;
+    fixture.seed_rows(&db, 450).await;
+    // Manual order is the reverse of the id order.
+    sqlx::query(
+        "UPDATE pages SET title = 'Row ' || CAST(position AS TEXT), position = 10000 - position \
+         WHERE parent_id = $1",
+    )
+    .bind(&db)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, \
+         updated_by, updated_at) SELECT id, $1, workspace_id, '\"Note ' || title || '\"', \
+         creator_id, updated_at FROM pages WHERE parent_id = $2",
+    )
+    .bind(id_of(&notes))
+    .bind(&db)
+    .execute(pool)
+    .await
+    .unwrap();
+    let row_id = |title: &'static str| {
+        let db = db.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT id FROM pages WHERE parent_id = $1 AND title = $2",
+            )
+            .bind(db)
+            .bind(title)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+        }
+    };
+    let first = row_id("Row 449").await;
+    let last = row_id("Row 0").await;
+    let link = |target: &str| {
+        json!([{"type": "paragraph", "content": [{"type": "link", "href": format!("/docs/{target}"),
+            "content": [{"type": "text", "text": "first", "styles": {}}]}]}])
+    };
+    fixture.set_content(&last, link(&first)).await;
+    fixture
+        .create_page(json!({"parent_id": row_id("Row 300").await, "title": "Sub"}))
+        .await;
+
+    let copy = fixture
+        .ok("POST", &format!("pages/{db}/duplicate"), Some(json!({})))
+        .await;
+    let copy_id = id_of(&copy).to_owned();
+    assert_eq!(copy["title"], "Big (copy)");
+    let rows_of = |parent: String| async move {
+        sqlx::query_scalar::<_, String>(
+            "SELECT title FROM pages WHERE parent_id = $1 AND deleted_at IS NULL ORDER BY position, id",
+        )
+        .bind(parent)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(rows_of(copy_id.clone()).await, Vec::<String>::new());
+    let payload: String = sqlx::query_scalar(
+        "SELECT payload_json FROM jobs WHERE kind = 'docs.copy_rows' AND state = 'queued'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    let payload: Value = serde_json::from_str(&payload).unwrap();
+    let pages = orbit_server::repositories::pages::PageRepository::new((*fixture.database).clone());
+
+    pages.run_copy_rows_batch(&payload).await.unwrap();
+    let expected: Vec<String> = (0..450).rev().map(|index| format!("Row {index}")).collect();
+    assert_eq!(rows_of(copy_id.clone()).await, expected[..200]);
+    pages.run_copy_rows_job(&payload).await.unwrap();
+    pages.run_copy_rows_job(&payload).await.unwrap();
+    assert_eq!(rows_of(copy_id.clone()).await, expected);
+    assert_eq!(rows_of(db.clone()).await, expected);
+
+    let copied_notes = fixture.database(&copy_id).await["properties"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|property| property["name"] == "Notes")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let values: Vec<String> = sqlx::query_scalar(
+        "SELECT value_json FROM page_property_values JOIN pages ON pages.id = page_property_values.page_id \
+         WHERE pages.parent_id = $1 AND page_property_values.property_id = $2 ORDER BY pages.position, pages.id",
+    )
+    .bind(&copy_id)
+    .bind(&copied_notes)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let expected_values: Vec<String> = expected
+        .iter()
+        .map(|title| format!("\"Note {title}\""))
+        .collect();
+    assert_eq!(values, expected_values);
+    let copy_row = |title: &'static str| {
+        let copy_id = copy_id.clone();
+        async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT id FROM pages WHERE parent_id = $1 AND title = $2",
+            )
+            .bind(copy_id)
+            .bind(title)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+        }
+    };
+    let copied_first = copy_row("Row 449").await;
+    let copied_last = copy_row("Row 0").await;
+    let original = fixture.page(&last).await["content"].to_string();
+    assert!(original.contains(&format!("/docs/{first}")), "{original}");
+    assert_eq!(
+        fixture.page(&copied_last).await["content"].to_string(),
+        original.replace(&first, &copied_first)
+    );
+    assert_eq!(rows_of(copy_row("Row 300").await).await, ["Sub"]);
+}
