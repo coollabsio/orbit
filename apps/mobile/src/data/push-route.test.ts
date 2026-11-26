@@ -61,4 +61,7 @@ test('maps drive files, folders and drives', () => {
   expect(pushRoute('/drive')).toBe('/drive')
   expect(pushRoute('/drive/file')).toBe('/drive')
   expect(pushRoute('/drive/folder')).toBe('/drive')
+  expect(pushRoute('/drive/..%2Fsettings')).toBe('/drive')
+  expect(pushRoute('/drive/file/..%2F..%2Fsettings')).toBe('/drive')
+  expect(pushRoute('/drive/folder/a%2Fb')).toBe('/drive')
 })

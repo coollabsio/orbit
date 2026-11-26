@@ -11,14 +11,24 @@ export default function FolderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { colors } = useTheme()
   const item = useItem(id)
-  if (item.isPending) return <LoadingView />
+  const header = (
+    <PaneHeader className="min-h-12 px-3">
+      <IconButton icon="back" label="Back" color={alpha(colors.mutedForeground, 0.7)} onPress={() => (router.canGoBack() ? router.back() : router.navigate('/drive'))} />
+    </PaneHeader>
+  )
+  if (item.isPending) {
+    return (
+      <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
+        {header}
+        <LoadingView />
+      </SafeAreaView>
+    )
+  }
   if (item.isError) {
     const gone = item.error instanceof ApiProblem && item.error.status === 404
     return (
       <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
-        <PaneHeader className="min-h-12 px-3">
-          <IconButton icon="back" label="Back" color={alpha(colors.mutedForeground, 0.7)} onPress={() => (router.canGoBack() ? router.back() : router.navigate('/drive'))} />
-        </PaneHeader>
+        {header}
         {gone ? <EmptyState icon="folder" title="Folder not found" description="It was deleted, or you cannot open it." /> : <ErrorView error={item.error} onRetry={() => void item.refetch()} />}
       </SafeAreaView>
     )

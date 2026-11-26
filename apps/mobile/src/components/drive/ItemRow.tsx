@@ -50,8 +50,11 @@ export function ItemRow({
       accessibilityRole="button"
       accessibilityLabel={`${item.kind === 'folder' ? 'Folder' : 'File'} ${item.name}`}
       accessibilityHint={ready && openable ? 'Opens it. Long press for more actions.' : undefined}
-      disabled={!ready || !openable}
-      onPress={() => onOpen(item)}
+      accessibilityState={{ disabled: !ready || !openable }}
+      // not `disabled`: that would also drop the long press, and a trashed or failed row has a menu
+      onPress={() => {
+        if (ready && openable) onOpen(item)
+      }}
       onLongPress={() => onMenu(item)}
       className="min-h-[52px] flex-row items-center gap-3 pl-4 pr-2 active:bg-accent"
     >

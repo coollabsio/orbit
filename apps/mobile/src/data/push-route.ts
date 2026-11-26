@@ -6,6 +6,9 @@
 import { mailRoute } from './mail'
 import { pullRoute } from './pull-route'
 
+/** A Drive id in a path: nothing that could climb out of `/drive` (`..`, `/`). */
+const DRIVE_ID = /^[\w-]+$/
+
 /** The `/profile/*` pages the app has, under Settings. */
 const ACCOUNT_PAGES = new Set(['notifications', 'security', 'sessions', 'appearance', 'agentic'])
 
@@ -49,8 +52,8 @@ export function pushRoute(url: string): string | null {
     case 'drive':
       if (!first) return '/drive'
       // `/drive/file` and `/drive/folder` without an id are not a drive id
-      if (first === 'file' || first === 'folder') return second ? `/drive/${first}/${second}` : '/drive'
-      return `/drive/${first}`
+      if (first === 'file' || first === 'folder') return second && DRIVE_ID.test(second) ? `/drive/${first}/${second}` : '/drive'
+      return DRIVE_ID.test(first) ? `/drive/${first}` : '/drive'
     case 'mail':
       return mailRoute(parts.slice(1))
     case 'activity':

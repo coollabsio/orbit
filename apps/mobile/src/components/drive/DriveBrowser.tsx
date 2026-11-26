@@ -125,7 +125,7 @@ export function DriveBrowser({
     return named ? (named.kind === 'personal' ? 'My Drive' : (named.name ?? 'Shared drive')) : 'Drive'
   }
   const driveTitle = nameOf(driveId)
-  const heading = title ?? (folder ? (folderId ? (open.data?.item.name ?? 'Folder') : driveTitle) : trashSource ? `Trash · ${driveTitle}` : kind === 'folder' ? 'Drive' : LIST_TITLES[kind])
+  const heading = title ?? (folder ? (folderId ? (open.data?.item.name ?? 'Folder') : driveTitle) : trashSource ? `Trash · ${driveTitle}` : LIST_TITLES[source.kind as ListKind])
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
 
   const fail = (what: string) => (error: unknown) => showError(what, error)

@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 
 import { DriveBrowser } from '../../../../components/drive/DriveBrowser'
@@ -36,6 +36,7 @@ function SearchScreen({ initial }: { initial: string }) {
   // the query settles a moment after the last key, like the web's search
   const [q, setQ] = useState(initial.trim())
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
   const change = (text: string) => {
     setTyped(text)
     clearTimeout(timer.current)

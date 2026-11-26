@@ -42,14 +42,16 @@ export function OrbitProvider({ children, noWorkspace }: { children: ReactNode; 
     void loadWorkspaceId().then(setChosen, () => setChosen(null))
   }, [])
 
+  const workspaceId = list.data?.find((item) => item.id === chosen && !item.deleted_at)?.id ?? list.data?.find((item) => !item.deleted_at)?.id
+  // an upload belongs to the workspace it started in: any change of workspace stops them
+  useEffect(() => () => cancelAllUploads(), [workspaceId])
+
   const live = useMemo(() => list.data?.filter((workspace) => !workspace.deleted_at), [list.data])
   const workspace = live?.find((item) => item.id === chosen) ?? live?.[0]
   // one value until the session or the workspace changes: a new object would render every `useOrbit()` again
   const value = useMemo(() => {
     if (!live || !workspace) return null
     const selectWorkspace = (id: string) => {
-      // an upload belongs to the workspace it started in
-      if (id !== workspace.id) cancelAllUploads()
       setChosen(id)
       void saveWorkspaceId(id)
     }
