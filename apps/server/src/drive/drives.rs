@@ -725,13 +725,16 @@ async fn drive_row(
     row.as_ref().map(drive_from_row).transpose()
 }
 
+/// The live personal drive of a user. A person who is added to the workspace again gets the old drive back when
+/// nobody deleted it as an orphan; after an admin deleted it, the next request creates a fresh, empty one.
 async fn personal_row(
     conn: &mut AnyConnection,
     workspace_id: Id,
     user_id: Id,
 ) -> Result<Option<DriveRecord>, DriveError> {
     let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT {DRIVE_COLUMNS} FROM drives WHERE workspace_id = $1 AND kind = 'personal' AND owner_user_id = $2"
+        "SELECT {DRIVE_COLUMNS} FROM drives WHERE workspace_id = $1 AND kind = 'personal' AND owner_user_id = $2 \
+         AND deleted_at IS NULL"
     )))
     .bind(workspace_id.to_string())
     .bind(user_id.to_string())

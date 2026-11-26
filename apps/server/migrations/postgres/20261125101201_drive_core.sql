@@ -16,8 +16,10 @@ CREATE TABLE drives (
     CHECK ((kind = 'personal') = (owner_user_id IS NOT NULL)),
     CHECK (project_id IS NULL OR kind = 'shared')
 );
--- One personal drive for each member of a workspace.
-CREATE UNIQUE INDEX drives_personal_owner ON drives (workspace_id, owner_user_id) WHERE kind = 'personal';
+-- One live personal drive for each member of a workspace. A deleted orphan drive (kept until its purge) frees the
+-- slot, so a user who is added again gets a fresh My Drive.
+CREATE UNIQUE INDEX drives_personal_owner ON drives (workspace_id, owner_user_id)
+    WHERE kind = 'personal' AND deleted_at IS NULL;
 -- A project links to at most one drive.
 CREATE UNIQUE INDEX drives_project ON drives (project_id) WHERE project_id IS NOT NULL;
 CREATE INDEX drives_workspace ON drives (workspace_id);

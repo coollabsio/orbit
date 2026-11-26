@@ -261,6 +261,28 @@ async fn member_cannot_use_admin_routes_403() {
         assert_eq!(status, StatusCode::FORBIDDEN);
         let (status, _) = fixture
             .request(
+                "PATCH",
+                &format!("{}/admin/drives/{shared}", base(&fixture)),
+                user,
+                Some(json!({ "expected_version": 0, "name": "x" })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = fixture
+            .request(
+                "DELETE",
+                &format!(
+                    "{}/admin/drives/{shared}/members/{}",
+                    base(&fixture),
+                    ann.id
+                ),
+                user,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = fixture
+            .request(
                 "PUT",
                 &format!(
                     "{}/admin/drives/{shared}/members/{}",
@@ -360,7 +382,7 @@ async fn transfer_moves_items_and_keeps_shares() {
     let ann_drive = fixture.personal_drive(&ann).await;
     let folder = fixture.item(ann_drive, None, "Plans", true).await;
     let file = fixture.item(ann_drive, Some(folder), "q1.txt", false).await;
-    let loose = fixture.item(ann_drive, None, "loose.txt", false).await;
+    fixture.item(ann_drive, None, "loose.txt", false).await;
     fixture.share(folder, &bob, "viewer").await;
     remove(&fixture, &ann).await;
 
@@ -424,7 +446,6 @@ async fn transfer_moves_items_and_keeps_shares() {
         .await,
         0
     );
-    let _ = loose;
     let (_, body) = admin_get(&fixture, &admin, "orphans").await;
     assert_eq!(body["items"].as_array().unwrap().len(), 0);
     let (status, _) = fixture
@@ -582,6 +603,7 @@ async fn orphans_list_and_delete_purges_later() {
         .purge_retention(TimestampMillis::now())
         .await
         .unwrap();
+    // The pending upload still needs its staging aborted: the items (its parent cascades) and the drive wait.
     assert_eq!(
         count(
             &fixture,
@@ -589,18 +611,18 @@ async fn orphans_list_and_delete_purges_later() {
             &[&ann_drive.to_string()]
         )
         .await,
-        0
+        2
     );
-    // The upload row still refers to the drive: the drive row stays until the expiry job removed the upload.
     assert_eq!(
         count(
             &fixture,
-            "SELECT COUNT(*) FROM drives WHERE id = $1",
-            &[&ann_drive.to_string()]
+            "SELECT COUNT(*) FROM drive_uploads WHERE id = $1",
+            &[&upload]
         )
         .await,
         1
     );
+    // The expiry job aborted the staging and removed the row.
     sqlx::query("DELETE FROM drive_uploads WHERE id = $1")
         .bind(&upload)
         .execute(fixture.db().pool())
@@ -610,6 +632,15 @@ async fn orphans_list_and_delete_purges_later() {
         .purge_retention(TimestampMillis::now())
         .await
         .unwrap();
+    assert_eq!(
+        count(
+            &fixture,
+            "SELECT COUNT(*) FROM drive_items WHERE drive_id = $1",
+            &[&ann_drive.to_string()]
+        )
+        .await,
+        0
+    );
     assert_eq!(
         count(
             &fixture,
@@ -627,4 +658,201 @@ async fn admin_drive(fixture: &Fixture, user: &TestUser) -> String {
         .fetch_one(fixture.db().pool())
         .await
         .unwrap()
+}
+
+/// Adds `user` back to the workspace, as an invitation does.
+async fn rejoin(fixture: &Fixture, user: &TestUser) {
+    let now = TimestampMillis::now().as_millis();
+    sqlx::query(
+        "INSERT INTO memberships (id, workspace_id, user_id, role, version, created_at, updated_at) \
+         VALUES ($1, $2, $3, 'member', 0, $4, $4)",
+    )
+    .bind(Id::new_v7().to_string())
+    .bind(&fixture.workspace_id)
+    .bind(&user.id)
+    .bind(now)
+    .execute(fixture.db().pool())
+    .await
+    .unwrap();
+}
+
+async fn my_drive(fixture: &Fixture, user: &TestUser) -> Value {
+    let (status, body) = fixture
+        .request(
+            "GET",
+            &format!("{}/drives/personal", base(fixture)),
+            user,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body
+}
+
+#[tokio::test]
+async fn rejoining_user_gets_an_untouched_orphan_drive_back() {
+    let fixture = Fixture::new().await;
+    let ann = fixture.member("Ann", WorkspaceRole::Member).await;
+    let drive = fixture.personal_drive(&ann).await;
+    let file = fixture.item(drive, None, "keep.txt", false).await;
+    remove(&fixture, &ann).await;
+    rejoin(&fixture, &ann).await;
+
+    let mine = my_drive(&fixture, &ann).await;
+
+    assert_eq!(mine["id"], drive.to_string());
+    let (status, _) = fixture
+        .request(
+            "GET",
+            &format!("{}/items/{file}", base(&fixture)),
+            &ann,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn rejoining_user_gets_a_fresh_drive_after_an_admin_delete() {
+    let fixture = Fixture::new().await;
+    let ann = fixture.member("Ann", WorkspaceRole::Member).await;
+    let drive = fixture.personal_drive(&ann).await;
+    fixture.item(drive, None, "gone.txt", false).await;
+    remove(&fixture, &ann).await;
+    let (status, _) = fixture
+        .request(
+            "DELETE",
+            &format!("{}/admin/orphans/{drive}", base(&fixture)),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    rejoin(&fixture, &ann).await;
+
+    let mine = my_drive(&fixture, &ann).await;
+
+    assert_ne!(mine["id"], drive.to_string());
+    let fresh = mine["id"].as_str().unwrap();
+    let (status, body) = fixture
+        .request(
+            "GET",
+            &format!("{}/drives/{fresh}/items", base(&fixture)),
+            &ann,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["items"].as_array().unwrap().len(), 0);
+    let (status, body) = fixture
+        .request(
+            "POST",
+            &format!("{}/folders", base(&fixture)),
+            &ann,
+            Some(json!({ "drive_id": fresh, "parent_id": null, "name": "New" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+}
+
+#[tokio::test]
+async fn transfer_with_a_pending_upload_marks_the_drive_and_expires_the_upload() {
+    let fixture = Fixture::new().await;
+    let ann = fixture.member("Ann", WorkspaceRole::Member).await;
+    let bob = fixture.member("Bob", WorkspaceRole::Member).await;
+    let drive = fixture.personal_drive(&ann).await;
+    fixture.item(drive, None, "a.txt", false).await;
+    let upload = pending_upload(&fixture, &ann, drive).await;
+    remove(&fixture, &ann).await;
+
+    let (status, body) = transfer(
+        &fixture,
+        &fixture.owner,
+        drive,
+        json!({ "user_id": bob.id }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    let (deleted_at,): (Option<i64>,) =
+        sqlx::query_as("SELECT deleted_at FROM drives WHERE id = $1")
+            .bind(drive.to_string())
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+    assert!(deleted_at.is_some());
+    let (expires,): (i64,) = sqlx::query_as("SELECT expires_at FROM drive_uploads WHERE id = $1")
+        .bind(&upload)
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert!(expires <= TimestampMillis::now().as_millis());
+    let (_, body) = admin_get(&fixture, &fixture.owner, "orphans").await;
+    assert_eq!(body["items"].as_array().unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn orphans_of_another_workspace_stay_hidden() {
+    let fixture = Fixture::new().await;
+    let ann = fixture.member("Ann", WorkspaceRole::Member).await;
+    let bob = fixture.member("Bob", WorkspaceRole::Member).await;
+    let (workspace, membership, drive) = (Id::new_v7(), Id::new_v7(), Id::new_v7());
+    let mut tx = fixture.db().pool().begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO workspaces (id, name, created_at, updated_at, owner_membership_id) VALUES ($1, 'Other', 1, 1, $2)",
+    )
+    .bind(workspace.to_string())
+    .bind(membership.to_string())
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO memberships (id, workspace_id, user_id, role, created_at, updated_at) VALUES ($1, $2, $3, 'owner', 1, 1)",
+    )
+    .bind(membership.to_string())
+    .bind(workspace.to_string())
+    .bind(&bob.id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO drives (id, workspace_id, kind, owner_user_id, created_by, created_at, updated_at) \
+         VALUES ($1, $2, 'personal', $3, $3, 1, 1)",
+    )
+    .bind(drive.to_string())
+    .bind(workspace.to_string())
+    .bind(&ann.id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    let (_, body) = admin_get(&fixture, &fixture.owner, "orphans").await;
+    assert_eq!(body["items"].as_array().unwrap().len(), 0);
+    let (status, _) = transfer(
+        &fixture,
+        &fixture.owner,
+        drive,
+        json!({ "user_id": bob.id }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = fixture
+        .request(
+            "DELETE",
+            &format!("{}/admin/orphans/{drive}", base(&fixture)),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        count(
+            &fixture,
+            "SELECT COUNT(*) FROM drives WHERE id = $1 AND deleted_at IS NULL",
+            &[&drive.to_string()]
+        )
+        .await,
+        1
+    );
 }

@@ -154,6 +154,8 @@ impl AdminRepository {
         let now = TimestampMillis::now();
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
         let owner = orphan_owner(&mut tx, workspace_id, orphan_id).await?;
+        // Read before the items move.
+        let holders = share_holders(&mut tx, orphan_id).await?;
         // The deepest item of the orphan drive; its subtree gets a new parent at depth 0 (a shared drive) or
         // 1 (the folder of the leaver).
         let height: i64 = sqlx::query_scalar(
@@ -192,18 +194,14 @@ impl AdminRepository {
                 .bind(now.as_millis())
                 .execute(&mut *tx)
                 .await?;
-                let (drive, deleted_at): (String, Option<i64>) = sqlx::query_as(
-                    "SELECT id, deleted_at FROM drives WHERE workspace_id = $1 AND kind = 'personal' \
-                     AND owner_user_id = $2",
+                let drive: String = sqlx::query_scalar(
+                    "SELECT id FROM drives WHERE workspace_id = $1 AND kind = 'personal' \
+                     AND owner_user_id = $2 AND deleted_at IS NULL",
                 )
                 .bind(workspace_id.to_string())
                 .bind(user_id.to_string())
                 .fetch_one(&mut *tx)
                 .await?;
-                if deleted_at.is_some() {
-                    // A My Drive that an earlier orphan delete left until its purge.
-                    return Err(DriveError::Unprocessable("target_drive_unavailable"));
-                }
                 let target_drive: Id = id(drive)?;
                 let wanted = leaver_folder_name(&owner.display_name, &owner.email)?;
                 let name = unique_name_with(&mut tx, target_drive, None, &wanted, false).await?;
@@ -260,7 +258,22 @@ impl AdminRepository {
                 .await?;
             }
             None => {
-                // The root of a shared drive holds names of its own: each live root item gets a free one.
+                // The root of a shared drive holds names of its own. One statement moves every live root whose
+                // name is free there; the few that collide get a free name one by one.
+                sqlx::query(
+                    "UPDATE drive_items SET drive_id = $1, updated_by = $2, updated_at = $3, \
+                     version = version + 1 WHERE drive_id = $4 AND parent_id IS NULL AND trashed_at IS NULL \
+                     AND workspace_id = $5 AND NOT EXISTS (SELECT 1 FROM drive_items AS taken \
+                     WHERE taken.drive_id = $1 AND taken.parent_id IS NULL AND taken.trashed_at IS NULL \
+                     AND taken.name_key = drive_items.name_key)",
+                )
+                .bind(target_drive.to_string())
+                .bind(actor.user_id.to_string())
+                .bind(now.as_millis())
+                .bind(orphan_id.to_string())
+                .bind(workspace_id.to_string())
+                .execute(&mut *tx)
+                .await?;
                 let roots: Vec<(String, String, String)> = sqlx::query_as(
                     "SELECT id, name, kind FROM drive_items WHERE drive_id = $1 AND parent_id IS NULL \
                      AND trashed_at IS NULL AND workspace_id = $2 ORDER BY id",
@@ -309,6 +322,10 @@ impl AdminRepository {
         .bind(workspace_id.to_string())
         .execute(&mut *tx)
         .await?;
+        let mut notified = notified;
+        notified.extend(holders);
+        notified.sort();
+        notified.dedup();
         retire_orphan(&mut tx, workspace_id, orphan_id, now, false).await?;
         audit::record(
             &mut tx,
@@ -352,6 +369,7 @@ impl AdminRepository {
         let now = TimestampMillis::now();
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
         let owner = orphan_owner(&mut tx, workspace_id, orphan_id).await?;
+        let holders = share_holders(&mut tx, orphan_id).await?;
         retire_orphan(&mut tx, workspace_id, orphan_id, now, true).await?;
         audit::record(
             &mut tx,
@@ -367,8 +385,28 @@ impl AdminRepository {
         )
         .await?;
         tx.commit().await?;
+        // Share holders lose the shared items.
+        events::publish(
+            &self.database,
+            workspace_id,
+            holders,
+            DriveChange::DriveRemoved(orphan_id),
+        )
+        .await;
         Ok(())
     }
+}
+
+/// The users who hold a share on an item that is in `drive_id` (read before the items move).
+async fn share_holders(tx: &mut Transaction<'_, Any>, drive_id: Id) -> Result<Vec<Id>, DriveError> {
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT user_id FROM drive_shares WHERE item_id IN \
+         (SELECT id FROM drive_items WHERE drive_id = $1)",
+    )
+    .bind(drive_id.to_string())
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows.iter().filter_map(|id| id.parse().ok()).collect())
 }
 
 struct Owner {

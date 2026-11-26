@@ -2405,6 +2405,8 @@ impl WorkspaceRepository {
                 break;
             }
         }
+        // A drive with a pending upload waits: deleting its items would cascade the upload row away before the
+        // hourly job aborted the staged bytes.
         // Orphan drives that an admin deleted (a personal drive is only deleted that way): the same chunks, the
         // items first and the deepest first, then the drive row once no upload row refers to it (the hourly job
         // removes those after it aborted their staging).
@@ -2414,6 +2416,8 @@ impl WorkspaceRepository {
                 "DELETE FROM drive_items WHERE id IN (SELECT item.id FROM drive_items AS item \
                  WHERE item.drive_id IN (SELECT id FROM drives WHERE kind = 'personal' \
                  AND deleted_at IS NOT NULL AND workspace_id IN ({LIVE_WORKSPACES})) \
+                 AND NOT EXISTS (SELECT 1 FROM drive_uploads WHERE drive_uploads.drive_id = item.drive_id \
+                 AND drive_uploads.item_id IS NULL) \
                  AND NOT EXISTS (SELECT 1 FROM drive_items AS child \
                  WHERE child.drive_id = item.drive_id AND child.parent_id = item.id) LIMIT $1)"
             )))
