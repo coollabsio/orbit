@@ -57,6 +57,7 @@ const ALLOWED_WRITES: &[(Method, &str)] = &[
     (Method::POST, "chat/messages/*/unread"),
     (Method::POST, "chat/threads/*/read"),
     (Method::POST, "pages/*/visit"),
+    (Method::POST, "drive/items/*/view"),
     (Method::PUT, "view-preferences/*"),
 ];
 
@@ -396,6 +397,7 @@ mod tests {
             (Method::POST, "/notifications/n1/read"),
             (Method::POST, "/chat/conversations/c1/read"),
             (Method::PUT, "/view-preferences/tasks"),
+            (Method::POST, "/drive/items/i1/view"),
             (Method::DELETE, "/api-tokens/t1"),
         ] {
             assert_eq!(check(method.clone(), rest), Check::Pass, "{method} {rest}");

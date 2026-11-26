@@ -438,7 +438,7 @@ async fn zip_entries(
     workspace_id: Id,
     actor: &Actor,
     folder_id: Id,
-) -> Result<(Vec<Entry>, i64), sqlx::Error> {
+) -> Result<(Vec<Entry>, i64, bool), sqlx::Error> {
     let sql = format!(
         "{} , tree(id, depth) AS ( \
          SELECT id, CAST(1 AS BIGINT) FROM drive_items \
@@ -525,7 +525,9 @@ async fn zip_entries(
             deflate: deflates(&normalize_media_type(&media_type)),
         });
     }
-    Ok((entries, total))
+    // More rows than the cap: the query stopped, so the ZIP would miss files.
+    let over = rows.len() > MAX_ZIP_ENTRIES;
+    Ok((entries, total, over))
 }
 
 enum Message {
@@ -724,11 +726,11 @@ async fn zip_folder(
     if folder.kind != "folder" {
         return Err(problem(DriveError::Unprocessable("item_not_folder")));
     }
-    let (entries, total) = zip_entries(&state, workspace_id, &actor, folder_id)
+    let (entries, total, over) = zip_entries(&state, workspace_id, &actor, folder_id)
         .await
         .map_err(|error| problem(error.into()))?;
     let limit = uploads.max_file_bytes().await.map_err(&problem)?;
-    if entries.len() > MAX_ZIP_ENTRIES || u64::try_from(total).unwrap_or(0) > limit {
+    if over || u64::try_from(total).unwrap_or(0) > limit {
         return Err(too_large(instance, request_id));
     }
 

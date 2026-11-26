@@ -129,18 +129,15 @@ async fn drive_role(
             (drive.owner_user_id.as_deref() == Some(user_id.as_str())).then_some(DriveRole::Owner)
         );
     }
-    let mut role: Option<DriveRole> = None;
     let member: Option<String> =
         sqlx::query_scalar("SELECT role FROM drive_members WHERE drive_id = $1 AND user_id = $2")
             .bind(drive_id.to_string())
             .bind(&user_id)
             .fetch_optional(&mut *conn)
             .await?;
-    if let Some(member) = member.as_deref().and_then(DriveRole::parse) {
-        role = Some(member);
-    }
+    let mut sees = false;
     if let Some(project_id) = &drive.project_id {
-        let Flag(sees) = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        let Flag(seen) = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT EXISTS (SELECT 1 FROM users WHERE users.id = $1 AND {})",
             user_sees_project_sql("$2", "users.id")
         )))
@@ -148,16 +145,49 @@ async fn drive_role(
         .bind(project_id)
         .fetch_one(&mut *conn)
         .await?;
-        if sees {
-            let linked = if matches!(actor.role, WorkspaceRole::Owner | WorkspaceRole::Admin) {
-                DriveRole::Manager
-            } else {
-                DriveRole::Editor
-            };
-            role = role.max(Some(linked));
-        }
+        sees = seen;
     }
-    Ok(role)
+    Ok(shared_drive_role(actor, member.as_deref(), sees))
+}
+
+/// The actor's role on a live shared drive from its `drive_members` role and whether they see the drive's linked
+/// project (see the module comment).
+fn shared_drive_role(actor: &Actor, member: Option<&str>, sees_project: bool) -> Option<DriveRole> {
+    if actor.is_guest() {
+        return None;
+    }
+    let role = member.and_then(DriveRole::parse);
+    if !sees_project {
+        return role;
+    }
+    let linked = if matches!(actor.role, WorkspaceRole::Owner | WorkspaceRole::Admin) {
+        DriveRole::Manager
+    } else {
+        DriveRole::Editor
+    };
+    role.max(Some(linked))
+}
+
+/// Columns that give, for each row of `drives` in a query, what [`shared_drive_role_of`] needs: the user's
+/// `drive_members` role (`member_role`) and whether they see the linked project (`sees_project`). `user_bind` is
+/// the placeholder of the user id. One query for a list of drives, instead of one [`role_on_drive`] each.
+pub(crate) fn shared_drive_role_columns(user_bind: &str) -> String {
+    format!(
+        "(SELECT drive_members.role FROM drive_members WHERE drive_members.drive_id = drives.id \
+         AND drive_members.user_id = {user_bind}) AS member_role, \
+         CAST(CASE WHEN drives.project_id IS NOT NULL AND {} THEN 1 ELSE 0 END AS BIGINT) AS sees_project",
+        user_sees_project_sql("drives.project_id", user_bind)
+    )
+}
+
+/// The actor's role on a live shared drive row read with [`shared_drive_role_columns`].
+pub(crate) fn shared_drive_role_of(
+    actor: &Actor,
+    row: &sqlx::any::AnyRow,
+) -> Result<Option<DriveRole>, sqlx::Error> {
+    let member: Option<String> = row.try_get("member_role")?;
+    let sees: i64 = row.try_get("sees_project")?;
+    Ok(shared_drive_role(actor, member.as_deref(), sees != 0))
 }
 
 /// The item and its ancestors, from the item (depth 0) up to the drive root. The depth cap is defence in

@@ -96,7 +96,7 @@ impl HttpLimits {
             || is_raw_upload(self, request)
             || path.starts_with("/api/v1/admin/")
             || path.ends_with("/download")
-            || path.ends_with("/zip")
+            || is_drive_zip(request)
             || path.ends_with("/export");
         self.request_timeout.filter(|_| !long)
     }
@@ -128,6 +128,19 @@ impl HttpLimits {
 }
 
 /// A tus chunk: the configured path and the raw offset content type.
+/// `GET /api/v1/workspaces/{workspace}/drive/items/{item}/zip`: a folder ZIP streams for as long as it takes.
+fn is_drive_zip<B>(request: &Request<B>) -> bool {
+    if request.method() != Method::GET {
+        return false;
+    }
+    let segments: Vec<&str> = request.uri().path().split('/').collect();
+    matches!(
+        segments.as_slice(),
+        ["", "api", "v1", "workspaces", workspace, "drive", "items", item, "zip"]
+            if !workspace.is_empty() && !item.is_empty()
+    )
+}
+
 fn is_raw_upload<B>(limits: &HttpLimits, request: &Request<B>) -> bool {
     limits.raw_upload.is_some_and(|raw| {
         request.uri().path().contains(raw.path_marker)
@@ -179,6 +192,10 @@ mod tests {
                 "/api/v1/workspaces/w/tasks",
                 Some(("content-type", "application/json")),
             ),
+            // Only the Drive folder ZIP route streams without a timeout.
+            request("POST", "/api/v1/workspaces/w/drive/items/i/zip", None),
+            request("GET", "/api/v1/workspaces/w/anything/zip", None),
+            request("GET", "/api/v1/workspaces/w/drive/items/i/x/zip", None),
         ] {
             assert!(limits.request_timeout(&timed).is_some(), "{}", timed.uri());
         }

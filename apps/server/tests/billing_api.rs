@@ -677,6 +677,18 @@ async fn a_workspace_without_a_subscription_is_read_only_after_its_trial_until_i
         .call("POST", &server.workspace("/tasks/query"), Some(json!({})))
         .await;
     assert_ne!(status, 402);
+    // Recording that a Drive file was viewed is a read marker, not a content write.
+    let (status, problem) = server
+        .call(
+            "POST",
+            &server.workspace(&format!(
+                "/drive/items/{}/view",
+                orbit_platform::Id::new_v7()
+            )),
+            None,
+        )
+        .await;
+    assert_ne!(status, 402, "{problem}");
 
     // A percent-encoded workspace id reaches the same handler, so the guard must decode it too.
     let encoded: String = server

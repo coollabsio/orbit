@@ -142,19 +142,19 @@ impl DriveRepository {
         actor: &Actor,
     ) -> Result<Vec<DriveRecord>, DriveError> {
         let mut drives = vec![self.personal(workspace_id, actor).await?];
-        let mut connection = self.database.pool().acquire().await?;
+        // The roles come with the rows: one query, however many shared drives the workspace has.
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT {DRIVE_COLUMNS} FROM drives WHERE workspace_id = $1 AND kind = 'shared' \
-             AND deleted_at IS NULL ORDER BY lower(name), id"
+            "SELECT {DRIVE_COLUMNS}, {} FROM drives WHERE workspace_id = $1 AND kind = 'shared' \
+             AND deleted_at IS NULL ORDER BY lower(name), id",
+            access::shared_drive_role_columns("$2")
         )))
         .bind(workspace_id.to_string())
-        .fetch_all(&mut *connection)
+        .bind(actor.user_id.to_string())
+        .fetch_all(self.database.pool())
         .await?;
         for row in rows {
-            let mut drive = drive_from_row(&row)?;
-            if let Some(role) =
-                access::role_on_drive(&mut connection, workspace_id, actor, drive.id).await?
-            {
+            if let Some(role) = access::shared_drive_role_of(actor, &row)? {
+                let mut drive = drive_from_row(&row)?;
                 drive.role = Some(role);
                 drives.push(drive);
             }
