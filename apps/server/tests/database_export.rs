@@ -350,3 +350,65 @@ async fn databases_export_as_markdown_tables_csv_and_row_property_lists() {
         &normalize(file(&files, "Weekly notes.md"), &replacements),
     );
 }
+
+/// 2,050 rows cross the export's read batch of 2,000: every row comes once, in manual order,
+/// with its value.
+#[tokio::test]
+async fn a_database_larger_than_a_read_batch_exports_every_row_in_order() {
+    let fixture = Fixture::new().await;
+    let page = fixture
+        .ok(
+            "POST",
+            "pages",
+            Some(json!({"kind": "database", "title": "Big"})),
+        )
+        .await;
+    let id = page["id"].as_str().unwrap().to_owned();
+    let notes = fixture
+        .ok(
+            "POST",
+            &format!("databases/{id}/properties"),
+            Some(json!({"name": "Notes", "type": "text"})),
+        )
+        .await;
+    let database = &*fixture._database;
+    let owner: String = database
+        .scalar("SELECT id FROM users WHERE email = 'owner@example.com'")
+        .await
+        .unwrap();
+    crate::database_fixture::seed_rows(
+        database,
+        &fixture.workspace_id,
+        owner.parse().unwrap(),
+        &id,
+        2_050,
+    )
+    .await;
+    // Manual order is the reverse of the insert (and id) order.
+    sqlx::query(
+        "UPDATE pages SET title = 'Row ' || CAST(position AS TEXT), position = 10000 - position \
+         WHERE parent_id = $1",
+    )
+    .bind(&id)
+    .execute(database.pool())
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, \
+         updated_by, updated_at) SELECT id, $1, workspace_id, '\"Note ' || title || '\"', \
+         creator_id, updated_at FROM pages WHERE parent_id = $2",
+    )
+    .bind(notes["id"].as_str().unwrap())
+    .bind(&id)
+    .execute(database.pool())
+    .await
+    .unwrap();
+
+    let files = fixture.export(&id, false).await;
+    let csv = file(&files, "Big.csv");
+    let mut expected = String::from("\u{feff}Name,Tags,Notes\r\n");
+    for index in (0..2_050).rev() {
+        expected.push_str(&format!("Row {index},,Note Row {index}\r\n"));
+    }
+    assert_eq!(csv, expected);
+}

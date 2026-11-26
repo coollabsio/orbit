@@ -3,16 +3,21 @@
 
 use std::collections::{HashMap, HashSet};
 
-use orbit_platform::{Id, TimestampMillis};
+use orbit_platform::{Backend, Id, TimestampMillis};
 use serde_json::Value;
 
 use super::computed::{self, ComputeScope, Computed};
+use super::rows::{RowKey, rows_after};
 use super::{
     CellValue, DatabaseError, DatabaseRepository, DatabaseView, Property, PropertyKind,
-    StatusGroup, ViewType, Views, display_text, parse_value, properties_in_tx, rows_in_tx,
+    StatusGroup, ViewType, Views, display_text, parse_id, parse_value, properties_in_tx,
     views_in_tx,
 };
 use super::{relations, rollups};
+
+/// Rows read and computed at a time: the export holds the stored rows and computed values of
+/// one batch, and only the export text of the others.
+const EXPORT_BATCH: usize = 2_000;
 
 /// A database to export.
 #[derive(Clone, Debug)]
@@ -147,17 +152,24 @@ impl DatabaseRepository {
         scope: &ComputeScope,
     ) -> Result<HashMap<Id, ExportDatabase>, DatabaseError> {
         let mut tx = self.database.transaction().await?;
+        // The batches below read one snapshot (SQLite's read transaction already does).
+        if self.database.backend() == Backend::Postgres {
+            sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                .execute(&mut *tx)
+                .await?;
+        }
         let mut databases = HashMap::with_capacity(wanted.len());
         for (database_id, links) in wanted {
-            let live: Option<i64> = sqlx::query_scalar(
-                "SELECT 1 FROM pages WHERE id = $1 AND kind = 'database' AND deleted_at IS NULL",
+            let workspace_id: Option<String> = sqlx::query_scalar(
+                "SELECT workspace_id FROM pages WHERE id = $1 AND kind = 'database' AND deleted_at IS NULL",
             )
             .bind(database_id.to_string())
             .fetch_optional(&mut *tx)
             .await?;
-            if live.is_none() {
+            let Some(workspace_id) = workspace_id else {
                 continue;
-            }
+            };
+            let workspace_id = parse_id(&workspace_id)?;
             let properties = properties_in_tx(&mut tx, *database_id).await?;
             let first =
                 |views: Vec<DatabaseView>| views.into_iter().min_by_key(|view| view.position);
@@ -170,12 +182,28 @@ impl DatabaseRepository {
                     link_views.insert(*link, view);
                 }
             }
-            let mut rows = rows_in_tx(&mut tx, *database_id, None).await?;
-            let computed =
-                computed::fill(&mut tx, scope, *database_id, &properties, &mut rows).await?;
-            let rows = rows
-                .into_iter()
-                .map(|row| ExportRow {
+            let mut rows = Vec::new();
+            let mut after = None;
+            loop {
+                let mut batch = rows_after(
+                    &mut tx,
+                    workspace_id,
+                    *database_id,
+                    after.as_ref(),
+                    EXPORT_BATCH,
+                )
+                .await?;
+                let Some(last) = batch.last() else {
+                    break;
+                };
+                after = Some(RowKey {
+                    position: last.position,
+                    id: last.id.to_string(),
+                });
+                let full = batch.len() == EXPORT_BATCH;
+                let computed =
+                    computed::fill(&mut tx, scope, *database_id, &properties, &mut batch).await?;
+                rows.extend(batch.into_iter().map(|row| ExportRow {
                     values: stored(&properties, &row.values),
                     computed: computed_text(&properties, &row.values, &computed),
                     id: row.id,
@@ -184,8 +212,11 @@ impl DatabaseRepository {
                     created_by: row.created_by,
                     updated_at: row.updated_at,
                     updated_by: row.updated_by,
-                })
-                .collect();
+                }));
+                if !full {
+                    break;
+                }
+            }
             databases.insert(
                 *database_id,
                 ExportDatabase {

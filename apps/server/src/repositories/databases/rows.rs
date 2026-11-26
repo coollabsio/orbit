@@ -754,6 +754,68 @@ pub(super) async fn rows_among(
     Ok(rows)
 }
 
+/// Where a walk over a database's rows in manual order stands: the last row it read.
+#[derive(Clone, Debug)]
+pub(in crate::repositories) struct RowKey {
+    pub position: i64,
+    pub id: String,
+}
+
+/// The next `limit` live rows of `database_id` (of `workspace_id`) after `after`, in manual
+/// order. One read of the `pages_workspace_parent_position` index.
+pub(in crate::repositories) async fn row_keys_after(
+    tx: &mut Transaction<'_, Any>,
+    workspace_id: Id,
+    database_id: Id,
+    after: Option<&RowKey>,
+    limit: usize,
+) -> Result<Vec<RowKey>, sqlx::Error> {
+    let mut query = SqlBuilder::new("SELECT position, id FROM pages WHERE workspace_id = ");
+    query
+        .push_bind(workspace_id.to_string())
+        .push(" AND parent_id = ")
+        .push_bind(database_id.to_string())
+        .push(format_args!(" AND deleted_at IS NULL AND {NOT_TEMPLATE}"));
+    if let Some(after) = after {
+        query
+            .push(" AND (position, id) > (")
+            .push_bind(after.position)
+            .push(", ")
+            .push_bind(after.id.clone())
+            .push(")");
+    }
+    query
+        .push(" ORDER BY position, id LIMIT ")
+        .push_bind(i64::try_from(limit).unwrap_or(i64::MAX));
+    let rows = query.build().fetch_all(&mut **tx).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| RowKey {
+            position: row.get("position"),
+            id: row.get("id"),
+        })
+        .collect())
+}
+
+/// The next `limit` live rows of `database_id` after `after` in manual order, with their stored
+/// values.
+pub(super) async fn rows_after(
+    tx: &mut Transaction<'_, Any>,
+    workspace_id: Id,
+    database_id: Id,
+    after: Option<&RowKey>,
+    limit: usize,
+) -> Result<Vec<DatabaseRow>, DatabaseError> {
+    let ids: Vec<String> = row_keys_after(tx, workspace_id, database_id, after, limit)
+        .await?
+        .into_iter()
+        .map(|key| key.id)
+        .collect();
+    let mut rows = rows_among(tx, database_id, &ids).await?;
+    rows.sort_by_key(|row| (row.position, row.id));
+    Ok(rows)
+}
+
 /// Live rows or templates in manual order (only those in `ids` when given), with their stored
 /// values.
 async fn load_children(
