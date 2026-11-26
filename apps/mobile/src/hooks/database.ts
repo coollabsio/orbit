@@ -9,7 +9,7 @@ import { loadedRows, type RowPages, type RowsRequest } from '@orbit/database/pag
 import type { Property, Row, SelectOption, ViewConfig, ViewContext } from '@orbit/database/types'
 import { parseDatabase, parseRow, patchValues } from '@orbit/database/values'
 import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import { billingKey, workspaceBilling } from '../data/billing'
 import * as api from '../data/database-api'
@@ -26,6 +26,8 @@ import {
   rowKey,
   rowQueries,
   rowsContext,
+  rowsPrefix,
+  viewProblem,
   withRelatedPages,
   type RowsContext,
 } from '../data/database-rows'
@@ -110,6 +112,19 @@ export function useRowPages(databaseId: string, request: RowsRequest | null, pro
   const data = query.data as RowPages | undefined
   const rows = useMemo(() => loadedRows(data).map((row) => parseRow(row, properties)), [data, properties])
   return { query, data, rows }
+}
+
+/** The `viewProblem` of a rows query of the database that is on screen. */
+export function useViewProblem(databaseId: string): string | null {
+  const { workspaceId } = useOrbit()
+  const cache = useQueryClient().getQueryCache()
+  const subscribe = useCallback((onChange: () => void) => cache.subscribe(onChange), [cache])
+  const problem = () =>
+    cache
+      .findAll({ queryKey: rowsPrefix(workspaceId, databaseId), type: 'active' })
+      .map((query) => viewProblem(query.state.error))
+      .find((detail) => detail !== null) ?? null
+  return useSyncExternalStore(subscribe, problem)
 }
 
 /** Loads the next page unless one is on its way or none is left (`onEndReached`, "Show more"). */

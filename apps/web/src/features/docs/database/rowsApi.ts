@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
@@ -43,6 +43,23 @@ function isInvalidCursor(error: unknown): boolean {
   return error instanceof ApiProblem && error.code === 'invalid_cursor'
 }
 
+/** Why the server refuses a view's query of a large database: it is being indexed, or a term (search, a formula sort) needs every row. */
+function viewProblem(error: unknown): string | null {
+  return error instanceof ApiProblem && (error.code === 'database_indexing' || error.code === 'database_query_unsupported') ? error.detail : null
+}
+
+/** The `viewProblem` of a rows query of the database that is on screen. */
+export function useViewProblem(workspaceId: string, databaseId: string): string | null {
+  const cache = useQueryClient().getQueryCache()
+  const subscribe = useCallback((onChange: () => void) => cache.subscribe(onChange), [cache])
+  const problem = () =>
+    cache
+      .findAll({ queryKey: rowsPrefix(workspaceId, databaseId), type: 'active' })
+      .map((query) => viewProblem(query.state.error))
+      .find((detail) => detail !== null) ?? null
+  return useSyncExternalStore(subscribe, problem)
+}
+
 export type RowPagesOptions = {
   /** A scrolled list keeps this many pages; a list that only grows ("Load more", a board column) keeps them all. */
   maxPages?: number
@@ -66,7 +83,7 @@ export function useRowPages(workspaceId: string, databaseId: string, request: Ro
     getPreviousPageParam: previousPageParam,
     ...(options.maxPages ? { maxPages: options.maxPages } : {}),
     ...(options.keepPrevious ? { placeholderData: keepPreviousData } : {}),
-    retry: (count, error) => !isInvalidCursor(error) && count < 2,
+    retry: (count, error) => !isInvalidCursor(error) && viewProblem(error) === null && count < 2,
   })
   const failed = isInvalidCursor(query.error)
   useEffect(() => {

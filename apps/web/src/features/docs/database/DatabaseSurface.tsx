@@ -14,7 +14,7 @@ import { MAX_PAGES, PAGE_ROWS, queryConfig, relatedPagesOf, rowWindow, windowRow
 import { parseRow } from '@orbit/database/values'
 import { useDebouncedValue } from '@/lib/useDebouncedValue'
 import { useCreateRow, useTrashRows, useUpdateView } from './api'
-import { fetchAllRows, loadPage, useCreatedRows, useFirstPage, useRowPages } from './rowsApi'
+import { fetchAllRows, loadPage, useCreatedRows, useFirstPage, useRowPages, useViewProblem } from './rowsApi'
 import { DatabaseEnvContext, type DatabaseEnv } from './context'
 import { DatabaseBoard, type NewCard } from './DatabaseBoard'
 import { DatabaseCalendar } from './DatabaseCalendar'
@@ -175,6 +175,7 @@ export function DatabaseSurface({ database, views: unsorted, env: baseEnv, locke
   const boardQuery = query({ groups: true })
   const counts = useFirstPage(workspaceId, databaseId, view?.type === 'board' && boardQuery ? { ...boardQuery, limit: 1 } : null).data
   const created = useCreatedRows(workspaceId, databaseId, database.properties)
+  const viewProblem = useViewProblem(workspaceId, databaseId)
   // Relation cells, filters and the CSV export show the related pages' titles: the database's and the loaded rows'.
   const env: DatabaseEnv = {
     ...baseEnv,
@@ -325,6 +326,11 @@ export function DatabaseSurface({ database, views: unsorted, env: baseEnv, locke
             Reset
           </Button>
         </div>
+      ) : null}
+      {viewProblem ? (
+        <p role="status" className="py-1.5 text-xs text-muted-foreground">
+          {viewProblem}
+        </p>
       ) : null}
       <FilterBar
         properties={database.properties.filter((property) => filterable(property.type))}

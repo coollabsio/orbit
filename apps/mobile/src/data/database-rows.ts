@@ -53,6 +53,11 @@ export function isInvalidCursor(error: unknown): boolean {
   return error instanceof ApiProblem && error.code === 'invalid_cursor'
 }
 
+/** Why the server refuses a view's query of a large database: it is being indexed, or a term (search, a formula sort) needs every row. */
+export function viewProblem(error: unknown): string | null {
+  return error instanceof ApiProblem && (error.code === 'database_indexing' || error.code === 'database_query_unsupported') ? error.detail : null
+}
+
 /** The pages of one query; `null` waits. A list that only grows (`onEndReached`, "Show more") keeps every page. */
 export function rowPagesOptions(client: OrbitClient, workspaceId: string, databaseId: string, request: RowsRequest | null) {
   return infiniteQueryOptions({
@@ -62,7 +67,7 @@ export function rowPagesOptions(client: OrbitClient, workspaceId: string, databa
     queryFn: ({ pageParam, signal }) => fetchPage(client, workspaceId, databaseId, request!, (pageParam as PageParam).cursor, signal),
     getNextPageParam: nextPageParam,
     getPreviousPageParam: previousPageParam,
-    retry: (count, error) => !isInvalidCursor(error) && count < 2,
+    retry: (count, error) => !isInvalidCursor(error) && viewProblem(error) === null && count < 2,
   })
 }
 

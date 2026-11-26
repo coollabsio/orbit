@@ -35,6 +35,7 @@ import {
   useUpdateValues,
   useViewContext,
   useViewDrafts,
+  useViewProblem,
   useWorkspaceReadOnly,
 } from '../../hooks/database'
 import { useDebounced } from '../../hooks/debounced'
@@ -104,6 +105,7 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
   const term = useDebounced(search, SEARCH_DELAY_MS)
   const [pins, setPins] = useState<Pin[]>([])
   const created = useCreatedRows(databaseId, query.data?.properties ?? NO_PROPERTIES)
+  const viewProblem = useViewProblem(databaseId)
   const [chosen, setChosen] = useState<string | null>(initialView)
   const storageKey = viewStorageKey(databaseId, linkId)
 
@@ -165,24 +167,31 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
   }
 
   const toolbar = (
-    <Toolbar
-      database={database}
-      view={view}
-      config={config}
-      ctx={ctx}
-      search={search}
-      onSearch={setSearch}
-      canAdd={!readOnly}
-      adding={createRow.isPending}
-      onAdd={() => addRow()}
-      onAddLongPress={() => sheet.open({ kind: 'templates' })}
-      onViews={() => sheet.open({ kind: 'views' })}
-      onFilters={openFilters}
-      onSorts={() => sheet.open({ kind: 'sorts' })}
-      onMore={() => sheet.open({ kind: 'more' })}
-      localOnly={draft !== undefined && !canEditViews}
-      onReset={() => views.reset(view.id)}
-    />
+    <>
+      <Toolbar
+        database={database}
+        view={view}
+        config={config}
+        ctx={ctx}
+        search={search}
+        onSearch={setSearch}
+        canAdd={!readOnly}
+        adding={createRow.isPending}
+        onAdd={() => addRow()}
+        onAddLongPress={() => sheet.open({ kind: 'templates' })}
+        onViews={() => sheet.open({ kind: 'views' })}
+        onFilters={openFilters}
+        onSorts={() => sheet.open({ kind: 'sorts' })}
+        onMore={() => sheet.open({ kind: 'more' })}
+        localOnly={draft !== undefined && !canEditViews}
+        onReset={() => views.reset(view.id)}
+      />
+      {viewProblem ? (
+        <Text accessibilityRole="alert" className="mx-4 pb-2 text-[13px] leading-[18px] text-muted-foreground">
+          {viewProblem}
+        </Text>
+      ) : null}
+    </>
   )
   const empty = <EmptyRows filtered={filtered} onClear={clearFilters} />
   const refresh = <PullRefresh onRefresh={() => queryClient.invalidateQueries({ queryKey: keys.database(workspaceId, databaseId) })} />
