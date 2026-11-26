@@ -16,7 +16,9 @@ use super::super::cells::{self, CellKey, NewCell, keys_ready};
 use super::super::computed_deps::{Form, form};
 use super::super::computed_store::{StoredValue, stored_value, write_values};
 use super::super::planner::{Facts, Plan, PlanInput, SqlPlan, facts_needed, plan, stand_ins};
+use super::super::query::Search;
 use super::super::query::cases::{Fixture, load};
+use super::super::search::search_text;
 use super::super::view_query::board_counts;
 use super::super::window::{DaySpan, Placement, Window};
 use super::super::{
@@ -130,6 +132,7 @@ pub(in crate::repositories::databases) async fn seed(
     let mut values = Vec::new();
     let mut computed: HashMap<Id, Vec<(String, StoredValue)>> = HashMap::new();
     for row in &fixture.rows {
+        let mut parsed = HashMap::new();
         for (property_id, raw) in &row.values {
             let property = fixture
                 .properties
@@ -148,7 +151,8 @@ pub(in crate::repositories::databases) async fn seed(
             }
             match parse_value(&property.kind, raw) {
                 Ok(Some(value)) => {
-                    values.push(NewCell::of(row.id.to_string(), property.id, &value))
+                    values.push(NewCell::of(row.id.to_string(), property.id, &value));
+                    parsed.insert(property.id, value);
                 }
                 Ok(None) => {}
                 // A value that no longer parses (a deleted option) is stored without keys, as
@@ -161,6 +165,13 @@ pub(in crate::repositories::databases) async fn seed(
                 }),
             }
         }
+        // The search text a row write stores, which the `page_search` index copies.
+        sqlx::query("UPDATE pages SET property_text = $1 WHERE id = $2")
+            .bind(search_text(&fixture.properties, &parsed))
+            .bind(row.id.to_string())
+            .execute(&mut *tx)
+            .await
+            .unwrap();
     }
     cells::insert_many(
         &mut tx,
@@ -238,7 +249,7 @@ async fn run(name: &str, config_of: impl Fn(&Value) -> ViewConfig) -> (Vec<Strin
             ctx: &fixture.ctx,
             keys_ready: ready,
             facts: &facts,
-            search: false,
+            search: None,
             board: None,
             pick: None,
             window: None,
@@ -335,6 +346,176 @@ async fn the_sort_cases_pass_on_the_sql_engine() {
     report("sort", &memory, 0);
 }
 
+/// The search cases (spec 9.12): each as written, where the SQL engine must return its
+/// `expected_ids`, and with the columns it cannot search hidden, where it must return what the
+/// memory engine returns for that config.
+#[tokio::test]
+async fn the_search_cases_pass_on_the_sql_engine() {
+    use super::super::query::{filter_rows, sort_page};
+
+    let fixture = load("search");
+    let database = TestDatabase::new().await.unwrap();
+    let (workspace, database_id) = seed(&database, &fixture).await;
+    let planned = Planned::of(&fixture);
+    let unsearchable: Vec<String> = fixture
+        .properties
+        .iter()
+        .filter(|property| {
+            matches!(
+                property.kind,
+                PropertyKind::Relation(_)
+                    | PropertyKind::Files
+                    | PropertyKind::Formula(_)
+                    | PropertyKind::Rollup(_)
+                    | PropertyKind::CreatedTime
+                    | PropertyKind::LastEditedTime
+            )
+        })
+        .map(|property| property.id.to_string())
+        .collect();
+    let (mut failures, mut memory) = (Vec::new(), Vec::new());
+    for case in &fixture.cases {
+        let name = case["name"].as_str().unwrap();
+        let view_type: ViewType = serde_json::from_value(case["view"]["type"].clone()).unwrap();
+        let mut searchable = case["view"]["config"].clone();
+        let columns = searchable["columns"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        searchable["columns"] = json!(
+            columns
+                .into_iter()
+                .chain(
+                    unsearchable
+                        .iter()
+                        .map(|id| json!({"property_id": id, "width": 200, "hidden": true}))
+                )
+                .collect::<Vec<_>>()
+        );
+        if let Some(cards) = searchable
+            .get_mut("card_properties")
+            .and_then(Value::as_array_mut)
+        {
+            cards.retain(|id| !unsearchable.iter().any(|hidden| id == hidden));
+        }
+        let expected: Vec<String> = serde_json::from_value(case["expected_ids"].clone()).unwrap();
+        for (variant, raw, expected) in [
+            ("as written", case["view"]["config"].clone(), Some(expected)),
+            ("searchable columns", searchable, None),
+        ] {
+            let mut config: ViewConfig = serde_json::from_value(raw).unwrap();
+            config.repair(view_type, &fixture.properties);
+            let term = case["search"].as_str().unwrap();
+            let Some(search) = Search::new(term, view_type, &config, &fixture.properties) else {
+                continue;
+            };
+            let expected = expected.unwrap_or_else(|| {
+                let mut rows = filter_rows(
+                    fixture.rows.clone(),
+                    &fixture.properties,
+                    &config.filter,
+                    &fixture.ctx,
+                );
+                rows.retain(|row| search.matches(row, &fixture.ctx));
+                sort_page(
+                    rows,
+                    &fixture.properties,
+                    &[],
+                    &fixture.ctx,
+                    None,
+                    usize::MAX,
+                )
+                .rows
+                .iter()
+                .map(|row| row.id.to_string())
+                .collect()
+            });
+            let facts = Facts::default();
+            let plan = match plan(&PlanInput {
+                search: Some(&search),
+                ..input(&planned, &fixture, &config, &facts)
+            }) {
+                Plan::Sql(plan) => plan,
+                Plan::Memory(blocker) => {
+                    memory.push(format!("{name} ({variant}): {blocker}"));
+                    continue;
+                }
+            };
+            let mut tx = database.transaction().await.unwrap();
+            let page = sql_page(
+                &mut tx,
+                database.backend(),
+                workspace,
+                database_id,
+                &plan,
+                None,
+                200,
+            )
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+            tx.rollback().await.unwrap();
+            if page.ids != expected || page.total != expected.len() as u64 {
+                failures.push(format!(
+                    "{name} ({variant}): got {:?}, expected {expected:?}",
+                    page.ids
+                ));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+    // A table shows the relation, files, formula and rollup columns, which the SQL engine does
+    // not search (17).
+    report("search", &memory, 17);
+}
+
+/// Spec 9.12: the SQL engine matches the words of a title in any order, the last by prefix,
+/// where the memory engine matches a substring.
+#[tokio::test]
+async fn a_sql_search_matches_title_words_by_prefix() {
+    let fixture = load("search");
+    let database = TestDatabase::new().await.unwrap();
+    let (workspace, database_id) = seed(&database, &fixture).await;
+    let planned = Planned::of(&fixture);
+    let mut config = ViewConfig::default();
+    config.repair(ViewType::Gallery, &fixture.properties);
+    let mut found = Vec::new();
+    for term in ["spe", "rite", "WRITE SP", "launch pl", "-"] {
+        let search = Search::new(term, ViewType::Gallery, &config, &fixture.properties).unwrap();
+        let facts = Facts::default();
+        let Plan::Sql(plan) = plan(&PlanInput {
+            search: Some(&search),
+            ..input(&planned, &fixture, &config, &facts)
+        }) else {
+            panic!("{term}: a title search runs on the SQL engine");
+        };
+        let mut tx = database.transaction().await.unwrap();
+        let page = sql_page(
+            &mut tx,
+            database.backend(),
+            workspace,
+            database_id,
+            &plan,
+            None,
+            200,
+        )
+        .await
+        .unwrap();
+        tx.rollback().await.unwrap();
+        found.push((term, page.ids));
+    }
+    let row = |n: u32| vec![id(n).to_string()];
+    assert_eq!(
+        found,
+        [
+            ("spe", row(101)),
+            ("rite", vec![]),
+            ("WRITE SP", row(101)),
+            ("launch pl", row(103)),
+            ("-", vec![]),
+        ]
+    );
+}
+
 /// The properties of a seeded fixture as the planner gets them: each formula and rollup is
 /// stored ([`seed`] wrote its values).
 struct Planned {
@@ -370,7 +551,7 @@ fn input<'a>(
         ctx: &fixture.ctx,
         keys_ready: true,
         facts,
-        search: false,
+        search: None,
         board: None,
         pick: None,
         window: None,
@@ -1027,7 +1208,7 @@ async fn random_queries_match_the_memory_engine() {
             ctx: &fixture.ctx,
             keys_ready: true,
             facts: &facts,
-            search: false,
+            search: None,
             board: None,
             pick: None,
             window: None,

@@ -185,6 +185,16 @@ impl<'a> Search<'a> {
         Some(Self { term, properties })
     }
 
+    /// The trimmed, lower-case term.
+    pub(super) fn term(&self) -> &str {
+        &self.term
+    }
+
+    /// The title and the properties the view shows.
+    pub(super) fn properties(&self) -> &[&'a Property] {
+        &self.properties
+    }
+
     /// The term and the searched properties, for a cursor's hash.
     #[must_use]
     pub fn key(&self) -> (&str, Vec<Id>) {

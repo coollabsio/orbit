@@ -2714,6 +2714,12 @@ fn collect_text<'a>(value: &'a Value, parts: &mut Vec<std::borrow::Cow<'a, str>>
 /// text), words without a letter or digit are dropped (the tokenizer would drop them too), the
 /// last word matches as a prefix, and all words must match. `None` when nothing is searchable.
 pub(crate) fn fts_query(input: &str) -> Option<String> {
+    fts_query_in(input, None)
+}
+
+/// [`fts_query`] with every word restricted to `column` of the FTS5 table.
+pub(crate) fn fts_query_in(input: &str, column: Option<&str>) -> Option<String> {
+    let filter = column.map_or_else(String::new, |column| format!("{column} : "));
     let terms = input
         .split_whitespace()
         // `"` separates tokens anyway; inside the quoted string it would end it.
@@ -2728,9 +2734,9 @@ pub(crate) fn fts_query(input: &str) -> Option<String> {
             .enumerate()
             .map(|(index, term)| {
                 if index == last {
-                    format!("\"{term}\"*")
+                    format!("{filter}\"{term}\"*")
                 } else {
-                    format!("\"{term}\"")
+                    format!("{filter}\"{term}\"")
                 }
             })
             .collect::<Vec<_>>()
@@ -2743,6 +2749,15 @@ pub(crate) fn fts_query(input: &str) -> Option<String> {
 /// runs of one term form a phrase, terms are ANDed, and the last run is a prefix. The pieces are
 /// purely alphanumeric, so they cannot inject tsquery syntax. `None` when nothing is searchable.
 pub(crate) fn pg_tsquery(input: &str) -> Option<String> {
+    pg_tsquery_in(input, "")
+}
+
+/// [`pg_tsquery`] with every lexeme restricted to the `weights` (`"A"`: titles) of the vector.
+pub(crate) fn pg_tsquery_in(input: &str, weights: &str) -> Option<String> {
+    let mark = |prefix: bool| match (prefix, weights.is_empty()) {
+        (false, true) => String::new(),
+        (prefix, _) => format!(":{}{weights}", if prefix { "*" } else { "" }),
+    };
     let terms: Vec<Vec<String>> = input
         .split_whitespace()
         .map(|term| {
@@ -2760,12 +2775,15 @@ pub(crate) fn pg_tsquery(input: &str) -> Option<String> {
             .iter()
             .enumerate()
             .map(|(index, parts)| {
-                let phrase = parts.join(" <-> ");
-                if index == last {
-                    format!("{phrase}:*")
-                } else {
-                    phrase
-                }
+                parts
+                    .iter()
+                    .enumerate()
+                    .map(|(at, part)| {
+                        let prefix = index == last && at + 1 == parts.len();
+                        format!("{part}{}", mark(prefix))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" <-> ")
             })
             .collect::<Vec<_>>()
             .join(" & "),
@@ -3744,8 +3762,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        POSITION_GAP, SEARCH_MAX_TERMS, TextRange, content_text, fts_query, pg_tsquery, placed,
-        split_marks, with_ellipses,
+        POSITION_GAP, SEARCH_MAX_TERMS, TextRange, content_text, fts_query, fts_query_in,
+        pg_tsquery, pg_tsquery_in, placed, split_marks, with_ellipses,
     };
 
     #[test]
@@ -3815,6 +3833,10 @@ mod tests {
             Some("\"a b\" \"NEAR(x\" \"y)\" \"title:foo\" \"-bar\" \"^c\"*".to_owned())
         );
         assert_eq!(fts_query("über"), Some("\"über\"*".to_owned()));
+        assert_eq!(
+            fts_query_in("launch pla", Some("title")),
+            Some("title : \"launch\" title : \"pla\"*".to_owned())
+        );
         for blank in ["", "   ", "* - : \" ( ) %", "🙂"] {
             assert_eq!(fts_query(blank), None, "{blank}");
         }
@@ -3841,6 +3863,10 @@ mod tests {
         for blank in ["", "   ", "* - : \" ( ) % & | !", "🙂"] {
             assert_eq!(pg_tsquery(blank), None, "{blank}");
         }
+        assert_eq!(
+            pg_tsquery_in("foo-bar laun", "A"),
+            Some("foo:A <-> bar:A & laun:*A".to_owned())
+        );
         assert_eq!(
             pg_tsquery(&"w ".repeat(40)).unwrap().matches('w').count(),
             SEARCH_MAX_TERMS

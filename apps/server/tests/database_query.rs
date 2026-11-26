@@ -1271,7 +1271,8 @@ async fn a_large_database_refuses_a_query_only_the_memory_engine_runs() {
     for (body, detail) in [
         (
             json!({"search": "R1"}),
-            "Search is not supported in a database this large.",
+            "Search in \"Today\" (computed values are not indexed) is not supported in a \
+             database this large.",
         ),
         (
             json!({"config": {"sorts": sort(&today, "asc")}}),
@@ -1322,6 +1323,33 @@ async fn a_large_database_refuses_a_query_only_the_memory_engine_runs() {
         "{}",
         cut.1
     );
+}
+
+/// Spec 9.12: a large database searches on the SQL engine: the words of the title, and the
+/// shown columns that contain the term.
+#[tokio::test]
+async fn a_large_database_searches_titles_and_shown_columns_by_word() {
+    let fixture = Fixture::new().await;
+    let s = large(&fixture).await;
+    let notes = fixture.property_id(&s.db, "Notes", "text", None).await;
+    let rows = page(&fixture, &s.db, json!({"search": "r1"})).await;
+    assert_eq!(names(&rows["rows"]), ["R1"]);
+    let r1 = rows["rows"][0]["id"].as_str().unwrap().to_owned();
+    let (status, _) = fixture
+        .set_values(&s.db, &r1, json!({&notes: "Zebra crossing"}))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let hidden = json!({"columns": [{"property_id": notes, "width": 200, "hidden": true}]});
+    for (body, found) in [
+        (json!({"search": "zebra cross"}), vec!["R1"]),
+        (json!({"search": "ZEB"}), vec!["R1"]),
+        (json!({"search": "ebra"}), vec![]),
+        (json!({"search": "zebra", "config": hidden}), vec![]),
+    ] {
+        let rows = page(&fixture, &s.db, body.clone()).await;
+        assert_eq!(names(&rows["rows"]), found, "{body}");
+        assert_eq!(rows["total"], json!(found.len()), "{body}");
+    }
 }
 
 #[tokio::test]

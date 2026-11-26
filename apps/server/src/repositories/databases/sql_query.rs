@@ -16,12 +16,13 @@ use super::cells::DIGITS;
 use super::computed_deps::Form;
 use super::planner::{
     CalcTerm, Cond, DateKey, DateOf, DateOp, Distinct, Fact, Facts, GroupKey, KeyType,
-    LOSSY_TEXT_CHARS, NumberOp, Shifts, SortKey, SqlBoard, SqlBounds, SqlCalc, SqlPlan, TextOf,
-    TextOp,
+    LOSSY_TEXT_CHARS, NumberOp, Shifts, Shown, SortKey, SqlBoard, SqlBounds, SqlCalc, SqlPlan,
+    TextOf, TextOp, WordsIn,
 };
 use super::query::Point;
 use super::window::DaySpan;
 use super::{Calculation, DatabaseError, NOT_TEMPLATE};
+use crate::repositories::pages::{fts_query_in, pg_tsquery_in};
 
 /// A sort key value as the SQL engine reads and binds it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -386,6 +387,34 @@ impl Sql<'_> {
                 let not = if *empty { "" } else { "NOT " };
                 query.push(format_args!("v{at}.{} IS {not}NULL", column.name()));
             }
+            Cond::Words { column, term } => self.words(query, *column, term),
+            Cond::Shown { at, of, needle } => {
+                query.push(match self.backend {
+                    Backend::Sqlite => "instr(",
+                    Backend::Postgres => "strpos(",
+                });
+                let json = |key: &str| match self.backend {
+                    Backend::Sqlite => format!("json_extract(v{at}.value_json, '$.{key}')"),
+                    Backend::Postgres => format!("(v{at}.value_json::jsonb ->> '{key}')"),
+                };
+                match of {
+                    Shown::Number => {
+                        query.push(format_args!("COALESCE(lower(v{at}.value_json), '')"));
+                    }
+                    Shown::UniqueId(prefix) => {
+                        query.push("COALESCE(").push_bind(prefix.clone());
+                        query.push(format_args!(" || v{at}.value_json, '')"));
+                    }
+                    Shown::Date => {
+                        query.push(format_args!(
+                            "COALESCE(lower({} || COALESCE(' → ' || {}, '')), '')",
+                            json("start"),
+                            json("end")
+                        ));
+                    }
+                }
+                query.push(", ").push_bind(needle.clone()).push(") > 0");
+            }
             Cond::TitleEmpty(empty) => {
                 query.push(if *empty {
                     "pages.title = ''"
@@ -421,6 +450,34 @@ impl Sql<'_> {
                 }
             },
         }
+    }
+
+    /// The rows whose `page_search` text of `column` has the words of `term`: an FTS5 match on
+    /// SQLite, a tsquery on the title (A) or property (C) lexemes on Postgres.
+    fn words(&self, query: &mut SqlBuilder, column: WordsIn, term: &str) {
+        let expression = match (self.backend, column) {
+            (Backend::Sqlite, WordsIn::Title) => fts_query_in(term, Some("title")),
+            (Backend::Sqlite, WordsIn::Props) => fts_query_in(term, Some("props")),
+            (Backend::Postgres, WordsIn::Title) => pg_tsquery_in(term, "A"),
+            (Backend::Postgres, WordsIn::Props) => pg_tsquery_in(term, "C"),
+        };
+        let Some(expression) = expression else {
+            query.push("1 = 0");
+            return;
+        };
+        query.push(
+            "pages.id IN (SELECT page_search_rows.page_id FROM page_search \
+             JOIN page_search_rows ON page_search_rows.id = page_search.rowid WHERE ",
+        );
+        query.push(match self.backend {
+            Backend::Sqlite => "page_search MATCH ",
+            Backend::Postgres => "page_search.search_vector @@ to_tsquery('orbit_search', ",
+        });
+        query.push_bind(expression);
+        query.push(match self.backend {
+            Backend::Sqlite => ")",
+            Backend::Postgres => "))",
+        });
     }
 
     /// The lower-case text a text rule reads, `''` for none. The stored value is the JSON

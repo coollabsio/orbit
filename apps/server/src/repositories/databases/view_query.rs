@@ -284,10 +284,7 @@ async fn too_large(
     properties: &[Property],
 ) -> Result<DatabaseError, DatabaseError> {
     let Some((what, id, reason)) = blocker.term() else {
-        return Ok(match blocker {
-            Blocker::KeysNotReady => DatabaseError::Indexing,
-            _ => unsupported("Search".to_owned()),
-        });
+        return Ok(DatabaseError::Indexing);
     };
     let Some(property) = properties.iter().find(|property| property.id == id) else {
         return Err(DatabaseError::Corrupt);
@@ -309,7 +306,7 @@ async fn too_large(
     )))
 }
 
-/// `term`: "Search", or `Sort by "Due" (calls now(), today() or a date function)`.
+/// `term`: `Sort by "Due" (calls now(), today() or a date function)`.
 fn unsupported(term: String) -> DatabaseError {
     DatabaseError::QueryUnsupported {
         reason: format!("{term} is not supported in a database this large."),
@@ -450,8 +447,12 @@ impl DatabaseRepository {
         let timeline =
             placement.filter(|placement| matches!(placement, Placement::Timeline { .. }));
         let ctx = query_context(names, scope.actor_id, time_zone.clone(), &BTreeMap::new());
+        // A small database keeps the memory engine's substring search (spec 9.12).
+        let small_search = search.is_some()
+            && live_row_count(&mut tx, scope.workspace_id, database_id).await?
+                <= MEMORY_ENGINE_ROWS;
         let keys_ready =
-            search.is_none() && keys_ready(&mut tx, self.database.backend(), database_id).await?;
+            !small_search && keys_ready(&mut tx, self.database.backend(), database_id).await?;
         let stored = if keys_ready {
             computed_store::usable(&mut tx, database_id, &names.properties).await?
         } else {
@@ -471,20 +472,24 @@ impl DatabaseRepository {
         } else {
             Facts::default()
         };
-        let plan = plan(&PlanInput {
-            config: &config,
-            properties: &planned,
-            stored: &stored,
-            ctx: &ctx,
-            keys_ready,
-            facts: &facts,
-            search: search.is_some(),
-            board: group_by.map(|group_by| (group_by, lane_property)),
-            pick: input.group.as_ref(),
-            window,
-            timeline,
-            calculations: &calculations,
-        });
+        let plan = if small_search {
+            Plan::Memory(Blocker::SmallSearch)
+        } else {
+            plan(&PlanInput {
+                config: &config,
+                properties: &planned,
+                stored: &stored,
+                ctx: &ctx,
+                keys_ready,
+                facts: &facts,
+                search: search.as_ref(),
+                board: group_by.map(|group_by| (group_by, lane_property)),
+                pick: input.group.as_ref(),
+                window,
+                timeline,
+                calculations: &calculations,
+            })
+        };
         let hash = query_hash(
             &config.filter,
             &config.sorts,
@@ -579,7 +584,9 @@ impl DatabaseRepository {
             }
             Plan::Memory(blocker) => blocker,
         };
-        if live_row_count(&mut tx, scope.workspace_id, database_id).await? > MEMORY_ENGINE_ROWS {
+        if blocker != Blocker::SmallSearch
+            && live_row_count(&mut tx, scope.workspace_id, database_id).await? > MEMORY_ENGINE_ROWS
+        {
             let error = too_large(&mut tx, &blocker, &names.properties).await?;
             tx.rollback().await?;
             tracing::debug!(%database_id, %blocker, "view query refused on a large database");

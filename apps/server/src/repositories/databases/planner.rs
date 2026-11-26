@@ -16,7 +16,7 @@ use orbit_platform::Id;
 use super::calculate::{Tally, tally};
 use super::cells::{TEXT_KEY_CHARS, exact_text_key};
 use super::computed_deps::Form;
-use super::query::{Class, QueryContext, class_of, id_list, rule_day};
+use super::query::{Class, QueryContext, Search, class_of, id_list, rule_day};
 use super::window::{Placement, Window};
 use super::{
     BoardPick, Calculation, DateConfig, FilterGroup, FilterNode, FilterOperator, FilterRule,
@@ -41,7 +41,7 @@ pub(super) struct PlanInput<'a> {
     /// Every stored value of the database has keys of the current version.
     pub keys_ready: bool,
     pub facts: &'a Facts,
-    pub search: bool,
+    pub search: Option<&'a Search<'a>>,
     /// A board: the property of its columns, and of its lanes.
     pub board: Option<(&'a Property, Option<&'a Property>)>,
     /// One column of the board (`key`), and one lane of it (`lane`), checked against `board`.
@@ -142,19 +142,42 @@ impl Plan {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Blocker {
     KeysNotReady,
-    Search,
-    Filter { property: Id, reason: &'static str },
-    Sort { property: Id, reason: &'static str },
-    Board { property: Id, reason: &'static str },
-    Window { property: Id, reason: &'static str },
-    Calculation { property: Id, reason: &'static str },
+    /// A search of a database of at most `MEMORY_ENGINE_ROWS` rows: the memory engine matches
+    /// substrings of every shown column, the SQL engine word prefixes (spec 9.12).
+    SmallSearch,
+    Search {
+        property: Id,
+        reason: &'static str,
+    },
+    Filter {
+        property: Id,
+        reason: &'static str,
+    },
+    Sort {
+        property: Id,
+        reason: &'static str,
+    },
+    Board {
+        property: Id,
+        reason: &'static str,
+    },
+    Window {
+        property: Id,
+        reason: &'static str,
+    },
+    Calculation {
+        property: Id,
+        reason: &'static str,
+    },
 }
 
 impl Blocker {
-    /// The kind of term, its property and why it has no SQL form (`None`: keys or search).
+    /// The kind of term, its property and why it has no SQL form (`None`: keys, or a small
+    /// database's search).
     pub(super) const fn term(&self) -> Option<(&'static str, Id, &'static str)> {
         match *self {
-            Self::KeysNotReady | Self::Search => None,
+            Self::KeysNotReady | Self::SmallSearch => None,
+            Self::Search { property, reason } => Some(("search in", property, reason)),
             Self::Filter { property, reason } => Some(("filter on", property, reason)),
             Self::Sort { property, reason } => Some(("sort by", property, reason)),
             Self::Board { property, reason } => Some(("group by", property, reason)),
@@ -169,7 +192,7 @@ impl fmt::Display for Blocker {
         match (self, self.term()) {
             (_, Some((what, property, reason))) => write!(f, "{what} {property}: {reason}"),
             (Self::KeysNotReady, None) => write!(f, "some stored values have no keys yet"),
-            (_, None) => write!(f, "search"),
+            (_, None) => write!(f, "a search of a small database"),
         }
     }
 }
@@ -360,6 +383,18 @@ pub(super) enum Cond {
         empty: bool,
     },
     TitleEmpty(bool),
+    /// The words of a search term (each a whole word, the last a prefix) are in the row's
+    /// `page_search` text of `column`; a term without a letter or digit matches nothing.
+    Words {
+        column: WordsIn,
+        term: String,
+    },
+    /// The lower-case display text of a shown number, unique id or date contains `needle`.
+    Shown {
+        at: usize,
+        of: Shown,
+        needle: String,
+    },
     ItemsEmpty {
         property: Id,
         empty: bool,
@@ -369,6 +404,25 @@ pub(super) enum Cond {
         op: DateOp,
         day: DayBounds,
     },
+}
+
+/// A column of the `page_search` index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum WordsIn {
+    Title,
+    /// `pages.property_text`: the row's text, URL, number, option and date values.
+    Props,
+}
+
+/// The display text of a shown value as `query::search_text` writes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Shown {
+    /// The JSON number of `value_json` (`3.0` where the memory engine reads `3`).
+    Number,
+    /// The lower-case prefix with its `-` (empty without a prefix), then the number.
+    UniqueId(String),
+    /// `start` or `start → end`.
+    Date,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -546,9 +600,6 @@ pub(super) fn plan(input: &PlanInput) -> Plan {
 }
 
 fn sql_plan(input: &PlanInput) -> Result<SqlPlan, Blocker> {
-    if input.search {
-        return Err(Blocker::Search);
-    }
     if !input.keys_ready {
         return Err(Blocker::KeysNotReady);
     }
@@ -560,6 +611,10 @@ fn sql_plan(input: &PlanInput) -> Result<SqlPlan, Blocker> {
         joins: Vec::new(),
     };
     let base = compiler.group(&input.config.filter)?;
+    let base = match input.search {
+        Some(search) => Cond::All(vec![base, compiler.search(search)?]),
+        None => base,
+    };
     let mut filter = vec![base.clone()];
     if let Some((placement, window)) = input.window {
         filter.push(compiler.window(placement, window)?);
@@ -806,6 +861,146 @@ impl<'a> Compiler<'a> {
             Class::Inert => Cond::Const(true),
             Class::Pages => return Err(blocked("relation titles depend on the reader")),
         })
+    }
+
+    /// The rows a search keeps (spec 9.12): a title with the term's words, a shown text,
+    /// number, unique id or date that contains the term and whose row has its words in
+    /// `property_text`, or a shown option or member whose name contains the term.
+    fn search(&mut self, search: &Search) -> Result<Cond, Blocker> {
+        let term = search.term();
+        let needle = || term.to_owned();
+        let named = |names: Vec<(String, &str)>| -> Vec<String> {
+            names
+                .into_iter()
+                .filter(|(_, name)| name.to_lowercase().contains(term))
+                .map(|(id, _)| id)
+                .collect()
+        };
+        let options = |kind: &PropertyKind| {
+            named(
+                kind.options()
+                    .into_iter()
+                    .map(|(id, name)| (id.to_owned(), name))
+                    .collect(),
+            )
+        };
+        let members = named(
+            self.ctx
+                .members
+                .iter()
+                .map(|(id, name)| (id.to_string(), name.as_str()))
+                .collect(),
+        );
+        let mut any = vec![Cond::Words {
+            column: WordsIn::Title,
+            term: needle(),
+        }];
+        let mut shown = Vec::new();
+        for property in search.properties() {
+            let id = property.id;
+            let blocked = |reason| Blocker::Search {
+                property: id,
+                reason,
+            };
+            let of = match &property.kind {
+                PropertyKind::Title | PropertyKind::Button(_) => continue,
+                PropertyKind::Text
+                | PropertyKind::Url
+                | PropertyKind::Email
+                | PropertyKind::Phone => {
+                    shown.push(Cond::Text {
+                        of: TextOf::Value(self.at(id)),
+                        op: TextOp::Contains,
+                        needle: needle(),
+                    });
+                    continue;
+                }
+                PropertyKind::Number(_) => Shown::Number,
+                PropertyKind::UniqueId(config) => Shown::UniqueId(
+                    config
+                        .prefix
+                        .as_ref()
+                        .map_or_else(String::new, |prefix| format!("{}-", prefix.to_lowercase())),
+                ),
+                PropertyKind::Date(_) => Shown::Date,
+                PropertyKind::Select(_) | PropertyKind::Status(_) => {
+                    let ids = options(&property.kind);
+                    if !ids.is_empty() {
+                        any.push(Cond::Choice {
+                            at: self.at(id),
+                            default_hits: status_default(&property.kind)
+                                .is_some_and(|default| ids.contains(&default)),
+                            ids,
+                            negate: false,
+                        });
+                    }
+                    continue;
+                }
+                PropertyKind::MultiSelect(_) | PropertyKind::Person => {
+                    let ids = match property.kind {
+                        PropertyKind::Person => members.clone(),
+                        _ => options(&property.kind),
+                    };
+                    if !ids.is_empty() {
+                        any.push(Cond::Items {
+                            property: id,
+                            ids,
+                            negate: false,
+                        });
+                    }
+                    continue;
+                }
+                PropertyKind::CreatedBy | PropertyKind::LastEditedBy => {
+                    if !members.is_empty() {
+                        any.push(Cond::Author {
+                            column: if property.kind == PropertyKind::CreatedBy {
+                                PageColumn::Creator
+                            } else {
+                                PageColumn::Editor
+                            },
+                            ids: members.clone(),
+                            negate: false,
+                        });
+                    }
+                    continue;
+                }
+                PropertyKind::Checkbox => {
+                    if "true".contains(term) {
+                        any.push(Cond::KeyNull {
+                            at: self.at(id),
+                            column: KeyColumn::Num,
+                            empty: false,
+                        });
+                    }
+                    continue;
+                }
+                PropertyKind::Relation(_) => {
+                    return Err(blocked("relation titles depend on the reader"));
+                }
+                PropertyKind::Files => return Err(blocked("file names are not indexed")),
+                PropertyKind::Formula(_) | PropertyKind::Rollup(_) => {
+                    return Err(blocked("computed values are not indexed"));
+                }
+                PropertyKind::CreatedTime | PropertyKind::LastEditedTime => {
+                    return Err(blocked("times are not indexed"));
+                }
+            };
+            shown.push(Cond::Shown {
+                at: self.at(id),
+                of,
+                needle: needle(),
+            });
+        }
+        if !shown.is_empty() {
+            any.push(Cond::All(vec![
+                Cond::Words {
+                    column: WordsIn::Props,
+                    term: needle(),
+                },
+                Cond::Any(shown),
+            ]));
+        }
+        Ok(Cond::Any(any))
     }
 
     /// `is_empty` (`empty`) or `is_not_empty`: whether the row has no value.
