@@ -30,7 +30,7 @@ export const DEFAULT_SORT: DriveSort = { sort: 'name', desc: false }
 const PAGE_SIZE = 100
 
 /** One folder (`parentId` null: the drive root), a page at a time. Pages are `{ items, next_cursor }`. */
-export function useChildren(workspaceId: string, driveId: string | undefined, parentId: string | null, sort: DriveSort = DEFAULT_SORT) {
+export function useChildren(workspaceId: string, driveId: string | undefined, parentId: string | null, sort: DriveSort = DEFAULT_SORT, enabled = true) {
   return useInfiniteQuery({
     queryKey: queryKeys.drive.children(workspaceId, driveId ?? '', parentId, sort),
     queryFn: async ({ pageParam }): Promise<DriveItemPage> => {
@@ -44,7 +44,7 @@ export function useChildren(workspaceId: string, driveId: string | undefined, pa
     },
     initialPageParam: '' as string,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
-    enabled: Boolean(driveId),
+    enabled: enabled && Boolean(driveId),
   })
 }
 
@@ -62,7 +62,7 @@ export function useItem(workspaceId: string, itemId: string | undefined) {
 }
 
 /** Search by name; runs once the query has text. */
-export function useSearch(workspaceId: string, q: string) {
+export function useSearch(workspaceId: string, q: string, enabled = true) {
   const text = q.trim()
   return useQuery({
     queryKey: queryKeys.drive.search(workspaceId, text),
@@ -70,32 +70,34 @@ export function useSearch(workspaceId: string, q: string) {
       const { data } = await searchDrive({ client: apiClient, path: { workspace_id: workspaceId }, query: { q: text }, throwOnError: true })
       return required(data, 'Search response was empty.')
     },
-    enabled: text.length > 0,
+    enabled: enabled && text.length > 0,
   })
 }
 
-export function useRecent(workspaceId: string) {
+export function useRecent(workspaceId: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.drive.recent(workspaceId),
     queryFn: async (): Promise<DriveHitPage> => {
       const { data } = await listDriveRecent({ client: apiClient, path: { workspace_id: workspaceId }, throwOnError: true })
       return required(data, 'Recent response was empty.')
     },
+    enabled,
   })
 }
 
-export function useStarred(workspaceId: string) {
+export function useStarred(workspaceId: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.drive.starred(workspaceId),
     queryFn: async (): Promise<DriveHitPage> => {
       const { data } = await listDriveStarred({ client: apiClient, path: { workspace_id: workspaceId }, throwOnError: true })
       return required(data, 'Starred response was empty.')
     },
+    enabled,
   })
 }
 
 /** Items other members shared with the caller, a page at a time. */
-export function useSharedWithMe(workspaceId: string) {
+export function useSharedWithMe(workspaceId: string, enabled = true) {
   return useInfiniteQuery({
     queryKey: queryKeys.drive.shared(workspaceId),
     queryFn: async ({ pageParam }): Promise<DriveItemPage> => {
@@ -109,18 +111,19 @@ export function useSharedWithMe(workspaceId: string) {
     },
     initialPageParam: '' as string,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
+    enabled,
   })
 }
 
 /** The trashed items of one drive. */
-export function useTrash(workspaceId: string, driveId: string | undefined) {
+export function useTrash(workspaceId: string, driveId: string | undefined, enabled = true) {
   return useQuery({
     queryKey: queryKeys.drive.trash(workspaceId, driveId ?? ''),
     queryFn: async (): Promise<DriveItemList> => {
       const { data } = await listDriveTrash({ client: apiClient, path: { workspace_id: workspaceId, drive_id: driveId ?? '' }, throwOnError: true })
       return required(data, 'Trash response was empty.')
     },
-    enabled: Boolean(driveId),
+    enabled: enabled && Boolean(driveId),
   })
 }
 

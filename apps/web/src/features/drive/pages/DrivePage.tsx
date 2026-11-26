@@ -6,6 +6,8 @@ import { Spinner } from '@/components/ui/spinner'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { isDriveNotFound } from '../api/shared'
 import { useItem } from '../api/items'
+import { useDrives } from '../api/drives'
+import { DriveBrowser, type DriveSource } from '../components/DriveBrowser'
 import { DriveSidebar } from '../components/DriveSidebar'
 
 export type DriveView = 'mine' | 'drive' | 'shared' | 'recent' | 'starred' | 'trash' | 'folder' | 'file'
@@ -39,24 +41,32 @@ function FolderRedirect({ folderId }: { folderId: string }) {
   return <Navigate to={`/drive/${item.data.item.drive_id}/${folderId}`} replace />
 }
 
+/** The browser of a view that needs the personal drive's id (My Drive, the trash without a drive). */
+function PersonalBrowser({ kind }: { kind: 'folder' | 'trash' }) {
+  const { workspace } = useWorkspace()
+  const drives = useDrives(workspace.id)
+  if (drives.isPending) return <Spinner className="m-auto text-muted-foreground" />
+  const personal = drives.data?.find((drive) => drive.kind === 'personal')
+  if (!personal) return <EmptyState icon={Folder} title="Drive unavailable" description="Your drive could not be loaded." />
+  return <DriveBrowser source={{ kind, driveId: personal.id }} />
+}
+
 /**
- * Drive: the list is in the app sidebar and the main pane shows the open view. Each view is a placeholder until
- * the file browser and the viewers land.
+ * Drive: the list is in the app sidebar and the main pane shows the open view. File viewers (`file`) land later.
  */
 export function DrivePage({ view = 'mine' }: { view?: DriveView }) {
-  const { folderId } = useParams()
-  const body =
-    view === 'folder' && folderId ? (
-      <FolderRedirect folderId={folderId} />
-    ) : (
-      <EmptyState icon={Folder} title={TITLES[view]} />
-    )
+  const { folderId, driveId } = useParams()
+  let body
+  if (view === 'folder' && folderId) body = <FolderRedirect folderId={folderId} />
+  else if (view === 'mine') body = <PersonalBrowser kind="folder" />
+  else if (view === 'drive' && driveId) body = <DriveBrowser key={`${driveId}/${folderId ?? ""}`} source={{ kind: 'folder', driveId, ...(folderId ? { folderId } : {}) } satisfies DriveSource} />
+  else if (view === 'trash') body = driveId ? <DriveBrowser key={driveId} source={{ kind: 'trash', driveId }} /> : <PersonalBrowser kind="trash" />
+  else if (view === 'shared' || view === 'recent' || view === 'starred') body = <DriveBrowser source={{ kind: view }} />
+  else body = <EmptyState icon={Folder} title={TITLES[view]} />
   return (
     <>
       <DriveSidebar />
-      <Pane data-view={view}>
-        {body}
-      </Pane>
+      <Pane data-view={view}>{body}</Pane>
     </>
   )
 }

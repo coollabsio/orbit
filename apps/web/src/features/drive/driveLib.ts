@@ -61,3 +61,25 @@ export const fileIcon = (kind: ViewerKind): DriveIcon => ICONS[kind]
 
 /** The roles that may change what is in a drive or a folder. */
 export const canEditRole = (role: string | null | undefined) => role === 'owner' || role === 'manager' || role === 'editor'
+
+/** `1.5 MB`: decimal units, as the server limits are. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1000) return `${bytes} B`
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let value = bytes / 1000
+  let unit = 0
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000
+    unit += 1
+  }
+  return `${value >= 100 ? Math.round(value) : Math.round(value * 10) / 10} ${units[unit]}`
+}
+
+export const formatModified = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+
+/** The download link of an item: a file's bytes, or a folder as a ZIP. Same origin, so the session cookie goes along. */
+export const downloadUrl = (workspaceId: string, item: { id: string; kind: string }) =>
+  `/api/v1/workspaces/${workspaceId}/drive/items/${item.id}/${item.kind === 'folder' ? 'zip' : 'download'}`
+
+/** Where opening an item goes: a folder opens in its drive, a file in the viewer. */
+export const itemPath = (item: { id: string; kind: string; drive_id: string }) => (item.kind === 'folder' ? `/drive/${item.drive_id}/${item.id}` : `/drive/file/${item.id}`)

@@ -1,0 +1,471 @@
+import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { useNavigate } from 'react-router'
+import { toast } from 'sonner'
+import { Clock, Folder, Grid, Menu, People, SearchNormal, Star, Trash } from 'reicon-react'
+import type { DriveItem } from '@orbit/api/generated/types.gen'
+import { confirmAction } from '@/components/common/confirmAction'
+import { EmptyState } from '@/components/common/EmptyState'
+import { PaneHeader, PaneTitle } from '@/components/common/Pane'
+import { Tip } from '@/components/common/Tip'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
+import { useMembers } from '@/features/workspaces/api'
+import { useWorkspace } from '@/features/workspaces/workspaceContext'
+import { useEmptyTrash, useDrives } from '../api/drives'
+import {
+  DEFAULT_SORT,
+  useChildren,
+  useCopy,
+  useDeleteForever,
+  useItem,
+  useMove,
+  useRecent,
+  useRename,
+  useRestore,
+  useSearch,
+  useSharedWithMe,
+  useStar,
+  useStarred,
+  useTrash,
+  useTrashItems,
+  type DriveSort,
+  type DriveSortKey,
+} from '../api/items'
+import { canEditRole, itemPath } from '../driveLib'
+import { Breadcrumbs } from './Breadcrumbs'
+import { DetailsPanel } from './DetailsPanel'
+import { DriveGrid } from './DriveGrid'
+import { DriveList, type BrowserRow, type BrowserViewProps, type DropTarget, type SelectEvent } from './DriveList'
+import { FolderPicker } from './FolderPicker'
+import type { ItemHandlers } from './ItemMenu'
+
+export type DriveSource =
+  | { kind: 'folder'; driveId: string; folderId?: string }
+  | { kind: 'shared' | 'recent' | 'starred' | 'search'; q?: string }
+  | { kind: 'trash'; driveId: string }
+
+export interface DriveBrowserProps {
+  source: DriveSource
+  /** Called with the files of an OS drag dropped on the open folder or on a folder row. Uploading is not built here. */
+  onDropFiles?: (files: File[], target: DropTarget) => void
+  /** Opens the share dialog of an item. */
+  onShare?: (item: DriveItem) => void
+}
+
+const VIEW_KEY = 'orbit.drive.view'
+type ViewMode = 'list' | 'grid'
+
+function readViewMode(): ViewMode {
+  try {
+    return globalThis.localStorage?.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'list'
+  } catch {
+    return 'list'
+  }
+}
+
+const TITLES = { shared: 'Shared with me', recent: 'Recent', starred: 'Starred', search: 'Search', trash: 'Trash' } as const
+
+const EMPTY = {
+  folder: { icon: Folder, title: 'This folder is empty', description: 'Drop files here to add them.' },
+  shared: { icon: People, title: 'Nothing shared with you yet', description: 'Files and folders other people share with you show up here.' },
+  recent: { icon: Clock, title: 'No recent files', description: 'Files you open or change show up here.' },
+  starred: { icon: Star, title: 'No starred items', description: 'Star a file or folder to find it here.' },
+  search: { icon: SearchNormal, title: 'No results', description: 'Nothing matches that name.' },
+  trash: { icon: Trash, title: 'Trash is empty', description: 'Items you trash stay here for 30 days.' },
+} as const
+
+const message = (error: unknown) => (error instanceof Error && error.message ? error.message : 'Something went wrong.')
+const noun = (count: number) => (count === 1 ? '1 item' : `${count} items`)
+
+function sortRows(rows: BrowserRow[], { sort, desc }: DriveSort): BrowserRow[] {
+  const key = (row: BrowserRow) => (sort === 'name' ? row.item.name.toLowerCase() : sort === 'size' ? row.item.byte_size : Date.parse(row.item.updated_at))
+  const sorted = [...rows].sort((a, b) => {
+    if (a.item.kind !== b.item.kind) return a.item.kind === 'folder' ? -1 : 1
+    const x = key(a)
+    const y = key(b)
+    return x < y ? -1 : x > y ? 1 : 0
+  })
+  if (!desc) return sorted
+  // Folders stay first when the order is reversed.
+  return [...sorted.filter((row) => row.item.kind === 'folder').reverse(), ...sorted.filter((row) => row.item.kind !== 'folder').reverse()]
+}
+
+type Picker = { mode: 'move' | 'copy'; items: DriveItem[] }
+
+/**
+ * Drive's file browser: one folder, a view (Shared, Recent, Starred), a search or a drive's trash, as a table or a
+ * grid. It owns the selection, the menus, rename, move and the drag gestures.
+ */
+export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps) {
+  const { workspace } = useWorkspace()
+  const workspaceId = workspace.id
+  const navigate = useNavigate()
+  const [text, setText] = useState(source.kind === 'search' ? (source.q ?? '') : '')
+  const [query, setQuery] = useState(text)
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(text.trim()), 250)
+    return () => clearTimeout(timer)
+  }, [text])
+  const kind = query ? 'search' : source.kind
+  const [mode, setMode] = useState<ViewMode>(readViewMode)
+  const [sort, setSort] = useState<DriveSort>(DEFAULT_SORT)
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const anchor = useRef<string | null>(null)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [picker, setPicker] = useState<Picker | null>(null)
+  const [details, setDetails] = useState<DriveItem | null>(null)
+  const [starredIds, setStarredIds] = useState<ReadonlySet<string>>(new Set())
+  const drag = useRef<{ ids: string[]; driveId: string } | null>(null)
+  const [overKey, setOverKey] = useState<string | null>(null)
+
+  const folder = source.kind === 'folder' && !query ? source : null
+  const trashSource = source.kind === 'trash' && !query ? source : null
+  const folderId = folder?.folderId ?? null
+
+  const drives = useDrives(workspaceId)
+  const members = useMembers(workspaceId)
+  const openFolder = useItem(workspaceId, folder?.folderId)
+  const children = useChildren(workspaceId, folder?.driveId, folderId, sort, Boolean(folder))
+  const shared = useSharedWithMe(workspaceId, kind === 'shared')
+  const recent = useRecent(workspaceId, kind === 'recent')
+  const starred = useStarred(workspaceId, kind === 'starred')
+  const search = useSearch(workspaceId, query, kind === 'search')
+  const trash = useTrash(workspaceId, trashSource?.driveId, Boolean(trashSource))
+
+  const move = useMove(workspaceId)
+  const copy = useCopy(workspaceId)
+  const rename = useRename(workspaceId)
+  const star = useStar(workspaceId)
+  const trashItems = useTrashItems(workspaceId)
+  const restore = useRestore(workspaceId)
+  const deleteForever = useDeleteForever(workspaceId)
+  const emptyTrash = useEmptyTrash(workspaceId)
+
+  const listing = useMemo(() => {
+    const paged = (pages: { items: DriveItem[] }[] | undefined): BrowserRow[] => (pages ?? []).flatMap((page) => page.items).map((item) => ({ item, path: [] }))
+    switch (kind) {
+      case 'folder':
+        return { rows: paged(children.data?.pages), state: children, sorted: true }
+      case 'shared':
+        return { rows: sortRows(paged(shared.data?.pages), sort), state: shared, sorted: false }
+      case 'recent':
+        return { rows: sortRows(recent.data?.items ?? [], sort), state: recent, sorted: false }
+      case 'starred':
+        return { rows: sortRows(starred.data?.items ?? [], sort), state: starred, sorted: false }
+      case 'search':
+        return { rows: sortRows(search.data?.items ?? [], sort), state: search, sorted: false }
+      default:
+        return { rows: sortRows(paged(trash.data ? [trash.data] : undefined), sort), state: trash, sorted: false }
+    }
+  }, [kind, children, shared, recent, starred, search, trash, sort])
+  const { rows, state } = listing
+  const hasNext = 'hasNextPage' in state && state.hasNextPage
+  const fetchingNext = 'isFetchingNextPage' in state && state.isFetchingNextPage
+
+  const driveById = useMemo(() => new Map((drives.data ?? []).map((drive) => [drive.id, drive])), [drives.data])
+  const driveName = (driveId: string) => {
+    const drive = driveById.get(driveId)
+    return drive?.kind === 'personal' ? 'My Drive' : (drive?.name ?? 'Shared drive')
+  }
+  const ownerOf = (item: DriveItem) => {
+    const drive = driveById.get(item.drive_id)
+    if (drive?.kind !== 'personal') return drive?.name ?? 'Shared drive'
+    return members.data?.find((member) => member.id === drive.owner_user_id)?.name ?? ''
+  }
+
+  const inTrash = kind === 'trash'
+  const itemsById = useMemo(() => new Map(rows.map((row) => [row.item.id, row.item])), [rows])
+  const targetsOf = (item: DriveItem): DriveItem[] => (selected.has(item.id) && selected.size > 1 ? [...selected].flatMap((id) => itemsById.get(id) ?? []) : [item])
+
+  const select = (item: DriveItem, event: SelectEvent) => {
+    if (event.shiftKey && anchor.current) {
+      const from = rows.findIndex((row) => row.item.id === anchor.current)
+      const to = rows.findIndex((row) => row.item.id === item.id)
+      if (from >= 0 && to >= 0) {
+        const [a, b] = from < to ? [from, to] : [to, from]
+        setSelected(new Set(rows.slice(a, b + 1).map((row) => row.item.id)))
+        return
+      }
+    }
+    anchor.current = item.id
+    if (event.metaKey || event.ctrlKey) {
+      const next = new Set(selected)
+      if (next.has(item.id)) next.delete(item.id)
+      else next.add(item.id)
+      setSelected(next)
+    } else setSelected(new Set([item.id]))
+  }
+
+  const open = (item: DriveItem) => {
+    if (item.status !== 'ready' || inTrash) return
+    void navigate(itemPath(item))
+  }
+
+  const trashTargets = (items: DriveItem[]) => {
+    const ids = items.filter((item) => canEditRole(item.role) || item.status === 'failed').map((item) => item.id)
+    if (ids.length === 0) return
+    trashItems.mutate(ids, {
+      onSuccess: () => {
+        setSelected(new Set())
+        toast.success(`Moved ${noun(ids.length)} to trash`, { action: { label: 'Undo', onClick: () => ids.forEach((id) => restore.mutate(id)) } })
+      },
+      onError: (error) => toast.error(message(error)),
+    })
+  }
+
+  const handlers: ItemHandlers = {
+    onOpen: open,
+    onRename: (item) => setRenamingId(item.id),
+    onMove: (item) => setPicker({ mode: 'move', items: targetsOf(item) }),
+    onCopy: (item) => setPicker({ mode: 'copy', items: targetsOf(item) }),
+    onStar: (item, next) =>
+      star.mutate(
+        { itemId: item.id, starred: next },
+        {
+          onSuccess: () => setStarredIds((ids) => new Set(next ? [...ids, item.id] : [...ids].filter((id) => id !== item.id))),
+          onError: (error) => toast.error(message(error)),
+        },
+      ),
+    onShare: (item) => onShare?.(item),
+    onDetails: setDetails,
+    onTrash: (item) => trashTargets(targetsOf(item)),
+    onRestore: (item) => {
+      for (const target of targetsOf(item)) restore.mutate(target.id, { onError: (error) => toast.error(message(error)) })
+    },
+    onDeleteForever: async (item) => {
+      const targets = targetsOf(item)
+      const confirmed = await confirmAction({
+        title: targets.length === 1 ? `Delete “${item.name}” forever?` : `Delete ${noun(targets.length)} forever?`,
+        description: 'This cannot be undone.',
+        confirmLabel: 'Delete forever',
+        danger: true,
+      })
+      if (!confirmed) return
+      for (const target of targets) deleteForever.mutate(target.id, { onError: (error) => toast.error(message(error)) })
+    },
+  }
+
+  const submitRename = (item: DriveItem, name: string) => {
+    setRenamingId(null)
+    rename.mutate({ itemId: item.id, name, version: item.version }, { onError: (error) => toast.error(message(error)) })
+  }
+
+  const pick = (parentId: string | null) => {
+    if (!picker) return
+    const { mode: action, items } = picker
+    setPicker(null)
+    const driveId = items[0]!.drive_id
+    if (action === 'move') {
+      move.mutate(
+        { drive_id: driveId, item_ids: items.map((item) => item.id), parent_id: parentId },
+        { onSuccess: () => toast.success(`Moved ${noun(items.length)}`), onError: (error) => toast.error(message(error)) },
+      )
+    } else {
+      for (const item of items) copy.mutate({ itemId: item.id, drive_id: driveId, parent_id: parentId }, { onError: (error) => toast.error(message(error)) })
+    }
+  }
+
+  // Drag and drop: rows are the sources; folder rows, breadcrumbs and the open folder are the targets.
+  const dragProps: BrowserViewProps['dragProps'] = (item) => ({
+    draggable: !inTrash && item.status === 'ready' && canEditRole(item.role) && renamingId !== item.id,
+    onDragStart: (event: DragEvent) => {
+      const ids = selected.has(item.id) ? [...selected] : [item.id]
+      if (!selected.has(item.id)) setSelected(new Set(ids))
+      drag.current = { ids, driveId: item.drive_id }
+      event.dataTransfer.effectAllowed = 'move'
+      event.dataTransfer.setData('application/x-orbit-drive', JSON.stringify(ids))
+    },
+    onDragEnd: () => {
+      drag.current = null
+      setOverKey(null)
+    },
+  })
+
+  const makeDrop = (target: DropTarget, highlight: boolean): ReturnType<BrowserViewProps['dropProps']> => {
+    const key = target.parentId ?? 'root'
+    const accepts = (event: DragEvent) => {
+      if (event.dataTransfer.types.includes('Files')) return Boolean(onDropFiles)
+      const dragged = drag.current
+      return Boolean(dragged) && dragged!.driveId === target.driveId && target.parentId !== folderId && !(target.parentId && dragged!.ids.includes(target.parentId))
+    }
+    return {
+      onDragOver: (event) => {
+        if (!accepts(event)) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (highlight) setOverKey(key)
+      },
+      onDragLeave: (event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOverKey((current) => (current === key ? null : current))
+      },
+      onDrop: (event) => {
+        if (!accepts(event)) return
+        event.preventDefault()
+        event.stopPropagation()
+        setOverKey(null)
+        const files = [...event.dataTransfer.files]
+        if (files.length > 0) {
+          onDropFiles?.(files, target)
+          return
+        }
+        const dragged = drag.current
+        drag.current = null
+        if (!dragged) return
+        move.mutate(
+          { drive_id: target.driveId, item_ids: dragged.ids, parent_id: target.parentId },
+          { onSuccess: () => toast.success(`Moved ${noun(dragged.ids.length)}`), onError: (error) => toast.error(message(error)) },
+        )
+      },
+    }
+  }
+  const dropProps: BrowserViewProps['dropProps'] = (target) => makeDrop(target ?? { driveId: folder?.driveId ?? '', parentId: folderId }, true)
+  const containerDrop = folder ? makeDrop({ driveId: folder.driveId, parentId: folderId }, false) : {}
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if ((event.target as HTMLElement).closest('input, textarea')) return
+    const ids = rows.map((row) => row.item.id)
+    if (event.key === 'Escape') setSelected(new Set())
+    else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+      event.preventDefault()
+      setSelected(new Set(ids))
+    } else if (event.key === 'Delete' && !inTrash && selected.size > 0) {
+      event.preventDefault()
+      trashTargets([...selected].flatMap((id) => itemsById.get(id) ?? []))
+    } else if (event.key === 'Enter' && selected.size === 1) {
+      const item = itemsById.get([...selected][0]!)
+      if (item) open(item)
+    } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && ids.length > 0) {
+      event.preventDefault()
+      const at = anchor.current ? ids.indexOf(anchor.current) : -1
+      const next = ids[Math.min(ids.length - 1, Math.max(0, at + (event.key === 'ArrowDown' ? 1 : -1)))]!
+      anchor.current = next
+      setSelected(new Set([next]))
+    }
+  }
+
+  const onSort = (key: DriveSortKey) => setSort((current) => (current.sort === key ? { sort: key, desc: !current.desc } : { sort: key, desc: false }))
+  const changeMode = (next: ViewMode) => {
+    setMode(next)
+    try {
+      globalThis.localStorage?.setItem(VIEW_KEY, next)
+    } catch {
+      // Private mode or blocked storage: the choice just is not remembered.
+    }
+  }
+
+  const personal = folder ? driveById.get(folder.driveId)?.kind === 'personal' : false
+  const crumbs = openFolder.data ? [...openFolder.data.path, { id: openFolder.data.item.id, name: openFolder.data.item.name }] : []
+  const title = TITLES[kind === 'folder' ? 'search' : kind]
+  const viewProps: BrowserViewProps = {
+    rows,
+    selected,
+    sort,
+    onSort,
+    ownerOf,
+    menuCtx: (item) => ({ workspaceId, inTrash, starred: kind === 'starred' || starredIds.has(item.id) }),
+    handlers,
+    onSelect: select,
+    onContextSelect: (item) => {
+      if (!selected.has(item.id)) {
+        anchor.current = item.id
+        setSelected(new Set([item.id]))
+      }
+    },
+    onOpen: open,
+    renamingId,
+    onRenameSubmit: submitRename,
+    onRenameCancel: () => setRenamingId(null),
+    dragProps,
+    dropProps,
+    overKey,
+  }
+  const empty = EMPTY[kind]
+
+  return (
+    <>
+      <PaneHeader>
+        {folder ? (
+          <Breadcrumbs driveId={folder.driveId} driveName={driveName(folder.driveId)} path={crumbs} personal={personal} dropProps={dropProps} overKey={overKey} />
+        ) : (
+          <PaneTitle render={<h1 />} className="flex-1">
+            {trashSource ? `Trash · ${driveName(trashSource.driveId)}` : title}
+          </PaneTitle>
+        )}
+        {trashSource && rows.length > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              const confirmed = await confirmAction({ title: 'Empty the trash?', description: 'Everything in it is deleted forever.', confirmLabel: 'Empty trash', danger: true })
+              if (confirmed) emptyTrash.mutate(trashSource.driveId, { onError: (error) => toast.error(message(error)) })
+            }}
+          >
+            Empty trash
+          </Button>
+        ) : null}
+        <div className="relative w-44 sm:w-56">
+          <SearchNormal className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input type="search" aria-label="Search Drive" placeholder="Search Drive" className="h-7 pl-7" value={text} onChange={(event) => setText(event.target.value)} />
+        </div>
+        <div role="group" aria-label="View" className="flex items-center gap-0.5">
+          <Tip label="List">
+            <Button type="button" variant={mode === 'list' ? 'secondary' : 'ghost'} size="icon-xs" aria-label="List view" aria-pressed={mode === 'list'} onClick={() => changeMode('list')}>
+              <Menu />
+            </Button>
+          </Tip>
+          <Tip label="Grid">
+            <Button type="button" variant={mode === 'grid' ? 'secondary' : 'ghost'} size="icon-xs" aria-label="Grid view" aria-pressed={mode === 'grid'} onClick={() => changeMode('grid')}>
+              <Grid />
+            </Button>
+          </Tip>
+        </div>
+      </PaneHeader>
+      <div className="relative flex min-h-0 flex-1">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Files"
+          className="min-h-0 min-w-0 flex-1 overflow-y-auto outline-none"
+          onKeyDown={onKeyDown}
+          onClick={(event) => {
+            if (!(event.target as HTMLElement).closest('[data-item-id]')) setSelected(new Set())
+          }}
+          {...containerDrop}
+        >
+          {state.isPending && (kind !== 'search' || query) ? (
+            <Spinner className="m-auto mt-24 text-muted-foreground" />
+          ) : state.isError ? (
+            <EmptyState icon={empty.icon} title="Could not load the files" description={message(state.error)} />
+          ) : rows.length === 0 ? (
+            <EmptyState icon={empty.icon} title={empty.title} description={empty.description} />
+          ) : mode === 'grid' ? (
+            <DriveGrid {...viewProps} />
+          ) : (
+            <DriveList {...viewProps} />
+          )}
+          {hasNext ? (
+            <div className="flex justify-center p-3">
+              <Button type="button" variant="outline" size="sm" disabled={fetchingNext} onClick={() => void ('fetchNextPage' in state && state.fetchNextPage())}>
+                Load more
+              </Button>
+            </div>
+          ) : null}
+        </div>
+        {details ? <DetailsPanel item={details} ownerName={ownerOf(details)} driveName={driveName(details.drive_id)} onClose={() => setDetails(null)} /> : null}
+      </div>
+      {picker ? (
+        <FolderPicker
+          title={picker.mode === 'move' ? `Move ${noun(picker.items.length)}` : `Copy ${noun(picker.items.length)}`}
+          confirmLabel={picker.mode === 'move' ? 'Move here' : 'Copy here'}
+          driveId={picker.items[0]!.drive_id}
+          driveName={driveName(picker.items[0]!.drive_id)}
+          exclude={new Set(picker.items.map((item) => item.id))}
+          onPick={pick}
+          onClose={() => setPicker(null)}
+        />
+      ) : null}
+    </>
+  )
+}
