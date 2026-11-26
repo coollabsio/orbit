@@ -1828,6 +1828,35 @@ impl WorkspaceRepository {
             now,
         )
         .await?;
+        // Drive: the leaver loses their drive memberships and the shares granted to them. The shares they made
+        // stay, and so does their personal drive, which becomes an orphan for the admins. A shared drive that
+        // loses its last manager is allowed: the admin routes manage any shared drive. Their unfinished
+        // uploads expire now, so the hourly job aborts the staged bytes (no storage call in this transaction).
+        sqlx::query(
+            "DELETE FROM drive_members WHERE user_id = $1 \
+             AND drive_id IN (SELECT id FROM drives WHERE workspace_id = $2)",
+        )
+        .bind(target.user_id.to_string())
+        .bind(workspace_id.to_string())
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query(
+            "DELETE FROM drive_shares WHERE user_id = $1 \
+             AND item_id IN (SELECT id FROM drive_items WHERE workspace_id = $2)",
+        )
+        .bind(target.user_id.to_string())
+        .bind(workspace_id.to_string())
+        .execute(&mut *transaction)
+        .await?;
+        sqlx::query(
+            "UPDATE drive_uploads SET expires_at = $1, lease_until = NULL \
+             WHERE user_id = $2 AND workspace_id = $3 AND item_id IS NULL",
+        )
+        .bind(now.as_millis())
+        .bind(target.user_id.to_string())
+        .bind(workspace_id.to_string())
+        .execute(&mut *transaction)
+        .await?;
         audit::record(
             &mut transaction,
             workspace_id,
@@ -2376,6 +2405,37 @@ impl WorkspaceRepository {
                 break;
             }
         }
+        // Orphan drives that an admin deleted (a personal drive is only deleted that way): the same chunks, the
+        // items first and the deepest first, then the drive row once no upload row refers to it (the hourly job
+        // removes those after it aborted their staging).
+        loop {
+            let mut transaction = self.database.immediate_transaction().await?;
+            let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM drive_items WHERE id IN (SELECT item.id FROM drive_items AS item \
+                 WHERE item.drive_id IN (SELECT id FROM drives WHERE kind = 'personal' \
+                 AND deleted_at IS NOT NULL AND workspace_id IN ({LIVE_WORKSPACES})) \
+                 AND NOT EXISTS (SELECT 1 FROM drive_items AS child \
+                 WHERE child.drive_id = item.drive_id AND child.parent_id = item.id) LIMIT $1)"
+            )))
+            .bind(PURGE_DRIVE_ROWS)
+            .execute(&mut *transaction)
+            .await?
+            .rows_affected();
+            transaction.commit().await?;
+            if rows == 0 {
+                break;
+            }
+        }
+        let mut transaction = self.database.immediate_transaction().await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM drives WHERE kind = 'personal' AND deleted_at IS NOT NULL \
+             AND workspace_id IN ({LIVE_WORKSPACES}) \
+             AND NOT EXISTS (SELECT 1 FROM drive_items WHERE drive_items.drive_id = drives.id) \
+             AND NOT EXISTS (SELECT 1 FROM drive_uploads WHERE drive_uploads.drive_id = drives.id)"
+        )))
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
         // Page history: all of the last 30 days, then one per day up to a year, newest 20 always.
         let mut transaction = self.database.immediate_transaction().await?;
         page_versions::thin_versions(&mut transaction, now).await?;

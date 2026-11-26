@@ -3,6 +3,7 @@
 //! Every permission check of Drive goes through `access`; no route writes its own.
 
 pub(crate) mod access;
+pub(crate) mod admin;
 pub(crate) mod download;
 pub(crate) mod drives;
 pub(crate) mod events;

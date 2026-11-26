@@ -1395,3 +1395,31 @@ async fn replace_blob_never_rewrites_a_blob_that_drive_references() {
     assert_eq!(key, blob.storage_key);
     assert_eq!(fixture.service.read_blob(&key).await.unwrap(), original);
 }
+
+#[tokio::test]
+async fn admin_cannot_delete_drive_blob_from_storage() {
+    let fixture = Fixture::new().await;
+    let blob = blob_held_by_drive_item(&fixture, b"drive bytes to keep").await;
+    let workspace: String =
+        sqlx::query_scalar("SELECT workspace_id FROM attachment_blobs WHERE id = $1")
+            .bind(blob.id.to_string())
+            .fetch_one(fixture.database.pool())
+            .await
+            .unwrap();
+
+    let deleted = fixture
+        .service
+        .delete_blob(workspace.parse().unwrap(), blob.id)
+        .await
+        .unwrap();
+
+    assert!(!deleted);
+    let (deleted_at, key): (Option<i64>, String) =
+        sqlx::query_as("SELECT deleted_at, storage_key FROM attachment_blobs WHERE id = $1")
+            .bind(blob.id.to_string())
+            .fetch_one(fixture.database.pool())
+            .await
+            .unwrap();
+    assert_eq!(deleted_at, None);
+    assert_eq!(key, blob.storage_key);
+}

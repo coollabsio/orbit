@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use axum::{Json, Router};
-use orbit_domain::Actor;
+use orbit_domain::{Actor, WorkspaceRole};
 use orbit_platform::{Id, ObjectStorage, RequestId, UploadService};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -34,6 +34,7 @@ pub struct DriveState {
     pub(super) drives: Arc<DriveRepository>,
     pub(super) items: Arc<ItemRepository>,
     trash: Arc<TrashRepository>,
+    pub(super) admin: Arc<super::admin::AdminRepository>,
     shares: Arc<ShareRepository>,
     save: Option<SaveSources>,
     pub(super) cookie_mode: CookieMode,
@@ -48,6 +49,9 @@ impl DriveState {
             drives: Arc::new(DriveRepository::new(identity.database().clone())),
             items: Arc::new(ItemRepository::new(identity.database().clone())),
             trash: Arc::new(TrashRepository::new(identity.database().clone())),
+            admin: Arc::new(super::admin::AdminRepository::new(
+                identity.database().clone(),
+            )),
             shares: Arc::new(ShareRepository::new(identity.database().clone())),
             save: None,
             identity,
@@ -104,6 +108,14 @@ pub fn drive_router(state: DriveState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/items",
             get(list_items),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/admin/drives/{drive_id}",
+            axum::routing::patch(admin_update_drive),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/admin/drives/{drive_id}/members/{user_id}",
+            put(admin_set_member).delete(admin_remove_member),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/folders",
@@ -169,6 +181,7 @@ pub fn drive_router(state: DriveState) -> Router {
             "/api/v1/workspaces/{workspace_id}/drive/starred",
             get(starred_items),
         )
+        .merge(super::admin::router())
         .merge(super::uploads::router())
         .merge(super::download::router())
         .with_state(state)
@@ -298,9 +311,59 @@ async fn update_drive(
     ApiJson(body): ApiJson<UpdateDriveBody>,
 ) -> Result<Json<DriveRecord>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}");
-    let (workspace_id, actor) =
-        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
-    let drive_id = parse_id(&drive, &instance, request_id.as_ref())?;
+    update_drive_as(
+        &state,
+        &workspace,
+        &drive,
+        &headers,
+        request_id.as_ref(),
+        body,
+        instance,
+        false,
+    )
+    .await
+}
+
+#[utoipa::path(patch, path = "/api/v1/workspaces/{workspace_id}/drive/admin/drives/{drive_id}", params(("workspace_id" = String, Path), ("drive_id" = String, Path)), request_body = UpdateDriveBody, responses((status = 200, body = DriveRecord)))]
+async fn admin_update_drive(
+    State(state): State<DriveState>,
+    Path((workspace, drive)): Path<(String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<UpdateDriveBody>,
+) -> Result<Json<DriveRecord>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/admin/drives/{drive}");
+    update_drive_as(
+        &state,
+        &workspace,
+        &drive,
+        &headers,
+        request_id.as_ref(),
+        body,
+        instance,
+        true,
+    )
+    .await
+}
+
+/// `admin`: a workspace owner or admin changes any shared drive, without a role on it.
+#[allow(clippy::too_many_arguments)]
+async fn update_drive_as(
+    state: &DriveState,
+    workspace: &str,
+    drive: &str,
+    headers: &HeaderMap,
+    request_id: Option<&Extension<RequestId>>,
+    body: UpdateDriveBody,
+    instance: String,
+    admin: bool,
+) -> Result<Json<DriveRecord>, ApiError> {
+    let (workspace_id, actor) = if admin {
+        admin_scope(state, headers, workspace, &instance, request_id).await?
+    } else {
+        scope(state, headers, workspace, &instance, request_id).await?
+    };
+    let drive_id = parse_id(drive, &instance, request_id)?;
     state
         .drives
         .update(
@@ -313,11 +376,12 @@ async fn update_drive(
                 icon: body.icon,
                 project_id: body.project_id,
             },
-            request_id_value(request_id.as_ref()),
+            request_id_value(request_id),
+            admin,
         )
         .await
         .map(Json)
-        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+        .map_err(|error| drive_problem(error, instance, request_id))
 }
 
 #[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}", params(MutationQuery, ("workspace_id" = String, Path), ("drive_id" = String, Path)), responses((status = 204)))]
@@ -374,13 +438,66 @@ async fn set_member(
     ApiJson(body): ApiJson<SetMemberBody>,
 ) -> Result<Json<DriveMemberRecord>, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}/members/{user}");
-    let (workspace_id, actor) =
-        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
-    let drive_id = parse_id(&drive, &instance, request_id.as_ref())?;
+    set_member_as(
+        &state,
+        &workspace,
+        &drive,
+        &user,
+        &headers,
+        request_id.as_ref(),
+        body,
+        instance,
+        false,
+    )
+    .await
+}
+
+#[utoipa::path(put, path = "/api/v1/workspaces/{workspace_id}/drive/admin/drives/{drive_id}/members/{user_id}", params(("workspace_id" = String, Path), ("drive_id" = String, Path), ("user_id" = String, Path)), request_body = SetMemberBody, responses((status = 200, body = DriveMemberRecord)))]
+async fn admin_set_member(
+    State(state): State<DriveState>,
+    Path((workspace, drive, user)): Path<(String, String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<SetMemberBody>,
+) -> Result<Json<DriveMemberRecord>, ApiError> {
+    let instance =
+        format!("/api/v1/workspaces/{workspace}/drive/admin/drives/{drive}/members/{user}");
+    set_member_as(
+        &state,
+        &workspace,
+        &drive,
+        &user,
+        &headers,
+        request_id.as_ref(),
+        body,
+        instance,
+        true,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn set_member_as(
+    state: &DriveState,
+    workspace: &str,
+    drive: &str,
+    user: &str,
+    headers: &HeaderMap,
+    request_id: Option<&Extension<RequestId>>,
+    body: SetMemberBody,
+    instance: String,
+    admin: bool,
+) -> Result<Json<DriveMemberRecord>, ApiError> {
+    let (workspace_id, actor) = if admin {
+        admin_scope(state, headers, workspace, &instance, request_id).await?
+    } else {
+        scope(state, headers, workspace, &instance, request_id).await?
+    };
+    let drive_id = parse_id(drive, &instance, request_id)?;
     // An id that is not a user cannot be a member: a validation error, not a missing route.
     let user_id: Id = user
         .parse()
-        .map_err(|_| validation("user_id", &instance, request_id.as_ref()))?;
+        .map_err(|_| validation("user_id", &instance, request_id))?;
     let role = match body.role {
         MemberRoleBody::Manager => MemberRole::Manager,
         MemberRoleBody::Editor => MemberRole::Editor,
@@ -395,12 +512,13 @@ async fn set_member(
             drive_id,
             user_id,
             Some(role),
-            request_id_value(request_id.as_ref()),
+            request_id_value(request_id),
+            admin,
         )
         .await
         .and_then(|member| member.ok_or(DriveError::NotFound))
         .map(Json)
-        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+        .map_err(|error| drive_problem(error, instance, request_id))
 }
 
 #[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}/members/{user_id}", params(("workspace_id" = String, Path), ("drive_id" = String, Path), ("user_id" = String, Path)), responses((status = 204)))]
@@ -411,10 +529,59 @@ async fn remove_member(
     request_id: Option<Extension<RequestId>>,
 ) -> Result<StatusCode, ApiError> {
     let instance = format!("/api/v1/workspaces/{workspace}/drive/drives/{drive}/members/{user}");
-    let (workspace_id, actor) =
-        scope(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
-    let drive_id = parse_id(&drive, &instance, request_id.as_ref())?;
-    let user_id = parse_id(&user, &instance, request_id.as_ref())?;
+    remove_member_as(
+        &state,
+        &workspace,
+        &drive,
+        &user,
+        &headers,
+        request_id.as_ref(),
+        instance,
+        false,
+    )
+    .await
+}
+
+#[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/drive/admin/drives/{drive_id}/members/{user_id}", params(("workspace_id" = String, Path), ("drive_id" = String, Path), ("user_id" = String, Path)), responses((status = 204)))]
+async fn admin_remove_member(
+    State(state): State<DriveState>,
+    Path((workspace, drive, user)): Path<(String, String, String)>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<StatusCode, ApiError> {
+    let instance =
+        format!("/api/v1/workspaces/{workspace}/drive/admin/drives/{drive}/members/{user}");
+    remove_member_as(
+        &state,
+        &workspace,
+        &drive,
+        &user,
+        &headers,
+        request_id.as_ref(),
+        instance,
+        true,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn remove_member_as(
+    state: &DriveState,
+    workspace: &str,
+    drive: &str,
+    user: &str,
+    headers: &HeaderMap,
+    request_id: Option<&Extension<RequestId>>,
+    instance: String,
+    admin: bool,
+) -> Result<StatusCode, ApiError> {
+    let (workspace_id, actor) = if admin {
+        admin_scope(state, headers, workspace, &instance, request_id).await?
+    } else {
+        scope(state, headers, workspace, &instance, request_id).await?
+    };
+    let drive_id = parse_id(drive, &instance, request_id)?;
+    let user_id = parse_id(user, &instance, request_id)?;
     state
         .drives
         .set_member(
@@ -423,11 +590,12 @@ async fn remove_member(
             drive_id,
             user_id,
             None,
-            request_id_value(request_id.as_ref()),
+            request_id_value(request_id),
+            admin,
         )
         .await
         .map(|_| StatusCode::NO_CONTENT)
-        .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+        .map_err(|error| drive_problem(error, instance, request_id))
 }
 
 #[derive(Deserialize)]
@@ -882,6 +1050,26 @@ pub(super) async fn scope(
 ) -> Result<(Id, Actor), ApiError> {
     let (workspace_id, actor, _) =
         scope_session(state, headers, workspace, instance, request_id).await?;
+    Ok((workspace_id, actor))
+}
+
+/// [`scope`] for the admin routes: only a workspace owner or admin passes; a member gets 403. Admin powers
+/// never give access to the content of a drive: that stays with `access`.
+pub(super) async fn admin_scope(
+    state: &DriveState,
+    headers: &HeaderMap,
+    workspace: &str,
+    instance: &str,
+    request_id: Option<&Extension<RequestId>>,
+) -> Result<(Id, Actor), ApiError> {
+    let (workspace_id, actor) = scope(state, headers, workspace, instance, request_id).await?;
+    if !matches!(actor.role, WorkspaceRole::Owner | WorkspaceRole::Admin) {
+        return Err(drive_problem(
+            DriveError::Forbidden,
+            instance.to_owned(),
+            request_id,
+        ));
+    }
     Ok((workspace_id, actor))
 }
 

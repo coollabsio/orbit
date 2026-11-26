@@ -1034,7 +1034,8 @@ impl UploadService {
     /// row gets a `deleted:<id>` hash and key, so the same bytes can be uploaded again as a new blob, and reconcile
     /// removes the stored object as untracked (after the usual quarantine, which also covers a concurrent upload of
     /// the same bytes). Returns `false` when there is no such live blob, or a profile picture, project icon, custom
-    /// emoji or sticker uses it (those are deleted where they are managed).
+    /// emoji or sticker uses it (those are deleted where they are managed), or a Drive file does (Drive stores exact
+    /// bytes; the file is deleted in Drive).
     pub async fn delete_blob(&self, workspace_id: Id, blob_id: Id) -> Result<bool, UploadError> {
         let _operation = self.mutations.begin_operation().await;
         let now = self.database.database_now().await?;
@@ -1046,7 +1047,8 @@ impl UploadService {
              AND NOT EXISTS (SELECT 1 FROM user_avatars WHERE blob_id = $3) \
              AND NOT EXISTS (SELECT 1 FROM project_icons WHERE blob_id = $3) \
              AND NOT EXISTS (SELECT 1 FROM custom_emoji WHERE blob_id = $3) \
-             AND NOT EXISTS (SELECT 1 FROM custom_stickers WHERE blob_id = $3)",
+             AND NOT EXISTS (SELECT 1 FROM custom_stickers WHERE blob_id = $3) \
+             AND NOT EXISTS (SELECT 1 FROM drive_items WHERE blob_id = $3)",
         )
         .bind(now.as_millis())
         .bind(&tombstone)

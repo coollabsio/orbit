@@ -235,10 +235,11 @@ impl DriveRepository {
         drive_id: Id,
         update: UpdateDrive,
         request_id: &str,
+        admin: bool,
     ) -> Result<DriveRecord, DriveError> {
         let now = TimestampMillis::now();
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
-        let role = require_manager(&mut tx, workspace_id, actor, drive_id).await?;
+        let role = require_manager(&mut tx, workspace_id, actor, drive_id, admin).await?;
         let current = drive_row(&mut tx, workspace_id, drive_id)
             .await?
             .ok_or(DriveError::NotFound)?;
@@ -300,7 +301,7 @@ impl DriveRepository {
         }
         tx.commit().await?;
         let mut shown = drive.clone();
-        shown.role = Some(role);
+        shown.role = role;
         events::publish(
             &self.database,
             workspace_id,
@@ -320,10 +321,11 @@ impl DriveRepository {
         user_id: Id,
         role: Option<MemberRole>,
         request_id: &str,
+        admin: bool,
     ) -> Result<Option<DriveMemberRecord>, DriveError> {
         let now = TimestampMillis::now();
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
-        require_manager(&mut tx, workspace_id, actor, drive_id).await?;
+        require_manager(&mut tx, workspace_id, actor, drive_id, admin).await?;
         let kind: Option<String> =
             sqlx::query_scalar("SELECT kind FROM drives WHERE id = $1 AND workspace_id = $2")
                 .bind(drive_id.to_string())
@@ -482,7 +484,7 @@ impl DriveRepository {
     ) -> Result<(), DriveError> {
         let now = TimestampMillis::now();
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
-        let role = require_manager(&mut tx, workspace_id, actor, drive_id).await?;
+        let role = require_manager(&mut tx, workspace_id, actor, drive_id, false).await?;
         let current = drive_row(&mut tx, workspace_id, drive_id)
             .await?
             .ok_or(DriveError::NotFound)?;
@@ -550,15 +552,36 @@ async fn users_of_unlinked(
 
 /// The actor's role on the drive, which must allow managing it. No role at all is `NotFound`, so a drive the
 /// user cannot see stays hidden.
+///
+/// `admin`: the caller is a workspace owner or admin acting through the admin routes. The drive must be a live
+/// shared drive of the workspace; no membership is needed, and the role that comes back (`None` without one)
+/// is what the admin really has on the content, which these powers do not change.
 async fn require_manager(
     conn: &mut AnyConnection,
     workspace_id: Id,
     actor: &Actor,
     drive_id: Id,
-) -> Result<DriveRole, DriveError> {
-    match access::role_on_drive(conn, workspace_id, actor, drive_id).await? {
+    admin: bool,
+) -> Result<Option<DriveRole>, DriveError> {
+    let role = access::role_on_drive(conn, workspace_id, actor, drive_id).await?;
+    if admin {
+        let Flag(live) = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM drives WHERE id = $1 AND workspace_id = $2 AND kind = 'shared' \
+             AND deleted_at IS NULL)",
+        )
+        .bind(drive_id.to_string())
+        .bind(workspace_id.to_string())
+        .fetch_one(&mut *conn)
+        .await?;
+        return if live {
+            Ok(role)
+        } else {
+            Err(DriveError::NotFound)
+        };
+    }
+    match role {
         None => Err(DriveError::NotFound),
-        Some(role) if role.can_manage() => Ok(role),
+        Some(role) if role.can_manage() => Ok(Some(role)),
         Some(_) => Err(DriveError::Forbidden),
     }
 }
@@ -607,9 +630,12 @@ fn map_unique(result: Result<sqlx::any::AnyQueryResult, sqlx::Error>) -> Result<
     }
 }
 
-fn version_conflict(current: &DriveRecord, role: DriveRole) -> Result<DriveError, DriveError> {
+fn version_conflict(
+    current: &DriveRecord,
+    role: Option<DriveRole>,
+) -> Result<DriveError, DriveError> {
     let mut shown = current.clone();
-    shown.role = Some(role);
+    shown.role = role;
     let value =
         serde_json::to_value(&shown).map_err(|error| sqlx::Error::Encode(Box::new(error)))?;
     Ok(DriveError::VersionConflict {
@@ -661,7 +687,7 @@ async fn record(
 }
 
 /// Every non-guest member who has a role on the drive itself (not through an item share).
-async fn drive_audience(
+pub(super) async fn drive_audience(
     conn: &mut AnyConnection,
     workspace_id: Id,
     drive_id: Id,
