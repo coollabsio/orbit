@@ -19,8 +19,8 @@ use utoipa::ToSchema;
 
 use super::billing::{TrialCapacityError, TrialLimitReached, ensure_trial_capacity};
 use super::databases::{
-    DatabaseData, RowCapacityError, ensure_row_capacity, renumber_copy, retain_fitting_values,
-    write_database_data,
+    DatabaseData, ROWS_PER_TRANSACTION, RowCapacityError, WriteBatches, ensure_row_capacity,
+    renumber_copy, retain_fitting_values, write_database_schema, write_row_values,
 };
 use super::pages::{PageKind, PageSpace, Remap, content_text, is_database, renumber, sibling_ids};
 use super::tasks::description_from_blocks;
@@ -540,6 +540,9 @@ impl BackupItemRepository {
             links: &HashMap::new(),
         };
 
+        // A large subtree commits every 200 pages, rows or values (the first ones with the checks
+        // above); a stop part way leaves the pages written so far.
+        let mut batches = WriteBatches::new(&self.database, workspace_id, tx);
         let mut child_positions: HashMap<Id, i64> = HashMap::new();
         let new_root = page_ids[&root.id];
         let title = format!("{}{RESTORED_SUFFIX}", root.title);
@@ -590,35 +593,51 @@ impl BackupItemRepository {
             .bind(i64::from(page.full_width))
             .bind(page.kind.as_str())
             .bind(super::databases::title_key(&title))
-            .execute(&mut *tx)
+            .execute(&mut **batches.next(1).await?)
             .await?;
         }
+        let tx = batches.next(0).await?;
         match database_id {
             Some(database_id) => {
-                retain_fitting_values(&mut tx, database_id, root.id, &mut data.values)
+                retain_fitting_values(tx, database_id, root.id, &mut data.values)
                     .await
                     .map_err(page_error)?;
             }
             None => data.values.retain(|(page, ..)| *page != root.id),
         }
-        write_database_data(
-            &mut tx,
+        let property_ids = write_database_schema(
+            tx,
             workspace_id,
-            data,
+            &data.properties,
+            data.views,
+            &data.templates,
             &page_ids,
             &HashMap::new(),
-            &file_ids,
-            actor_id,
             now,
         )
         .await
         .map_err(page_error)?;
-        if let Some(database_id) = database_id {
-            renumber_copy(
-                &mut tx,
+        let mut values: HashMap<Id, Vec<(Id, Id, String)>> = HashMap::new();
+        for value in data.values {
+            values.entry(value.0).or_default().push(value);
+        }
+        for chunk in pages.chunks(ROWS_PER_TRANSACTION) {
+            let copies: HashMap<Id, Id> = chunk
+                .iter()
+                .map(|page| (page.id, page_ids[&page.id]))
+                .collect();
+            let chunk_values = chunk
+                .iter()
+                .flat_map(|page| values.remove(&page.id).unwrap_or_default())
+                .collect();
+            write_row_values(
+                batches.next(chunk.len()).await?,
                 workspace_id,
-                database_id,
-                page_ids[&root.id],
+                &data.properties,
+                chunk_values,
+                &copies,
+                &property_ids,
+                &file_ids,
                 actor_id,
                 now,
             )
@@ -639,8 +658,21 @@ impl BackupItemRepository {
             .bind(blob.size)
             .bind(actor_id.to_string())
             .bind(now.as_millis())
-            .execute(&mut *tx)
+            .execute(&mut **batches.next(1).await?)
             .await?;
+        }
+        let mut tx = batches.finish().await?;
+        if let Some(database_id) = database_id {
+            renumber_copy(
+                &mut tx,
+                workspace_id,
+                database_id,
+                page_ids[&root.id],
+                actor_id,
+                now,
+            )
+            .await
+            .map_err(page_error)?;
         }
         let mut siblings = sibling_ids(&mut tx, workspace_id, space, parent_id, new_root)
             .await

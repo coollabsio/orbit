@@ -75,7 +75,7 @@ pub(in crate::repositories) async fn load_database_data(
 /// `copied` names properties copied before (rows put into a database copy that exists). A value
 /// of a property that is in neither (a duplicated row stays in its database) keeps its property.
 #[allow(clippy::too_many_arguments)]
-pub(in crate::repositories) async fn write_database_data(
+async fn write_database_data(
     tx: &mut Transaction<'_, Any>,
     workspace_id: Id,
     data: DatabaseData,
@@ -85,13 +85,58 @@ pub(in crate::repositories) async fn write_database_data(
     actor_id: Id,
     now: TimestampMillis,
 ) -> Result<HashMap<Id, Id>, PageError> {
+    let DatabaseData {
+        properties,
+        views,
+        values,
+        templates,
+    } = data;
+    let property_ids = write_database_schema(
+        tx,
+        workspace_id,
+        &properties,
+        views,
+        &templates,
+        pages,
+        copied,
+        now,
+    )
+    .await?;
+    write_row_values(
+        tx,
+        workspace_id,
+        &properties,
+        values,
+        pages,
+        &property_ids,
+        files,
+        actor_id,
+        now,
+    )
+    .await?;
+    Ok(property_ids)
+}
+
+/// The schema part of [`write_database_data`]: properties, templates and views. Returns the
+/// property ids (original id → copy id), `copied` included.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::repositories) async fn write_database_schema(
+    tx: &mut Transaction<'_, Any>,
+    workspace_id: Id,
+    properties: &[(Id, Property)],
+    views: Vec<(Id, DatabaseView)>,
+    templates: &[TemplateCopy],
+    pages: &HashMap<Id, Id>,
+    copied: &HashMap<Id, Id>,
+    now: TimestampMillis,
+) -> Result<HashMap<Id, Id>, PageError> {
     let mut property_ids = copied.clone();
     property_ids.extend(
-        data.properties
+        properties
             .iter()
             .map(|(_, property)| (property.id, Id::new_v7())),
     );
-    for (database_id, property) in &data.properties {
+    for (database_id, property) in properties {
         let copy = Property {
             id: property_ids[&property.id],
             kind: relations::copied_kind(&property.kind, &property_ids),
@@ -99,20 +144,10 @@ pub(in crate::repositories) async fn write_database_data(
         };
         insert_property(tx, workspace_id, pages[database_id], &copy, now).await?;
     }
-    relations::copy_links(
-        tx,
-        workspace_id,
-        &data.properties,
-        &property_ids,
-        pages,
-        now,
-    )
-    .await
-    .map_err(page_error)?;
-    templates::write_copies(tx, workspace_id, &data.templates, pages, &property_ids, now)
+    templates::write_copies(tx, workspace_id, templates, pages, &property_ids, now)
         .await
         .map_err(page_error)?;
-    for (database_id, mut view) in data.views {
+    for (database_id, mut view) in views {
         view.config.remap(&property_ids);
         templates::remap_default(&mut view.config, pages);
         view.id = Id::new_v7();
@@ -120,15 +155,35 @@ pub(in crate::repositories) async fn write_database_data(
             .await
             .map_err(page_error)?;
     }
+    Ok(property_ids)
+}
+
+/// The row part of [`write_database_data`] for the copies in `pages`: the relation links of the
+/// copied `properties`, the `values` (of pages in `pages`) under `property_ids`, and the search
+/// text of the copied rows.
+#[allow(clippy::too_many_arguments)]
+pub(in crate::repositories) async fn write_row_values(
+    tx: &mut Transaction<'_, Any>,
+    workspace_id: Id,
+    properties: &[(Id, Property)],
+    values: Vec<(Id, Id, String)>,
+    pages: &HashMap<Id, Id>,
+    property_ids: &HashMap<Id, Id>,
+    files: &FileCopies,
+    actor_id: Id,
+    now: TimestampMillis,
+) -> Result<(), PageError> {
+    relations::copy_links(tx, workspace_id, properties, property_ids, pages, now)
+        .await
+        .map_err(page_error)?;
     // A value keeps its keys' meaning under the copied property; a value of a property that
     // was not copied is keyed by the live one.
-    let mut kinds: HashMap<Id, PropertyKind> = data
-        .properties
+    let mut kinds: HashMap<Id, PropertyKind> = properties
         .iter()
         .map(|(_, property)| (property.id, property.kind.clone()))
         .collect();
-    let mut copies = Vec::with_capacity(data.values.len());
-    for (page_id, property_id, value_json) in data.values {
+    let mut copies = Vec::with_capacity(values.len());
+    for (page_id, property_id, value_json) in values {
         let Some(value_json) = files::remap_stored(value_json, page_id, files) else {
             continue;
         };
@@ -158,7 +213,7 @@ pub(in crate::repositories) async fn write_database_data(
     search::refresh_rows(tx, pages.values().copied())
         .await
         .map_err(page_error)?;
-    Ok(property_ids)
+    Ok(())
 }
 
 /// Keeps only the values of `page_id` that fit `database_id`'s live properties: the property

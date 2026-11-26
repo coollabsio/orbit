@@ -64,6 +64,7 @@ mod window;
 pub use agent::{AgentDatabase, AgentQuery, AgentRow, AgentRowPage, AgentTemplate, invalid_detail};
 pub use agent_schema::AgentPropertyChanges;
 pub use agent_views::{AgentPropertySpec, AgentViewChanges, AgentViewDetail, AgentViewSpec};
+pub(super) use batches::{ROWS_PER_TRANSACTION, WriteBatches};
 pub use buttons::{ButtonAction, ButtonConfig, ButtonPress, CreatedRow, MAX_ACTIONS};
 pub use calendar::CalendarMode;
 pub(super) use cells::title_key;
@@ -72,7 +73,8 @@ pub(super) use computed_store::queue_if_needed as queue_computed_values;
 use computed_store::store_rows as store_computed_rows;
 pub use computed_store::{COMPUTED_VALUES_JOB, ComputedValuesRun, computed_values_job_kind};
 pub(super) use copy::{
-    DatabaseData, RowsInto, copy_database_data, retain_fitting_values, write_database_data,
+    DatabaseData, RowsInto, copy_database_data, retain_fitting_values, write_database_schema,
+    write_row_values,
 };
 pub use export::{ExportDatabase, ExportRow, cell_text, is_number};
 pub(super) use files::FileCopies;

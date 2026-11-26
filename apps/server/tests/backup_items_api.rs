@@ -1252,3 +1252,97 @@ async fn postgres_snapshots_are_read_compressed_and_as_legacy_plain_copy_files()
         assert_eq!(copy["content"], content);
     }
 }
+
+/// 452 rows are more than one write transaction of 200 pages: the restored copy has every row
+/// once, in order, with its value and its sub-page.
+#[tokio::test]
+async fn a_large_database_restores_every_row_in_order() {
+    let fixture = Fixture::new().await;
+    let (db, priority_id, _, high) = fixture.create_database("Big").await;
+    let pool = fixture.database.pool();
+    crate::database_fixture::seed_rows(
+        &fixture.database,
+        &fixture.workspace_id,
+        fixture.owner_id,
+        &db,
+        450,
+    )
+    .await;
+    sqlx::query(
+        "UPDATE pages SET title = 'Row ' || CAST(position AS TEXT), \
+         position = 100000000 - position WHERE parent_id = $1 AND title = 'Row'",
+    )
+    .bind(&db)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, \
+         updated_by, updated_at) SELECT id, $1, workspace_id, $2, creator_id, updated_at \
+         FROM pages WHERE parent_id = $3 AND title LIKE 'Row %' AND CAST(position AS BIGINT) % 2 = 0",
+    )
+    .bind(&priority_id)
+    .bind(json!(high).to_string())
+    .bind(&db)
+    .execute(pool)
+    .await
+    .unwrap();
+    let row_300: String =
+        sqlx::query_scalar("SELECT id FROM pages WHERE parent_id = $1 AND title = 'Row 300'")
+            .bind(&db)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    fixture.create_page("Sub", Some(&row_300)).await;
+    let rows_of = |parent: String, property: String| async move {
+        sqlx::query_as::<_, (String, Option<String>)>(
+            "SELECT pages.title, page_property_values.value_json FROM pages \
+             LEFT JOIN page_property_values ON page_property_values.page_id = pages.id \
+             AND page_property_values.property_id = $2 \
+             WHERE pages.parent_id = $1 AND pages.deleted_at IS NULL ORDER BY pages.position, pages.id",
+        )
+        .bind(parent)
+        .bind(property)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    };
+    let mut expected = vec![
+        ("First".to_owned(), Some(json!(high).to_string())),
+        ("Second".to_owned(), None),
+    ];
+    expected.extend((0..450).rev().map(|index| {
+        (
+            format!("Row {index}"),
+            (index % 2 == 0).then(|| json!(high).to_string()),
+        )
+    }));
+    assert_eq!(rows_of(db.clone(), priority_id.clone()).await, expected);
+    let backup = fixture.backup().await;
+
+    let (status, restored) = fixture
+        .restore(&backup, json!({"kind": "page", "id": db}))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{restored}");
+    let copy = restored["id"].as_str().unwrap().to_owned();
+    let copied_priority = fixture.database_detail(&copy).await["properties"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|property| property["name"] == "Priority")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(rows_of(copy.clone(), copied_priority).await, expected);
+    let copied_300: String =
+        sqlx::query_scalar("SELECT id FROM pages WHERE parent_id = $1 AND title = 'Row 300'")
+            .bind(&copy)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        rows_of(copied_300, String::new()).await,
+        [("Sub".to_owned(), None)]
+    );
+}
