@@ -1032,7 +1032,6 @@ impl DriveUploads {
             json!({
                 "drive_id": upload.drive_id,
                 "parent_id": upload.parent_id,
-                "name": name,
                 "byte_size": size,
             }),
             now,

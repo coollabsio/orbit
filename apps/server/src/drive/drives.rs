@@ -208,7 +208,7 @@ impl DriveRepository {
             "drive.created",
             id,
             request_id,
-            json!({ "name": name, "project_id": create.project_id }),
+            json!({ "project_id": create.project_id }),
             now,
         )
         .await?;
@@ -284,7 +284,7 @@ impl DriveRepository {
             "drive.updated",
             drive_id,
             request_id,
-            json!({ "name": new_name, "project_id": new_project }),
+            json!({ "project_id": new_project }),
             now,
         )
         .await?;
@@ -525,7 +525,7 @@ impl DriveRepository {
             "drive.trashed",
             drive_id,
             request_id,
-            json!({ "name": current.name }),
+            json!({}),
             now,
         )
         .await?;

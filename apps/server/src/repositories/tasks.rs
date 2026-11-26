@@ -4011,14 +4011,25 @@ impl TaskRepository {
         .bind(actor_id.to_string())
         .execute(&mut *tx)
         .await?;
-        let row = sqlx::query(
+        // A Drive notice the recipient can no longer see is hidden as in the list, so the current name of an
+        // item or drive they lost does not leak.
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT id, workspace_id, recipient_user_id, actor_user_id, kind, task_id, comment_id, page_id, \
              page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, chat_report_id, drive_item_id, drive_id, \
              (SELECT di.name FROM drive_items di WHERE di.id = notifications.drive_item_id) AS drive_item_name, \
              (SELECT di.kind FROM drive_items di WHERE di.id = notifications.drive_item_id) AS drive_item_kind, \
              (SELECT d.name FROM drives d WHERE d.id = notifications.drive_id) AS drive_name, \
-             read_at, created_at FROM notifications WHERE id = $1 AND workspace_id = $2 AND recipient_user_id = $3",
-        )
+             read_at, created_at FROM notifications WHERE id = $1 AND workspace_id = $2 AND recipient_user_id = $3 \
+             AND (drive_item_id IS NULL OR {}) AND (drive_id IS NULL OR {})",
+            crate::drive::access::user_sees_item_sql(
+                "notifications.drive_item_id",
+                "notifications.recipient_user_id",
+            ),
+            crate::drive::access::user_in_drive_sql(
+                "notifications.drive_id",
+                "notifications.recipient_user_id",
+            ),
+        )))
         .bind(notification_id.to_string())
         .bind(workspace_id.to_string())
         .bind(actor_id.to_string())

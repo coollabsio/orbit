@@ -650,3 +650,49 @@ async fn a_notice_is_either_for_an_item_or_for_a_drive() {
     );
     assert!(insert("task_assigned", None, Some(drive)).await.is_err());
 }
+
+#[tokio::test]
+async fn a_lost_share_hides_its_notice_from_mark_read_and_the_audit_has_no_names() {
+    let fixture = Fixture::new().await;
+    let ada = fixture.member("Ada", WorkspaceRole::Member).await;
+    let (_, _, file) = owner_items(&fixture).await;
+    let (status, body) = share(&fixture, &fixture.owner, file, &ada, "viewer").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let notice = inbox(&fixture, &ada).await[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let read = format!(
+        "/api/v1/workspaces/{}/notifications/{notice}/read",
+        fixture.workspace_id
+    );
+    let (status, body) = fixture.request("POST", &read, &ada, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["drive_item_name"], "launch.mp4");
+
+    let (status, body) = fixture
+        .request(
+            "DELETE",
+            &share_path(&fixture, file, &ada),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, body) = fixture.request("POST", &read, &ada, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+
+    // Drive audit events carry ids, never file or folder names.
+    let metadata: Vec<String> =
+        sqlx::query_scalar("SELECT metadata_json FROM audit_events WHERE action LIKE 'drive.%'")
+            .fetch_all(fixture.db().pool())
+            .await
+            .unwrap();
+    assert!(!metadata.is_empty());
+    for row in metadata {
+        assert!(
+            !row.contains("launch.mp4") && !row.contains("\"name\""),
+            "{row}"
+        );
+    }
+}

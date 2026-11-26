@@ -285,7 +285,7 @@ impl ItemRepository {
             "drive.folder_created",
             id,
             request_id,
-            json!({ "drive_id": drive_id, "parent_id": parent_id, "name": name }),
+            json!({ "drive_id": drive_id, "parent_id": parent_id }),
             now,
         )
         .await?;
@@ -357,7 +357,7 @@ impl ItemRepository {
             "drive.item_renamed",
             item_id,
             request_id,
-            json!({ "from": current.name, "to": name }),
+            json!({ "drive_id": current.drive_id }),
             now,
         )
         .await?;
@@ -490,7 +490,7 @@ impl ItemRepository {
                 request_id,
                 json!({
                     "from_drive_id": item.drive_id, "from_parent_id": item.parent_id,
-                    "to_drive_id": target_drive, "to_parent_id": target_parent, "name": name,
+                    "to_drive_id": target_drive, "to_parent_id": target_parent,
                 }),
                 now,
             )
@@ -656,7 +656,7 @@ impl ItemRepository {
             request_id,
             json!({
                 "source_id": item_id, "drive_id": target_drive, "parent_id": target_parent,
-                "name": root_name, "items": copies.len(),
+                "items": copies.len(),
             }),
             now,
         )

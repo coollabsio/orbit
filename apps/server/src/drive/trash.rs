@@ -133,7 +133,7 @@ impl TrashRepository {
                 "drive.item_trashed",
                 id,
                 request_id,
-                json!({ "drive_id": item.drive_id, "name": item.name }),
+                json!({ "drive_id": item.drive_id }),
                 now,
             )
             .await?;
@@ -249,7 +249,7 @@ impl TrashRepository {
             "drive.item_restored",
             item_id,
             request_id,
-            json!({ "drive_id": item.drive_id, "parent_id": parent, "name": name }),
+            json!({ "drive_id": item.drive_id, "parent_id": parent }),
             now,
         )
         .await?;
@@ -326,7 +326,7 @@ impl TrashRepository {
                     "drive.item_deleted",
                     item_id,
                     request_id,
-                    json!({ "drive_id": item.drive_id, "name": item.name, "kind": item.kind }),
+                    json!({ "drive_id": item.drive_id, "kind": item.kind }),
                     now,
                 )
                 .await?;

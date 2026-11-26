@@ -240,7 +240,7 @@ impl ShareRepository {
             "drive.shared",
             item_id,
             request_id,
-            json!({ "user_id": user_id, "role": role.as_str(), "name": item.name }),
+            json!({ "user_id": user_id, "role": role.as_str() }),
             now,
         )
         .await?;

@@ -173,7 +173,7 @@ impl AdminRepository {
             TransferTarget::User(user) => Some(user),
             TransferTarget::Drive(_) => None,
         };
-        let (target_drive, new_parent, notified, folder_name) = match target {
+        let (target_drive, new_parent, notified) = match target {
             TransferTarget::User(user_id) => {
                 // Only a current non-guest member has a My Drive to receive it.
                 if membership::actor(&mut *tx, workspace_id, user_id)
@@ -221,7 +221,7 @@ impl AdminRepository {
                 .bind(now.as_millis())
                 .execute(&mut *tx)
                 .await?;
-                (target_drive, Some(folder), vec![user_id], name)
+                (target_drive, Some(folder), vec![user_id])
             }
             TransferTarget::Drive(drive_id) => {
                 let Flag(live) = sqlx::query_scalar(
@@ -239,7 +239,7 @@ impl AdminRepository {
                     return Err(DriveError::Unprocessable("too_deep"));
                 }
                 let audience = drives::drive_audience(&mut tx, workspace_id, drive_id).await?;
-                (drive_id, None, audience, String::new())
+                (drive_id, None, audience)
             }
         };
         match new_parent {
@@ -341,7 +341,7 @@ impl AdminRepository {
                 "owner_user_id": owner.user_id,
                 "to_user_id": to_user,
                 "to_drive_id": target_drive,
-                "folder": folder_name,
+                "folder_id": new_parent,
             }),
             now,
         )

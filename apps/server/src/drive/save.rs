@@ -465,7 +465,6 @@ async fn insert_file(
         json!({
             "drive_id": file.drive_id,
             "parent_id": file.parent_id,
-            "name": name,
             "byte_size": file.byte_size,
             "source": file.source.as_str(),
         }),
