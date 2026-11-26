@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { Navigate, useParams } from 'react-router'
 import { Folder } from 'reicon-react'
+import type { DriveItem } from '@orbit/api/generated/types.gen'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Pane } from '@/components/common/Pane'
 import { Spinner } from '@/components/ui/spinner'
@@ -9,6 +11,8 @@ import { useItem } from '../api/items'
 import { useDrives } from '../api/drives'
 import { DriveBrowser, type DriveSource } from '../components/DriveBrowser'
 import { DriveSidebar } from '../components/DriveSidebar'
+import { ShareDialog } from '../components/ShareDialog'
+import { SharedDriveSettings } from '../components/SharedDriveSettings'
 import { DriveFilePage } from './DriveFilePage'
 
 export type DriveView = 'mine' | 'drive' | 'shared' | 'recent' | 'starred' | 'trash' | 'folder' | 'file'
@@ -43,13 +47,13 @@ function FolderRedirect({ folderId }: { folderId: string }) {
 }
 
 /** The browser of a view that needs the personal drive's id (My Drive, the trash without a drive). */
-function PersonalBrowser({ kind }: { kind: 'folder' | 'trash' }) {
+function PersonalBrowser({ kind, onShare }: { kind: 'folder' | 'trash'; onShare: (item: DriveItem) => void }) {
   const { workspace } = useWorkspace()
   const drives = useDrives(workspace.id)
   if (drives.isPending) return <Spinner className="m-auto text-muted-foreground" />
   const personal = drives.data?.find((drive) => drive.kind === 'personal')
   if (!personal) return <EmptyState icon={Folder} title="Drive unavailable" description="Your drive could not be loaded." />
-  return <DriveBrowser key={`${kind}/${personal.id}`} source={{ kind, driveId: personal.id }} />
+  return <DriveBrowser key={`${kind}/${personal.id}`} source={{ kind, driveId: personal.id }} onShare={onShare} />
 }
 
 /**
@@ -57,18 +61,34 @@ function PersonalBrowser({ kind }: { kind: 'folder' | 'trash' }) {
  */
 export function DrivePage({ view = 'mine' }: { view?: DriveView }) {
   const { folderId, driveId } = useParams()
-  if (view === 'file') return <DriveFilePage />
+  const [sharing, setSharing] = useState<DriveItem | null>(null)
+  const [settingsDriveId, setSettingsDriveId] = useState<string | null>(null)
+  const dialogs = (
+    <>
+      {sharing ? <ShareDialog key={sharing.id} item={sharing} onClose={() => setSharing(null)} /> : null}
+      {settingsDriveId ? <SharedDriveSettings key={settingsDriveId} driveId={settingsDriveId} onClose={() => setSettingsDriveId(null)} /> : null}
+    </>
+  )
+  if (view === 'file') {
+    return (
+      <>
+        <DriveFilePage onShare={setSharing} />
+        {dialogs}
+      </>
+    )
+  }
   let body
   if (view === 'folder' && folderId) body = <FolderRedirect folderId={folderId} />
-  else if (view === 'mine') body = <PersonalBrowser key="mine" kind="folder" />
-  else if (view === 'drive' && driveId) body = <DriveBrowser key={`${driveId}/${folderId ?? ""}`} source={{ kind: 'folder', driveId, ...(folderId ? { folderId } : {}) } satisfies DriveSource} />
-  else if (view === 'trash') body = driveId ? <DriveBrowser key={driveId} source={{ kind: 'trash', driveId }} /> : <PersonalBrowser key="trash" kind="trash" />
-  else if (view === 'shared' || view === 'recent' || view === 'starred') body = <DriveBrowser key={view} source={{ kind: view }} />
+  else if (view === 'mine') body = <PersonalBrowser key="mine" kind="folder" onShare={setSharing} />
+  else if (view === 'drive' && driveId) body = <DriveBrowser key={`${driveId}/${folderId ?? ""}`} source={{ kind: 'folder', driveId, ...(folderId ? { folderId } : {}) } satisfies DriveSource} onShare={setSharing} onSettings={setSettingsDriveId} />
+  else if (view === 'trash') body = driveId ? <DriveBrowser key={driveId} source={{ kind: 'trash', driveId }} onShare={setSharing} /> : <PersonalBrowser key="trash" kind="trash" onShare={setSharing} />
+  else if (view === 'shared' || view === 'recent' || view === 'starred') body = <DriveBrowser key={view} source={{ kind: view }} onShare={setSharing} />
   else body = <EmptyState icon={Folder} title={TITLES[view]} />
   return (
     <>
-      <DriveSidebar />
+      <DriveSidebar onSettings={setSettingsDriveId} />
       <Pane data-view={view}>{body}</Pane>
+      {dialogs}
     </>
   )
 }

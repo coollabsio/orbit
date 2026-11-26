@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import { queryOptions, useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { apiClient } from '@/api/client'
 import {
   copyDriveItem,
@@ -50,16 +50,19 @@ export function useChildren(workspaceId: string, driveId: string | undefined, pa
 }
 
 /** An item with its breadcrumb path, the caller's role and whether they starred it. */
-export function useItem(workspaceId: string, itemId: string | undefined) {
-  return useQuery({
-    queryKey: queryKeys.drive.item(workspaceId, itemId ?? ''),
+export function driveItemQuery(workspaceId: string, itemId: string) {
+  return queryOptions({
+    queryKey: queryKeys.drive.item(workspaceId, itemId),
     queryFn: async (): Promise<DriveItemView> => {
-      const { data } = await getDriveItem({ client: apiClient, path: { workspace_id: workspaceId, item_id: itemId ?? '' }, throwOnError: true })
+      const { data } = await getDriveItem({ client: apiClient, path: { workspace_id: workspaceId, item_id: itemId }, throwOnError: true })
       return required(data, 'Item response was empty.')
     },
-    enabled: Boolean(itemId),
     retry: false,
   })
+}
+
+export function useItem(workspaceId: string, itemId: string | undefined) {
+  return useQuery({ ...driveItemQuery(workspaceId, itemId ?? ''), enabled: Boolean(itemId) })
 }
 
 /** Search by name; runs once the query has text. */

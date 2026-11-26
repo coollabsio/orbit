@@ -35,6 +35,7 @@ const PREFERENCES: { field: keyof NotificationPrefs; label: string; chat?: true 
   { field: 'task_assigned', label: 'Tasks assigned to me' },
   { field: 'mentions', label: 'Mentions in comments and pages' },
   { field: 'github', label: 'GitHub pull requests' },
+  { field: 'drive', label: 'Drive shares' },
 ]
 
 /** Whether this browser gets notifications, with the button that changes it. */

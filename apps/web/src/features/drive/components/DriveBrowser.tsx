@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { toast } from 'sonner'
-import { Add as Plus, Clock, Folder, Grid, Menu, People, SearchNormal, Star, Trash } from 'reicon-react'
+import { Add as Plus, Clock, Folder, Grid, Menu, People, SearchNormal, Setting2 as Settings, Star, Trash } from 'reicon-react'
 import type { DriveItem } from '@orbit/api/generated/types.gen'
 import { confirmAction } from '@/components/common/confirmAction'
 import { EmptyState } from '@/components/common/EmptyState'
@@ -53,6 +53,8 @@ export interface DriveBrowserProps {
   onDropFiles?: (files: (File | FileSystemEntry)[], target: DropTarget) => void
   /** Opens the share dialog of an item. */
   onShare?: (item: DriveItem) => void
+  /** Opens the settings of the open shared drive; the header shows a button for it. */
+  onSettings?: (driveId: string) => void
 }
 
 const VIEW_KEY = 'orbit.drive.view'
@@ -107,7 +109,7 @@ type Picker = { mode: 'move' | 'copy'; items: DriveItem[] }
  * Drive's file browser: one folder, a view (Shared, Recent, Starred), a search or a drive's trash, as a table or a
  * grid. It owns the selection, the menus, rename, move and the drag gestures.
  */
-export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps) {
+export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: DriveBrowserProps) {
   const { workspace } = useWorkspace()
   const workspaceId = workspace.id
   const navigate = useNavigate()
@@ -457,6 +459,13 @@ export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps
               </DropdownMenuContent>
             </DropdownMenu>
           </>
+        ) : null}
+        {crumbSource && onSettings && driveById.get(crumbSource.driveId)?.kind === 'shared' ? (
+          <Tip label="Drive settings">
+            <Button type="button" variant="ghost" size="icon-xs" aria-label="Drive settings" onClick={() => onSettings(crumbSource.driveId)}>
+              <Settings />
+            </Button>
+          </Tip>
         ) : null}
         <div className="relative w-44 sm:w-56">
           <SearchNormal className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />

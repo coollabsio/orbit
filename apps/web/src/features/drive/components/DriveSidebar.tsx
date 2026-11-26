@@ -1,6 +1,6 @@
 import { useState, type ComponentType } from 'react'
 import { NavLink } from 'react-router'
-import { Add as Plus, Clock, Folder, People, Star, Trash } from 'reicon-react'
+import { Add as Plus, Clock, Folder, People, Setting2 as Settings, Star, Trash } from 'reicon-react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/common/Tip'
@@ -26,7 +26,7 @@ function Row({ to, end = true, icon: Icon, label }: { to: string; end?: boolean;
  * Drive's list in the app sidebar: My Drive, the views, the trash and the shared drives. Renders nothing where the
  * sidebar has no room for a page list (the phone drawer holds it instead).
  */
-export function DriveSidebar() {
+export function DriveSidebar({ onSettings }: { onSettings?: (driveId: string) => void }) {
   const inAppSidebar = useInAppSidebar()
   const { workspace } = useWorkspace()
   const drives = useDrives(workspace.id)
@@ -53,7 +53,21 @@ export function DriveSidebar() {
         </SidebarListHeader>
         <div data-slot="shared-drives" className={cn('flex max-h-[50%] flex-col gap-0.5 overflow-y-auto px-2 pb-2')}>
           {shared.map((drive) => (
-            <Row key={drive.id} to={`/drive/${drive.id}`} end={false} icon={Folder} label={drive.name ?? 'Shared drive'} />
+            <div key={drive.id} className="group/drive relative">
+              <Row to={`/drive/${drive.id}`} end={false} icon={Folder} label={drive.name ?? 'Shared drive'} />
+              {onSettings ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Settings of ${drive.name ?? 'shared drive'}`}
+                  className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 transition-opacity group-hover/drive:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
+                  onClick={() => onSettings(drive.id)}
+                >
+                  <Settings />
+                </Button>
+              ) : null}
+            </div>
           ))}
         </div>
       </section>

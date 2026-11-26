@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { apiClient } from '@/api/client'
-import { createDrive, listDrives, setDriveMember, removeDriveMember, updateDrive, trashDrive, emptyDriveTrash } from '@orbit/api/generated/sdk.gen'
-import type { CreateDriveBody, Drive, DriveMemberRoleBody, UpdateDriveBody } from '@orbit/api/generated/types.gen'
+import { createDrive, listDriveMembers, listDrives, setDriveMember, removeDriveMember, updateDrive, trashDrive, emptyDriveTrash } from '@orbit/api/generated/sdk.gen'
+import type { CreateDriveBody, Drive, DriveMember, DriveMemberRoleBody, UpdateDriveBody } from '@orbit/api/generated/types.gen'
 import { queryKeys } from '@/api/queryKeys'
 import { required, useInvalidateDrive } from './shared'
 
@@ -14,6 +14,18 @@ export function useDrives(workspaceId: string, enabled = true) {
       return required(data, 'Drives response was empty.').items
     },
     enabled,
+  })
+}
+
+/** The members of a shared drive and their roles. */
+export function useDriveMembers(workspaceId: string, driveId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: [...queryKeys.drive.all(workspaceId), 'members', driveId ?? ''] as const,
+    queryFn: async (): Promise<DriveMember[]> => {
+      const { data } = await listDriveMembers({ client: apiClient, path: { workspace_id: workspaceId, drive_id: driveId ?? '' }, throwOnError: true })
+      return required(data, 'Members response was empty.').items
+    },
+    enabled: enabled && Boolean(driveId),
   })
 }
 
