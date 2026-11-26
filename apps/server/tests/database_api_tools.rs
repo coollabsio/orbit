@@ -1661,6 +1661,16 @@ async fn a_large_database_refuses_memory_only_queries_and_answers_indexing() {
         "a query the SQL engine runs still answers"
     );
 
+    sqlx::query(
+        "UPDATE pages SET title = $1, title_key = $2 \
+         WHERE id = (SELECT id FROM pages WHERE parent_id = $3 AND title = 'Row' LIMIT 1)",
+    )
+    .bind("x".repeat(250))
+    .bind("x".repeat(200))
+    .bind(&s.db)
+    .execute(f.database.pool())
+    .await
+    .unwrap();
     let by_name = json!({"sorts": [{"property_id": "Name"}]});
     let (status, problem) = f.api(&write, "POST", &path, Some(by_name.clone())).await;
     assert_eq!(
@@ -1671,8 +1681,8 @@ async fn a_large_database_refuses_memory_only_queries_and_answers_indexing() {
         ),
         "{problem}"
     );
-    let reason =
-        "Sort by \"Name\" (titles have no sort key) is not supported in a database this large.";
+    let reason = "Sort by \"Name\" (a key cut at 200 characters or a digit run over 20 digits) is not \
+         supported in a database this large.";
     assert_eq!(problem["detail"], reason);
     let mut arguments = by_name;
     arguments["database_id"] = json!(s.db);
