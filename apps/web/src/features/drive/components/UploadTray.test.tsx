@@ -3,10 +3,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 
 class FakeUpload {
+  file: File
+  options: { onProgress: (sent: number, total: number) => void; onError: (error: Error) => void }
   constructor(
-    public file: File,
-    public options: { onProgress: (sent: number, total: number) => void; onError: (error: Error) => void },
-  ) {}
+    file: File,
+    options: { onProgress: (sent: number, total: number) => void; onError: (error: Error) => void },
+  ) {
+    this.file = file
+    this.options = options
+  }
   findPreviousUploads() {
     return Promise.resolve([])
   }

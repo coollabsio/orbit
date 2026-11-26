@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { BlockNoteEditor } from '@blocknote/core'
 import { withCollaboration } from '@blocknote/core/yjs'
 import * as Y from 'yjs'
@@ -31,6 +31,11 @@ function typeAndUndo(editor: BlockNoteEditor) {
 }
 
 describe('collab undo', () => {
+  // The mounted editor must not outlive the test: other test files query `.bn-editor` on the shared document.
+  afterEach(() => {
+    document.body.replaceChildren()
+  })
+
   test('undo still works after a remount', () => {
     const editor = collabEditor(new Y.Doc(), [collabUndoExtension()])
     remount(editor)

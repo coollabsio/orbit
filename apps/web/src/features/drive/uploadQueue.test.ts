@@ -19,10 +19,12 @@ const log: string[] = []
 class FakeUpload {
   aborted = false
   terminated: boolean | undefined
-  constructor(
-    public file: File,
-    public options: Options,
-  ) {}
+  file: File
+  options: Options
+  constructor(file: File, options: Options) {
+    this.file = file
+    this.options = options
+  }
   findPreviousUploads() {
     return Promise.resolve([])
   }
