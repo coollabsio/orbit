@@ -178,6 +178,9 @@ fn retry_completion(error: TusError, upload_id: Id) -> TusError {
     }
 }
 
+/// An upload row as a completion re-reads it: `item_id`, `lease_until`, `expires_at`, `parent_id`.
+type UploadState = (Option<String>, Option<i64>, i64, Option<String>);
+
 /// Why a tus request failed.
 #[derive(Debug)]
 pub(crate) enum TusError {
@@ -966,7 +969,7 @@ impl DriveUploads {
         let item_id = Id::new_v7();
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
         // Still ours, unfinished and not expired: the lease could have run out during the S3 join.
-        let current: Option<(Option<String>, Option<i64>, i64, Option<String>)> = sqlx::query_as(
+        let current: Option<UploadState> = sqlx::query_as(
             "SELECT item_id, lease_until, expires_at, parent_id FROM drive_uploads WHERE id = $1",
         )
         .bind(upload_id.to_string())
