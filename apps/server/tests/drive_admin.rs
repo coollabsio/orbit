@@ -985,3 +985,148 @@ async fn deleted_shared_drive_frees_its_project_and_is_purged_after_30_days() {
         0
     );
 }
+
+#[tokio::test]
+async fn deleted_account_loses_drive_access_and_the_last_manager_check_holds() {
+    let fixture = Fixture::new().await;
+    let ann = fixture.member("Ann", WorkspaceRole::Member).await;
+    let bob = fixture.member("Bob", WorkspaceRole::Member).await;
+    let shared = fixture.shared_drive("Team", None).await;
+    fixture.drive_member(shared, &ann, "manager").await;
+    fixture.drive_member(shared, &bob, "manager").await;
+    let owner_drive = fixture.personal_drive(&fixture.owner).await;
+    let to_ann = fixture.item(owner_drive, None, "to-ann.txt", false).await;
+    fixture.share(to_ann, &ann, "viewer").await;
+    let ann_drive = fixture.personal_drive(&ann).await;
+    let upload = pending_upload(&fixture, &ann, ann_drive).await;
+
+    orbit_server::repositories::identity::IdentityRepository::new((**fixture.db()).clone())
+        .delete_account(ann.id.parse().unwrap(), "request", TimestampMillis::now())
+        .await
+        .unwrap();
+
+    for sql in [
+        "SELECT COUNT(*) FROM drive_members WHERE user_id = $1",
+        "SELECT COUNT(*) FROM drive_shares WHERE user_id = $1",
+    ] {
+        assert_eq!(count(&fixture, sql, &[&ann.id]).await, 0, "{sql}");
+    }
+    let expires: i64 = sqlx::query_scalar("SELECT expires_at FROM drive_uploads WHERE id = $1")
+        .bind(&upload)
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert!(expires <= TimestampMillis::now().as_millis());
+    // Bob is the only manager left, so he cannot step down.
+    let (status, body) = fixture
+        .request(
+            "PUT",
+            &format!("{}/drives/{shared}/members/{}", base(&fixture), bob.id),
+            &bob,
+            Some(json!({ "role": "editor" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], "last_manager");
+    // The account's My Drive is an orphan for the admins.
+    let (_, body) = admin_get(&fixture, &fixture.owner, "orphans").await;
+    assert_eq!(body["items"][0]["drive_id"], ann_drive.to_string());
+}
+
+/// Changes `user`'s role in the workspace, as the owner does.
+async fn set_role(fixture: &Fixture, user: &TestUser, role: WorkspaceRole) {
+    let (membership, version): (String, i64) = sqlx::query_as(
+        "SELECT id, version FROM memberships WHERE workspace_id = $1 AND user_id = $2",
+    )
+    .bind(&fixture.workspace_id)
+    .bind(&user.id)
+    .fetch_one(fixture.db().pool())
+    .await
+    .unwrap();
+    WorkspaceRepository::new((**fixture.db()).clone())
+        .change_role(
+            fixture.workspace_id.parse().unwrap(),
+            membership.parse().unwrap(),
+            fixture.owner.id.parse().unwrap(),
+            role,
+            u64::try_from(version).unwrap(),
+            "request",
+            TimestampMillis::now(),
+        )
+        .await
+        .unwrap();
+}
+
+/// Adds `user` back to the workspace as a guest, as an invitation for a guest does.
+async fn rejoin_as_guest(fixture: &Fixture, user: &TestUser) {
+    let now = TimestampMillis::now().as_millis();
+    sqlx::query(
+        "INSERT INTO memberships (id, workspace_id, user_id, role, version, created_at, updated_at) \
+         VALUES ($1, $2, $3, 'guest', 0, $4, $4)",
+    )
+    .bind(Id::new_v7().to_string())
+    .bind(&fixture.workspace_id)
+    .bind(&user.id)
+    .bind(now)
+    .execute(fixture.db().pool())
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_member_back_as_a_guest_leaves_an_orphan_drive_that_can_be_transferred() {
+    let fixture = Fixture::new().await;
+    let ann = fixture.member("Ann", WorkspaceRole::Member).await;
+    let bob = fixture.member("Bob", WorkspaceRole::Member).await;
+    let ann_drive = fixture.personal_drive(&ann).await;
+    fixture.item(ann_drive, None, "mine.txt", false).await;
+    remove(&fixture, &ann).await;
+    rejoin_as_guest(&fixture, &ann).await;
+
+    // A guest has no Drive, so their My Drive stays an orphan for the admins.
+    let (status, body) = admin_get(&fixture, &fixture.owner, "orphans").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let items = body["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{body}");
+    assert_eq!(items[0]["drive_id"], ann_drive.to_string());
+
+    let (status, body) = transfer(
+        &fixture,
+        &fixture.owner,
+        ann_drive,
+        json!({ "user_id": bob.id }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let bob_drive = admin_drive(&fixture, &bob).await;
+    assert_eq!(
+        names_in(&fixture, bob_drive.parse().unwrap(), None).await,
+        ["Ann"]
+    );
+}
+
+#[tokio::test]
+async fn guest_promoted_again_gets_an_untouched_drive_back() {
+    let fixture = Fixture::new().await;
+    let ann = fixture.member("Ann", WorkspaceRole::Member).await;
+    let drive = fixture.personal_drive(&ann).await;
+    let file = fixture.item(drive, None, "keep.txt", false).await;
+    remove(&fixture, &ann).await;
+    rejoin_as_guest(&fixture, &ann).await;
+    set_role(&fixture, &ann, WorkspaceRole::Member).await;
+
+    let mine = my_drive(&fixture, &ann).await;
+
+    assert_eq!(mine["id"], drive.to_string());
+    let (_, body) = admin_get(&fixture, &fixture.owner, "orphans").await;
+    assert_eq!(body["items"].as_array().unwrap().len(), 0);
+    let (status, _) = fixture
+        .request(
+            "GET",
+            &format!("{}/items/{file}", base(&fixture)),
+            &ann,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+}

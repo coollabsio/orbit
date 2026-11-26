@@ -114,7 +114,7 @@ impl AdminRepository {
             .collect()
     }
 
-    /// The personal drives of this workspace whose owner is no longer a member of it.
+    /// The personal drives of this workspace whose owner is no longer a member of it, or is a guest now.
     pub(crate) async fn orphans(&self, workspace_id: Id) -> Result<Vec<OrphanRecord>, DriveError> {
         let rows = sqlx::query(
             "SELECT d.id, d.owner_user_id, d.created_at, u.display_name, u.email, \
@@ -123,7 +123,8 @@ impl AdminRepository {
              WHERE workspace_id = $1 AND kind <> 'folder' GROUP BY drive_id) sizes ON sizes.drive_id = d.id \
              WHERE d.workspace_id = $1 AND d.kind = 'personal' AND d.deleted_at IS NULL \
              AND NOT EXISTS (SELECT 1 FROM memberships WHERE memberships.workspace_id = $1 \
-             AND memberships.user_id = d.owner_user_id) ORDER BY lower(u.display_name), d.id",
+             AND memberships.user_id = d.owner_user_id AND memberships.role <> 'guest') \
+             ORDER BY lower(u.display_name), d.id",
         )
         .bind(workspace_id.to_string())
         .fetch_all(self.database.pool())
@@ -416,8 +417,8 @@ struct Owner {
     email: String,
 }
 
-/// The owner of a live personal drive whose owner left the workspace; anything else is `NotFound`, so a drive
-/// of another workspace or of a current member cannot be reached.
+/// The owner of a live personal drive whose owner left the workspace or is a guest now; anything else is
+/// `NotFound`, so a drive of another workspace or of a current member cannot be reached.
 async fn orphan_owner(
     tx: &mut Transaction<'_, Any>,
     workspace_id: Id,
@@ -427,7 +428,7 @@ async fn orphan_owner(
         "SELECT u.id, u.display_name, u.email FROM drives d JOIN users u ON u.id = d.owner_user_id \
          WHERE d.id = $1 AND d.workspace_id = $2 AND d.kind = 'personal' AND d.deleted_at IS NULL \
          AND NOT EXISTS (SELECT 1 FROM memberships WHERE memberships.workspace_id = $2 \
-         AND memberships.user_id = d.owner_user_id)",
+         AND memberships.user_id = d.owner_user_id AND memberships.role <> 'guest')",
     )
     .bind(drive_id.to_string())
     .bind(workspace_id.to_string())

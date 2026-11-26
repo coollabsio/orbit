@@ -16,6 +16,45 @@ pub(crate) mod shares;
 pub(crate) mod trash;
 pub mod uploads;
 
+/// Drive's part of a user leaving the workspace, losing their account or becoming a guest: they lose their drive
+/// memberships and the shares granted to them. The shares they made stay, and so does their personal drive, which
+/// becomes an orphan for the admins (a guest's too, until they are a member again). A shared drive that loses its
+/// last manager is allowed: the admin routes manage any shared drive. Their unfinished uploads expire now, so the
+/// hourly job aborts the staged bytes (no storage call runs in the caller's write transaction).
+pub(crate) async fn leaver_cleanup(
+    conn: &mut sqlx::AnyConnection,
+    workspace_id: orbit_platform::Id,
+    user_id: orbit_platform::Id,
+    now: orbit_platform::TimestampMillis,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM drive_members WHERE user_id = $1 \
+         AND drive_id IN (SELECT id FROM drives WHERE workspace_id = $2)",
+    )
+    .bind(user_id.to_string())
+    .bind(workspace_id.to_string())
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "DELETE FROM drive_shares WHERE user_id = $1 \
+         AND item_id IN (SELECT id FROM drive_items WHERE workspace_id = $2)",
+    )
+    .bind(user_id.to_string())
+    .bind(workspace_id.to_string())
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE drive_uploads SET expires_at = $1, lease_until = NULL \
+         WHERE user_id = $2 AND workspace_id = $3 AND item_id IS NULL",
+    )
+    .bind(now.as_millis())
+    .bind(user_id.to_string())
+    .bind(workspace_id.to_string())
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// Tests only: `access` for integration tests, which cannot reach `pub(crate)` items. Each function takes
 /// a user id and applies `membership::actor` first, as the routes do.
 #[doc(hidden)]

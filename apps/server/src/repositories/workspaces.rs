@@ -1703,6 +1703,13 @@ impl WorkspaceRepository {
         // A guest who becomes a member joins #general and every public channel. Every other
         // member is in them already, so for them this changes nothing.
         join_public_channels(&mut transaction, workspace_id, target.user_id, now).await?;
+        // Guests have no Drive: a member who becomes one leaves it as a removed member does. Their My Drive stays
+        // an orphan for the admins, and comes back untouched if they become a member again. (The policy refuses
+        // a downgrade to guest today, `GuestDowngrade`; this keeps a later change from skipping the cleanup.)
+        if role == WorkspaceRole::Guest && target.role != WorkspaceRole::Guest {
+            crate::drive::leaver_cleanup(&mut transaction, workspace_id, target.user_id, now)
+                .await?;
+        }
         audit::record(
             &mut transaction,
             workspace_id,
@@ -1828,35 +1835,7 @@ impl WorkspaceRepository {
             now,
         )
         .await?;
-        // Drive: the leaver loses their drive memberships and the shares granted to them. The shares they made
-        // stay, and so does their personal drive, which becomes an orphan for the admins. A shared drive that
-        // loses its last manager is allowed: the admin routes manage any shared drive. Their unfinished
-        // uploads expire now, so the hourly job aborts the staged bytes (no storage call in this transaction).
-        sqlx::query(
-            "DELETE FROM drive_members WHERE user_id = $1 \
-             AND drive_id IN (SELECT id FROM drives WHERE workspace_id = $2)",
-        )
-        .bind(target.user_id.to_string())
-        .bind(workspace_id.to_string())
-        .execute(&mut *transaction)
-        .await?;
-        sqlx::query(
-            "DELETE FROM drive_shares WHERE user_id = $1 \
-             AND item_id IN (SELECT id FROM drive_items WHERE workspace_id = $2)",
-        )
-        .bind(target.user_id.to_string())
-        .bind(workspace_id.to_string())
-        .execute(&mut *transaction)
-        .await?;
-        sqlx::query(
-            "UPDATE drive_uploads SET expires_at = $1, lease_until = NULL \
-             WHERE user_id = $2 AND workspace_id = $3 AND item_id IS NULL",
-        )
-        .bind(now.as_millis())
-        .bind(target.user_id.to_string())
-        .bind(workspace_id.to_string())
-        .execute(&mut *transaction)
-        .await?;
+        crate::drive::leaver_cleanup(&mut transaction, workspace_id, target.user_id, now).await?;
         audit::record(
             &mut transaction,
             workspace_id,
