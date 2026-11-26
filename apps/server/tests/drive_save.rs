@@ -657,3 +657,177 @@ async fn save_mail_part_over_quota_or_limit_leaves_nothing() {
         .unwrap();
     assert_eq!(items, 0);
 }
+
+/// A sent message of `membership` in the team mailbox that carries a file link to `blob`; returns the link id.
+async fn file_link(fixture: &Fixture, membership: &str, blob: &str, filename: &str) -> Id {
+    let mailbox: String = sqlx::query_scalar("SELECT id FROM mailboxes LIMIT 1")
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    let now = TimestampMillis::now().as_millis();
+    let outbound = Id::new_v7().to_string();
+    sqlx::query(
+        "INSERT INTO mail_outbound (id, workspace_id, membership_id, mailbox_id, status, release_at, created_at, \
+         updated_at) VALUES ($1, $2, $3, $4, 'done', $5, $5, $5)",
+    )
+    .bind(&outbound)
+    .bind(&fixture.workspace_id)
+    .bind(membership)
+    .bind(&mailbox)
+    .bind(now)
+    .execute(fixture.db().pool())
+    .await
+    .unwrap();
+    let link = Id::new_v7();
+    let token = format!(
+        "{}{}",
+        Id::new_v7().to_string().replace('-', ""),
+        Id::new_v7().to_string().replace('-', "")
+    );
+    sqlx::query(
+        "INSERT INTO mail_file_links (id, workspace_id, outbound_id, blob_id, filename, size, token_sha256, \
+         expires_at, created_at) VALUES ($1, $2, $3, $4, $5, 20, $6, $7, $8)",
+    )
+    .bind(link.to_string())
+    .bind(&fixture.workspace_id)
+    .bind(&outbound)
+    .bind(blob)
+    .bind(filename)
+    .bind(&token)
+    .bind(now + 86_400_000)
+    .bind(now)
+    .execute(fixture.db().pool())
+    .await
+    .unwrap();
+    link
+}
+
+async fn membership_of(fixture: &Fixture, user: &TestUser) -> String {
+    sqlx::query_scalar("SELECT id FROM memberships WHERE workspace_id = $1 AND user_id = $2")
+        .bind(&fixture.workspace_id)
+        .bind(&user.id)
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn save_mail_file_follows_the_sender_rule() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    // Mail on, with a mailbox.
+    deliver(&fixture).await;
+    let sam = fixture.member("Sam", WorkspaceRole::Member).await;
+    let sam_drive = fixture.personal_drive(&sam).await;
+    let (_, blob) = task_attachment(
+        &fixture,
+        "blob.bin",
+        b"%PDF-1.4 a large file sent as a link",
+    )
+    .await;
+    let used = storage_used(&fixture).await;
+    let blobs = blob_count(&fixture).await;
+
+    // An unknown link is not there.
+    let (status, _) = save(
+        &fixture,
+        &owner,
+        json!({ "kind": "mail_file", "id": Id::new_v7().to_string() }),
+        drive,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A link of another member's message is not the caller's.
+    let sams = file_link(
+        &fixture,
+        &membership_of(&fixture, &sam).await,
+        &blob,
+        "theirs.pdf",
+    )
+    .await;
+    let (status, _) = save(
+        &fixture,
+        &owner,
+        json!({ "kind": "mail_file", "id": sams.to_string() }),
+        drive,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // The sender saves it: the blob is shared and its type comes from the bytes.
+    let mine = file_link(
+        &fixture,
+        &membership_of(&fixture, &owner).await,
+        &blob,
+        "sent.pdf",
+    )
+    .await;
+    let (status, item) = save(
+        &fixture,
+        &owner,
+        json!({ "kind": "mail_file", "id": mine.to_string() }),
+        drive,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{item}");
+    assert_eq!(item["name"], "sent.pdf");
+    assert_eq!(item["media_type"], "application/pdf");
+    assert_eq!(
+        blob_of(&fixture, item["id"].as_str().unwrap()).await,
+        Some(blob)
+    );
+    assert_eq!(storage_used(&fixture).await, used);
+    assert_eq!(blob_count(&fixture).await, blobs);
+    // Sam, who sent the other one, saves theirs; the owner's is 404 for Sam.
+    let (status, _) = save(
+        &fixture,
+        &sam,
+        json!({ "kind": "mail_file", "id": sams.to_string() }),
+        sam_drive,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = save(
+        &fixture,
+        &sam,
+        json!({ "kind": "mail_file", "id": mine.to_string() }),
+        sam_drive,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn save_names_that_are_nothing_become_attachment() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let mut names = Vec::new();
+    for name in ["..", "   "] {
+        let (file, _) = chat_file(&fixture, &owner, "plain.txt", name.as_bytes()).await;
+        sqlx::query("UPDATE chat_message_files SET file_name = $1 WHERE id = $2")
+            .bind(name)
+            .bind(file.to_string())
+            .execute(fixture.db().pool())
+            .await
+            .unwrap();
+        let (status, item) = save(
+            &fixture,
+            &owner,
+            json!({ "kind": "chat_file", "id": file.to_string() }),
+            drive,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{item}");
+        names.push(item["name"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(names, ["attachment", "attachment (1)"]);
+}

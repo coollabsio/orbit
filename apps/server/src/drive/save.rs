@@ -54,6 +54,19 @@ pub(crate) enum SourceKind {
     MailPart,
 }
 
+impl SourceKind {
+    /// The name the API uses.
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::TaskAttachment => "task_attachment",
+            Self::PageFile => "page_file",
+            Self::ChatFile => "chat_file",
+            Self::MailFile => "mail_file",
+            Self::MailPart => "mail_part",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SaveSource {
@@ -272,13 +285,62 @@ impl SaveSources {
             SourceKind::MailFile => {
                 let mail = self.mail()?;
                 self.mail_enabled().await?;
-                mail.authorize_link_file(workspace_id, user_id, source.id)
+                let authorized = mail
+                    .authorize_link_file(workspace_id, user_id, source.id)
                     .await
-                    .map_err(mail_error)?
+                    .map_err(mail_error)?;
+                // A link has no stored type: it comes from the bytes, else from the name.
+                let media_type = self.sniff(&authorized).await;
+                return self
+                    .blob_of(
+                        workspace_id,
+                        AuthorizedAttachment {
+                            media_type,
+                            ..authorized
+                        },
+                    )
+                    .await;
             }
             SourceKind::MailPart => return self.mail_part(workspace_id, user_id, source).await,
         };
         self.blob_of(workspace_id, authorized).await
+    }
+
+    /// The type of a file whose source keeps none: sniffed from its first bytes, else guessed from the extension.
+    /// A blob that cannot be read gives `application/octet-stream`; the save then fails or not as the blob does.
+    async fn sniff(&self, authorized: &AuthorizedAttachment) -> String {
+        use tokio::io::AsyncReadExt;
+        let head = async {
+            let reader = self
+                .uploads
+                .uploads
+                .open_blob_range(&authorized.storage_key, 0, 511)
+                .await
+                .ok()?;
+            let mut head = Vec::with_capacity(512);
+            reader.take(512).read_to_end(&mut head).await.ok()?;
+            Some(head)
+        }
+        .await;
+        let sniffed = head.map_or("application/octet-stream", |head| {
+            orbit_platform::detect_media_type(&head)
+        });
+        if sniffed != "application/octet-stream" {
+            return sniffed.to_owned();
+        }
+        let extension = authorized
+            .display_name
+            .rsplit_once('.')
+            .map(|(_, extension)| extension.to_ascii_lowercase());
+        match extension.as_deref() {
+            Some("txt" | "log") => "text/plain",
+            Some("csv") => "text/csv",
+            Some("json") => "application/json",
+            Some("md") => "text/markdown",
+            Some("zip") => "application/zip",
+            _ => "application/octet-stream",
+        }
+        .to_owned()
     }
 
     /// The blob that holds the bytes an authorized download would serve.
@@ -299,7 +361,7 @@ impl SaveSources {
         .fetch_optional(self.database.pool())
         .await?
         .ok_or(DriveError::NotFound)?;
-        let blob_id: String = row.get("id");
+        let blob_id: String = row.try_get("id")?;
         Ok(Resolved {
             name: authorized.display_name,
             media_type: authorized.media_type,
@@ -307,7 +369,7 @@ impl SaveSources {
                 blob_id: blob_id
                     .parse()
                     .map_err(|error| sqlx::Error::Decode(Box::new(error)))?,
-                byte_size: row.get("byte_size"),
+                byte_size: row.try_get("byte_size")?,
             },
         })
     }
@@ -402,7 +464,7 @@ async fn insert_file(
             "parent_id": file.parent_id,
             "name": name,
             "byte_size": file.byte_size,
-            "source": format!("{:?}", file.source),
+            "source": file.source.as_str(),
         }),
         now,
     )
@@ -426,7 +488,8 @@ fn file_name(name: &str) -> Result<String, DriveError> {
         .map(|c| if c == '/' || c.is_control() { '_' } else { c })
         .take(NAME_LIMIT)
         .collect();
-    item_name(&cleaned)
+    // A name that is nothing (empty, blank, `.` or `..`) is "attachment", as a mail part without one.
+    item_name(&cleaned).or_else(|_| item_name("attachment"))
 }
 
 fn storage_error(error: &UploadError) -> DriveError {

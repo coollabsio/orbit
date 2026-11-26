@@ -40,8 +40,7 @@ pub use db::{
     begin_write_transaction, is_transient_lock_error, lock_database_ownership,
     run_guarded_migrations, run_write_lock_monitor, testing_postgres, write_lock_sql,
 };
-#[cfg(any(test, feature = "test-support"))]
-pub use files::{FakeS3Stats, start_fake_s3, start_fake_s3_with_stats};
+pub use files::detect_media_type;
 pub use files::{
     AdoptedObject, AuthorizedAttachment, BLOB_REFERENCE_COUNT, BlobDownload, BlobFuture,
     BlobMoveStatus, BlobObject, BlobReader, BlobStore, BlobStoreError, ContentDisposition,
@@ -52,6 +51,8 @@ pub use files::{
     UploadError, UploadFinalization, UploadLimitError, UploadLimits, UploadService,
     WORKSPACE_STORAGE_USED, WorkspaceBucket, shrink_image, sigv4_authorization,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use files::{FakeS3Stats, start_fake_s3, start_fake_s3_with_stats};
 pub use health::{HealthCheck, HealthCheckResult, HealthRegistry, ReadinessReport};
 pub use http::{
     ClientIp, ErrorCause, HttpLimits, HttpPlatformLayer, LargeUpload, OriginPolicy, RawUpload,

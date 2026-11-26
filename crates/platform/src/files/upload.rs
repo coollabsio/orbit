@@ -1658,7 +1658,8 @@ fn serves_inline(media_type: &str) -> bool {
         || media_type.starts_with("text/plain")
 }
 
-pub(super) fn detect_media_type(bytes: &[u8]) -> &'static str {
+/// The type of a file by its first bytes (the allowed image types, PDF, SVG, HTML), else `application/octet-stream`.
+pub fn detect_media_type(bytes: &[u8]) -> &'static str {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         "image/png"
     } else if bytes.starts_with(b"\xff\xd8\xff") {

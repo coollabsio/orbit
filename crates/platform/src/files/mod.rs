@@ -25,6 +25,7 @@ pub use tiered::{
     BlobMoveStatus, ObjectStorage, ObjectStorageState, S3_DELETE_DELAY_MILLIS, TieredBlobStore,
     WorkspaceBucket,
 };
+pub use upload::detect_media_type;
 pub use upload::{
     AdoptedObject, AuthorizedAttachment, BLOB_REFERENCE_COUNT, BlobDownload, ContentDisposition,
     DownloadMetadata, FinalizedAttachment, FinalizedBlob, INLINE_IMAGE_TYPES,
