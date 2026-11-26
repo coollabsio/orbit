@@ -13,11 +13,14 @@ use database_fixture::{Fixture, id_of, option_id, property};
 use orbit_platform::{Id, TimestampMillis};
 use orbit_server::repositories::databases::DatabaseRepository;
 use serde_json::{Value, json};
+use sqlx::pool::PoolConnection;
+use sqlx::{Any, AnyConnection};
 
 /// Rows of the relation's target database: the rollups need targets, not a million of them.
 const TARGET_ROWS: usize = 10_000;
-/// Bind parameters per `INSERT`, under the SQLite and Postgres limits.
-const BINDS: usize = 30_000;
+/// Bind parameters per `INSERT`. SQLite finds each parameter's name by a scan of the list, so
+/// a statement costs the square of its parameters: 30,000 seeded 3,400 values a second.
+const BINDS: usize = 600;
 
 fn env_number(name: &str, default: usize) -> usize {
     std::env::var(name)
@@ -96,10 +99,69 @@ async fn row_order(fixture: &Fixture, id: &str) -> Vec<String> {
     .unwrap()
 }
 
+/// Multi-row `INSERT`s of `records`, built a statement at a time.
+async fn insert(
+    connection: &mut AnyConnection,
+    table: &str,
+    columns: &[&str],
+    records: impl Iterator<Item = Vec<Value>>,
+) {
+    let per_statement = BINDS / columns.len();
+    let mut chunk = Vec::with_capacity(per_statement);
+    for record in records {
+        chunk.push(record);
+        if chunk.len() == per_statement {
+            flush(connection, table, columns, &chunk).await;
+            chunk.clear();
+        }
+    }
+    if !chunk.is_empty() {
+        flush(connection, table, columns, &chunk).await;
+    }
+}
+
+async fn flush(
+    connection: &mut AnyConnection,
+    table: &str,
+    columns: &[&str],
+    chunk: &[Vec<Value>],
+) {
+    let mut sql = format!("INSERT INTO {table} ({}) VALUES ", columns.join(", "));
+    let mut n = 0;
+    for (at, record) in chunk.iter().enumerate() {
+        if at > 0 {
+            sql.push_str(", ");
+        }
+        let marks: Vec<String> = record
+            .iter()
+            .map(|_| {
+                n += 1;
+                format!("${n}")
+            })
+            .collect();
+        sql.push_str(&format!("({})", marks.join(", ")));
+    }
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
+    for record in chunk {
+        for value in record {
+            query = match value {
+                Value::Number(number) => query.bind(number.as_i64().unwrap()),
+                Value::String(text) => query.bind(text.clone()),
+                other => query.bind(other.to_string()),
+            };
+        }
+    }
+    query.execute(connection).await.unwrap();
+}
+
+/// Writes the rows on one connection. On SQLite it gets a page cache of 256 MB (the default
+/// 2 MB reads most pages of the growing indexes from the OS again), and is closed at the end, so
+/// no server connection keeps that cache.
 struct Seeder<'a> {
     fixture: &'a Fixture,
     teamspace: String,
     now: i64,
+    connection: PoolConnection<Any>,
 }
 
 impl Seeder<'_> {
@@ -109,64 +171,26 @@ impl Seeder<'_> {
             .scalar(&format!("SELECT teamspace_id FROM pages WHERE id = '{db}'"))
             .await
             .unwrap();
+        let mut connection = fixture.database.pool().acquire().await.unwrap();
+        if !orbit_platform::testing_postgres() {
+            sqlx::raw_sql("PRAGMA cache_size = -262144")
+                .execute(&mut *connection)
+                .await
+                .unwrap();
+        }
         Seeder {
             fixture,
             teamspace,
             now: TimestampMillis::now().as_millis(),
+            connection,
         }
     }
 
-    /// Multi-row `INSERT`s of `records`, built a statement at a time.
-    async fn insert(
-        &self,
-        table: &str,
-        columns: &[&str],
-        records: impl Iterator<Item = Vec<Value>>,
-    ) {
-        let per_statement = BINDS / columns.len();
-        let mut chunk = Vec::with_capacity(per_statement);
-        for record in records {
-            chunk.push(record);
-            if chunk.len() == per_statement {
-                self.flush(table, columns, &chunk).await;
-                chunk.clear();
-            }
-        }
-        if !chunk.is_empty() {
-            self.flush(table, columns, &chunk).await;
-        }
+    async fn finish(self) {
+        self.connection.close().await.unwrap();
     }
 
-    async fn flush(&self, table: &str, columns: &[&str], chunk: &[Vec<Value>]) {
-        let mut sql = format!("INSERT INTO {table} ({}) VALUES ", columns.join(", "));
-        let mut n = 0;
-        for (at, record) in chunk.iter().enumerate() {
-            if at > 0 {
-                sql.push_str(", ");
-            }
-            let marks: Vec<String> = record
-                .iter()
-                .map(|_| {
-                    n += 1;
-                    format!("${n}")
-                })
-                .collect();
-            sql.push_str(&format!("({})", marks.join(", ")));
-        }
-        let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
-        for record in chunk {
-            for value in record {
-                query = match value {
-                    Value::Number(number) => query.bind(number.as_i64().unwrap()),
-                    Value::String(text) => query.bind(text.clone()),
-                    other => query.bind(other.to_string()),
-                };
-            }
-        }
-        query.execute(self.fixture.database.pool()).await.unwrap();
-    }
-
-    async fn rows(&self, db: &str, count: usize) -> Vec<String> {
+    async fn rows(&mut self, db: &str, count: usize) -> Vec<String> {
         let ids: Vec<String> = (0..count).map(|_| Id::new_v7().to_string()).collect();
         let owner = self.fixture.owner_id.to_string();
         let records = ids.iter().enumerate().map(|(at, id)| {
@@ -184,7 +208,8 @@ impl Seeder<'_> {
                 json!(self.now),
             ]
         });
-        self.insert(
+        insert(
+            &mut self.connection,
             "pages",
             &[
                 "id",
@@ -204,28 +229,30 @@ impl Seeder<'_> {
         ids
     }
 
-    /// One stored value per row for `property`, without keys (as values written before keys);
-    /// `value` returns the JSON text or `None`.
-    async fn values(
-        &self,
-        rows: &[String],
-        property: &str,
-        value: impl Fn(usize) -> Option<String>,
-    ) {
-        let owner = self.fixture.owner_id.to_string();
-        let records = rows.iter().enumerate().filter_map(|(at, row)| {
-            value(at).map(|json| {
-                vec![
-                    json!(row),
-                    json!(property),
-                    json!(self.fixture.workspace_id),
-                    Value::String(json),
-                    json!(owner),
-                    json!(self.now),
-                ]
+    /// The stored values of `rows`, without keys (as values written before keys), a row at a
+    /// time: each column is a property and the JSON text of its value at a row index, or `None`.
+    /// In row order, each index grows at a few points; in property order, the primary key
+    /// `(page_id, property_id)` takes inserts all over and SQLite seeds 10 times slower.
+    async fn values(&mut self, rows: &[String], columns: &[Column<'_>]) {
+        let (fixture, now) = (self.fixture, self.now);
+        let owner = fixture.owner_id.to_string();
+        let records = rows.iter().enumerate().flat_map(|(at, row)| {
+            let owner = &owner;
+            columns.iter().filter_map(move |(property, value)| {
+                value(at).map(|json| {
+                    vec![
+                        json!(row),
+                        json!(property),
+                        json!(fixture.workspace_id),
+                        Value::String(json),
+                        json!(owner),
+                        json!(now),
+                    ]
+                })
             })
         });
-        self.insert(
+        insert(
+            &mut self.connection,
             "page_property_values",
             &[
                 "page_id",
@@ -240,20 +267,22 @@ impl Seeder<'_> {
         .await;
     }
 
-    async fn links(&self, rows: &[String], property: &str, targets: &[String]) {
+    async fn links(&mut self, rows: &[String], property: &str, targets: &[String]) {
+        let (fixture, now) = (self.fixture, self.now);
         let records = rows.iter().enumerate().flat_map(|(at, row)| {
             (0..(at % 3) + 1).map(move |k| {
                 vec![
                     json!(property),
                     json!(row),
                     json!(targets[(at * 7 + k * 13) % targets.len()]),
-                    json!(self.fixture.workspace_id),
+                    json!(fixture.workspace_id),
                     json!(k as i64),
-                    json!(self.now),
+                    json!(now),
                 ]
             })
         });
-        self.insert(
+        insert(
+            &mut self.connection,
             "page_relations",
             &[
                 "property_id",
@@ -268,6 +297,9 @@ impl Seeder<'_> {
         .await;
     }
 }
+
+/// A property and the JSON text of its value at a row index.
+type Column<'a> = (String, Box<dyn Fn(usize) -> Option<String> + 'a>);
 
 const WORDS: [&str; 10] = [
     "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india", "juliet",
@@ -371,18 +403,17 @@ async fn seed(fixture: &Fixture, count: usize) -> Seeded {
             .await;
     }
 
-    let seeder = Seeder::new(fixture, &main).await;
+    let mut seeder = Seeder::new(fixture, &main).await;
     let started = Instant::now();
     let target_rows = seeder.rows(&target, count.min(TARGET_ROWS)).await;
-    seeder
-        .values(&target_rows, &amount, |at| {
-            Some(((at * 37) % 1000).to_string())
-        })
-        .await;
+    let amounts: Column = (amount, Box::new(|at| Some(((at * 37) % 1000).to_string())));
+    seeder.values(&target_rows, &[amounts]).await;
     let rows = seeder.rows(&main, count).await;
+    let mut columns: Vec<Column> = Vec::new();
     for (n, text) in texts.iter().enumerate() {
-        seeder
-            .values(&rows, text, |at| {
+        columns.push((
+            text.clone(),
+            Box::new(move |at| {
                 (at % 7 != n).then(|| {
                     json!(format!(
                         "{} {} {}",
@@ -392,42 +423,45 @@ async fn seed(fixture: &Fixture, count: usize) -> Seeded {
                     ))
                     .to_string()
                 })
-            })
-            .await;
+            }),
+        ));
     }
     for (n, number) in numbers.iter().enumerate() {
-        seeder
-            .values(&rows, number, |at| Some(((at * (n + 3)) % 997).to_string()))
-            .await;
+        columns.push((
+            number.clone(),
+            Box::new(move |at| Some(((at * (n + 3)) % 997).to_string())),
+        ));
     }
     for (property, ids) in &selects {
-        seeder
-            .values(&rows, property, |at| {
-                Some(json!(ids[(at * 5) % ids.len()]).to_string())
-            })
-            .await;
+        columns.push((
+            property.clone(),
+            Box::new(move |at| Some(json!(ids[(at * 5) % ids.len()]).to_string())),
+        ));
     }
-    seeder
-        .values(&rows, &multi, |at| {
-            Some(json!([multi_ids[at % 20], multi_ids[(at + 7) % 20]]).to_string())
-        })
-        .await;
+    let multi_ids = &multi_ids;
+    columns.push((
+        multi.clone(),
+        Box::new(move |at| Some(json!([multi_ids[at % 20], multi_ids[(at + 7) % 20]]).to_string())),
+    ));
     for (n, date) in dates.iter().enumerate() {
-        seeder
-            .values(&rows, date, |at| {
+        columns.push((
+            date.clone(),
+            Box::new(move |at| {
                 Some(json!({"start": format!("2026-{:02}-{:02}", (at + n) % 12 + 1, at % 28 + 1), "end": null}).to_string())
-            })
-            .await;
+            }),
+        ));
     }
-    seeder
-        .values(&rows, &check, |at| (at % 2 == 0).then(|| "true".to_owned()))
-        .await;
-    seeder
-        .values(&rows, &url, |at| {
-            Some(json!(format!("https://example.com/{at}")).to_string())
-        })
-        .await;
+    columns.push((
+        check.clone(),
+        Box::new(|at| (at % 2 == 0).then(|| "true".to_owned())),
+    ));
+    columns.push((
+        url.clone(),
+        Box::new(|at| Some(json!(format!("https://example.com/{at}")).to_string())),
+    ));
+    seeder.values(&rows, &columns).await;
     seeder.links(&rows, &relation, &target_rows).await;
+    seeder.finish().await;
     let values = fixture
         .count(
             "SELECT CAST(COUNT(*) AS BIGINT) FROM page_property_values WHERE workspace_id = $1",
