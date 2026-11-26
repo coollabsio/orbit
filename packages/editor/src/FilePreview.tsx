@@ -1,6 +1,7 @@
 import { FileBlockWrapper } from '@blocknote/react'
 import type { ReactCustomBlockRenderProps } from '@blocknote/react'
 import { useEffect, useState } from 'react'
+import { useFileBlockActions } from './fileActions'
 import { filePreviewKind, isPdfBytes, showsFilePreview, type FilePreviewKind } from './mediaFiles'
 
 /** Text shown in the page. A longer file keeps the file row instead of a cut-off preview. */
@@ -31,10 +32,18 @@ export function FilePreview(props: FileBlockProps) {
   const { name, url } = props.block.props
   const kind = filePreviewKind(name, url)
   const show = showsFilePreview(kind, url)
+  const actions = useFileBlockActions({ name, url })
   return (
-    <FileBlockWrapper {...props} style={show ? { width: '100%' } : undefined}>
-      {show ? <Preview kind={kind} name={name} url={url} /> : undefined}
-    </FileBlockWrapper>
+    <>
+      <FileBlockWrapper {...props} style={show ? { width: '100%' } : undefined}>
+        {show ? <Preview kind={kind} name={name} url={url} /> : undefined}
+      </FileBlockWrapper>
+      {actions ? (
+        <div data-slot="file-actions" contentEditable={false} className="flex justify-end" onMouseDown={(event) => event.stopPropagation()}>
+          {actions}
+        </div>
+      ) : null}
+    </>
   )
 }
 

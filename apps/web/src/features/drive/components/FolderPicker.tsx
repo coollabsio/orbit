@@ -4,6 +4,7 @@ import type { DriveCrumb } from '@orbit/api/generated/types.gen'
 import { Modal } from '@/components/common/Modal'
 import { Button } from '@/components/ui/button'
 import { DialogClose } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { useChildren } from '../api/items'
@@ -18,10 +19,13 @@ interface FolderPickerProps {
   /** `null`: the drive root. */
   onPick: (parentId: string | null) => void
   onClose: () => void
+  /** When given, the dialog also lets the user switch between these drives; `onDriveChange` receives the new drive. */
+  drives?: { id: string; name: string }[]
+  onDriveChange?: (driveId: string) => void
 }
 
 /** A dialog that walks the folders of one drive and answers with the one the user chooses. */
-export function FolderPicker({ title, confirmLabel, driveId, driveName, exclude, onPick, onClose }: FolderPickerProps) {
+export function FolderPicker({ title, confirmLabel, driveId, driveName, exclude, onPick, onClose, drives, onDriveChange }: FolderPickerProps) {
   const { workspace } = useWorkspace()
   const [trail, setTrail] = useState<DriveCrumb[]>([])
   const current = trail.at(-1)?.id ?? null
@@ -29,6 +33,28 @@ export function FolderPicker({ title, confirmLabel, driveId, driveName, exclude,
   const folders = (children.data?.pages.flatMap((page) => page.items) ?? []).filter((item) => item.kind === 'folder' && item.status === 'ready' && !exclude.has(item.id))
   return (
     <Modal title={title} onClose={onClose} className="sm:max-w-md">
+      {drives && drives.length > 1 && onDriveChange ? (
+        <Select
+          items={drives.map((drive) => ({ value: drive.id, label: drive.name }))}
+          value={driveId}
+          onValueChange={(next) => {
+            if (!next || next === driveId) return
+            setTrail([])
+            onDriveChange(next)
+          }}
+        >
+          <SelectTrigger size="sm" aria-label="Drive" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {drives.map((drive) => (
+              <SelectItem key={drive.id} value={drive.id}>
+                {drive.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : null}
       <nav aria-label="Location" className="flex flex-wrap items-center gap-1 text-[0.8125rem] text-muted-foreground">
         {[{ id: null as string | null, name: driveName }, ...trail].map((crumb, index, all) => (
           <span key={crumb.id ?? 'root'} className="inline-flex items-center gap-1">

@@ -317,15 +317,18 @@ function Chooser({ workspaceId, item, tree }: { workspaceId: string; item: Orbit
   const [teamspaces, setTeamspaces] = useState<ReadonlySet<string>>(() => new Set(initial.teamspace_ids))
   const [privatePages, setPrivatePages] = useState(initial.include_private_pages)
   const [channels, setChannels] = useState<ReadonlySet<string>>(() => new Set(initial.channel_ids))
+  const [drives, setDrives] = useState<ReadonlySet<string>>(() => new Set(initial.drive_ids))
   const start = useStartOrbitImport(workspaceId)
   const selection = {
     project_ids: full ? [...projects] : [],
     teamspace_ids: full ? [...teamspaces] : [],
     include_private_pages: privatePages,
     channel_ids: [...channels],
+    drive_ids: [...drives],
   }
-  const empty = !selection.project_ids.length && !selection.teamspace_ids.length && !privatePages && !selection.channel_ids.length
-  const nothing = (full ? tree.projects.length + tree.teamspaces.length : 0) + tree.private_page_count + tree.channels.length === 0
+  const driveList = tree.drives ?? []
+  const empty = !selection.project_ids.length && !selection.teamspace_ids.length && !privatePages && !selection.channel_ids.length && !selection.drive_ids.length
+  const nothing = (full ? tree.projects.length + tree.teamspaces.length : 0) + tree.private_page_count + tree.channels.length + driveList.length === 0
 
   return (
     <div className="flex flex-col">
@@ -366,6 +369,16 @@ function Chooser({ workspaceId, item, tree }: { workspaceId: string; item: Orbit
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{plural(tree.private_page_count, 'page', 'pages')}</span>
           </div>
         ) : null}
+        <ChoiceGroup
+          title="Drives"
+          selected={drives}
+          onChange={setDrives}
+          choices={driveList.map((drive) => ({
+            id: drive.id,
+            name: drive.kind === 'personal' ? `${drive.name} (My Drive)` : drive.name,
+            count: plural(drive.item_count, 'item', 'items'),
+          }))}
+        />
         {CHANNEL_GROUPS.map((group) => (
           <ChoiceGroup
             key={group.kind}
@@ -496,6 +509,12 @@ function ResultStep({ item }: { item: OrbitImport }) {
             <ImportStat label="Channels" value={report.created.channels ?? 0} />
             <ImportStat label="Messages" value={report.created.messages ?? 0} />
             <ImportStat label="Files" value={report.created.files ?? 0} />
+            {(report.created.drives ?? 0) + (report.created.drive_folders ?? 0) > 0 ? (
+              <>
+                <ImportStat label="Drives" value={report.created.drives ?? 0} />
+                <ImportStat label="Drive folders" value={report.created.drive_folders ?? 0} />
+              </>
+            ) : null}
           </div>
         ) : null}
         {report && report.skipped_existing > 0 ? (

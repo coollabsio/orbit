@@ -44,6 +44,8 @@ export function fullSelection(mode: OrbitImport['mode'], tree: OrbitImportTree):
     teamspace_ids: mode === 'full' ? tree.teamspaces.map((teamspace) => teamspace.id) : [],
     include_private_pages: tree.private_page_count > 0,
     channel_ids: tree.channels.map((channel) => channel.id),
+    // a personal tree holds only the member's My Drive
+    drive_ids: (tree.drives ?? []).map((drive) => drive.id),
   }
 }
 

@@ -208,7 +208,7 @@ export function MessageItem({ threadId, message, expanded, avatarOf, onToggle, o
               <PlainBody text={message.body_text} />
             )}
           </div>
-          {files.length > 0 ? <Attachments attachments={files} /> : null}
+          {files.length > 0 ? <Attachments attachments={files} saveSource={(att) => ({ kind: 'mail_part', id: message.id, part_id: att.id })} /> : null}
           <FileLinks threadId={threadId} messageId={message.id} links={message.file_links} />
         </div>
       ) : null}
