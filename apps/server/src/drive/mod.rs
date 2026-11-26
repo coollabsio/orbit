@@ -10,6 +10,7 @@ pub mod finalize;
 pub(crate) mod items;
 pub(crate) mod model;
 pub mod routes;
+pub(crate) mod save;
 pub(crate) mod shares;
 pub(crate) mod trash;
 pub mod uploads;

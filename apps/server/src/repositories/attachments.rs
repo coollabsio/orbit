@@ -386,6 +386,42 @@ impl AttachmentRepository {
             .map_err(AttachmentRepositoryError::Upload)
     }
 
+    /// The check of a task or comment attachment download, for a file Drive saves: the attachment of
+    /// `attachment_id`, or `NotFound` when the caller may not read its task. The task and comment come from the
+    /// attachment itself, as the download route's path names them.
+    pub async fn authorize_download(
+        &self,
+        session: &AuthenticatedSession,
+        workspace_id: Id,
+        attachment_id: Id,
+    ) -> Result<AuthorizedAttachment, AttachmentRepositoryError> {
+        let row = sqlx::query(
+            "SELECT task_id, comment_id FROM attachment_references WHERE id = $1 AND workspace_id = $2",
+        )
+        .bind(attachment_id.to_string())
+        .bind(workspace_id.to_string())
+        .fetch_optional(self.database.pool())
+        .await?
+        .ok_or(AttachmentRepositoryError::NotFound)?;
+        let task_id = row
+            .try_get::<String, _>("task_id")?
+            .parse()
+            .map_err(|_| AttachmentRepositoryError::InvalidRecord)?;
+        let comment_id = row
+            .try_get::<Option<String>, _>("comment_id")?
+            .map(|value| value.parse())
+            .transpose()
+            .map_err(|_| AttachmentRepositoryError::InvalidRecord)?;
+        self.authorized_attachment(
+            AttachmentCaller::Session(session),
+            workspace_id,
+            task_id,
+            comment_id,
+            attachment_id,
+        )
+        .await
+    }
+
     async fn authorized_attachment(
         &self,
         caller: AttachmentCaller<'_>,

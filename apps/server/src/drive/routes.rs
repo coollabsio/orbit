@@ -15,12 +15,14 @@ use utoipa::ToSchema;
 use super::drives::{CreateDrive, DriveError, DriveRepository, MemberRole, UpdateDrive};
 use super::items::{HitPage, ItemPage, ItemRepository, ItemView, ListQuery, SearchQuery, SortKey};
 use super::model::{DriveItemRecord, DriveMemberRecord, DriveRecord, DriveShareRecord};
+use super::save::{SaveSource, SaveSources};
 use super::shares::{AccessList, ShareRepository, ShareRole};
 use super::trash::TrashRepository;
 use super::uploads::DriveUploads;
 use crate::attachment_routes::storage_quota_exceeded;
 use crate::auth_routes::CookieMode;
-use crate::repositories::identity::IdentityRepository;
+use crate::repositories::identity::{AuthenticatedSession, IdentityRepository};
+use crate::repositories::mail::MailRepository;
 use crate::task_routes::{
     ApiError, ApiJson, ApiQuery, MutationQuery, authenticate_session, deserialize_patch,
     deserialize_source_patch, request_id_value, validation,
@@ -33,6 +35,7 @@ pub struct DriveState {
     pub(super) items: Arc<ItemRepository>,
     trash: Arc<TrashRepository>,
     shares: Arc<ShareRepository>,
+    save: Option<SaveSources>,
     pub(super) cookie_mode: CookieMode,
     /// Resumable uploads; without them the upload routes answer 404.
     pub(super) uploads: Option<DriveUploads>,
@@ -46,6 +49,7 @@ impl DriveState {
             items: Arc::new(ItemRepository::new(identity.database().clone())),
             trash: Arc::new(TrashRepository::new(identity.database().clone())),
             shares: Arc::new(ShareRepository::new(identity.database().clone())),
+            save: None,
             identity,
             cookie_mode,
             uploads: None,
@@ -56,11 +60,21 @@ impl DriveState {
     /// sends new files there.
     #[must_use]
     pub fn with_uploads(mut self, uploads: UploadService, storage: ObjectStorage) -> Self {
-        self.uploads = Some(DriveUploads::new(
+        let drive_uploads =
+            DriveUploads::new(self.identity.database().clone(), uploads.clone(), storage);
+        self.save = Some(SaveSources::new(
             self.identity.database().clone(),
             uploads,
-            storage,
+            drive_uploads.clone(),
         ));
+        self.uploads = Some(drive_uploads);
+        self
+    }
+
+    /// Lets "Save to Drive" take files of mail messages. Call it after [`Self::with_uploads`].
+    #[must_use]
+    pub fn with_mail(mut self, mail: Arc<MailRepository>) -> Self {
+        self.save = self.save.take().map(|save| save.with_mail(mail));
         self
     }
 }
@@ -94,6 +108,10 @@ pub fn drive_router(state: DriveState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/folders",
             axum::routing::post(create_folder),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/drive/save",
+            axum::routing::post(save_to_drive),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/drive/items/move",
@@ -547,6 +565,52 @@ async fn create_folder(
         .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct SaveBody {
+    source: SaveSource,
+    #[schema(value_type = String)]
+    drive_id: Id,
+    /// `null`: the drive root.
+    #[schema(value_type = Option<String>)]
+    parent_id: Option<Id>,
+}
+
+/// Saves a file Orbit holds (a task attachment, page file, chat file, mail file link or mail part) into a drive.
+/// The caller needs the editor role on the target and the right to open the source. Blob-backed sources share the
+/// blob; a mail part is stored as a new blob and counts toward the storage quota.
+#[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/drive/save", params(("workspace_id" = String, Path)), request_body = SaveBody, responses((status = 201, body = DriveItemRecord)))]
+async fn save_to_drive(
+    State(state): State<DriveState>,
+    Path(workspace): Path<String>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<SaveBody>,
+) -> Result<Response, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace}/drive/save");
+    let (workspace_id, actor, session) =
+        scope_session(&state, &headers, &workspace, &instance, request_id.as_ref()).await?;
+    let Some(save) = &state.save else {
+        return Err(drive_problem(
+            DriveError::NotFound,
+            instance,
+            request_id.as_ref(),
+        ));
+    };
+    save.save(
+        workspace_id,
+        &session,
+        &actor,
+        &body.source,
+        body.drive_id,
+        body.parent_id,
+        request_id_value(request_id.as_ref()),
+    )
+    .await
+    .map(|item| (StatusCode::CREATED, Json(item)).into_response())
+    .map_err(|error| drive_problem(error, instance, request_id.as_ref()))
+}
+
 #[utoipa::path(patch, path = "/api/v1/workspaces/{workspace_id}/drive/items/{item_id}", params(("workspace_id" = String, Path), ("item_id" = String, Path)), request_body = RenameBody, responses((status = 200, body = DriveItemRecord)))]
 async fn rename_item(
     State(state): State<DriveState>,
@@ -816,6 +880,19 @@ pub(super) async fn scope(
     instance: &str,
     request_id: Option<&Extension<RequestId>>,
 ) -> Result<(Id, Actor), ApiError> {
+    let (workspace_id, actor, _) =
+        scope_session(state, headers, workspace, instance, request_id).await?;
+    Ok((workspace_id, actor))
+}
+
+/// [`scope`] that also returns the session, for a route that runs the download check of another feature.
+pub(super) async fn scope_session(
+    state: &DriveState,
+    headers: &HeaderMap,
+    workspace: &str,
+    instance: &str,
+    request_id: Option<&Extension<RequestId>>,
+) -> Result<(Id, Actor, AuthenticatedSession), ApiError> {
     let session = authenticate_session(
         &state.identity,
         state.cookie_mode,
@@ -830,7 +907,7 @@ pub(super) async fn scope(
         .actor(workspace_id, session.user.id)
         .await
         .map_err(|error| drive_problem(error, instance.to_owned(), request_id))?;
-    Ok((workspace_id, actor))
+    Ok((workspace_id, actor, session))
 }
 
 pub(super) fn parse_id(

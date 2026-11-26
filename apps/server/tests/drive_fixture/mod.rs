@@ -18,9 +18,12 @@ use orbit_server::auth_routes::{AuthState, CookieMode, auth_router};
 use orbit_server::drive::routes::{DriveState, drive_router};
 use orbit_server::page_routes::{PageState, page_router};
 use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
+use orbit_server::repositories::mail::MailRepository;
 use orbit_server::task_routes::{TaskState, task_router};
 use serde_json::Value;
 use tower::ServiceExt;
+
+pub const MAIL_APP_KEY: [u8; 32] = [23; 32];
 
 /// A signed-in user: the id and the session cookie to send.
 #[derive(Clone, Debug)]
@@ -37,6 +40,8 @@ pub struct Fixture {
     /// No bucket until a test configures one; the uploads then go to it.
     pub storage: ObjectStorage,
     pub uploads: UploadService,
+    /// Mail, for the tests that save mail files to Drive; the app reads parts through it.
+    pub mail: Arc<MailRepository>,
     pub app: axum::Router,
     pub workspace_id: String,
     pub owner: TestUser,
@@ -84,10 +89,16 @@ impl Fixture {
             mutations,
             UploadLimits::default(),
         );
+        let mail = Arc::new(MailRepository::new(
+            (*database).clone(),
+            uploads.clone(),
+            MAIL_APP_KEY,
+        ));
         let app = page_router(PageState::new(Arc::clone(&identity), CookieMode::secure()))
             .merge(drive_router(
                 DriveState::new(Arc::clone(&identity), CookieMode::secure())
-                    .with_uploads(uploads.clone(), storage.clone()),
+                    .with_uploads(uploads.clone(), storage.clone())
+                    .with_mail(Arc::clone(&mail)),
             ))
             .merge(auth_router(AuthState::new(
                 Arc::clone(&identity),
@@ -104,6 +115,7 @@ impl Fixture {
             store,
             storage,
             uploads,
+            mail,
             app,
             workspace_id: setup.workspace_id.to_string(),
             owner: TestUser {

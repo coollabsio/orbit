@@ -5,7 +5,9 @@
 //! conversation.
 
 use orbit_platform::Row;
-use orbit_platform::{AuthorizedAttachment, BlobDownload, Flag, Id, StagedUpload, UploadError};
+use orbit_platform::{
+    AuthorizedAttachment, BlobDownload, Database, Flag, Id, StagedUpload, UploadError,
+};
 use sqlx::AnyConnection;
 use sqlx::any::AnyRow;
 
@@ -202,33 +204,23 @@ impl ChatRepository {
         let database = self.database.clone();
         self.uploads
             .download(move || async move {
-                let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-                    "SELECT b.storage_key, b.deleted_at, f.mime_type, f.file_name FROM chat_message_files f \
-                     JOIN attachment_blobs b ON b.id = f.blob_id AND b.workspace_id = f.workspace_id \
-                     JOIN workspaces w ON w.id = f.workspace_id AND w.deleted_at IS NULL \
-                     JOIN memberships me ON me.workspace_id = f.workspace_id AND me.user_id = $1 \
-                     LEFT JOIN chat_conversations c ON c.id = f.conversation_id \
-                     WHERE f.id = $2 AND f.workspace_id = $3 AND ( \
-                         (f.message_id IS NULL AND f.uploaded_by = me.user_id) \
-                         OR (c.kind = 'public' AND me.role <> 'guest') \
-                         OR (EXISTS (SELECT 1 FROM chat_members cm \
-                                     WHERE cm.conversation_id = c.id AND cm.user_id = me.user_id) \
-                             AND {}))",
-                    reachable_dm()
-                )))
-                .bind(actor_id.to_string())
-                .bind(file_id.to_string())
-                .bind(workspace_id.to_string())
-                .fetch_optional(database.pool())
-                .await?
-                .ok_or(UploadError::Unauthorized)?;
-                Ok(AuthorizedAttachment {
-                    storage_key: row.try_get("storage_key")?,
-                    media_type: row.try_get("mime_type")?,
-                    display_name: row.try_get("file_name")?,
-                    deleted: row.try_get::<Option<i64>, _>("deleted_at")?.is_some(),
-                })
+                authorized_file(&database, workspace_id, actor_id, file_id).await
             })
+            .await
+            .map_err(|error| match error {
+                UploadError::Unauthorized => ChatError::NotFound,
+                error => ChatError::Upload(error),
+            })
+    }
+
+    /// The check of a chat file download, for a file Drive saves: `NotFound` unless `actor_id` may open it.
+    pub async fn authorize_file(
+        &self,
+        workspace_id: Id,
+        actor_id: Id,
+        file_id: Id,
+    ) -> Result<AuthorizedAttachment, ChatError> {
+        authorized_file(&self.database, workspace_id, actor_id, file_id)
             .await
             .map_err(|error| match error {
                 UploadError::Unauthorized => ChatError::NotFound,
@@ -255,4 +247,39 @@ impl ChatRepository {
         .await?;
         hydrate(&mut tx, &rows).await
     }
+}
+
+/// A chat file as `actor_id` may open it, or `Unauthorized`.
+async fn authorized_file(
+    database: &Database,
+    workspace_id: Id,
+    actor_id: Id,
+    file_id: Id,
+) -> Result<AuthorizedAttachment, UploadError> {
+    let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT b.storage_key, b.deleted_at, f.mime_type, f.file_name FROM chat_message_files f \
+         JOIN attachment_blobs b ON b.id = f.blob_id AND b.workspace_id = f.workspace_id \
+         JOIN workspaces w ON w.id = f.workspace_id AND w.deleted_at IS NULL \
+         JOIN memberships me ON me.workspace_id = f.workspace_id AND me.user_id = $1 \
+         LEFT JOIN chat_conversations c ON c.id = f.conversation_id \
+         WHERE f.id = $2 AND f.workspace_id = $3 AND ( \
+             (f.message_id IS NULL AND f.uploaded_by = me.user_id) \
+             OR (c.kind = 'public' AND me.role <> 'guest') \
+             OR (EXISTS (SELECT 1 FROM chat_members cm \
+                         WHERE cm.conversation_id = c.id AND cm.user_id = me.user_id) \
+                 AND {}))",
+        reachable_dm()
+    )))
+    .bind(actor_id.to_string())
+    .bind(file_id.to_string())
+    .bind(workspace_id.to_string())
+    .fetch_optional(database.pool())
+    .await?
+    .ok_or(UploadError::Unauthorized)?;
+    Ok(AuthorizedAttachment {
+        storage_key: row.try_get("storage_key")?,
+        media_type: row.try_get("mime_type")?,
+        display_name: row.try_get("file_name")?,
+        deleted: row.try_get::<Option<i64>, _>("deleted_at")?.is_some(),
+    })
 }

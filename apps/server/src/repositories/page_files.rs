@@ -201,6 +201,26 @@ impl PageFileRepository {
         }
     }
 
+    /// The check of a page file download, for a file Drive saves: `NotFound` unless `actor_id` may read the
+    /// page that holds the file.
+    pub async fn authorize_download(
+        &self,
+        workspace_id: Id,
+        file_id: Id,
+        actor_id: Id,
+    ) -> Result<AuthorizedAttachment, PageFileError> {
+        let page: String = sqlx::query_scalar(
+            "SELECT page_id FROM page_files WHERE id = $1 AND workspace_id = $2",
+        )
+        .bind(file_id.to_string())
+        .bind(workspace_id.to_string())
+        .fetch_optional(self.database.pool())
+        .await?
+        .ok_or(PageFileError::NotFound)?;
+        let page_id = page.parse().map_err(|_| PageFileError::NotFound)?;
+        authorized_file(&self.database, workspace_id, page_id, file_id, actor_id).await
+    }
+
     /// Opens a page file for `actor_id` with the shared download safety metadata.
     pub async fn download(
         &self,

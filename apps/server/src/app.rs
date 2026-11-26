@@ -38,10 +38,10 @@ use crate::integration_routes::IntegrationState;
 use crate::linear::client::LinearClientConfig;
 use crate::linear::import::{LinearImportService, LinearImportSettings};
 use crate::linear_import_routes::LinearImportState;
+use crate::mail_certificate::{MailCertificates, RENEW_JOB as MAIL_CERTIFICATE_RENEW};
 use crate::mail_delivery::ProviderIntake;
 use crate::mail_dns::{DnsChecker, DnsLookup, HickoryDns};
 use crate::mail_intake::MailIntake;
-use crate::mail_certificate::{MailCertificates, RENEW_JOB as MAIL_CERTIFICATE_RENEW};
 use crate::mail_listener::{MailListener, MailListenerStatus, TRACE_HEADROOM};
 use crate::mail_routes::{MailSettings, MailState};
 use crate::mail_send::{run_send_job, send_job_outbound};
@@ -678,7 +678,8 @@ impl App {
                 ),
                 teamspaces: TeamspaceState::new(Arc::clone(&identity), cookie_mode),
                 drive: crate::drive::routes::DriveState::new(Arc::clone(&identity), cookie_mode)
-                    .with_uploads(attachment_state.uploads.clone(), object_storage.clone()),
+                    .with_uploads(attachment_state.uploads.clone(), object_storage.clone())
+                    .with_mail(Arc::clone(&mail)),
                 attachments: attachment_state.clone(),
                 integrations: IntegrationState::new(
                     Arc::new(ApiTokenRepository::new(database.clone())),
