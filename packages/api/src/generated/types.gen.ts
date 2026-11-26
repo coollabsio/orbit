@@ -3502,6 +3502,11 @@ export type Limits = {
  */
 export type LimitsView = {
     /**
+     * Bytes of the largest file Drive accepts, from 1048576 (1 MiB) to 5000000000000 (5 TB). Left out or `null`
+     * on a save keeps the current value; 0 is refused.
+     */
+    drive_max_file_bytes?: number | null;
+    /**
      * Workspaces (not in the trash) one account may own. Instance admins are not limited.
      */
     max_owned_workspaces?: number | null;

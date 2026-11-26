@@ -103,10 +103,12 @@ test('the Email form keeps the saved password when the field is empty and trims 
 
 test('limits: empty or 0 is no limit, storage is in GB, anything else is refused', () => {
   expect([parseLimit(''), parseLimit('0'), parseLimit('3'), parseLimit('1.5', 1_000_000_000), parseLimit('-1'), parseLimit('x')]).toEqual([null, null, 3, 1_500_000_000, undefined, undefined])
-  expect(limitsDraft({ max_owned_workspaces: 2, workspace_storage_quota_bytes: 2_500_000_000 })).toEqual({ workspaces: '2', storageGb: '2.5' })
-  expect(limitsDraft({})).toEqual({ workspaces: '', storageGb: '' })
-  expect(limitsBody({ workspaces: '', storageGb: '10' })).toEqual({ max_owned_workspaces: null, workspace_storage_quota_bytes: 10_000_000_000 })
-  expect(limitsBody({ workspaces: 'many', storageGb: '' })).toBeNull()
+  expect(limitsDraft({ max_owned_workspaces: 2, workspace_storage_quota_bytes: 2_500_000_000, drive_max_file_bytes: 2_000_000_000 })).toEqual({ workspaces: '2', storageGb: '2.5', driveFileGb: '2' })
+  expect(limitsDraft({})).toEqual({ workspaces: '', storageGb: '', driveFileGb: '5' })
+  expect(limitsBody({ workspaces: '', storageGb: '10', driveFileGb: '2' })).toEqual({ max_owned_workspaces: null, workspace_storage_quota_bytes: 10_000_000_000, drive_max_file_bytes: 2_000_000_000 })
+  expect(limitsBody({ workspaces: 'many', storageGb: '', driveFileGb: '5' })).toBeNull()
+  // The Drive file limit cannot be empty, 0, under 1 MiB or over 5 TB.
+  for (const driveFileGb of ['', '0', '0.0001', '5001']) expect(limitsBody({ workspaces: '', storageGb: '', driveFileGb })).toBeNull()
 })
 
 test('the bucket form keeps the saved secret key when the field is empty', () => {

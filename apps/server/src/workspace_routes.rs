@@ -36,9 +36,9 @@ use crate::repositories::identity::{
     AdminAccountError, AdminUser, AuthenticatedSession, IdentityRepository,
 };
 use crate::repositories::instance_settings::{
-    BackupSchedule, InstanceLimits, InstanceSettingsError, InstanceSettingsRepository,
-    PasswordChange, S3Settings, SmtpSecurity, SmtpSettings, StorageSettingsError,
-    adjustable_job_kinds, can_confirm_sign_up,
+    BackupSchedule, DRIVE_MAX_FILE_BYTES_RANGE, InstanceLimits, InstanceSettingsError,
+    InstanceSettingsRepository, PasswordChange, S3Settings, SmtpSecurity, SmtpSettings,
+    StorageSettingsError, adjustable_job_kinds, can_confirm_sign_up,
 };
 use crate::repositories::sign_in_providers::{OidcSettings, SaveSignInProviderError};
 use crate::repositories::workspace_roles::{MemberProjectGrant, ProjectGrant, WorkspaceRoleRecord};
@@ -1098,8 +1098,7 @@ async fn set_member_custom_role(
     request_id: Option<Extension<RequestId>>,
     ApiJson(body): ApiJson<CustomRoleBody>,
 ) -> Result<StatusCode, ApiError> {
-    let instance =
-        format!("/api/v1/workspaces/{workspace_id}/members/{membership_id}/custom-role");
+    let instance = format!("/api/v1/workspaces/{workspace_id}/members/{membership_id}/custom-role");
     let session = authenticate(&state, &headers, &instance, request_id.as_ref()).await?;
     let workspace_id = parse_id(&workspace_id, &instance, request_id.as_ref())?;
     let membership_id = parse_id(&membership_id, &instance, request_id.as_ref())?;
@@ -2231,6 +2230,10 @@ struct LimitsView {
     /// Bytes of files one workspace may store: attachments, page and chat files, emoji and stickers. A file is
     /// counted once per workspace, however often it is attached.
     workspace_storage_quota_bytes: Option<u64>,
+    /// Bytes of the largest file Drive accepts, from 1048576 (1 MiB) to 5000000000000 (5 TB). Left out or `null`
+    /// on a save keeps the current value; 0 is refused.
+    #[serde(default)]
+    drive_max_file_bytes: Option<u64>,
 }
 
 impl From<InstanceLimits> for LimitsView {
@@ -2238,6 +2241,7 @@ impl From<InstanceLimits> for LimitsView {
         Self {
             max_owned_workspaces: limits.max_owned_workspaces,
             workspace_storage_quota_bytes: limits.workspace_storage_quota_bytes,
+            drive_max_file_bytes: Some(limits.drive_max_file_bytes),
         }
     }
 }
@@ -3551,6 +3555,19 @@ async fn save_limits(
     let workspace_storage_quota_bytes = body
         .workspace_storage_quota_bytes
         .filter(|limit| *limit > 0);
+    if body
+        .drive_max_file_bytes
+        .is_some_and(|bytes| !DRIVE_MAX_FILE_BYTES_RANGE.contains(&bytes))
+    {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_limits",
+            "Invalid limits",
+            "The Drive file size limit must be between 1048576 bytes (1 MiB) and 5000000000000 bytes (5 TB).",
+            instance,
+            request_id.as_ref(),
+        ));
+    }
     if max_owned_workspaces.is_some_and(|limit| limit > 1_000_000)
         || workspace_storage_quota_bytes.is_some_and(|limit| i64::try_from(limit).is_err())
     {
@@ -3563,12 +3580,24 @@ async fn save_limits(
             request_id.as_ref(),
         ));
     }
-    InstanceSettingsRepository::new(state.identity.database().clone())
+    let repository = InstanceSettingsRepository::new(state.identity.database().clone());
+    let drive_max_file_bytes = match body.drive_max_file_bytes {
+        Some(bytes) => bytes,
+        None => {
+            repository
+                .limits()
+                .await
+                .map_err(|error| internal(instance, request_id.as_ref()).cause(error))?
+                .drive_max_file_bytes
+        }
+    };
+    repository
         .save_limits(
             session.user.id,
             InstanceLimits {
                 max_owned_workspaces,
                 workspace_storage_quota_bytes,
+                drive_max_file_bytes,
             },
             request_id_value(request_id.as_ref()),
             TimestampMillis::now(),

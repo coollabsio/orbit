@@ -99,7 +99,12 @@ pub struct InstanceLimits {
     pub max_owned_workspaces: Option<u32>,
     /// Bytes of files one workspace may store.
     pub workspace_storage_quota_bytes: Option<u64>,
+    /// Bytes of the largest file Drive accepts (an upload, a download or a file saved from mail).
+    pub drive_max_file_bytes: u64,
 }
+
+/// Drive's per-file limit: at least 1 MiB, at most 5 TB (the S3 object maximum).
+pub const DRIVE_MAX_FILE_BYTES_RANGE: std::ops::RangeInclusive<u64> = 1_048_576..=5_000_000_000_000;
 
 /// What a save does with the stored SMTP password.
 pub enum PasswordChange {
@@ -488,7 +493,8 @@ impl InstanceSettingsRepository {
 
     pub async fn limits(&self) -> Result<InstanceLimits, sqlx::Error> {
         let row = sqlx::query(
-            "SELECT max_owned_workspaces, workspace_storage_quota_bytes FROM instance_settings WHERE id = 1",
+            "SELECT max_owned_workspaces, workspace_storage_quota_bytes, drive_max_file_bytes FROM instance_settings \
+             WHERE id = 1",
         )
         .fetch_one(self.database.pool())
         .await?;
@@ -501,6 +507,8 @@ impl InstanceSettingsRepository {
             )
             .ok()
             .filter(|limit| *limit > 0),
+            drive_max_file_bytes: u64::try_from(row.get::<i64, _>("drive_max_file_bytes"))
+                .unwrap_or(0),
         })
     }
 
@@ -515,13 +523,15 @@ impl InstanceSettingsRepository {
         let storage_quota = limits
             .workspace_storage_quota_bytes
             .map_or(0, |bytes| i64::try_from(bytes).unwrap_or(i64::MAX));
+        let drive_max_file_bytes = i64::try_from(limits.drive_max_file_bytes).unwrap_or(i64::MAX);
         let mut transaction = self.database.immediate_transaction().await?;
         sqlx::query(
             "UPDATE instance_settings SET max_owned_workspaces = $1, workspace_storage_quota_bytes = $2, \
-             updated_at = $3 WHERE id = 1",
+             drive_max_file_bytes = $3, updated_at = $4 WHERE id = 1",
         )
         .bind(max_owned_workspaces)
         .bind(storage_quota)
+        .bind(drive_max_file_bytes)
         .bind(now.as_millis())
         .execute(&mut *transaction)
         .await?;
@@ -536,6 +546,7 @@ impl InstanceSettingsRepository {
             serde_json::json!({
                 "max_owned_workspaces": max_owned_workspaces,
                 "workspace_storage_quota_bytes": storage_quota,
+                "drive_max_file_bytes": drive_max_file_bytes,
             }),
             now,
         )

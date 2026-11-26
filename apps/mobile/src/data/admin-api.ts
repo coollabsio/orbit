@@ -366,20 +366,29 @@ export function parseLimit(value: string, scale = 1): number | null | undefined 
   return number === 0 ? null : Math.round(number * scale)
 }
 
-/** The Limits form's fields: workspaces per account, and storage per workspace in GB. */
-export function limitsDraft(limits: LimitsView): { workspaces: string; storageGb: string } {
+export type LimitsDraft = { workspaces: string; storageGb: string; driveFileGb: string }
+
+/** Drive's per-file limit: 1 MiB to 5 TB, as the server checks it. */
+const DRIVE_MIN_BYTES = 1_048_576
+const DRIVE_MAX_BYTES = 5_000_000_000_000
+
+/** The Limits form's fields: workspaces per account, storage per workspace in GB, and the Drive file limit in GB. */
+export function limitsDraft(limits: LimitsView): LimitsDraft {
   return {
+    driveFileGb: String((limits.drive_max_file_bytes ?? 5_000_000_000) / BYTES_PER_GB),
     workspaces: limits.max_owned_workspaces ? String(limits.max_owned_workspaces) : '',
     storageGb: limits.workspace_storage_quota_bytes ? String(limits.workspace_storage_quota_bytes / BYTES_PER_GB) : '',
   }
 }
 
 /** What the Limits form saves, or `null` when a field is not a number. */
-export function limitsBody(draft: { workspaces: string; storageGb: string }): LimitsView | null {
+export function limitsBody(draft: LimitsDraft): LimitsView | null {
   const workspaces = parseLimit(draft.workspaces)
   const storage = parseLimit(draft.storageGb, BYTES_PER_GB)
+  const drive = parseLimit(draft.driveFileGb, BYTES_PER_GB)
   if (workspaces === undefined || storage === undefined) return null
-  return { max_owned_workspaces: workspaces, workspace_storage_quota_bytes: storage }
+  if (!drive || drive < DRIVE_MIN_BYTES || drive > DRIVE_MAX_BYTES) return null
+  return { max_owned_workspaces: workspaces, workspace_storage_quota_bytes: storage, drive_max_file_bytes: drive }
 }
 
 export interface S3Draft {

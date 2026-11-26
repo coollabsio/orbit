@@ -9,7 +9,7 @@ const originalFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = originalFetch })
 
 const STORAGE = { s3: null, attachments_in_s3: false, backups_in_s3: false, backup_schedule: 'off', files_to_move: 0, move_error: null }
-const LIMITS = { max_owned_workspaces: 10, workspace_storage_quota_bytes: 5_000_000_000 }
+const LIMITS = { max_owned_workspaces: 10, workspace_storage_quota_bytes: 5_000_000_000, drive_max_file_bytes: 5_000_000_000 }
 const ENVIRONMENT: EnvironmentView = { registration_open: false, oidc_provision: false, smtp: false, s3: false, attachments_in_s3: false, backups_in_s3: false, backup_schedule: false, s3_keep_deleted_days: false, sign_in_providers: [] }
 
 test('limits are saved in bytes, and an empty field is no limit', async () => {
@@ -30,5 +30,33 @@ test('limits are saved in bytes, and an empty field is no limit', async () => {
   await userEvent.type(storage, '{Backspace}2.5')
   await userEvent.click(view.getByRole('button', { name: 'Save limits' }))
   await waitFor(() => expect(bodies).toHaveLength(1))
-  expect(bodies[0]).toEqual({ url: '/api/v1/admin/settings/limits', body: { max_owned_workspaces: null, workspace_storage_quota_bytes: 2_500_000_000 } })
+  expect(bodies[0]).toEqual({ url: '/api/v1/admin/settings/limits', body: { max_owned_workspaces: null, workspace_storage_quota_bytes: 2_500_000_000, drive_max_file_bytes: 5_000_000_000 } })
+})
+
+test('saves drive file size limit in bytes', async () => {
+  const bodies: unknown[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const request = input as Request
+    if (request.method === 'PUT') bodies.push(await request.json())
+    return Response.json({ registration_open: false, smtp: null, storage: STORAGE, limits: LIMITS, environment: ENVIRONMENT })
+  }) as unknown as typeof fetch
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const view = render(<QueryClientProvider client={client}><AdminLimitsPage /></QueryClientProvider>)
+
+  const drive = await view.findByLabelText('Drive file size limit (GB)')
+  expect((drive as HTMLInputElement).value).toBe('5')
+  await userEvent.clear(drive)
+  await userEvent.type(drive, '2')
+  await userEvent.click(view.getByRole('button', { name: 'Save limits' }))
+  await waitFor(() => expect(bodies).toHaveLength(1))
+  expect(bodies[0]).toMatchObject({ drive_max_file_bytes: 2_000_000_000 })
+
+  // 0 and an empty field are refused: the server needs a size between 1 MiB and 5 TB.
+  await userEvent.clear(drive)
+  await userEvent.type(drive, '0')
+  await userEvent.click(view.getByRole('button', { name: 'Save limits' }))
+  await userEvent.clear(drive)
+  await userEvent.type(drive, '5001')
+  await userEvent.click(view.getByRole('button', { name: 'Save limits' }))
+  expect(bodies).toHaveLength(1)
 })

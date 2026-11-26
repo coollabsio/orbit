@@ -64,7 +64,14 @@ function LimitsCard({ limits }: { limits: LimitsView }) {
           value={draft.storageGb}
           onChangeText={(storageGb) => edit({ storageGb })}
         />
-        {invalid ? <Note error>Enter a number, or leave the field empty for no limit.</Note> : null}
+        <Input
+          label="Drive file size limit (GB)"
+          help="The largest file Drive accepts, for uploads and for files saved from mail. From 0.001 GB (1 MiB) to 5000 GB. Files already in Drive stay."
+          keyboardType="decimal-pad"
+          value={draft.driveFileGb}
+          onChangeText={(driveFileGb) => edit({ driveFileGb })}
+        />
+        {invalid ? <Note error>Enter a number, or leave the field empty for no limit. The Drive file size limit needs 0.001 to 5000 GB.</Note> : null}
         {save.isError ? <Note error>{errorMessage(save.error)}</Note> : null}
         {save.isSuccess ? <Note>Limits saved.</Note> : null}
         <View className="flex-row justify-end">

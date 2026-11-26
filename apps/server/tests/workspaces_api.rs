@@ -2600,7 +2600,7 @@ async fn an_account_owns_at_most_the_instance_limit_of_workspaces() {
     assert_eq!(saved.status(), StatusCode::OK);
     assert_eq!(
         response_json(saved).await["limits"],
-        json!({"max_owned_workspaces": 3, "workspace_storage_quota_bytes": null})
+        json!({"max_owned_workspaces": 3, "workspace_storage_quota_bytes": null, "drive_max_file_bytes": 5_000_000_000u64})
     );
     let (user_id, cookie) = create_user(&database, &identity, "tenant@example.com", "Tenant").await;
     let refused = save_limits(cookie.clone(), json!({"max_owned_workspaces": null})).await;
@@ -2743,6 +2743,73 @@ async fn an_account_owns_at_most_the_instance_limit_of_workspaces() {
             .status(),
         StatusCode::CREATED
     );
+}
+
+#[tokio::test]
+async fn limits_roundtrip_drive_max_file_bytes() {
+    let database = TestDatabase::new().await.unwrap();
+    let identity = Arc::new(IdentityRepository::new((*database).clone()));
+    let (_workspace, root_token) = setup_owner(&identity).await;
+    let cookie = format!("__Host-orbit_session={root_token}");
+    let app = workspace_router(WorkspaceState::new(
+        Arc::clone(&identity),
+        "https://orbit.test".to_owned(),
+        CookieMode::secure(),
+    ))
+    .layer(HttpPlatformLayer::new(OriginPolicy::new(
+        "https://orbit.test",
+    )));
+    let save = |body: Value| {
+        let app = app.clone();
+        let cookie = cookie.clone();
+        async move {
+            app.oneshot(json_request(
+                "PUT",
+                "/api/v1/admin/settings/limits",
+                &cookie,
+                body,
+            ))
+            .await
+            .unwrap()
+        }
+    };
+    let stored = || async {
+        database
+            .scalar::<i64>("SELECT drive_max_file_bytes FROM instance_settings WHERE id = 1")
+            .await
+            .unwrap()
+    };
+    assert_eq!(stored().await, 5_000_000_000);
+
+    let saved = save(json!({"drive_max_file_bytes": 2_500_000_000u64})).await;
+    assert_eq!(saved.status(), StatusCode::OK);
+    assert_eq!(
+        response_json(saved).await["limits"]["drive_max_file_bytes"],
+        2_500_000_000u64
+    );
+    assert_eq!(stored().await, 2_500_000_000);
+
+    // A save that leaves the field out keeps it.
+    let saved = save(json!({"max_owned_workspaces": 4})).await;
+    assert_eq!(saved.status(), StatusCode::OK);
+    assert_eq!(stored().await, 2_500_000_000);
+
+    // The bounds are 1 MiB and 5 TB, both allowed.
+    for value in [1_048_576u64, 5_000_000_000_000u64] {
+        let saved = save(json!({"drive_max_file_bytes": value})).await;
+        assert_eq!(saved.status(), StatusCode::OK);
+        assert_eq!(stored().await, value as i64);
+    }
+    for value in [0u64, 1_048_575, 5_000_000_000_001] {
+        let refused = save(json!({"drive_max_file_bytes": value})).await;
+        assert_eq!(
+            refused.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{value}"
+        );
+        assert_eq!(response_json(refused).await["code"], "invalid_limits");
+    }
+    assert_eq!(stored().await, 5_000_000_000_000);
 }
 
 /// A guest membership and a private channel of the owner and the guest, made in SQL.
