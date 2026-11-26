@@ -265,7 +265,7 @@ test('the trash view lists trashed pages and restores them', async () => {
   expect(calls.find((call) => call.path === '/pages/old/restore')?.body).toEqual({ expected_version: 3 })
 })
 
-const ROW_LIMIT_TOAST = 'This database has the most rows it can hold (1,000,000).'
+const ROW_LIMIT_TOAST = 'This database has the most rows it can hold (50,000).'
 
 test('restoring a row into a database at its row cap says so', async () => {
   const { view } = setup(

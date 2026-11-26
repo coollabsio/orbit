@@ -121,10 +121,10 @@ pub use view_config::{
 pub use view_query::{BoardPick, DatabaseQuery, DatabaseRowPage, DayRange, MEMORY_ENGINE_ROWS};
 use views::{insert_view, raw_views, views_in_tx, write_view_config};
 
-/// Live rows a database holds at most: a safety limit for import, export and backup (spec 5.4).
-pub const MAX_ROWS: i64 = 1_000_000;
+/// Live rows a database holds at most: a safety limit for import, export and backup (spec 5.4; 50,000 since the 100,000-row gate failed, 9.14).
+pub const MAX_ROWS: i64 = 50_000;
 /// The problem detail of a refusal at [`MAX_ROWS`].
-pub const ROW_LIMIT_DETAIL: &str = "A database holds at most 1,000,000 rows.";
+pub const ROW_LIMIT_DETAIL: &str = "A database holds at most 50,000 rows.";
 pub const MAX_PROPERTIES: usize = 100;
 pub const MAX_VIEWS: usize = 50;
 pub const MAX_OPTIONS: usize = 200;

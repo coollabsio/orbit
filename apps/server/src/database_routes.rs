@@ -740,7 +740,7 @@ async fn delete_database_view(
         .map_err(|error| database_problem(error, instance, request))
 }
 
-/// Adds a row (a sub-page of the database). At most 1,000,000 live rows (409 `database_row_limit`).
+/// Adds a row (a sub-page of the database). At most 50,000 live rows (409 `database_row_limit`).
 #[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/databases/{database_id}/rows", params(("workspace_id" = String, Path), ("database_id" = String, Path)), request_body = CreateDatabaseRowBody, responses((status = 201, body = DatabaseRow)))]
 async fn create_database_row(
     State(state): State<DatabaseState>,

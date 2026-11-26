@@ -84,7 +84,7 @@ struct ImportColumnBody {
 struct ImportDatabaseCsvBody {
     /// One per CSV column, in order (at most 100). Exactly one maps to the title property.
     columns: Vec<ImportColumnBody>,
-    /// Cell text per row (at most 1,000,000 rows); a row may be shorter than `columns`.
+    /// Cell text per row (at most 50,000 rows); a row may be shorter than `columns`.
     rows: Vec<Vec<String>>,
     /// Converts and counts without writing anything.
     #[serde(default)]
