@@ -7,7 +7,29 @@ import { TEXT_PREVIEW_MAX, formatBytes } from '../driveLib'
 export type TextPreview = { text: string; truncated: boolean }
 
 /** Past this many characters a file is shown as plain text: the highlighter would make a very large page. */
-const HIGHLIGHT_MAX = 200_000
+export const HIGHLIGHT_MAX = 200_000
+
+async function readUpTo(response: Response, max: number): Promise<Uint8Array> {
+  if (!response.body) return new Uint8Array(await response.arrayBuffer()).subarray(0, max)
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  while (size < max) {
+    const { done, value } = await reader.read()
+    if (done) break
+    chunks.push(value)
+    size += value.length
+  }
+  if (size >= max) await reader.cancel().catch(() => undefined)
+  const bytes = new Uint8Array(Math.min(size, max))
+  let offset = 0
+  for (const chunk of chunks) {
+    const part = chunk.subarray(0, Math.max(0, Math.min(chunk.length, max - offset)))
+    bytes.set(part, offset)
+    offset += part.length
+  }
+  return bytes
+}
 
 /**
  * The first {@link TEXT_PREVIEW_MAX} bytes of a file as text. Asks with `Range`; the server answers 206 (or 200 when it
@@ -17,17 +39,17 @@ export async function fetchTextPreview(url: string, byteSize: number, signal?: A
   const response = await fetch(url, { credentials: 'same-origin', headers: { Range: `bytes=0-${TEXT_PREVIEW_MAX - 1}` }, signal })
   if (response.status === 416) return { text: '', truncated: false }
   if (response.status !== 200 && response.status !== 206) throw new Error(`HTTP ${response.status}`)
-  let bytes = new Uint8Array(await response.arrayBuffer())
+  // Read at most 2 MB, then stop the download: a server that ignores `Range` would send the whole file.
+  const bytes = await readUpTo(response, TEXT_PREVIEW_MAX)
   let total = byteSize
   const range = /\/(\d+)\s*$/.exec(response.headers.get('content-range') ?? '')
   if (range) total = Number(range[1])
-  // A server that ignored the range sent everything: keep the first 2 MB.
-  if (bytes.length > TEXT_PREVIEW_MAX) bytes = bytes.subarray(0, TEXT_PREVIEW_MAX)
   const truncated = total > bytes.length
   let text = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
   if (truncated) {
     const cut = text.lastIndexOf('\n')
-    text = cut < 0 ? '' : text.slice(0, cut)
+    // A file without a line break keeps its text; only a character cut in half at the end goes.
+    text = cut < 0 ? text.replace(/\uFFFD+$/, '') : text.slice(0, cut)
   }
   return { text, truncated }
 }

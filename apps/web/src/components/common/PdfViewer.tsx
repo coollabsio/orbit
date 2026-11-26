@@ -39,7 +39,7 @@ export function PdfDocumentBody({ url, token, failed, className, onPages }: { ur
     let destroy: (() => Promise<void>) | null = null
     void (async () => {
       try {
-        const response = await fetch(url, { credentials: 'same-origin', signal: controller.signal, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) })
+        const response = await fetch(url, { signal: controller.signal, ...(token ? { credentials: 'omit' as const, redirect: 'error' as const, headers: { Authorization: `Bearer ${token}` } } : { credentials: 'same-origin' as const }) })
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         const task = getDocument({ data: new Uint8Array(await response.arrayBuffer()), useWasm: false, wasmUrl: WASM_URL, enableXfa: false })
         destroy = () => task.destroy()
@@ -67,26 +67,24 @@ export function PdfDocumentBody({ url, token, failed, className, onPages }: { ur
 
   const pageCount = loaded.status === 'ready' ? loaded.pdf.numPages : 0
   return (
-    <>
-      <div ref={measure} className={cn('flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto overscroll-contain p-2 sm:p-6', className)}>
-        {loaded.status === 'loading' ? (
-          <Spinner className="m-auto opacity-70" aria-label="Loading the PDF" />
-        ) : loaded.status === 'failed' ? (
-          failed
-        ) : (
-          <>
-            {Array.from({ length: Math.min(pageCount, PAGE_LIMIT) }, (_, index) => (
-              <PdfPage key={index} pdf={loaded.pdf} number={index + 1} width={width} />
-            ))}
-            {pageCount > PAGE_LIMIT ? (
-              <p className="pb-4 text-sm opacity-70">
-                The first {PAGE_LIMIT} of {pageCount} pages are shown. Download the PDF to see all of them.
-              </p>
-            ) : null}
-          </>
-        )}
-      </div>
-    </>
+    <div ref={measure} className={cn('flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto overscroll-contain p-2 sm:p-6', className)}>
+      {loaded.status === 'loading' ? (
+        <Spinner className="m-auto opacity-70" aria-label="Loading the PDF" />
+      ) : loaded.status === 'failed' ? (
+        failed
+      ) : (
+        <>
+          {Array.from({ length: Math.min(pageCount, PAGE_LIMIT) }, (_, index) => (
+            <PdfPage key={index} pdf={loaded.pdf} number={index + 1} width={width} />
+          ))}
+          {pageCount > PAGE_LIMIT ? (
+            <p className="pb-4 text-sm opacity-70">
+              The first {PAGE_LIMIT} of {pageCount} pages are shown. Download the PDF to see all of them.
+            </p>
+          ) : null}
+        </>
+      )}
+    </div>
   )
 }
 

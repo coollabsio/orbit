@@ -212,7 +212,7 @@ export function DriveBrowser({ source, onDropFiles, onShare }: DriveBrowserProps
   const open = (item: DriveItem) => {
     if (item.status !== 'ready' || inTrash) return
     // The viewer goes through the files of this list, in its order.
-    void navigate(itemPath(item), item.kind === 'file' ? { state: { siblings: rows.map((row) => row.item).filter((row) => row.kind === 'file' && row.status === 'ready') } } : undefined)
+    void navigate(itemPath(item), item.kind === 'file' ? { state: { fromBrowser: true, siblings: rows.map((row) => row.item).filter((row) => row.kind === 'file' && row.status === 'ready') } } : undefined)
   }
 
   const trashTargets = (items: DriveItem[]) => {

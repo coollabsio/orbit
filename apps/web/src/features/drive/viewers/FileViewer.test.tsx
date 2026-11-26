@@ -49,10 +49,10 @@ test('routes each kind to its viewer', async () => {
   ]
   for (const [item, kind] of kinds) {
     const screen = mount(item)
-    expect(screen.getByRole('dialog').getAttribute('data-viewer')).toBe(kind)
+    expect(document.querySelector('[data-viewer]')!.getAttribute('data-viewer')).toBe(kind)
     if (kind === 'image') expect(screen.getByRole('img').getAttribute('src')).toBe('/api/v1/workspaces/w1/drive/items/a/download')
-    if (kind === 'video') expect(screen.container.querySelector('video')?.getAttribute('src')).toBe('/api/v1/workspaces/w1/drive/items/b/download')
-    if (kind === 'audio') expect(screen.container.querySelector('audio')).not.toBeNull()
+    if (kind === 'video') expect(screen.baseElement.querySelector('video')?.getAttribute('src')).toBe('/api/v1/workspaces/w1/drive/items/b/download')
+    if (kind === 'audio') expect(screen.baseElement.querySelector('audio')).not.toBeNull()
     if (kind === 'none') expect(screen.getByText(/no preview/i)).toBeTruthy()
     if (kind === 'text') await waitFor(() => expect(screen.getByText('hello')).toBeTruthy())
     cleanup()
@@ -64,8 +64,8 @@ test('text over 2 MB shows truncated note and drops the partial last line', asyn
     new Response('line one\nline two\npartial li', { status: 206, headers: { 'content-range': 'bytes 0-1999999/5000000' } }),
   )
   await waitFor(() => expect(screen.getByText(/Preview shows the first 2 MB/)).toBeTruthy())
-  expect(screen.container.textContent).toContain('line two')
-  expect(screen.container.textContent).not.toContain('partial')
+  expect(screen.baseElement.textContent).toContain('line two')
+  expect(screen.baseElement.textContent).not.toContain('partial')
 })
 
 test('the text preview asks for a range, replaces bad bytes and accepts 200, 206 and an empty file', async () => {
@@ -85,23 +85,23 @@ test('the text preview asks for a range, replaces bad bytes and accepts 200, 206
 test('markdown toggles raw view', async () => {
   const screen = mount(file('m', 'README.md', 'text/markdown'), undefined, () => new Response('# Title\n\n[a](javascript:alert(1)) <script>x</script>', { status: 200 }))
   await waitFor(() => expect(screen.getByTestId('markdown-rendered')).toBeTruthy())
-  expect(screen.container.querySelector('script')).toBeNull()
-  for (const link of screen.container.querySelectorAll('a')) expect(link.getAttribute('href')).not.toMatch(/^javascript:/i)
+  expect(screen.baseElement.querySelector('script')).toBeNull()
+  for (const link of screen.baseElement.querySelectorAll('a')) expect(link.getAttribute('href')).not.toMatch(/^javascript:/i)
   await userEvent.click(screen.getByRole('button', { name: 'Raw' }))
   expect(screen.queryByTestId('markdown-rendered')).toBeNull()
-  expect(screen.container.textContent).toContain('# Title')
+  expect(screen.baseElement.textContent).toContain('# Title')
   await userEvent.click(screen.getByRole('button', { name: 'Rendered' }))
   expect(screen.getByTestId('markdown-rendered')).toBeTruthy()
 })
 
 test('unplayable video falls back to download', () => {
   const screen = mount(file('v', 'clip.mov', 'video/quicktime'))
-  fireEvent.error(screen.container.querySelector('video')!)
+  fireEvent.error(screen.baseElement.querySelector('video')!)
   expect(screen.getByRole('alert').textContent).toMatch(/cannot be played/)
-  expect(screen.container.querySelectorAll('a[href$="/download"][download]').length).toBe(2)
+  expect(screen.baseElement.querySelectorAll('a[href$="/download"][download]').length).toBe(2)
 })
 
-test('arrow keys and buttons go through the siblings; escape closes', async () => {
+test('arrow keys and buttons go through the siblings', async () => {
   const a = file('a', 'a.png', 'image/png')
   const b = file('b', 'b.png', 'image/png')
   const c = file('c', 'c.png', 'image/png')
@@ -111,7 +111,33 @@ test('arrow keys and buttons go through the siblings; escape closes', async () =
   fireEvent.keyDown(window, { key: 'ArrowLeft' })
   fireEvent.keyDown(window, { key: 'ArrowRight' })
   await userEvent.click(screen.getByRole('button', { name: 'Next file' }))
-  fireEvent.keyDown(window, { key: 'Escape' })
   expect(went).toEqual(['a', 'c', 'c'])
-  expect(closed).toBe(1)
+  expect(closed).toBe(0)
+})
+
+test('escape closes the details panel first, then the viewer', async () => {
+  let closed = 0
+  const a = file('a', 'a.png', 'image/png')
+  const screen = mount(a, undefined, () => Response.json({ item: a, path: [], role: 'owner', starred: false }), { onClose: () => (closed += 1) })
+  await userEvent.click(screen.getByRole('button', { name: 'Details' }))
+  await waitFor(() => expect(document.querySelector('aside[aria-label="Details"]')).not.toBeNull())
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(document.querySelector('aside[aria-label="Details"]')).toBeNull())
+  expect(closed).toBe(0)
+  await userEvent.keyboard('{Escape}')
+  await waitFor(() => expect(closed).toBe(1))
+})
+
+test('a broken image falls back to download', () => {
+  mount(file('a', 'a.png', 'image/png'))
+  fireEvent.error(document.querySelector('img')!)
+  expect(document.body.textContent).toMatch(/no preview/i)
+})
+
+test('a truncated file without a line break keeps its text, and a markdown image is not loaded', async () => {
+  globalThis.fetch = (async () => new Response(new Uint8Array([97, 98, 99, 100, 101, 102, 0xe2]), { status: 206, headers: { 'content-range': 'bytes 0-6/9000000' } })) as unknown as typeof fetch
+  expect((await fetchTextPreview('/x', 9_000_000)).text).toBe('abcdefâ'.slice(0, 6) + 'â'.slice(0, 0) + '')
+  const screen = mount(file('m', 'README.md', 'text/markdown'), undefined, () => new Response('![pixel](https://evil.example/p.gif)', { status: 200 }))
+  await waitFor(() => expect(screen.getByTestId('markdown-rendered')).toBeTruthy())
+  expect(document.querySelector('img')).toBeNull()
 })

@@ -188,7 +188,11 @@ export const EMOJI_SHORTCODES: Record<string, string> = {
  * `chat`: the rules of Discord, where `__text__` is underline and `||text||` is a spoiler. Without it `__text__` is
  * bold, as in standard markdown, and `||` is text (`a || b` in a task is code, not a secret).
  */
-export type MarkdownOptions = { chat?: boolean }
+export type MarkdownOptions = {
+  chat?: boolean
+  /** `false`: an image shows as a link and loads nothing (a remote image is a tracking pixel in a file someone shared). Default: images load. */
+  remoteImages?: boolean
+}
 
 /**
  * Inline markdown. A backslash before an ASCII punctuation character is an escape, as in standard markdown: the
@@ -236,7 +240,9 @@ export function renderMarkdownText(text: string, keyPrefix: string, mentionToken
       const src = markdownImage?.[2] || htmlSource
       const alt = markdownImage?.[1] ?? htmlAlt ?? 'Image'
       parts.push(src && /^https?:\/\//i.test(src)
-        ? <img key={key} src={src} alt={alt} loading="lazy" className="my-2 block h-auto max-w-full rounded-md" />
+        ? options.remoteImages === false
+          ? <a key={key} href={safeHref(src)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{`Image: ${alt} (not loaded)`}</a>
+          : <img key={key} src={src} alt={alt} loading="lazy" className="my-2 block h-auto max-w-full rounded-md" />
         : token)
     } else if (token.startsWith('[')) {
       const linkMatch = token.match(/^\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)$/)

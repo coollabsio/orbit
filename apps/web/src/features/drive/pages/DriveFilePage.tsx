@@ -13,7 +13,7 @@ import { itemPath } from '../driveLib'
 import { FileViewer } from '../viewers/FileViewer'
 
 /** What the browser puts in the router state when it opens a file: the files of its list, in its order. */
-export type FileRouteState = { siblings?: DriveItem[] } | null
+export type FileRouteState = { siblings?: DriveItem[]; fromBrowser?: true } | null
 
 const isReadyFile = (item: DriveItem) => item.kind === 'file' && item.status === 'ready'
 
@@ -30,7 +30,9 @@ export function DriveFilePage({ onShare }: { onShare?: (item: DriveItem) => void
   const drives = useDrives(workspace.id)
   const members = useMembers(workspace.id)
   const item = view.data?.item
-  const fromState = (location.state as FileRouteState)?.siblings
+  const routeState = location.state as FileRouteState
+  const fromState = routeState?.siblings
+  const fromBrowser = routeState?.fromBrowser === true
   const stateHasItem = Boolean(item && fromState?.some((sibling) => sibling.id === item.id))
   const children = useChildren(workspace.id, item?.drive_id, item?.parent_id ?? null, DEFAULT_SORT, Boolean(item) && !stateHasItem)
   const siblings = useMemo(() => {
@@ -61,11 +63,11 @@ export function DriveFilePage({ onShare }: { onShare?: (item: DriveItem) => void
 
   const close = () => {
     // The folder page is where the viewer was opened from: going back keeps its scroll, sort and selection.
-    if (fromState) void navigate(-1)
+    if (fromBrowser) void navigate(-1)
     else void navigate(item.parent_id ? `/drive/${item.drive_id}/${item.parent_id}` : `/drive/${item.drive_id}`, { replace: true })
   }
   // Replace, not push: ← and → do not pile up history, so Close still goes back to the folder.
-  const go = (target: DriveItem) => void navigate(itemPath(target), { replace: true, state: { siblings } satisfies FileRouteState })
+  const go = (target: DriveItem) => void navigate(itemPath(target), { replace: true, state: { siblings, ...(fromBrowser ? { fromBrowser: true as const } : {}) } satisfies FileRouteState })
 
   return <FileViewer item={item} siblings={siblings} ownerName={ownerName} driveName={driveName} onNavigate={go} onClose={close} {...(onShare ? { onShare } : {})} />
 }

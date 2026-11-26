@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowLeft2, ArrowRight2, Download, Export, InfoCircle, Xmark as Close } from 'reicon-react'
 import type { DriveItem } from '@orbit/api/generated/types.gen'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { Tip } from '@/components/common/Tip'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
@@ -36,6 +37,12 @@ function NoPreview({ item, url }: { item: DriveItem; url: string }) {
   )
 }
 
+function ImageBody({ item, url }: { item: DriveItem; url: string }) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <NoPreview item={item} url={url} />
+  return <img src={url} alt={item.name} className="m-auto max-h-full max-w-full object-contain" onError={() => setFailed(true)} />
+}
+
 /** The full-screen viewer of one file: a body for its kind, and the name, Download, Share, Details and Close above it. */
 export function FileViewer({ item, siblings, ownerName, driveName, onNavigate, onClose, onShare }: FileViewerProps) {
   const { workspace } = useWorkspace()
@@ -54,16 +61,15 @@ export function FileViewer({ item, siblings, ownerName, driveName, onNavigate, o
       if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT|VIDEO|AUDIO)$/.test(target.tagName))) return
       if (event.key === 'ArrowLeft' && previous) onNavigate(previous)
       else if (event.key === 'ArrowRight' && next) onNavigate(next)
-      else if (event.key === 'Escape') onClose()
       else return
       event.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [previous, next, onNavigate, onClose])
+  }, [previous, next, onNavigate])
 
   let body
-  if (kind === 'image') body = <img src={url} alt={item.name} className="m-auto max-h-full max-w-full object-contain" />
+  if (kind === 'image') body = <ImageBody key={item.id} item={item} url={url} />
   else if (kind === 'video' || kind === 'audio') body = <MediaViewer key={item.id} kind={kind} url={url} name={item.name} />
   else if (kind === 'pdf') {
     body = (
@@ -81,7 +87,21 @@ export function FileViewer({ item, siblings, ownerName, driveName, onNavigate, o
   else body = <NoPreview item={item} url={url} />
 
   return (
-    <div role="dialog" aria-label={item.name} data-viewer={kind} className="fixed inset-0 z-50 flex flex-col bg-background text-foreground">
+    <Dialog
+      open
+      onOpenChange={(next) => {
+        // Escape (and a click outside) closes the details panel first, then the viewer.
+        if (next) return
+        if (details) setDetails(false)
+        else onClose()
+      }}
+    >
+      <DialogContent
+        mobileSheet={false}
+        showCloseButton={false}
+        aria-label={item.name}
+        data-viewer={kind}
+        className="top-0 left-0 flex h-[var(--app-height,100svh)] max-h-[var(--app-height,100svh)] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none bg-background p-0 text-foreground ring-0 duration-100 motion-reduce:animate-none sm:max-w-none">
       <header className="flex min-h-12 shrink-0 items-center gap-1 border-b px-3 pt-[env(safe-area-inset-top,0px)]">
         <Tip label="Close" side="bottom">
           <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
@@ -125,6 +145,7 @@ export function FileViewer({ item, siblings, ownerName, driveName, onNavigate, o
         <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto p-2">{body}</main>
         {details ? <DetailsPanel item={item} ownerName={ownerName} driveName={driveName} onClose={() => setDetails(false)} /> : null}
       </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }
