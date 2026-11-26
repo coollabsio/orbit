@@ -23,6 +23,7 @@ use crate::audit::{self, AuditOutcome};
 mod agent;
 mod agent_schema;
 mod agent_views;
+mod batches;
 mod board;
 mod buttons;
 mod calculate;
@@ -100,8 +101,8 @@ pub(super) use rows::{RowKey, row_keys_after};
 use rows::{
     children_in_tx, insert_index, parse_values, require_row, rows_in_tx, single_row, write_values,
 };
-pub(super) use schema::insert_schema;
 pub use schema::{DatabaseSchema, SchemaProperty, SchemaView};
+pub(super) use schema::{insert_schema, insert_schema_rows};
 pub use search::{SEARCH_TEXT_JOB, row_search_lines, search_text_job_kind};
 pub use templates::{DatabaseTemplate, NewTemplate, TemplateChanges};
 pub(super) use templates::{NOT_TEMPLATE, TemplateCopy, is_template};

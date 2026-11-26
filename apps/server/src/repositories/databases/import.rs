@@ -1,5 +1,5 @@
 //! CSV import (spec P2 9.3): the client parses the file and maps its columns; the server converts
-//! each cell with the type-change rules of P1 4.2 and writes every row in one transaction.
+//! each cell with the type-change rules of P1 4.2 and writes the rows 200 per transaction.
 //! Conversion runs before the write transaction and is checked again inside it.
 
 use std::collections::{HashMap, HashSet};
@@ -10,6 +10,7 @@ use serde_json::json;
 use sqlx::{Any, Transaction};
 use utoipa::ToSchema;
 
+use super::batches::WriteBatches;
 use super::cells::{self, NewCell};
 use super::search::{refresh_search_text_later, search_text};
 use super::unique_id;
@@ -492,10 +493,10 @@ fn same_schema(left: &[Property], right: &[Property]) -> bool {
             .all(|(left, right)| left.id == right.id && left.kind == right.kind)
 }
 
-/// Inserts converted rows at the end of `database_id`, inside the caller's write transaction.
-/// Person values keep only current members.
+/// Inserts converted rows at the end of `database_id`, [`ROW_BATCH`] rows per write transaction
+/// of `batches`. Person values keep only current members.
 pub(super) async fn insert_rows(
-    tx: &mut Transaction<'_, Any>,
+    batches: &mut WriteBatches<'_>,
     workspace_id: Id,
     database_id: Id,
     space: PageSpace,
@@ -506,6 +507,7 @@ pub(super) async fn insert_rows(
     if rows.rows.is_empty() {
         return Ok(());
     }
+    let tx = batches.next(0).await?;
     let members: HashSet<String> = sqlx::query_scalar::<_, String>(
         "SELECT user_id FROM memberships WHERE workspace_id = $1 AND role <> 'guest'",
     )
@@ -520,11 +522,11 @@ pub(super) async fn insert_rows(
     .bind(database_id.to_string())
     .fetch_one(&mut **tx)
     .await?;
-    let ids: Vec<String> = rows.rows.iter().map(|_| Id::new_v7().to_string()).collect();
     let workspace = workspace_id.to_string();
     let database = database_id.to_string();
     let actor = actor_id.to_string();
     for (chunk_index, chunk) in rows.rows.chunks(ROW_BATCH).enumerate() {
+        let ids: Vec<String> = chunk.iter().map(|_| Id::new_v7().to_string()).collect();
         let mut query = SqlBuilder::new(
             "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, position, \
              creator_id, updated_by, version, created_at, updated_at, content_json, content_text, property_text, \
@@ -536,7 +538,7 @@ pub(super) async fn insert_rows(
                 query.push(", ");
             }
             query.push("(");
-            query.push_bind(ids[index].clone());
+            query.push_bind(ids[offset].clone());
             query.push(", ").push_bind(workspace.clone());
             query.push(", ").push_bind(database.clone());
             query.push(", ").push_bind(space.teamspace_column());
@@ -553,43 +555,44 @@ pub(super) async fn insert_rows(
             query.push(", ").push_bind(title_key(&row.title));
             query.push(")");
         }
-        query.build().execute(&mut **tx).await?;
-    }
-    let values: Vec<NewCell> = rows
-        .rows
-        .iter()
-        .enumerate()
-        .flat_map(|(index, row)| {
-            row.values
-                .iter()
-                .filter_map(|(property, value)| {
-                    let value = match value {
-                        CellValue::People(people) => {
-                            let kept: Vec<Id> = people
-                                .iter()
-                                .copied()
-                                .filter(|id| members.contains(&id.to_string()))
-                                .collect();
-                            if kept.is_empty() {
-                                return None;
+        let values: Vec<NewCell> = chunk
+            .iter()
+            .zip(&ids)
+            .flat_map(|(row, id)| {
+                row.values
+                    .iter()
+                    .filter_map(|(property, value)| {
+                        let value = match value {
+                            CellValue::People(people) => {
+                                let kept: Vec<Id> = people
+                                    .iter()
+                                    .copied()
+                                    .filter(|id| members.contains(&id.to_string()))
+                                    .collect();
+                                if kept.is_empty() {
+                                    return None;
+                                }
+                                CellValue::People(kept)
                             }
-                            CellValue::People(kept)
-                        }
-                        other => other.clone(),
-                    };
-                    Some(NewCell::of(ids[index].clone(), *property, &value))
-                })
-                .collect::<Vec<_>>()
-        })
-        .collect();
-    cells::insert_many(tx, workspace_id, &values, actor_id, now).await?;
+                            other => other.clone(),
+                        };
+                        Some(NewCell::of(id.clone(), *property, &value))
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let tx = batches.next(chunk.len()).await?;
+        query.build().execute(&mut **tx).await?;
+        cells::insert_many(tx, workspace_id, &values, actor_id, now).await?;
+    }
     Ok(())
 }
 
 impl DatabaseRepository {
     /// Adds the CSV rows to the database (a merge adds rows, it never changes existing ones), with
-    /// the new properties and options the mapping asks for. All or nothing. `dry_run` converts
-    /// and counts without writing.
+    /// the new properties and options the mapping asks for. The schema change and the first 200
+    /// rows commit together, then each next 200 rows: a failure part way keeps the rows written
+    /// so far. `dry_run` converts and counts without writing.
     #[allow(clippy::too_many_arguments)]
     pub async fn import_csv(
         &self,
@@ -666,8 +669,9 @@ impl DatabaseRepository {
                 write_view_config(&mut tx, view.id, &view.config, now).await?;
             }
         }
+        let mut batches = WriteBatches::new(&self.database, workspace_id, tx);
         insert_rows(
-            &mut tx,
+            &mut batches,
             workspace_id,
             database_id,
             page.space(actor_id),
@@ -676,6 +680,7 @@ impl DatabaseRepository {
             now,
         )
         .await?;
+        let mut tx = batches.finish().await?;
         let numbered = unique_id::number_rows(
             &mut tx,
             workspace_id,

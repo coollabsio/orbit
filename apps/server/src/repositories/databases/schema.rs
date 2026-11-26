@@ -2,10 +2,11 @@
 
 use std::collections::HashSet;
 
-use orbit_platform::{Id, TimestampMillis};
+use orbit_platform::{Database, Id, TimestampMillis};
 use serde_json::Value;
 use sqlx::{Any, Transaction};
 
+use super::batches::WriteBatches;
 use super::{
     DatabaseError, DatabaseView, MAX_NAME_CHARS, MAX_PROPERTIES, MAX_VIEWS, Property, PropertyKind,
     PropertyType, ViewConfig, ViewType, import, insert_property, insert_view, page_error,
@@ -154,13 +155,12 @@ impl DatabaseSchema {
     }
 }
 
-/// Writes a new database's schema; `None` is the starter schema of `POST /pages`.
+/// Writes a new database's schema (not its rows, see [`insert_schema_rows`]); `None` is the
+/// starter schema of `POST /pages`.
 pub(in crate::repositories) async fn insert_schema(
     tx: &mut Transaction<'_, Any>,
     workspace_id: Id,
     database_id: Id,
-    space: PageSpace,
-    actor_id: Id,
     schema: Option<&DatabaseSchema>,
     now: TimestampMillis,
 ) -> Result<(), PageError> {
@@ -180,8 +180,35 @@ pub(in crate::repositories) async fn insert_schema(
             .await
             .map_err(page_error)?;
     }
-    if let Some(rows) = &schema.rows {
-        import::insert_rows(tx, workspace_id, database_id, space, actor_id, rows, now).await?;
-    }
+    Ok(())
+}
+
+/// Writes the imported rows of `schema` into the new database `database_id`, after the commit
+/// that made it: 200 rows per workspace write transaction.
+pub(in crate::repositories) async fn insert_schema_rows(
+    database: &Database,
+    workspace_id: Id,
+    database_id: Id,
+    space: PageSpace,
+    actor_id: Id,
+    schema: &DatabaseSchema,
+    now: TimestampMillis,
+) -> Result<(), PageError> {
+    let Some(rows) = &schema.rows else {
+        return Ok(());
+    };
+    let tx = database.workspace_transaction(workspace_id).await?;
+    let mut batches = WriteBatches::new(database, workspace_id, tx);
+    import::insert_rows(
+        &mut batches,
+        workspace_id,
+        database_id,
+        space,
+        actor_id,
+        rows,
+        now,
+    )
+    .await?;
+    batches.finish().await?.commit().await?;
     Ok(())
 }

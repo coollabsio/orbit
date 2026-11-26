@@ -20,7 +20,7 @@ use super::billing::{TrialCapacityError, TrialLimitReached, ensure_trial_capacit
 use super::databases::{
     DatabaseSchema, LinkCopy, NOT_TEMPLATE, RowCapacityError, RowsInto, block_links,
     carry_row_values, copy_database_data, copy_links, ensure_row_capacity, insert_schema,
-    is_template, linked_databases, renumber_copy, row_search_lines, title_key,
+    insert_schema_rows, is_template, linked_databases, renumber_copy, row_search_lines, title_key,
 };
 use super::page_files::{page_file_url, page_has_file, parse_page_file_url};
 use super::page_mentions::notify_new_mentions;
@@ -716,17 +716,29 @@ impl PageRepository {
             kind: PageKind::Database,
             ..input
         };
-        self.insert_page(
-            id,
+        let page = self
+            .insert_page(
+                id,
+                workspace_id,
+                actor_id,
+                input,
+                &[],
+                Some(schema),
+                request_id,
+                now,
+            )
+            .await?;
+        insert_schema_rows(
+            &self.database,
             workspace_id,
+            id,
+            page.space(actor_id),
             actor_id,
-            input,
-            &[],
-            Some(schema),
-            request_id,
+            schema,
             now,
         )
-        .await
+        .await?;
+        Ok(page)
     }
 
     /// [`Self::create_page`] with its first content, in the same transaction (one audit event).
@@ -825,7 +837,7 @@ impl PageRepository {
         .execute(&mut *tx)
         .await?;
         if input.kind == PageKind::Database {
-            insert_schema(&mut tx, workspace_id, id, space, actor_id, schema, now).await?;
+            insert_schema(&mut tx, workspace_id, id, schema, now).await?;
         }
         carry_row_values(
             &mut tx,

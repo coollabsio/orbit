@@ -427,3 +427,67 @@ async fn csv_creates_a_database_in_one_step() {
         4
     );
 }
+
+/// 450 rows are three write transactions of 200: every row comes once, in CSV order, with its
+/// value, into an existing database and into a new one.
+#[tokio::test]
+async fn an_import_larger_than_a_write_batch_writes_every_row_in_order() {
+    let fixture = Fixture::new().await;
+    let (id, detail) = fixture.database().await;
+    let title = property(&detail, "Name")["id"].clone();
+    let rows: Vec<Vec<String>> = (0..450)
+        .map(|index| vec![format!("Row {index}"), format!("Note {index}")])
+        .collect();
+    let expected: Vec<(String, String)> = (0..450)
+        .map(|index| (format!("Row {index}"), format!("Note {index}")))
+        .collect();
+    let read = |detail: &Value| -> Vec<(String, String)> {
+        let notes = property(detail, "Notes")["id"].as_str().unwrap().to_owned();
+        detail["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                (
+                    row["title"].as_str().unwrap().to_owned(),
+                    row["values"][&notes].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect()
+    };
+
+    let result = fixture
+        .ok(
+            "POST",
+            &format!("databases/{id}/import"),
+            Some(json!({
+                "columns": [
+                    {"name": "Name", "target": {"property_id": title}},
+                    {"name": "Notes", "target": {"new": "text"}},
+                ],
+                "rows": rows,
+            })),
+        )
+        .await;
+    assert_eq!(result["created_rows"], 450);
+    assert_eq!(read(&fixture.detail(&id).await), expected);
+
+    let (status, created) = fixture
+        .call(
+            "POST",
+            "databases/import",
+            Some(json!({
+                "title": "Imported",
+                "title_column": 0,
+                "columns": [
+                    {"name": "Name", "target": "skip"},
+                    {"name": "Notes", "target": {"new": "text"}},
+                ],
+                "rows": rows,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let created = created["database"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(read(&fixture.detail(&created).await), expected);
+}
