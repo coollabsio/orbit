@@ -9,6 +9,7 @@ interface Options {
   onAfterResponse: (req: unknown, res: { getHeader: (name: string) => string | undefined }) => void
   onShouldRetry: (error: unknown) => boolean
   retryDelays: number[]
+  fingerprint: (file: File, options: { endpoint: string }) => Promise<string>
   chunkSize: number
 }
 
@@ -17,6 +18,7 @@ const log: string[] = []
 
 class FakeUpload {
   aborted = false
+  terminated: boolean | undefined
   constructor(
     public file: File,
     public options: Options,
@@ -29,8 +31,9 @@ class FakeUpload {
     log.push(`upload:${this.file.name}`)
     started.push(this)
   }
-  abort() {
+  abort(terminate?: boolean) {
     this.aborted = true
+    this.terminated = terminate
     return Promise.resolve()
   }
 }
@@ -115,7 +118,7 @@ test('success reads the item id and goes to done when the item is ready', async 
   deps.itemStatus = async () => 'ready'
   await enqueue('w1', target, [file('a')])
   const upload = started[0]!
-  upload.options.onAfterResponse({}, { getHeader: (name) => (name.toLowerCase() === 'orbit-item-id' ? 'item-9' : undefined) })
+  upload.options.onAfterResponse({ getMethod: () => 'PATCH' }, { getHeader: (name) => (name.toLowerCase() === 'orbit-item-id' ? 'item-9' : undefined) })
   upload.options.onSuccess()
   expect(getUploads()[0]!.state).toBe('processing')
   await new Promise((resolve) => setTimeout(resolve, 1700))
@@ -127,9 +130,58 @@ test('only a locked upload is retried, and cancel aborts', async () => {
   const { onShouldRetry, retryDelays } = started[0]!.options
   expect(retryDelays).toEqual([0, 1000, 3000, 5000, 10000])
   expect(onShouldRetry(failure(423, {}))).toBe(true)
+  expect(onShouldRetry(failure(409, {}))).toBe(true)
   expect(onShouldRetry(failure(507, {}))).toBe(false)
   expect(onShouldRetry(failure(413, {}))).toBe(false)
   cancel(getUploads()[0]!.id)
   expect(started[0]!.aborted).toBe(true)
+  expect(started[0]!.terminated).toBe(true)
   expect(getUploads()).toHaveLength(0)
+})
+
+test('the fingerprint includes the target, so another folder never resumes an upload', async () => {
+  const same = file('a')
+  await enqueue('w1', { driveId: 'd1', parentId: 'f1' }, [same])
+  await enqueue('w1', { driveId: 'd1', parentId: 'f2' }, [same])
+  const [a, b] = await Promise.all(started.map((upload) => upload.options.fingerprint(same, { endpoint: 'e' })))
+  expect(a).not.toBe(b)
+})
+
+test('a failed HEAD on resume throws, so it is retried and never creates a second upload', async () => {
+  await enqueue('w1', target, [file('a')])
+  const { onAfterResponse } = started[0]!.options as unknown as { onAfterResponse: (req: unknown, res: unknown) => void }
+  const head = { getMethod: () => 'HEAD' }
+  const response = (status: number) => ({ getStatus: () => status, getHeader: () => undefined })
+  expect(() => onAfterResponse(head, response(503))).toThrow()
+  expect(() => onAfterResponse(head, response(404))).not.toThrow()
+  expect(() => onAfterResponse({ getMethod: () => 'PATCH' }, response(500))).not.toThrow()
+  // tus-js-client reports the throw as an error without a response, which onShouldRetry retries.
+  expect(started[0]!.options.onShouldRetry(Object.assign(new Error('x'), { originalResponse: null }))).toBe(true)
+})
+
+test('a folder that cannot be created fails only its files', async () => {
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const body = (await (input as Request).json()) as { name: string }
+    if (body.name === 'bad') return Response.json({ code: 'x', detail: 'No access', status: 403, title: 't', type: 't', instance: 'i', request_id: 'r' }, { status: 403, headers: { 'content-type': 'application/problem+json' } })
+    return Response.json({ id: `id-${body.name}`, kind: 'folder', name: body.name })
+  }) as unknown as typeof fetch
+  await enqueue('w1', target, [file('x', 'bad/x'), file('y', 'good/y'), file('z')])
+  expect(getUploads().map((entry) => [entry.name, entry.state, entry.canRetry])).toEqual([
+    ['x', 'failed', false],
+    ['y', 'uploading', undefined],
+    ['z', 'uploading', undefined],
+  ])
+  expect(getUploads()[0]!.error).toBe('No access')
+})
+
+test('a missing item fails the row instead of claiming done', async () => {
+  const { ApiProblem } = await import('@orbit/api/problem')
+  deps.itemStatus = async () => {
+    throw new ApiProblem({ code: 'drive_not_found', detail: 'gone', status: 404, title: 't', type: 't', instance: 'i', request_id: 'r' })
+  }
+  await enqueue('w1', target, [file('a')])
+  started[0]!.options.onAfterResponse({ getMethod: () => 'PATCH' }, { getHeader: () => 'item-1' })
+  started[0]!.options.onSuccess()
+  await new Promise((resolve) => setTimeout(resolve, 1700))
+  expect(getUploads()[0]).toMatchObject({ state: 'failed', error: 'File was removed' })
 })

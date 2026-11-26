@@ -68,15 +68,22 @@ export function createTusUpload(options: StartUploadOptions): UploadHandle {
     endpoint: uploadEndpoint(options.workspaceId),
     chunkSize: CHUNK_SIZE,
     retryDelays: RETRY_DELAYS,
+    // The default fingerprint ignores the target, so the same file sent to another folder would resume (and land
+    // in) the first folder's upload.
+    fingerprint: async (_file, tusOptions) =>
+      JSON.stringify(['orbit-drive', options.workspaceId, options.driveId, options.parentId ?? 'root', file.name, file.type, file.size, file.lastModified, tusOptions.endpoint]),
     metadata: { drive_id: options.driveId, parent_id: options.parentId ?? '', name: file.name, type: file.type },
     headers: { 'X-Orbit-Contract': CONTRACT_ID },
     storeFingerprintForResuming: true,
     removeFingerprintOnSuccess: true,
     onShouldRetry: (error) => {
       const status = error.originalResponse?.getStatus()
-      return status === undefined || status === 423 || status === 502 || status === 503 || status === 504
+      return status === undefined || status === 409 || status === 423 || status === 502 || status === 503 || status === 504
     },
-    onAfterResponse: (_request, response) => {
+    onAfterResponse: (request, response) => {
+      // The library creates a new upload when the HEAD of a resume fails. Only 404 and 410 may do that: a server
+      // error throws, which the library reports as a retryable error and then sends the HEAD again.
+      if (request.getMethod() === 'HEAD' && response.getStatus() >= 500) throw new Error(`The server could not resume the upload (${response.getStatus()}).`)
       const itemId = response.getHeader('Orbit-Item-Id')
       if (itemId) options.onItemId(itemId)
     },
@@ -98,10 +105,10 @@ export function createTusUpload(options: StartUploadOptions): UploadHandle {
           if (!aborted) upload.start()
         })
     },
-    // Never terminate: an interrupted upload resumes, and the server removes it after 24 hours.
+        // The user cancelled: also remove the upload on the server.
     abort: () => {
       aborted = true
-      void upload.abort(false)
+      upload.abort(true).catch(() => {})
     },
   }
 }

@@ -25,7 +25,7 @@ function Row({ entry }: { entry: UploadEntry }) {
         <div className={entry.state === 'failed' ? 'truncate text-xs text-destructive' : 'truncate text-xs text-muted-foreground'}>{label}</div>
       </div>
       {entry.state === 'processing' ? <Spinner aria-label="Processing" className="size-4 text-muted-foreground" /> : null}
-      {entry.state === 'failed' ? (
+      {entry.state === 'failed' && entry.canRetry !== false ? (
         <Button type="button" variant="ghost" size="icon-xs" aria-label={`Retry ${entry.name}`} onClick={() => retry(entry.id)}>
           <Refresh />
         </Button>

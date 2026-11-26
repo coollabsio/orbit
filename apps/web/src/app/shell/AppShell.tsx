@@ -38,6 +38,7 @@ import { UserMenu } from './UserMenu'
 import { NAV_WIDTH, PAGE_LIST_WIDTH, SidebarResizeHandle, useSidebarWidth } from './pageListWidth'
 import { MobileDock } from './MobileDock'
 import { DonationReminder } from './DonationReminder'
+import { UploadTray } from '@/features/drive/components/UploadTray'
 import { ProfilePopoverProvider } from './ProfilePopover'
 import { NoWorkspaceShell } from './NoWorkspaceShell'
 import { setOpenPage, useAppSidebarTheme } from '@/lib/customTheme'
@@ -225,6 +226,7 @@ function Shell() {
         </div>
         <MobileDock chatBadge={chatBadge} chatUnread={chatUnread} mailBadge={mailBadge} mailEnabled={mailEnabled} />
         {!guest && <DonationReminder />}
+        {!guest && <UploadTray workspaceId={workspace.id} />}
       </div>
 
       <SideSheet open={drawerOpen} onOpenChange={setDrawerOpen}>
