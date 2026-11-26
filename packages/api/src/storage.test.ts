@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { canDeleteStorageFile, storageFileLabel, storageFilesPage } from './storage'
+import { canDeleteStorageFile, storageFileKeptNote, storageFileLabel, storageFilesPage } from './storage'
 
 const id = '01890000-0000-7000-8000-000000000000'
 
@@ -18,6 +18,14 @@ test('files of emoji and stickers are deleted on their own pages', () => {
   expect(canDeleteStorageFile({ id, byte_size: 1, name: 'a.png', uses: [{ kind: 'task', title: 'A' }, { kind: 'page', title: 'B' }] })).toBe(true)
   expect(canDeleteStorageFile({ id, byte_size: 1, name: 'party', uses: [{ kind: 'emoji' }] })).toBe(false)
   expect(canDeleteStorageFile({ id, byte_size: 1, name: 'cat', uses: [{ kind: 'task', title: 'A' }, { kind: 'sticker' }] })).toBe(false)
+})
+
+test('a Drive file is deleted in Drive, and the card says so', () => {
+  const file = { id, byte_size: 1, name: 'a.pdf', uses: [{ kind: 'task' as const, title: 'A' }, { kind: 'drive' as const }] }
+  expect(canDeleteStorageFile(file)).toBe(false)
+  expect(storageFileKeptNote(file)).toBe('In Drive: delete it there')
+  expect(storageFileLabel(file).where).toBe('Task “A”, Drive')
+  expect(storageFileKeptNote({ id, byte_size: 1, name: 'a.pdf', uses: [{ kind: 'task', title: 'A' }] })).toBeNull()
 })
 
 test('pages of the largest files', () => {

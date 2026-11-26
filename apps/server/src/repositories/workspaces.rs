@@ -260,8 +260,10 @@ pub enum StorageFileUseKind {
     Channel,
     Emoji,
     Sticker,
-    /// A personal page, a private channel, a direct message, an unsent chat upload or a Drive file. Its names stay hidden.
+    /// A personal page, a private channel, a direct message or an unsent chat upload. Its names stay hidden.
     Private,
+    /// A Drive file. Its name stays hidden, and the file is deleted in Drive (an admin cannot delete it here).
+    Drive,
 }
 
 /// How many files one page of `WorkspaceStorage::largest_files` lists at most.
@@ -281,7 +283,7 @@ const LARGEST_FILE_USES: &str = "SELECT b.id AS blob_id, b.byte_size, u.kind, u.
          WHERE f.workspace_id = $1 \
        UNION ALL SELECT blob_id, 'emoji', name, NULL FROM custom_emoji WHERE workspace_id = $1 AND blob_id IS NOT NULL \
        UNION ALL SELECT blob_id, 'sticker', name, NULL FROM custom_stickers WHERE workspace_id = $1 AND blob_id IS NOT NULL \
-       UNION ALL SELECT blob_id, 'private', NULL, NULL FROM drive_items WHERE workspace_id = $1 AND blob_id IS NOT NULL \
+       UNION ALL SELECT blob_id, 'drive', NULL, NULL FROM drive_items WHERE workspace_id = $1 AND blob_id IS NOT NULL \
      ) u ON u.blob_id = b.id \
      WHERE b.id IN (SELECT id FROM attachment_blobs WHERE workspace_id = $1 AND deleted_at IS NULL \
        ORDER BY byte_size DESC, id LIMIT $2 OFFSET $3) \
@@ -661,6 +663,7 @@ impl WorkspaceRepository {
                 Some("channel") => StorageFileUseKind::Channel,
                 Some("emoji") => StorageFileUseKind::Emoji,
                 Some("sticker") => StorageFileUseKind::Sticker,
+                Some("drive") => StorageFileUseKind::Drive,
                 Some(_) => StorageFileUseKind::Private,
                 None => continue,
             };
