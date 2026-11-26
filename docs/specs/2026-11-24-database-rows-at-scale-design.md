@@ -822,3 +822,66 @@ median of 5:
 - The cap stays 5,000. Gate 4.6 (snapshot build, warm query, RSS) was not run; 9.4 dropped the snapshot cache.
 - `row_count` is still a count over the database's index entries, not a stored number.
 
+
+### 9.12 Step 10 U2: title sort and search on the SQL engine (2026-11-26)
+
+On a database of more than 5,000 rows, a sort by the title and a search returned 422
+`database_query_unsupported`. Both now run on the SQL engine on SQLite and Postgres.
+
+**Title sort.**
+
+- Migration `20261126083723_page_title_keys` adds `pages.title_key`: the `text_key` of the title (5.3a rules, first
+  200 characters). It is set for every page, not only for rows, so a page moved into a database needs no write.
+- Every SQL statement that writes `pages.title` also writes `title_key` (pages, rows, templates, CSV import, page
+  duplicate, version restore, backup item restore). The test `title_writers_write_the_key` reads the server source.
+  It fails when an `INSERT INTO pages (…title…)` or an `UPDATE pages SET title = …` has no `title_key`.
+- `NULL` means not filled: pages from before the migration, or from an older backup or workspace import. The
+  partial index `pages_title_key_missing` makes `keys_ready` one probe. The job `docs.cell_keys` fills 200 pages of
+  one workspace per transaction after the value keys. Until the job is done, a large database answers 503
+  `database_indexing`, as it does for missing value keys.
+- A title key that was cut at 200 characters, or that has a digit run of more than 20 digits, makes the title sort
+  stay on the memory engine (`Fact::LossyTitle`), as for text properties. The partial index
+  `pages_title_key_lossy` uses the same predicate text as the query, so this check is also one probe.
+- The sort key is `NULLIF(title_key, '')`, so an empty title sorts last, as in the memory engine. A title filter
+  already had an SQL form (`TextOf::Title`).
+
+**Search.** The planner compiles the term into an `OR` of these conditions:
+
+| Shown property | SQL condition | Index |
+|---|---|---|
+| Title (always) | The words of the term are in the `title` column of `page_search` | FTS5 / GIN |
+| Text, URL, email, phone, number, unique ID, date | The words are in `props` (`pages.property_text`), and the property's display text contains the term | FTS5 / GIN, then a check on the found rows |
+| Select, status, multi-select | The value is an option whose name contains the term (ids found in Rust) | `text_key` / items |
+| Person, created by, last edited by | The value is a member whose name contains the term (ids found in Rust) | items / page column |
+| Checkbox | The box is ticked and "true" contains the term | `num_key` |
+| Button | Never matches | none |
+| Relation, files, formula, rollup, created time, last edited time | `Blocker::Search`: "Search in "X" (reason)" | none |
+
+- The words follow docs search (`fts_query_in`, `pg_tsquery_in`). Each word must match a whole word, the last word
+  only its start, in any order. On Postgres, the title is weight A and `props` is weight C.
+- The check on the property's own text makes sure that a hidden property never matches. `props` holds every
+  property of the row, so without the check a hidden column would match.
+- A database of at most 5,000 rows keeps the memory engine for search (`Blocker::SmallSearch`). Its substring search
+  is unchanged. A view sort or filter on a small database still uses the SQL engine.
+
+**Semantic changes on a large database** (risk 5, release notes):
+
+- A title or text value matches by word prefix: "acm" finds "Acme", "cme" does not. The words can be in any order
+  ("launch pl" finds "Plan launch"). A term without a letter or digit matches no title or text.
+- A text, number or date matches only when its row's words are in `property_text`. A row whose `property_text` is
+  `NULL` (for example, after the restore of an older backup) is found by its title, options and members only, until the job
+  `docs.search_text` fills it. A bulk write refreshes `property_text` in that job, so for a short time a search can
+  find the old text.
+- Option, member and "true" names match as substrings, as before.
+- On SQLite, the check on the shown text folds only ASCII letters to lower case. A non-ASCII term that differs only
+  in case from the text matches the FTS words but not the check. Postgres folds all letters.
+- A number is checked against its JSON text (`3.0` where the memory engine reads `3`).
+
+**Tests.** `sql_query::cases::the_search_cases_pass_on_the_sql_engine` runs the shared search cases. 17 cases stay
+on the memory engine, because the fixture's table shows a relation, files, formula and rollup column. With those
+columns hidden, every case returns what the memory engine returns. `a_sql_search_matches_title_words_by_prefix`
+pins the word-prefix rules. `database_query::a_large_database_searches_titles_and_shown_columns_by_word` tests the
+HTTP path at 5,001 rows. The sort cases have 0 cases on the memory engine (before: 2, the title sorts).
+
+**Not done.** Search in relation, files, formula, rollup and timestamp columns still blocks on a large database. No
+benchmark was run at 1,000,000 rows.
