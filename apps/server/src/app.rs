@@ -101,6 +101,9 @@ const CELL_KEYS_FILL: &str = "docs.cell_keys";
 /// Hourly, first at startup, and queued by database writes: stores formula and rollup values
 /// (`repositories/databases/computed_store.rs`), 200 rows per transaction.
 const COMPUTED_VALUES_FILL: &str = crate::repositories::databases::COMPUTED_VALUES_JOB;
+/// Hourly, and first at startup: SQLite planner statistics of the tables whose size moved
+/// (`Database::refresh_statistics`). Nothing on Postgres.
+const STATISTICS_REFRESH: &str = "database.statistics";
 
 pub struct App {
     config: Config,
@@ -1439,6 +1442,23 @@ async fn initialize_production_services(
             })
         })
         .and_then(|worker| {
+            let database = database.clone();
+            worker.with_handler(maintenance_kind(STATISTICS_REFRESH), move |_| {
+                let database = database.clone();
+                async move {
+                    let tables = database.refresh_statistics().await.map_err(|error| {
+                        JobError::Retryable(format!(
+                            "refreshing planner statistics failed: {error}"
+                        ))
+                    })?;
+                    if !tables.is_empty() {
+                        tracing::info!(?tables, "refreshed planner statistics");
+                    }
+                    Ok(())
+                }
+            })
+        })
+        .and_then(|worker| {
             let databases =
                 crate::repositories::databases::DatabaseRepository::new(database.clone());
             worker.with_handler(maintenance_kind(CELL_KEYS_FILL), move |_| {
@@ -1700,6 +1720,13 @@ async fn initialize_production_services(
     ensure_schedule(
         &scheduler,
         COMPUTED_VALUES_FILL,
+        Duration::from_secs(60 * 60),
+        now,
+    )
+    .await?;
+    ensure_schedule(
+        &scheduler,
+        STATISTICS_REFRESH,
         Duration::from_secs(60 * 60),
         now,
     )

@@ -216,7 +216,9 @@ async fn run(name: &str, config_of: impl Fn(&Value) -> ViewConfig) -> (Vec<Strin
         let config = config_of(case);
         let expected: Vec<String> = serde_json::from_value(case["expected_ids"].clone()).unwrap();
         let mut tx = database.transaction().await.unwrap();
-        let ready = keys_ready(&mut tx, database_id).await.unwrap();
+        let ready = keys_ready(&mut tx, database.backend(), database_id)
+            .await
+            .unwrap();
         assert!(ready, "every seeded value has keys");
         let needed = facts_needed(&config, &planned.properties, &[], None);
         let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
@@ -1350,7 +1352,11 @@ async fn explain_the_first_page_at_scale() {
     let keys_ready_ms = async || {
         let mut tx = database.transaction().await.unwrap();
         let started = std::time::Instant::now();
-        assert!(keys_ready(&mut tx, database_id).await.unwrap());
+        assert!(
+            keys_ready(&mut tx, database.backend(), database_id)
+                .await
+                .unwrap()
+        );
         let ms = started.elapsed().as_secs_f64() * 1000.0;
         tx.rollback().await.unwrap();
         ms

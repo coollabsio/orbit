@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use orbit_platform::{Flag, Id, Row, SqlBuilder, TimestampMillis};
+use orbit_platform::{Backend, Flag, Id, Row, SqlBuilder, TimestampMillis};
 use serde_json::Value;
 use sqlx::{Any, Transaction};
 
@@ -427,13 +427,20 @@ async fn insert_items(
 
 /// Whether every value of the live rows of `database_id` has keys of [`KEYS_VERSION`]. As
 /// `property_id IN (…)`, both backends probe the partial index of rows without keys once per
-/// property; with a join, SQLite scanned each property's whole value index instead.
+/// property; with a join, SQLite scanned each property's whole value index instead. SQLite
+/// names the index: statistics taken before the keys job filled the keys count every value in
+/// it, and with them SQLite read each property's values (85 ms at 50,000 rows, not 0.1 ms).
 pub(super) async fn keys_ready(
     tx: &mut Transaction<'_, Any>,
+    backend: Backend,
     database_id: Id,
 ) -> Result<bool, sqlx::Error> {
+    let index = match backend {
+        Backend::Sqlite => " INDEXED BY page_property_values_keys_missing",
+        Backend::Postgres => "",
+    };
     let Flag(missing) = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT EXISTS (SELECT 1 FROM page_property_values \
+        "SELECT EXISTS (SELECT 1 FROM page_property_values{index} \
          JOIN pages ON pages.id = page_property_values.page_id \
          WHERE page_property_values.property_id IN \
          (SELECT id FROM database_properties WHERE database_id = $1) \
@@ -574,7 +581,7 @@ impl DatabaseRepository {
     /// [`keys_ready`] for `database_id`.
     pub async fn cell_keys_ready(&self, database_id: Id) -> Result<bool, DatabaseError> {
         let mut tx = self.database.transaction().await?;
-        Ok(keys_ready(&mut tx, database_id).await?)
+        Ok(keys_ready(&mut tx, self.database.backend(), database_id).await?)
     }
 }
 

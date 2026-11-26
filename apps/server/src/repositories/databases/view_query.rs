@@ -351,7 +351,8 @@ impl DatabaseRepository {
         let timeline =
             placement.filter(|placement| matches!(placement, Placement::Timeline { .. }));
         let ctx = query_context(&names, scope.actor_id, time_zone.clone(), &BTreeMap::new());
-        let keys_ready = search.is_none() && keys_ready(&mut tx, database_id).await?;
+        let keys_ready =
+            search.is_none() && keys_ready(&mut tx, self.database.backend(), database_id).await?;
         let stored = if keys_ready {
             computed_store::usable(&mut tx, database_id, &names.properties).await?
         } else {

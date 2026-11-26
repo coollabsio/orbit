@@ -48,6 +48,13 @@ const POSTGRES_MIGRATION_LOCK: &str = "SELECT pg_advisory_lock(80305946525421235
 const POSTGRES_MIGRATION_UNLOCK: &str = "SELECT pg_advisory_unlock(8030594652542123517)";
 /// How long the ownership connection may take to answer before the lock counts as lost.
 const POSTGRES_OWNERSHIP_TIMEOUT: Duration = Duration::from_secs(5);
+/// A SQLite connection plans with the statistics it read when it opened: an `ANALYZE` on another
+/// connection does not reach it. So connections are replaced after this time, and new ones read
+/// the statistics of [`Database::refresh_statistics`].
+const SQLITE_CONNECTION_LIFETIME: Duration = Duration::from_secs(30 * 60);
+/// [`Database::refresh_statistics`] analyzes a table again when its row count moved this
+/// fraction away from the count of its statistics.
+const STATISTICS_DRIFT: f64 = 0.25;
 /// True when the database orders and folds text like SQLite: code-point order (BINARY) and
 /// Unicode case folding, also in the text search parser.
 const POSTGRES_LOCALE_CHECK: &str = "SELECT 'B' < 'a' AND lower('Ü') = 'ü' AND to_tsvector('simple', 'Ü') = to_tsvector('simple', 'ü')";
@@ -414,6 +421,7 @@ impl Database {
         let busy_timeout = config.busy_timeout.as_millis();
         let pool = AnyPoolOptions::new()
             .max_connections(config.max_connections)
+            .max_lifetime(SQLITE_CONNECTION_LIFETIME)
             .after_connect(move |connection, _| {
                 Box::pin(async move {
                     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
@@ -568,6 +576,69 @@ impl Database {
                 reason: "the lock connection did not answer".to_owned(),
             }),
         }
+    }
+
+    /// SQLite: a full `ANALYZE` of each table whose statistics are missing or whose row count
+    /// moved [`STATISTICS_DRIFT`] away from them, one table per statement, so the write lock is
+    /// held for one table at a time. Returns the tables it analyzed. Postgres: nothing
+    /// (autovacuum analyzes).
+    ///
+    /// Not `PRAGMA optimize` (<https://sqlite.org/pragma.html#pragma_optimize>): it analyzes a
+    /// table again only after a tenfold change of its size. An approximate `ANALYZE`
+    /// (`analysis_limit`, <https://sqlite.org/lang_analyze.html>) counts about one value per
+    /// sampled row for an index that leads with a few values (`property_id`), and plans with it
+    /// were slower than without statistics.
+    pub async fn refresh_statistics(&self) -> Result<Vec<String>, sqlx::Error> {
+        if self.inner.backend != Backend::Sqlite {
+            return Ok(Vec::new());
+        }
+        let pool = &self.inner.pool;
+        let tables: Vec<String> = sqlx::query_scalar(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' \
+             AND sql NOT LIKE 'CREATE VIRTUAL TABLE%' ORDER BY name",
+        )
+        .fetch_all(pool)
+        .await?;
+        let has_stats: bool = sqlx::query_scalar::<_, i64>(
+            "SELECT COUNT(*) FROM sqlite_schema WHERE name = 'sqlite_stat1'",
+        )
+        .fetch_one(pool)
+        .await?
+            > 0;
+        let mut analyzed = Vec::new();
+        for table in tables {
+            let quoted = format!("\"{}\"", table.replace('"', "\"\""));
+            // The first number of a row is the entries of its index: the most is the table's
+            // rows (a partial index holds fewer).
+            let stats: Vec<String> = if has_stats {
+                sqlx::query_scalar("SELECT stat FROM sqlite_stat1 WHERE tbl = $1")
+                    .bind(&table)
+                    .fetch_all(pool)
+                    .await?
+            } else {
+                Vec::new()
+            };
+            let counted: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT COUNT(*) FROM {quoted}"
+            )))
+            .fetch_one(pool)
+            .await?;
+            let known = stats
+                .iter()
+                .filter_map(|stat| stat.split(' ').next()?.parse::<f64>().ok())
+                .reduce(f64::max);
+            let stale = match known {
+                Some(known) => (counted as f64 - known).abs() > known * STATISTICS_DRIFT,
+                None => counted > 0,
+            };
+            if stale {
+                sqlx::raw_sql(sqlx::AssertSqlSafe(format!("ANALYZE {quoted}")))
+                    .execute(pool)
+                    .await?;
+                analyzed.push(table);
+            }
+        }
+        Ok(analyzed)
     }
 
     pub async fn execute(&self, query: &str) -> Result<u64, sqlx::Error> {
@@ -781,4 +852,60 @@ pub(crate) async fn drop_test_database(path: &Path) -> Result<(), sqlx::Error> {
     .execute(&mut connection)
     .await?;
     connection.close().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{TestDatabase, testing_postgres};
+
+    #[tokio::test]
+    async fn statistics_follow_a_table_whose_size_moved() {
+        let database = TestDatabase::new().await.unwrap();
+        let refresh = async || {
+            let mut tables = database.refresh_statistics().await.unwrap();
+            tables.retain(|table| table == "stats_probe");
+            tables
+        };
+        database
+            .execute("CREATE TABLE stats_probe (id INTEGER PRIMARY KEY, kind TEXT)")
+            .await
+            .unwrap();
+        database
+            .execute("CREATE INDEX stats_probe_kind ON stats_probe (kind)")
+            .await
+            .unwrap();
+        let insert = async |from: i64, to: i64| {
+            database
+                .execute(&format!(
+                    "WITH RECURSIVE n(i) AS (SELECT {from} UNION ALL SELECT i + 1 FROM n \
+                     WHERE i < {to}) INSERT INTO stats_probe SELECT i, 'k' || (i % 3) FROM n"
+                ))
+                .await
+                .unwrap();
+        };
+        if testing_postgres() {
+            insert(1, 1000).await;
+            assert!(
+                refresh().await.is_empty(),
+                "Postgres leaves it to autovacuum"
+            );
+            return;
+        }
+        assert!(
+            refresh().await.is_empty(),
+            "an empty table has nothing to analyze"
+        );
+        insert(1, 1000).await;
+        assert_eq!(refresh().await, ["stats_probe"], "statistics were missing");
+        let stat: String = database
+            .scalar("SELECT stat FROM sqlite_stat1 WHERE idx = 'stats_probe_kind'")
+            .await
+            .unwrap();
+        assert_eq!(stat, "1000 334", "a full ANALYZE: 1,000 rows, 3 kinds");
+        assert!(refresh().await.is_empty(), "the statistics are current");
+        insert(1001, 1200).await;
+        assert!(refresh().await.is_empty(), "20% more rows");
+        insert(1201, 1300).await;
+        assert_eq!(refresh().await, ["stats_probe"], "30% more rows");
+    }
 }

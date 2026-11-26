@@ -734,6 +734,23 @@ async fn full_load_engine_at_scale() {
         run.stored as f64 / seconds,
         run.slowest_ms
     );
+    // What the hourly `database.statistics` job does, then the connections it reaches within 30
+    // minutes: each connection plans with the statistics it read when it opened.
+    let started = Instant::now();
+    let analyzed = fixture.database.refresh_statistics().await.unwrap();
+    println!(
+        "refresh the planner statistics: {} tables in {:.0} ms",
+        analyzed.len(),
+        started.elapsed().as_secs_f64() * 1000.0
+    );
+    let pool = fixture.database.pool();
+    let mut held = Vec::new();
+    for _ in 0..pool.options().get_max_connections() {
+        held.push(pool.acquire().await.unwrap());
+    }
+    for connection in held {
+        connection.close().await.unwrap();
+    }
     view_queries(&fixture, &s.main).await;
 
     let started = Instant::now();
