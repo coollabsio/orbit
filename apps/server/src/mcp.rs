@@ -1448,7 +1448,9 @@ fn database_detail(error: DatabaseError) -> String {
         DatabaseError::ViewNotFound => "Database view is not available".to_owned(),
         DatabaseError::InvalidCursor => "Invalid pagination cursor. Send the previous page's next_cursor with the same filter, sorts, view_id and tz.".to_owned(),
         DatabaseError::TemplateNotFound => "Database template is not available".to_owned(),
-        DatabaseError::RowLimit => "A database holds at most 5,000 rows".to_owned(),
+        DatabaseError::RowLimit => crate::repositories::databases::ROW_LIMIT_DETAIL
+            .trim_end_matches('.')
+            .to_owned(),
         DatabaseError::Locked => "Database is locked".to_owned(),
         DatabaseError::PropertyNotFound => "Database property is not available".to_owned(),
         DatabaseError::PropertyLimit => "A database holds at most 100 properties".to_owned(),

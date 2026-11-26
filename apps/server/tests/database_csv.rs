@@ -1,4 +1,5 @@
 use crate::database_fixture::with_rows;
+use orbit_server::repositories::databases::lower_row_cap;
 
 use std::sync::Arc;
 
@@ -307,6 +308,8 @@ async fn a_bad_row_or_a_missing_title_writes_nothing() {
 async fn rows_past_the_cap_roll_back_the_whole_import() {
     let fixture = Fixture::new().await;
     let (id, detail) = fixture.database().await;
+    // More than one write batch of 200 rows fits; the next import does not.
+    lower_row_cap(id.parse().unwrap(), 250);
     let title = property(&detail, "Name")["id"].clone();
     let rows = |count: usize| -> Vec<Vec<String>> {
         (0..count)
@@ -321,10 +324,10 @@ async fn rows_past_the_cap_roll_back_the_whole_import() {
         .ok(
             "POST",
             &format!("databases/{id}/import"),
-            Some(json!({"columns": columns, "rows": rows(4_999)})),
+            Some(json!({"columns": columns, "rows": rows(249)})),
         )
         .await;
-    assert_eq!(result["created_rows"], 4_999);
+    assert_eq!(result["created_rows"], 249);
 
     for dry_run in [true, false] {
         let (status, problem) = fixture
@@ -338,7 +341,7 @@ async fn rows_past_the_cap_roll_back_the_whole_import() {
         assert_eq!(problem["code"], "database_row_limit");
     }
     let detail = fixture.detail(&id).await;
-    assert_eq!(detail["rows"].as_array().unwrap().len(), 4_999);
+    assert_eq!(detail["rows"].as_array().unwrap().len(), 249);
     assert_eq!(
         property_names(&detail)
             .iter()
@@ -347,7 +350,7 @@ async fn rows_past_the_cap_roll_back_the_whole_import() {
         1
     );
     let last = detail["rows"].as_array().unwrap().last().unwrap();
-    assert_eq!(last["title"], "Row 4998");
+    assert_eq!(last["title"], "Row 248");
 }
 
 #[tokio::test]

@@ -1,4 +1,5 @@
 use crate::database_fixture::with_rows;
+use orbit_server::repositories::databases::lower_row_cap;
 
 use std::sync::Arc;
 
@@ -1077,10 +1078,11 @@ fn assert_row_limit((status, body): (StatusCode, Value)) {
 }
 
 #[tokio::test]
-async fn a_database_holds_at_most_5000_live_rows() {
+async fn a_database_holds_at_most_its_cap_of_live_rows() {
     let fixture = Fixture::new().await;
     let db = fixture.create_database("Big").await;
-    let rows = seed_rows(&fixture, &db, 5_000).await;
+    lower_row_cap(db.parse().unwrap(), 5);
+    let rows = seed_rows(&fixture, &db, 5).await;
     assert_row_limit(
         fixture
             .call("POST", &format!("databases/{db}/rows"), Some(json!({})))
@@ -1116,7 +1118,8 @@ async fn restoring_or_duplicating_a_row_of_a_full_database_is_refused() {
     let trashed = fixture.add_row(&db, json!({})).await;
     let trashed = id_of(&trashed).to_owned();
     fixture.trash_page(&trashed).await;
-    let rows = seed_rows(&fixture, &db, 5_000).await;
+    lower_row_cap(db.parse().unwrap(), 5);
+    let rows = seed_rows(&fixture, &db, 5).await;
 
     let (_, trash) = fixture.call("GET", "pages/trash", None).await;
     let version = trash["items"]
@@ -1153,7 +1156,7 @@ async fn restoring_or_duplicating_a_row_of_a_full_database_is_refused() {
         ))
         .await
         .unwrap();
-    assert_eq!(live, 5_000);
+    assert_eq!(live, 5);
 
     // With room again, the row comes back.
     fixture

@@ -1,6 +1,7 @@
 //! Pages moving into and out of a database (docs databases P2 item 8).
 
 use crate::database_fixture::with_rows;
+use orbit_server::repositories::databases::lower_row_cap;
 
 use std::sync::Arc;
 
@@ -333,7 +334,8 @@ async fn a_full_database_refuses_a_page_moving_in() {
         .unwrap();
     let now = TimestampMillis::now().as_millis();
     let mut tx = fixture.database.pool().begin().await.unwrap();
-    for position in 0..5_000_i64 {
+    lower_row_cap(db.parse().unwrap(), 5);
+    for position in 0..5_i64 {
         sqlx::query(
             "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, position, creator_id, updated_by, created_at, updated_at) \
              VALUES ($1, $2, $3, $4, 'Row', $5, $6, $7, $8, $9)",

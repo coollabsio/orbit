@@ -1,4 +1,5 @@
 use crate::database_fixture::with_rows;
+use orbit_server::repositories::databases::lower_row_cap;
 
 use std::sync::Arc;
 
@@ -895,7 +896,7 @@ async fn a_row_restores_into_its_live_database_with_the_values_that_still_fit() 
 }
 
 #[tokio::test]
-async fn a_row_does_not_restore_into_a_database_that_holds_5000_rows() {
+async fn a_row_does_not_restore_into_a_full_database() {
     let fixture = Fixture::new().await;
     let (db, ..) = fixture.create_database("Tasks").await;
     let database = fixture.database_detail(&db).await;
@@ -905,10 +906,11 @@ async fn a_row_does_not_restore_into_a_database_that_holds_5000_rows() {
         .as_str()
         .unwrap()
         .to_owned();
-    // Two rows exist; SQL fills the database to the cap (the API would take minutes).
+    // Two rows exist; SQL fills the database to its cap.
+    lower_row_cap(db.parse().unwrap(), 5);
     let now = TimestampMillis::now().as_millis();
     let mut tx = fixture.database.pool().begin().await.unwrap();
-    for position in 2..5_000_i64 {
+    for position in 2..5_i64 {
         sqlx::query(
             "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, position, creator_id, updated_by, created_at, updated_at) \
              VALUES ($1, $2, $3, $4, 'Row', $5, $6, $7, $8, $9)",
@@ -943,7 +945,7 @@ async fn a_row_does_not_restore_into_a_database_that_holds_5000_rows() {
     .fetch_one(fixture.database.pool())
     .await
     .unwrap();
-    assert_eq!(live, 5_000);
+    assert_eq!(live, 5);
 }
 
 #[tokio::test]

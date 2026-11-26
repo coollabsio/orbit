@@ -302,7 +302,7 @@ pub struct NotionImportReport {
     pub previously_imported: u32,
     /// Notion data sources imported as Orbit databases.
     pub databases_imported: u32,
-    /// Database rows not imported because their database holds the most rows allowed (5,000).
+    /// Database rows not imported because their database holds the most rows allowed (1,000,000).
     pub rows_truncated: u32,
     /// Pages the import created but never filled because it failed or was cancelled; they
     /// were moved to the trash (a restored page no longer counts).
@@ -1640,7 +1640,7 @@ impl NotionImportService {
                 report.rows_truncated += 1;
                 self.save_progress(context.import_id, report, 0, 0).await?;
                 Err(Failure::Page(
-                    "The database already holds 5,000 rows, the most Orbit allows.".to_owned(),
+                    "The database already holds 1,000,000 rows, the most Orbit allows.".to_owned(),
                 ))
             }
             Err(error) => Err(row_failure(error)),

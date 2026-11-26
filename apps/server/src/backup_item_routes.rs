@@ -336,7 +336,7 @@ fn problem(
             StatusCode::CONFLICT,
             "database_row_limit",
             "Database row limit",
-            "A database holds at most 5,000 rows.",
+            crate::repositories::databases::ROW_LIMIT_DETAIL,
             instance,
             request_id,
         ),

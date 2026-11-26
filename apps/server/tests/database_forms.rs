@@ -277,7 +277,8 @@ async fn a_member_submits_at_most_30_forms_an_hour() {
 async fn a_submission_to_a_full_database_is_refused() {
     let fixture = Fixture::new().await;
     let form = form(&fixture).await;
-    fixture.seed_rows(&form.db, 5_000).await;
+    fixture.lower_row_cap(&form.db, 3);
+    fixture.seed_rows(&form.db, 3).await;
     let response = fixture
         .call(
             "POST",

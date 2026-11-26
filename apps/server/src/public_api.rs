@@ -647,7 +647,7 @@ impl Responder {
                 StatusCode::CONFLICT,
                 "database_row_limit",
                 "Database row limit",
-                "A database holds at most 5,000 rows.",
+                crate::repositories::databases::ROW_LIMIT_DETAIL,
             ),
             PageError::Locked => (
                 StatusCode::LOCKED,

@@ -289,6 +289,11 @@ impl Fixture {
     }
 
     /// Inserts `count` live rows straight into `db`, bypassing the API.
+    /// `db` holds at most `cap` live rows: a test reaches the cap without seeding `MAX_ROWS` rows.
+    pub fn lower_row_cap(&self, db: &str, cap: i64) {
+        orbit_server::repositories::databases::lower_row_cap(db.parse().unwrap(), cap);
+    }
+
     pub async fn seed_rows(&self, db: &str, count: i64) {
         seed_rows(&self.database, &self.workspace_id, self.owner_id, db, count).await;
     }

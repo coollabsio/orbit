@@ -187,7 +187,8 @@ async fn a_failed_action_rolls_back_every_earlier_one() {
     );
 
     // A full target database also rolls the press back.
-    fixture.seed_rows(&db, 4_999).await;
+    fixture.lower_row_cap(&db, 3);
+    fixture.seed_rows(&db, 2).await;
     let response = fixture
         .call("POST", &press_path(&db, &task, &run), Some(json!({})))
         .await;

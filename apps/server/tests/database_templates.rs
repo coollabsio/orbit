@@ -1,7 +1,7 @@
 //! Row templates (docs databases P2 item 5): a template is a hidden page of its database that
 //! fills new rows, and is never a row itself.
 
-use crate::database_fixture::with_rows;
+use crate::database_fixture::{seed_rows, with_rows};
 
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ use orbit_platform::{Id, PasswordService, TestDatabase, TimestampMillis};
 use orbit_server::auth_routes::CookieMode;
 use orbit_server::database_routes::{DatabaseState, database_router};
 use orbit_server::page_routes::{PageState, page_router};
-use orbit_server::repositories::databases::MAX_ROWS;
+use orbit_server::repositories::databases::lower_row_cap;
 use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
 use orbit_server::repositories::page_export::PageExportRepository;
 use serde_json::{Value, json};
@@ -315,41 +315,16 @@ async fn templates_do_not_count_toward_the_row_cap() {
     let fixture = Fixture::new().await;
     let db = fixture.create_database("ITEM5 cap").await;
     fixture.add_template(&db, json!({"name": "A"})).await;
-    let (teamspace, owner_column): (Option<String>, Option<String>) =
-        sqlx::query_as("SELECT teamspace_id, owner_id FROM pages WHERE id = $1")
-            .bind(&db)
-            .fetch_one(fixture.database.pool())
-            .await
-            .unwrap();
-    let literal =
-        |value: Option<String>| value.map_or_else(|| "NULL".to_owned(), |id| format!("'{id}'"));
-    let (teamspace, owner_column) = (literal(teamspace), literal(owner_column));
+    lower_row_cap(db.parse().unwrap(), 3);
     // The database's rows but one.
-    let now = TimestampMillis::now().as_millis();
-    let ids: Vec<String> = (0..MAX_ROWS - 1)
-        .map(|_| Id::new_v7().to_string())
-        .collect();
-    for chunk in ids.chunks(500) {
-        let values = chunk
-            .iter()
-            .enumerate()
-            .map(|(index, id)| {
-                format!(
-                    "('{id}', '{}', '{db}', {teamspace}, {owner_column}, 'Row', {index}, '{owner}', '{owner}', {now}, {now})",
-                    fixture.workspace_id,
-                    owner = fixture.owner_id,
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, position, creator_id, \
-             updated_by, created_at, updated_at) VALUES {values}"
-        )))
-        .execute(fixture.database.pool())
-        .await
-        .unwrap();
-    }
+    seed_rows(
+        &fixture.database,
+        &fixture.workspace_id,
+        fixture.owner_id,
+        &db,
+        2,
+    )
+    .await;
     fixture.add_row(&db, json!({"title": "Last"})).await;
     let (status, body) = fixture
         .call("POST", &format!("databases/{db}/rows"), Some(json!({})))

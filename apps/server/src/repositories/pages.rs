@@ -572,7 +572,7 @@ impl PageRepository {
     /// `parent_id, position, id` within a space.
     pub async fn pages(&self, workspace_id: Id, actor_id: Id) -> Result<PageList, PageError> {
         require_access(self.database.pool(), workspace_id, actor_id).await?;
-        // A database can hold 5,000 rows; the tree would be slow and full.
+        // A database can hold 1,000,000 rows; the tree would be slow and full.
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "WITH RECURSIVE in_database(id) AS ( \
                  SELECT row_page.id FROM pages AS row_page JOIN pages AS db ON db.id = row_page.parent_id \

@@ -5,7 +5,8 @@
 //! nothing and read the row's page columns. Access is the database page's: whoever sees the page
 //! reads and writes it. The page lock freezes properties and views, not rows or values.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use orbit_platform::{Database, Id, TimestampMillis};
 use serde::Serialize;
@@ -120,7 +121,10 @@ pub use view_config::{
 pub use view_query::{BoardPick, DatabaseQuery, DatabaseRowPage, DayRange, MEMORY_ENGINE_ROWS};
 use views::{insert_view, raw_views, views_in_tx, write_view_config};
 
-pub const MAX_ROWS: i64 = 5_000;
+/// Live rows a database holds at most: a safety limit for import, export and backup (spec 5.4).
+pub const MAX_ROWS: i64 = 1_000_000;
+/// The problem detail of a refusal at [`MAX_ROWS`].
+pub const ROW_LIMIT_DETAIL: &str = "A database holds at most 1,000,000 rows.";
 pub const MAX_PROPERTIES: usize = 100;
 pub const MAX_VIEWS: usize = 50;
 pub const MAX_OPTIONS: usize = 200;
@@ -481,10 +485,36 @@ pub(super) async fn ensure_row_capacity(
     .bind(database_id.to_string())
     .fetch_one(&mut **tx)
     .await?;
-    if live.saturating_add(adding) > MAX_ROWS {
+    if live.saturating_add(adding) > row_cap(database_id) {
         return Err(RowCapacityError::Full);
     }
     Ok(())
+}
+
+/// Caps below [`MAX_ROWS`] for single databases: a test reaches one with a few rows instead of
+/// seeding a million. Keyed by database, so tests that run at the same time do not see each other's.
+static LOWER_ROW_CAPS: OnceLock<Mutex<HashMap<Id, i64>>> = OnceLock::new();
+
+/// For tests: `database_id` holds at most `cap` live rows.
+#[doc(hidden)]
+pub fn lower_row_cap(database_id: Id, cap: i64) {
+    LOWER_ROW_CAPS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(database_id, cap.min(MAX_ROWS));
+}
+
+fn row_cap(database_id: Id) -> i64 {
+    LOWER_ROW_CAPS
+        .get()
+        .and_then(|caps| {
+            caps.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&database_id)
+                .copied()
+        })
+        .unwrap_or(MAX_ROWS)
 }
 
 #[derive(Clone)]
@@ -769,4 +799,18 @@ async fn record_with(
 
 fn parse_id(value: &str) -> Result<Id, DatabaseError> {
     value.parse().map_err(|_| DatabaseError::Corrupt)
+}
+
+#[cfg(test)]
+mod row_limit_tests {
+    use super::{MAX_ROWS, ROW_LIMIT_DETAIL};
+
+    #[test]
+    fn the_row_limit_detail_names_max_rows() {
+        let digits: String = ROW_LIMIT_DETAIL
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
+        assert_eq!(digits, MAX_ROWS.to_string());
+    }
 }
