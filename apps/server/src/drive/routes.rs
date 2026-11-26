@@ -30,7 +30,7 @@ use crate::task_routes::{
 pub struct DriveState {
     pub(super) identity: Arc<IdentityRepository>,
     pub(super) drives: Arc<DriveRepository>,
-    items: Arc<ItemRepository>,
+    pub(super) items: Arc<ItemRepository>,
     trash: Arc<TrashRepository>,
     shares: Arc<ShareRepository>,
     pub(super) cookie_mode: CookieMode,
@@ -152,6 +152,7 @@ pub fn drive_router(state: DriveState) -> Router {
             get(starred_items),
         )
         .merge(super::uploads::router())
+        .merge(super::download::router())
         .with_state(state)
 }
 
@@ -808,7 +809,7 @@ async fn empty_trash(
 }
 
 /// The workspace id of the path and the non-guest member who sends the request.
-async fn scope(
+pub(super) async fn scope(
     state: &DriveState,
     headers: &HeaderMap,
     workspace: &str,
@@ -832,7 +833,7 @@ async fn scope(
     Ok((workspace_id, actor))
 }
 
-fn parse_id(
+pub(super) fn parse_id(
     value: &str,
     instance: &str,
     request_id: Option<&Extension<RequestId>>,

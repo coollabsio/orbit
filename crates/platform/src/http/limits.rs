@@ -81,7 +81,7 @@ impl HttpLimits {
         }
     }
 
-    /// The timeout of `request`. None for WebSockets, uploads, downloads and exports (which can
+    /// The timeout of `request`. None for WebSockets, uploads, downloads (files and folder ZIPs) and exports (which can
     /// take long by design), or the admin routes (backups, storage moves, image compression).
     pub(crate) fn request_timeout<B>(&self, request: &Request<B>) -> Option<Duration> {
         let path = request.uri().path();
@@ -96,6 +96,7 @@ impl HttpLimits {
             || is_raw_upload(self, request)
             || path.starts_with("/api/v1/admin/")
             || path.ends_with("/download")
+            || path.ends_with("/zip")
             || path.ends_with("/export");
         self.request_timeout.filter(|_| !long)
     }
@@ -194,6 +195,8 @@ mod tests {
             ),
             request("POST", "/api/v1/admin/backups", None),
             request("GET", "/api/v1/workspaces/w/exports/e/download", None),
+            request("GET", "/api/v1/workspaces/w/drive/items/i/download", None),
+            request("GET", "/api/v1/workspaces/w/drive/items/i/zip", None),
             request("GET", "/api/v1/workspaces/w/pages/p/export", None),
         ] {
             assert!(
