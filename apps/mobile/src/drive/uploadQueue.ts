@@ -187,6 +187,21 @@ export function cancel(id: string) {
   pump()
 }
 
+/**
+ * Sign-out and a workspace switch: cancels every upload (and removes it on the server while the token still works) and
+ * drops the jobs, which hold the session token.
+ */
+export function cancelAll() {
+  const all = jobs
+  jobs = []
+  for (const job of all) {
+    job.cancelled = true
+    job.handle?.abort()
+    if (job.poll) clearTimeout(job.poll)
+  }
+  emit()
+}
+
 export function retry(id: string) {
   const job = jobs.find((candidate) => candidate.entry.id === id)
   if (!job || job.entry.state !== 'failed') return

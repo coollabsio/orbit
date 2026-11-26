@@ -1,0 +1,48 @@
+/** The pure parts of the Drive browsing screens: routes, the list kinds, the row menu and the row subtitle. */
+import { shortDate } from '../data/format'
+import { canEditRole, formatBytes } from './driveLib'
+
+export type ListKind = 'shared' | 'recent' | 'starred' | 'trash' | 'search'
+
+const KINDS: readonly ListKind[] = ['shared', 'recent', 'starred', 'trash', 'search']
+
+export const LIST_TITLES: Record<ListKind, string> = { shared: 'Shared with me', recent: 'Recent', starred: 'Starred', trash: 'Trash', search: 'Search' }
+
+export const parseListKind = (value: string | string[] | undefined): ListKind | null => {
+  const text = Array.isArray(value) ? value[0] : value
+  return KINDS.find((kind) => kind === text) ?? null
+}
+
+/** `driveId` is the drive whose trash opens; without it the trash is My Drive's. */
+export const listHref = (kind: ListKind, driveId?: string) => `/drive/list/${kind}${driveId ? `?driveId=${encodeURIComponent(driveId)}` : ''}`
+
+/** A file opens in the viewer, a folder in the browser (the web's `/drive/file/:id` and `/drive/folder/:id`). */
+export const itemHref = (item: { id: string; kind: string }) => `/drive/${item.kind === 'folder' ? 'folder' : 'file'}/${item.id}`
+
+/** The route of the share screen: the seam for the share sheet (it is not built by the browsing screens). */
+export const SHARE_HREF = (itemId: string) => `/drive/share/${itemId}`
+
+export type ItemAction = 'open' | 'share' | 'rename' | 'move' | 'star' | 'trash' | 'restore' | 'deleteForever' | 'remove'
+
+/**
+ * The entries of a row's long-press menu (the web's `ItemMenu`): a trashed item restores or goes for good, a failed
+ * upload is removed, an upload still processing has no menu.
+ */
+export function itemActions(item: { status: string; role: string | null }, { inTrash }: { inTrash: boolean }): ItemAction[] {
+  if (inTrash) return ['restore', 'deleteForever']
+  if (item.status === 'failed') return ['remove']
+  if (item.status !== 'ready') return []
+  const edit = canEditRole(item.role)
+  return ['open', 'share', ...(edit ? (['rename', 'move'] as const) : []), 'star', ...(edit ? (['trash'] as const) : [])]
+}
+
+/** The second line of a row: when it changed and how big it is, or its upload state. */
+export function itemSubtitle(item: { kind: string; status: string; byte_size: number; updated_at: string }): string {
+  if (item.status === 'processing') return 'Processing…'
+  if (item.status === 'failed') return 'Upload failed'
+  const when = shortDate(item.updated_at)
+  return item.kind === 'folder' ? when : `${when} · ${formatBytes(item.byte_size)}`
+}
+
+/** The settings of a shared drive (a screen of the share and settings work). */
+export const SETTINGS_HREF = (driveId: string) => `/drive/settings/${driveId}`

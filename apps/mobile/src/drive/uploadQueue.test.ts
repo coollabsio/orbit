@@ -39,7 +39,7 @@ class FakeUpload {
 }
 mock.module('tus-js-client', () => ({ Upload: FakeUpload }))
 
-const { enqueue, cancel, retry, getUploads, resetUploads, deps, MAX_PARALLEL } = await import('./uploadQueue')
+const { enqueue, cancel, cancelAll, retry, getUploads, resetUploads, deps, MAX_PARALLEL } = await import('./uploadQueue')
 const { uploadErrorMessage, uploadEndpoint } = await import('./tusUpload')
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -168,4 +168,23 @@ test('a missing item fails the row instead of claiming done', async () => {
   started[0]!.options.onSuccess()
   await new Promise((resolve) => setTimeout(resolve, 1700))
   expect(getUploads()[0]).toMatchObject({ state: 'failed', error: 'File was removed' })
+})
+
+test('cancelAll stops every upload, terminates them on the server and drops the queue with its token', async () => {
+  const total = MAX_PARALLEL + 2
+  enqueue(auth, 'w1', target, Array.from({ length: total }, (_, index) => file(`f${index}`)))
+  await flush()
+  expect(started).toHaveLength(MAX_PARALLEL)
+  cancelAll()
+  expect(getUploads()).toEqual([])
+  expect(started.every((upload) => upload.aborted && upload.terminated === true)).toBe(true)
+  // the queued files never start, and a late callback of a cancelled upload changes nothing
+  await flush()
+  expect(started).toHaveLength(MAX_PARALLEL)
+  started[0]!.options.onSuccess()
+  expect(getUploads()).toEqual([])
+  // a later enqueue works again
+  enqueue(auth, 'w1', target, [file('again')])
+  await flush()
+  expect(getUploads()).toHaveLength(1)
 })

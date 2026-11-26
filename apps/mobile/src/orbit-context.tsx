@@ -4,6 +4,7 @@ import { createContext, type ReactNode, use, useEffect, useMemo, useState } from
 import { accountKeys, authOptions } from './data/account-api'
 import { billingKey, workspaceBilling } from './data/billing'
 import { isGuestRole } from './data/guest'
+import { cancelAll as cancelAllUploads } from './drive/uploadQueue'
 import { keys } from './data/keys'
 import { type OrbitClient, type User, type WorkspaceRecord, workspaces as listWorkspaces } from './data/orbit'
 import { loadWorkspaceId, saveWorkspaceId, type StoredSession } from './session'
@@ -47,6 +48,8 @@ export function OrbitProvider({ children, noWorkspace }: { children: ReactNode; 
   const value = useMemo(() => {
     if (!live || !workspace) return null
     const selectWorkspace = (id: string) => {
+      // an upload belongs to the workspace it started in
+      if (id !== workspace.id) cancelAllUploads()
       setChosen(id)
       void saveWorkspaceId(id)
     }

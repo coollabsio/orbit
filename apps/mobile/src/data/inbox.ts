@@ -15,6 +15,11 @@ export function notificationTarget(notification: NotificationRecord): string | n
   }
   if (notification.kind === 'chat_mentioned' && notification.chat_conversation_id) return `/chat/${notification.chat_conversation_id}`
   if (notification.kind === 'chat_reported') return '/settings/reports'
+  if (notification.kind === 'drive_shared') {
+    // the file route sends a folder on to its drive, so an item whose kind is not known yet still opens
+    if (notification.drive_item_id) return `/drive/${notification.drive_item_kind === 'folder' ? 'folder' : 'file'}/${notification.drive_item_id}`
+    return notification.drive_id ? `/drive/${notification.drive_id}` : null
+  }
   if (notification.page_id) return `/docs/${notification.page_id}`
   return notification.task_id ? `/tasks/${notification.task_id}` : null
 }
@@ -45,6 +50,13 @@ export function notificationCopy(notification: NotificationRecord, pageTitle: st
     return { title: `${who} commented on your pull request`, body }
   }
   switch (notification.kind) {
+    case 'drive_shared': {
+      if (notification.drive_item_id) {
+        const name = notification.drive_item_name
+        return { title: `${actor} shared ${name ? `“${name}”` : 'an item'} with you`, body: 'Open it in Drive.' }
+      }
+      return { title: `${actor} added you to a shared drive`, body: notification.drive_name ?? 'Open the drive.' }
+    }
     case 'import_finished': {
       const name = IMPORT_NAMES[notification.import_source ?? ''] ?? 'An'
       return notification.import_status === 'failed'

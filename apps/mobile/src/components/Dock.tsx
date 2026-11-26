@@ -15,6 +15,7 @@ const ITEMS: { route: string; href: Href; label: string; icon: IconName }[] = [
   { route: 'index', href: '/', label: 'Home', icon: 'home' },
   { route: 'tasks', href: '/tasks', label: 'Tasks', icon: 'tasks' },
   { route: 'docs', href: '/docs', label: 'Docs', icon: 'docs' },
+  { route: 'drive', href: '/drive', label: 'Drive', icon: 'folderCloud' },
   { route: 'chat', href: '/chat', label: 'Chat', icon: 'chat' },
   { route: 'mail', href: '/mail', label: 'Mail', icon: 'mail' },
   { route: 'settings', href: '/settings', label: 'Settings', icon: 'settings' },

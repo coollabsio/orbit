@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react'
 
+import { cancelAll as cancelAllUploads } from './drive/uploadQueue'
 import { createClient, currentUser, type OrbitClient, signOut as endSession, type User } from './data/orbit'
 import { launchErrorEndsSession } from './data/session-launch'
 import { clearSession, loadSession, saveSession, type StoredSession } from './session'
@@ -34,6 +35,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const end = async (error?: string) => {
     current.current = null
+    // the uploads hold the session token: stop them and forget it
+    cancelAllUploads()
     await clearSession()
     queryClient.clear()
     setState({ status: 'signed_out', error })
@@ -82,6 +85,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     current.current = null
+    // while the token still works, so the server drops the half-sent uploads too
+    cancelAllUploads()
     if (state.status === 'signed_in') await endSession(state.client).catch(() => undefined)
     await end()
   }
