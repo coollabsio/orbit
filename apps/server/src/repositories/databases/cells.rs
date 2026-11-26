@@ -494,8 +494,15 @@ impl DatabaseRepository {
             .database
             .workspace_transaction(parse_id(&workspace_id)?)
             .await?;
+        // Without the partial index, SQLite walks the pages that already have a key: each batch
+        // takes longer than the one before.
+        let index = match self.database.backend() {
+            Backend::Sqlite => " INDEXED BY pages_title_key_missing",
+            Backend::Postgres => "",
+        };
         let pages = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT id, title FROM pages WHERE workspace_id = $1 AND title_key IS NULL LIMIT {BATCH}"
+            "SELECT id, title FROM pages{index} WHERE workspace_id = $1 AND title_key IS NULL \
+             LIMIT {BATCH}"
         )))
         .bind(&workspace_id)
         .fetch_all(&mut *tx)
@@ -529,13 +536,19 @@ impl DatabaseRepository {
         let workspace_id = parse_id(&next.get::<String, _>("workspace_id"))?;
         let database_id = parse_id(&next.get::<String, _>("database_id"))?;
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
-        let mut query = SqlBuilder::new(
+        // Without the partial index, SQLite walks the values of the property that already have
+        // keys: each batch takes longer than the one before.
+        let index = match self.database.backend() {
+            Backend::Sqlite => " INDEXED BY page_property_values_keys_missing",
+            Backend::Postgres => "",
+        };
+        let mut query = SqlBuilder::new(format!(
             "SELECT page_property_values.page_id AS page_id, \
              page_property_values.property_id AS property_id, \
-             page_property_values.value_json AS value_json FROM page_property_values \
+             page_property_values.value_json AS value_json FROM page_property_values{index} \
              WHERE page_property_values.property_id IN \
-             (SELECT id FROM database_properties WHERE database_id = ",
-        );
+             (SELECT id FROM database_properties WHERE database_id = "
+        ));
         query
             .push_bind(database_id.to_string())
             .push(") AND page_property_values.keys_version IS NULL LIMIT ")
