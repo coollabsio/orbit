@@ -1662,3 +1662,62 @@ async fn drive_read_token_cannot_patch_tus_403() {
     }
     assert_eq!(upload_offset(&fixture, id).await, 0);
 }
+
+#[tokio::test]
+async fn s3_join_that_fails_answers_423_and_heals_later() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (config, stats) = start_fake_s3_with_stats().await;
+    let bucket = S3Bucket::new(config).unwrap();
+    fixture.storage.configure(ObjectStorageState {
+        bucket: Some(bucket.clone()),
+        attachments: true,
+        ..ObjectStorageState::default()
+    });
+    let part = 5 * 1024 * 1024;
+    let size = part as u64 + 3;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "movie.mp4", size).await);
+    let first = patch(&fixture, &owner, &path, 0, vec![7; part]).await;
+    assert_eq!(first.status, StatusCode::NO_CONTENT, "{}", first.body);
+    // A wrong ETag makes S3 refuse the join, and the staging object does not exist: the outcome is not known
+    // to be a success, so the client is told to retry.
+    let parts: String = sqlx::query_scalar("SELECT parts FROM drive_uploads WHERE id = $1")
+        .bind(id.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    let broken = parts.replace("\"etag\":\"", "\"etag\":\"x");
+    assert_ne!(broken, parts);
+    sqlx::query("UPDATE drive_uploads SET parts = $1 WHERE id = $2")
+        .bind(&broken)
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+
+    let last = patch(&fixture, &owner, &path, part as u64, b"end".to_vec()).await;
+
+    assert_eq!(last.status, StatusCode::LOCKED, "{}", last.body);
+    assert_eq!(last.body["code"], "upload_locked");
+    assert_eq!(upload_offset(&fixture, id).await, size as i64);
+    assert_eq!(item_of(&fixture, id).await, None);
+    assert_eq!(lease_of(&fixture, id).await, None);
+    assert_eq!(stats.completed_uploads(), 0);
+    // Once S3 accepts the join, the client's HEAD completes the upload.
+    let fixed: String = sqlx::query_scalar("SELECT parts FROM drive_uploads WHERE id = $1")
+        .bind(id.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE drive_uploads SET parts = $1 WHERE id = $2")
+        .bind(fixed.replace("\"etag\":\"x", "\"etag\":\""))
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let healed = head(&fixture, &owner, &path).await;
+    assert_eq!(healed.status, StatusCode::OK);
+    assert!(healed.header("orbit-item-id").is_some());
+    assert_eq!(stats.completed_uploads(), 1);
+}

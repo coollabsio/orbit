@@ -160,6 +160,24 @@ pub(super) fn upload_from_row(row: &sqlx::any::AnyRow) -> Result<UploadRow, sqlx
     })
 }
 
+/// A completion that ran into a passing error (a busy lease, the database, or a storage call whose outcome is
+/// unknown, such as an S3 join that timed out) answers 423 Locked: the bytes are all in, so the client asks
+/// again (HEAD, then an empty PATCH) and the next completion tries once more.
+fn retry_completion(error: TusError, upload_id: Id) -> TusError {
+    match error {
+        TusError::Drive(DriveError::Conflict("upload_busy")) => TusError::Locked,
+        TusError::Drive(DriveError::Unavailable(error)) => {
+            tracing::warn!(%error, %upload_id, "completing a drive upload failed; the client retries");
+            TusError::Locked
+        }
+        TusError::Storage(error) => {
+            tracing::warn!(%error, %upload_id, "completing a drive upload failed; the client retries");
+            TusError::Locked
+        }
+        other => other,
+    }
+}
+
 /// Why a tus request failed.
 #[derive(Debug)]
 pub(crate) enum TusError {
@@ -549,7 +567,8 @@ impl DriveUploads {
                         // `complete` releases it too, except when it fails before it starts.
                         this.release(&upload, lease).await;
                     }
-                    Some(completed?)
+                    // The chunk is stored: a completion that may still succeed answers 423, not 500.
+                    Some(completed.map_err(|error| retry_completion(error, upload_id))?)
                 }
                 None => None,
             };
@@ -903,18 +922,7 @@ impl DriveUploads {
                 .map_err(storage_error)
                 .and_then(|completed| completed),
         };
-        completed.map_err(|error| match error {
-            TusError::Drive(DriveError::Conflict("upload_busy")) => TusError::Locked,
-            TusError::Drive(DriveError::Unavailable(error)) => {
-                tracing::warn!(%error, %upload_id, "completing a drive upload failed; the client retries");
-                TusError::Locked
-            }
-            TusError::Storage(error) => {
-                tracing::warn!(%error, %upload_id, "completing a drive upload failed; the client retries");
-                TusError::Locked
-            }
-            other => other,
-        })
+        completed.map_err(|error| retry_completion(error, upload_id))
     }
 
     async fn complete_leased(
@@ -936,10 +944,12 @@ impl DriveUploads {
                 .map(|part| (part.n, part.etag.clone()))
                 .collect();
             if let Err(error) = bucket
-                .complete_multipart(&upload.staging_key, s3_upload_id, &parts)
+                .complete_multipart(&upload.staging_key, s3_upload_id, &parts, upload.size)
                 .await
             {
-                // A join that ran before (its transaction failed after) left the object in place.
+                // A join that ran before (its transaction failed after) left the object in place. Otherwise
+                // the outcome is unknown (a join that timed out may still finish in S3): 423, and the client
+                // asks again.
                 let joined = bucket
                     .last_modified(&upload.staging_key)
                     .await

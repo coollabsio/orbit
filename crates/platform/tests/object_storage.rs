@@ -660,6 +660,7 @@ async fn multipart_roundtrip_assembles_parts_in_order() {
             "big/object",
             &upload_id,
             &[(1, first_etag), (2, second_etag)],
+            (first.len() + second.len()) as u64,
         )
         .await
         .unwrap();
@@ -690,7 +691,7 @@ async fn abort_multipart_leaves_no_object() {
     // The upload is gone: completing it fails.
     assert!(
         bucket
-            .complete_multipart("aborted", &upload_id, &[(1, etag)])
+            .complete_multipart("aborted", &upload_id, &[(1, etag)], 4)
             .await
             .is_err()
     );

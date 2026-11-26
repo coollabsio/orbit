@@ -670,7 +670,7 @@ impl S3Bucket {
                 parts.push((number, etag));
                 start += length;
             }
-            self.complete_multipart(key, &upload_id, &parts).await
+            self.complete_multipart(key, &upload_id, &parts, size).await
         };
         match upload.await {
             Ok(()) => Ok(()),
@@ -722,12 +722,14 @@ impl S3Bucket {
             .ok_or_else(|| S3Error::Response("part copy without an ETag".to_owned()))
     }
 
-    /// Joins the uploaded parts (part number and ETag, in ascending part order) into the object.
+    /// Joins the uploaded parts (part number and ETag, in ascending part order) into the object of `bytes` bytes.
+    /// S3 takes longer to join a larger object, so the timeout grows with `bytes` as a transfer's does.
     pub async fn complete_multipart(
         &self,
         key: &str,
         upload_id: &str,
         parts: &[(u32, String)],
+        bytes: u64,
     ) -> Result<(), S3Error> {
         let mut body = String::from("<CompleteMultipartUpload>");
         for (number, etag) in parts {
@@ -745,7 +747,7 @@ impl S3Bucket {
                 &[("content-type", "application/xml".to_owned())],
             )
             .header(CONTENT_LENGTH, body.len())
-            .timeout(SMALL_REQUEST_TIMEOUT)
+            .timeout(transfer_timeout(bytes))
             .body(body)
             .send()
             .await?;
@@ -832,7 +834,8 @@ impl S3Bucket {
                 parts.push((number, etag));
                 start = end + 1;
             }
-            self.complete_multipart(dest_key, &upload_id, &parts).await
+            self.complete_multipart(dest_key, &upload_id, &parts, size)
+                .await
         };
         match copy.await {
             Ok(()) => Ok(()),
