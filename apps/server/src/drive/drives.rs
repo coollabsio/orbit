@@ -313,6 +313,7 @@ impl DriveRepository {
     }
 
     /// Sets the role of a member of a shared drive; `None` removes the member. Needs the manager role.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn set_member(
         &self,
         workspace_id: Id,

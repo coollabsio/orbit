@@ -467,13 +467,14 @@ impl ItemRepository {
             .await?;
             if item.drive_id != target_drive {
                 // One statement: the whole subtree changes drive together.
-                sqlx::query(sqlx::AssertSqlSafe(format!(
+                sqlx::query(sqlx::AssertSqlSafe(
                     "UPDATE drive_items SET drive_id = $1 WHERE id IN (WITH RECURSIVE sub(id, depth) AS ( \
                      SELECT id, 0 FROM drive_items WHERE parent_id = $2 \
                      UNION ALL SELECT child.id, sub.depth + 1 FROM drive_items AS child \
                      JOIN sub ON child.parent_id = sub.id WHERE sub.depth < 1000) SELECT id FROM sub) \
                      AND workspace_id = $3"
-                )))
+                        .to_string(),
+                ))
                 .bind(target_drive.to_string())
                 .bind(id.to_string())
                 .bind(workspace_id.to_string())
@@ -1396,7 +1397,7 @@ pub(super) fn encode_cursor(group: i64, key: &str, id: Id) -> String {
 }
 
 pub(super) fn decode_cursor(cursor: &str) -> Option<(i64, String, String)> {
-    if cursor.len() % 2 != 0 || !cursor.is_ascii() {
+    if !cursor.len().is_multiple_of(2) || !cursor.is_ascii() {
         return None;
     }
     let bytes: Option<Vec<u8>> = (0..cursor.len())

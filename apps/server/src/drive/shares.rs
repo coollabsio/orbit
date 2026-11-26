@@ -447,10 +447,12 @@ impl ShareRepository {
         for row in rows.iter().take(limit) {
             let mut item = item_from_row(row)?;
             let share = DriveRole::parse(&row.get::<String, _>("share_role"));
-            if !drive_roles.contains_key(&item.drive_id) {
-                let role =
-                    access::role_on_drive(&mut conn, workspace_id, actor, item.drive_id).await?;
-                drive_roles.insert(item.drive_id, role);
+            if let std::collections::hash_map::Entry::Vacant(entry) =
+                drive_roles.entry(item.drive_id)
+            {
+                entry.insert(
+                    access::role_on_drive(&mut conn, workspace_id, actor, item.drive_id).await?,
+                );
             }
             item.role = share.max(drive_roles[&item.drive_id]);
             last = Some((row.get::<i64, _>("shared_at"), item.id));

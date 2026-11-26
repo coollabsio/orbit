@@ -428,12 +428,12 @@ impl TrashRepository {
 /// Deletes up to `limit` rows of the subtree of `root`, the deepest first, so each row goes after its
 /// children and the cascade of a `DELETE` stays small. The root is the last row.
 async fn delete_chunk(conn: &mut AnyConnection, root: Id, limit: i64) -> Result<u64, sqlx::Error> {
-    let sql = format!(
+    let sql = String::from(
         "DELETE FROM drive_items WHERE id IN (WITH RECURSIVE sub(id, depth) AS ( \
          SELECT id, 0 FROM drive_items WHERE id = $1 \
          UNION ALL SELECT child.id, sub.depth + 1 FROM drive_items AS child \
          JOIN sub ON child.parent_id = sub.id WHERE sub.depth < 1000) \
-         SELECT id FROM sub ORDER BY depth DESC LIMIT $2)"
+         SELECT id FROM sub ORDER BY depth DESC LIMIT $2)",
     );
     Ok(sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(root.to_string())

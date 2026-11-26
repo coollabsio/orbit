@@ -549,7 +549,7 @@ async fn ensure_drive(
                     ITEM_NAME_CHARS,
                 )
                 .unwrap_or_else(|| "Imported drive".to_owned());
-                let name = unique_name_with(&mut *tx, existing, None, &wanted, false).await?;
+                let name = unique_name_with(&mut tx, existing, None, &wanted, false).await?;
                 let folder = Id::new_v7();
                 insert_rows(
                     &mut tx,
@@ -823,7 +823,7 @@ async fn write_batch(
             if row.unique {
                 insert_rows(&mut tx, run, state.drive_id, &inserts).await?;
                 inserts.clear();
-                name = unique_name_with(&mut *tx, state.drive_id, row.parent, &name, !row.folder)
+                name = unique_name_with(&mut tx, state.drive_id, row.parent, &name, !row.folder)
                     .await?;
             }
             let (mut blob_id, mut stored_type, mut size) = (None, None, 0);

@@ -133,6 +133,7 @@ struct NewFile<'a> {
 }
 
 impl SaveSources {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) async fn save(
         &self,
         workspace_id: Id,
