@@ -7260,6 +7260,10 @@ export type OrbitImportTreeDrive = {
      */
     kind: string;
     name: string;
+    /**
+     * For a My Drive: the name of the member it belongs to, when the archive says.
+     */
+    owner_name?: string | null;
 };
 
 export type OrbitImportTreeProject = {

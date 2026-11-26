@@ -202,7 +202,7 @@ function Chooser({ item, tree }: { item: OrbitImport; tree: OrbitImportTree }) {
             <Text className="text-[12px] text-muted-foreground tabular-nums">{plural(tree.private_page_count, 'page', 'pages')}</Text>
           </ChoiceRow>
         ) : null}
-        <ChoiceGroup title="Drives" selected={drives} onChange={setDrives} choices={driveList.map((drive) => ({ id: drive.id, name: drive.kind === 'personal' ? `${drive.name} (My Drive)` : drive.name, count: plural(drive.item_count, 'item', 'items') }))} />
+        <ChoiceGroup title="Drives" selected={drives} onChange={setDrives} choices={driveList.map((drive) => ({ id: drive.id, name: drive.kind === 'personal' && drive.owner_name ? `${drive.name} — ${drive.owner_name}` : drive.name, count: plural(drive.item_count, 'item', 'items') }))} />
         {CHANNEL_GROUPS.map((group) => (
           <ChoiceGroup
             key={group.kind}

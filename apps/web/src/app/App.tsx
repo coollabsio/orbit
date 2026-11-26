@@ -197,7 +197,6 @@ export default function App() {
                   </Route>
                   <Route path="audit" element={<AdminAuditPage />} />
                   <Route path="storage" element={<AdminStoragePage />} />
-                  <Route path="drives" element={<AdminDrivesPage />} />
                   <Route path="backups" element={<AdminBackupsPage />} />
                   <Route path="jobs" element={<AdminJobsPage />} />
                   <Route path="mail" element={<AdminMailPage />} />
@@ -218,6 +217,7 @@ export default function App() {
                   <Route path="export" element={<ExportPage />} />
                   <Route path="danger-zone" element={<DangerZonePage />} />
                   <Route path="members" element={<MembersPage />} />
+                  <Route path="drives" element={<AdminDrivesPage />} />
                   <Route path="roles" element={<RolesPage />} />
                   <Route path="invitations" element={<Navigate to="/settings/members" replace />} />
                   {/* these moved to the account settings; old links and bookmarks still work */}

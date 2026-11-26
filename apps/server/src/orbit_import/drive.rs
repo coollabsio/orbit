@@ -71,10 +71,21 @@ pub(super) fn tree(
         } else {
             clamp(drive.name.as_deref().unwrap_or(""), DRIVE_NAME_CHARS, 400)
         };
+        let owner_name = if drive.kind == "personal" {
+            drive
+                .owner
+                .as_ref()
+                .and_then(|owner| owner.name.as_deref())
+                .map(|owner| clamp(owner, DRIVE_NAME_CHARS, 400))
+                .filter(|owner| !owner.trim().is_empty())
+        } else {
+            None
+        };
         drives.push(OrbitImportTreeDrive {
             id: drive.id,
             kind: drive.kind,
             name,
+            owner_name,
             item_count,
         });
     }

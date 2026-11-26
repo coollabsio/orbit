@@ -9,6 +9,7 @@ import { DialogClose, DialogFooter } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useCurrentUser } from '@/features/auth/api'
+import { useCan } from '@/features/workspaces/permissions'
 import { MemberPicker } from '@/features/chat/components/dialogs/MemberPicker'
 import { pickablePeople } from '@/features/chat/components/dialogs/channelLib'
 import { useTeamMembers } from '@/features/workspaces/api'
@@ -161,8 +162,14 @@ function Orphans() {
   )
 }
 
-/** Admin → Drive: the shared drives of the workspace and the files of people who left. */
+/** Settings → Drive: the shared drives of the workspace and the files of people who left. */
 export function AdminDrivesPage() {
+  const allowed = useCan('roles.manage')
+  if (!allowed) return <SettingsCard title="Drive"><p className="m-0 text-muted-foreground">Only workspace owners and administrators can manage drives.</p></SettingsCard>
+  return <AdminDrives />
+}
+
+function AdminDrives() {
   const { workspace } = useWorkspace()
   const userId = useCurrentUser().data?.id
   const mine = useDrives(workspace.id)

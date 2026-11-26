@@ -333,6 +333,9 @@ pub struct OrbitImportTreeDrive {
     /// `personal` (a member's My Drive) or `shared`.
     pub kind: String,
     pub name: String,
+    /// For a My Drive: the name of the member it belongs to, when the archive says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_name: Option<String>,
     /// Folders and files the archive holds for the drive.
     pub item_count: u64,
 }

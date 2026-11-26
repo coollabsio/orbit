@@ -375,7 +375,7 @@ function Chooser({ workspaceId, item, tree }: { workspaceId: string; item: Orbit
           onChange={setDrives}
           choices={driveList.map((drive) => ({
             id: drive.id,
-            name: drive.kind === 'personal' ? `${drive.name} (My Drive)` : drive.name,
+            name: drive.kind === 'personal' && drive.owner_name ? `${drive.name} — ${drive.owner_name}` : drive.name,
             count: plural(drive.item_count, 'item', 'items'),
           }))}
         />

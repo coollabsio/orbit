@@ -16,7 +16,7 @@ afterEach(() => {
 
 const person = (id: string, name: string) => ({ id, name, handle: id, role: 'Member', email: '', color: '#888', title: '', roleIds: [], version: 1, membershipId: id, can: {} }) as unknown as User
 
-function mount() {
+function mount(role: 'owner' | 'member' = 'owner') {
   const calls: { path: string; method: string; body: unknown }[] = []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init)
@@ -28,7 +28,7 @@ function mount() {
   client.setQueryData([...queryKeys.drive.admin('workspace-1'), 'drives'], { items: [{ id: 'sd1', name: 'Design', icon: null, project_id: null, members: 3, byte_size: 2048, version: 1, created_at: '' }] })
   client.setQueryData([...queryKeys.drive.admin('workspace-1'), 'orphans'], { items: [{ drive_id: 'o1', owner_user_id: 'u9', owner_name: 'Former Fran', owner_email: 'fran@example.com', byte_size: 1024, created_at: '' }] })
   client.setQueryData(queryKeys.members('workspace-1'), [person('u1', 'Ada'), person('u2', 'Bo')])
-  const view = renderWithWorkspace(<AdminDrivesPage />, { client })
+  const view = renderWithWorkspace(<AdminDrivesPage />, { client, role })
   return { view, calls }
 }
 
@@ -72,4 +72,10 @@ test('delete does nothing when the confirmation is declined', async () => {
   await new Promise((resolve) => setTimeout(resolve, 50))
   expect(calls.some((call) => call.method === 'DELETE')).toBe(false)
   off()
+})
+
+test('a member sees that only owners and administrators manage drives', async () => {
+  const { view, calls } = mount('member')
+  await view.findByText('Only workspace owners and administrators can manage drives.')
+  expect(calls.length).toBe(0)
 })

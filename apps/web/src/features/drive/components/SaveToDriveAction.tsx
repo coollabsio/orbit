@@ -45,7 +45,7 @@ export function SaveToDriveAction({ source, label = 'Save to Drive', iconOnly = 
   }
 
   const button = (
-    <Button type="button" variant={iconOnly ? 'ghost' : 'outline'} size={iconOnly ? 'icon-sm' : 'sm'} className={className} disabled={save.isPending} aria-label={label} onClick={() => setOpen(true)}>
+    <Button type="button" variant={iconOnly ? 'ghost' : 'outline'} size={iconOnly ? 'icon-sm' : 'sm'} className={className} disabled={save.isPending || !current} aria-label={label} title={current ? undefined : drives.isError ? 'Your drives could not be loaded' : 'Loading your drives…'} onClick={() => setOpen(true)}>
       <FolderAdd />
       {iconOnly ? null : label}
     </Button>

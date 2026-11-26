@@ -68,7 +68,7 @@ export function driveErrorMessage(error: unknown, fallback: string): string {
 /** What to tell the user when "Save to Drive" fails. */
 export function saveErrorMessage(error: unknown): string {
   if (error instanceof ApiProblem) {
-    if (error.code === 'storage_quota_exceeded' || error.status === 507) return 'Not enough storage'
+    if (error.code === 'storage_quota_exceeded') return 'Not enough storage'
     if (error.code === 'drive_file_too_large' || error.status === 413) return 'This file is larger than the Drive limit'
     if (error.status === 403 || error.status === 404) return "You can't save this file"
     if (error.code === 'name_taken' || error.code === 'too_deep' || error.code === 'item_trashed') return error.detail || 'The file was not saved.'

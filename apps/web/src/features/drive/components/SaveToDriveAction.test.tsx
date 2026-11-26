@@ -15,7 +15,7 @@ afterEach(() => {
 
 const mine = { id: 'dr1', kind: 'personal', name: null, role: 'owner', version: 1 } as Drive
 
-function mount(role: 'owner' | 'guest', onSave: (request: Request) => Response) {
+function mount(role: 'owner' | 'guest', onSave: (request: Request) => Response, cached = true) {
   const bodies: unknown[] = []
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init)
@@ -26,7 +26,7 @@ function mount(role: 'owner' | 'guest', onSave: (request: Request) => Response) 
     return Response.json({ items: [], next_cursor: null })
   }) as unknown as typeof fetch
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } } })
-  client.setQueryData(queryKeys.drive.drives('workspace-1'), [mine])
+  if (cached) client.setQueryData(queryKeys.drive.drives('workspace-1'), [mine])
   const view = renderWithWorkspace(<SaveToDriveAction source={{ kind: 'task_attachment', id: 'a1' }} />, { role, client })
   return { view, bodies }
 }
@@ -53,4 +53,9 @@ test('a full storage quota shows "Not enough storage"', async () => {
 test('a guest does not see the action', () => {
   const { view } = mount('guest', () => Response.json({}))
   expect(view.queryByRole('button', { name: 'Save to Drive' })).toBeNull()
+})
+
+test('the button is disabled while the drives are not known', () => {
+  const { view } = mount('owner', () => Response.json({}), false)
+  expect((view.getByRole('button', { name: 'Save to Drive' }) as HTMLButtonElement).disabled).toBe(true)
 })

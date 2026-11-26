@@ -74,6 +74,8 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         label: 'Integrations',
         items: [
           { to: '/settings/file-storage', label: 'File storage', icon: CloudConnection },
+          // the drive admin routes need a workspace owner or admin; `roles.manage` is held by exactly those two roles
+          { to: '/settings/drives', label: 'Drive', icon: FolderCloud, permission: 'roles.manage' },
           { to: '/settings/github', label: 'GitHub', icon: Link2 },
           { to: '/settings/agentic', label: 'Agentic', icon: RobotIcon },
           // every member but a guest may create a personal export token there
@@ -148,7 +150,6 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         label: 'Data',
         items: [
           { to: '/admin/storage', label: 'Storage', icon: CloudConnection },
-          { to: '/admin/drives', label: 'Drive', icon: FolderCloud },
           { to: '/admin/backups', label: 'Backups', icon: ArchiveBox },
         ],
       },

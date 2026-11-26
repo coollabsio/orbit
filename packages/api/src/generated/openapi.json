@@ -128218,6 +128218,13 @@
           },
           "name": {
             "type": "string"
+          },
+          "owner_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a My Drive: the name of the member it belongs to, when the archive says."
           }
         }
       },

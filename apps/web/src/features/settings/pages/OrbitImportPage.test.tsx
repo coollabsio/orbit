@@ -22,7 +22,7 @@ const tree: OrbitImportTree = {
   private_page_count: 0,
   drives: [
     { id: 'dr1', name: 'Design', kind: 'shared', item_count: 12 },
-    { id: 'dr2', name: 'Ada', kind: 'personal', item_count: 3 },
+    { id: 'dr2', name: 'My Drive', owner_name: 'Ada', kind: 'personal', item_count: 3 },
   ],
 }
 
@@ -51,7 +51,7 @@ test('the selected drives are sent as drive_ids', async () => {
     </QueryClientProvider>,
   )
   await view.findByText('Design')
-  await userEvent.click(view.getByLabelText('Select Ada (My Drive)'))
+  await userEvent.click(view.getByLabelText('Select My Drive — Ada'))
   await userEvent.click(view.getByRole('button', { name: 'Import' }))
   await waitFor(() => expect(bodies.length).toBe(1))
   expect((bodies[0] as { selection: { drive_ids: string[] } }).selection.drive_ids).toEqual(['dr1'])
