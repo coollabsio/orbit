@@ -111,9 +111,10 @@ pub(crate) fn admin_update_drive() {}
     delete,
     path = "/api/v1/workspaces/{workspace_id}/drive/drives/{drive_id}",
     operation_id = "trash_drive",
-    summary = "Move a shared drive to the trash",
+    summary = "Delete a shared drive",
+    description = "The drive disappears at once and frees its linked project. It and all its files are deleted for good after 30 days; there is no restore.",
     params(("workspace_id" = String, Path), ("drive_id" = String, Path), ("expected_version" = u64, Query, description = "The drive's current version")),
-    responses((status = 204, description = "Move a shared drive to the trash"))
+    responses((status = 204, description = "The drive is deleted"))
 )]
 pub(crate) fn trash_drive() {}
 

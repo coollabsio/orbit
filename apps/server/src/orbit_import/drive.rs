@@ -595,11 +595,12 @@ async fn ensure_drive(
             // A project has at most one drive.
             let project = match project {
                 Some(project) => {
-                    let taken: i64 =
-                        sqlx::query_scalar("SELECT COUNT(*) FROM drives WHERE project_id = $1")
-                            .bind(project.to_string())
-                            .fetch_one(&mut *tx)
-                            .await?;
+                    let taken: i64 = sqlx::query_scalar(
+                        "SELECT COUNT(*) FROM drives WHERE project_id = $1 AND deleted_at IS NULL",
+                    )
+                    .bind(project.to_string())
+                    .fetch_one(&mut *tx)
+                    .await?;
                     (taken == 0).then_some(project)
                 }
                 None => None,

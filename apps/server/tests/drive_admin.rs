@@ -856,3 +856,132 @@ async fn orphans_of_another_workspace_stay_hidden() {
         1
     );
 }
+
+const RETENTION_MILLIS: i64 = 30 * 24 * 60 * 60 * 1000;
+
+async fn create_drive(fixture: &Fixture, name: &str, project: &str) -> (StatusCode, Value) {
+    fixture
+        .request(
+            "POST",
+            &format!("{}/drives", base(fixture)),
+            &fixture.owner,
+            Some(json!({ "name": name, "project_id": project })),
+        )
+        .await
+}
+
+#[tokio::test]
+async fn deleted_shared_drive_frees_its_project_and_is_purged_after_30_days() {
+    let fixture = Fixture::new().await;
+    let project = fixture.project_id().await;
+    let (status, drive) = create_drive(&fixture, "Old", &project).await;
+    assert_eq!(status, StatusCode::CREATED, "{drive}");
+    let drive_id: Id = drive["id"].as_str().unwrap().parse().unwrap();
+    let folder = fixture.item(drive_id, None, "Folder", true).await;
+    let file = fixture.item(drive_id, Some(folder), "a.bin", false).await;
+    let finalization = fixture.uploads.begin_finalization().await;
+    let prepared = finalization
+        .prepare_bytes(
+            fixture.workspace_id.parse().unwrap(),
+            b"shared drive bytes!",
+        )
+        .await
+        .unwrap();
+    let mut transaction = fixture.db().immediate_transaction().await.unwrap();
+    let stored = finalization
+        .finalize_bytes_in_transaction(&mut transaction, &prepared)
+        .await
+        .unwrap();
+    transaction.commit().await.unwrap();
+    drop(finalization);
+    let blob = stored.id.to_string();
+    sqlx::query("UPDATE attachment_blobs SET quarantine_until = 0 WHERE id = $1")
+        .bind(&blob)
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE drive_items SET blob_id = $1, byte_size = 10 WHERE id = $2")
+        .bind(&blob)
+        .bind(file.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let upload = pending_upload(&fixture, &fixture.owner, drive_id).await;
+
+    let (status, body) = fixture
+        .request(
+            "DELETE",
+            &format!(
+                "{}/drives/{drive_id}?expected_version={}",
+                base(&fixture),
+                drive["version"]
+            ),
+            &fixture.owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (deleted_at, project_id): (i64, Option<String>) =
+        sqlx::query_as("SELECT deleted_at, project_id FROM drives WHERE id = $1")
+            .bind(drive_id.to_string())
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+    assert_eq!(project_id, None);
+    let expires: i64 = sqlx::query_scalar("SELECT expires_at FROM drive_uploads WHERE id = $1")
+        .bind(&upload)
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert!(expires <= TimestampMillis::now().as_millis());
+
+    // The project can get a new drive at once.
+    let (status, body) = create_drive(&fixture, "New", &project).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(body["project_id"], project);
+
+    // The expiry job aborted the staging and removed the upload row.
+    sqlx::query("DELETE FROM drive_uploads WHERE id = $1")
+        .bind(&upload)
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let items = "SELECT COUNT(*) FROM drive_items WHERE drive_id = $1";
+    let workspaces = WorkspaceRepository::new((**fixture.db()).clone());
+    workspaces
+        .purge_retention(TimestampMillis::from_millis(
+            deleted_at + RETENTION_MILLIS - 1,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(count(&fixture, items, &[&drive_id.to_string()]).await, 2);
+
+    workspaces
+        .purge_retention(TimestampMillis::from_millis(deleted_at + RETENTION_MILLIS))
+        .await
+        .unwrap();
+    assert_eq!(count(&fixture, items, &[&drive_id.to_string()]).await, 0);
+    assert_eq!(
+        count(
+            &fixture,
+            "SELECT COUNT(*) FROM drives WHERE id = $1",
+            &[&drive_id.to_string()]
+        )
+        .await,
+        0
+    );
+    // Nothing refers to the blob any more, so it leaves storage and stops counting in the quota.
+    let later = deleted_at + RETENTION_MILLIS + 48 * 60 * 60 * 1000;
+    let reconciled = fixture.uploads.reconcile(later).await.unwrap();
+    assert_eq!(reconciled.deleted_blobs, 1);
+    assert!(!fixture.store.path(&stored.storage_key).unwrap().exists());
+    assert_eq!(
+        count(
+            &fixture,
+            "SELECT COUNT(*) FROM attachment_blobs WHERE id = $1 AND deleted_at IS NULL",
+            &[&blob]
+        )
+        .await,
+        0
+    );
+}

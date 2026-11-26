@@ -474,7 +474,8 @@ impl DriveRepository {
         rows.iter().map(member_from_row).collect()
     }
 
-    /// Moves a shared drive to the trash. Needs the manager role.
+    /// Deletes a shared drive: it disappears at once and the retention purge deletes its files after 30 days.
+    /// Needs the manager role.
     pub(crate) async fn trash_drive(
         &self,
         workspace_id: Id,
@@ -497,8 +498,18 @@ impl DriveRepository {
         }
         // Who sees the drive is decided before it goes: nobody has a role on a trashed drive.
         let recipients = drive_audience(&mut tx, workspace_id, drive_id).await?;
+        // There is no restore: the retention purge deletes the drive and its files 30 days later. The project
+        // is free for a new drive at once, and the pending uploads expire now, so the hourly job aborts their
+        // staging (no storage call runs in a write transaction).
         sqlx::query(
-            "UPDATE drives SET deleted_at = $1, updated_at = $1, version = version + 1 \
+            "UPDATE drive_uploads SET expires_at = $1, lease_until = NULL WHERE drive_id = $2 AND item_id IS NULL",
+        )
+        .bind(now.as_millis())
+        .bind(drive_id.to_string())
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE drives SET deleted_at = $1, updated_at = $1, project_id = NULL, version = version + 1 \
              WHERE id = $2 AND workspace_id = $3 AND version = $4",
         )
         .bind(now.as_millis())
@@ -608,7 +619,8 @@ async fn check_link(
         return Err(DriveError::Validation("project_id"));
     }
     let Flag(taken) = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM drives WHERE project_id = $1 AND id IS DISTINCT FROM $2)",
+        "SELECT EXISTS (SELECT 1 FROM drives WHERE project_id = $1 AND deleted_at IS NULL \
+         AND id IS DISTINCT FROM $2)",
     )
     .bind(project_id.to_string())
     .bind(drive_id.map(|id| id.to_string()))

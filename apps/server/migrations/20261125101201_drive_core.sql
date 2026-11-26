@@ -20,8 +20,8 @@ CREATE TABLE drives (
 -- slot, so a user who is added again gets a fresh My Drive.
 CREATE UNIQUE INDEX drives_personal_owner ON drives (workspace_id, owner_user_id)
     WHERE kind = 'personal' AND deleted_at IS NULL;
--- A project links to at most one drive.
-CREATE UNIQUE INDEX drives_project ON drives (project_id) WHERE project_id IS NOT NULL;
+-- A project links to at most one live drive. A deleted shared drive (kept until its purge) frees the project.
+CREATE UNIQUE INDEX drives_project ON drives (project_id) WHERE project_id IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX drives_workspace ON drives (workspace_id);
 
 CREATE TABLE drive_members (

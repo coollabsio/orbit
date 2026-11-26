@@ -180,7 +180,7 @@ export function SharedDriveSettings({ driveId }: { driveId: string }) {
     if (!drive) return
     setConfirm({
       title: `Delete “${drive.name ?? 'this drive'}”?`,
-      description: 'The drive and its files move to the trash.',
+      description: 'The drive disappears for everyone now. It and all its files are deleted for good after 30 days, and they cannot be restored.',
       confirmLabel: 'Delete drive',
       danger: true,
       onConfirm: () =>
@@ -212,7 +212,7 @@ export function SharedDriveSettings({ driveId }: { driveId: string }) {
           <General key={drive.id} drive={drive} manager={manager} />
           <Members drive={drive} manager={manager} />
           {manager ? (
-            <SettingsCard title="Delete drive" description="Moves the drive and everything in it to the trash.">
+            <SettingsCard title="Delete drive" description="Deletes the drive and all its files for good after 30 days. A deleted drive cannot be restored, and its linked project is free for another drive at once.">
               <Button label="Delete drive" variant="destructive" disabled={trash.isPending} onPress={askDelete} />
             </SettingsCard>
           ) : null}

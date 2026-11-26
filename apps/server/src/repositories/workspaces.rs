@@ -2405,22 +2405,26 @@ impl WorkspaceRepository {
                 break;
             }
         }
-        // A drive with a pending upload waits: deleting its items would cascade the upload row away before the
-        // hourly job aborted the staged bytes.
-        // Orphan drives that an admin deleted (a personal drive is only deleted that way): the same chunks, the
-        // items first and the deepest first, then the drive row once no upload row refers to it (the hourly job
-        // removes those after it aborted their staging).
+        // A drive with a pending upload waits until the hourly job aborted the staged bytes and removed the row:
+        // deleting the drive would cascade the upload row away first.
+        // Orphan drives that an admin deleted (a personal drive is only deleted that way) at once, and shared
+        // drives 30 days after their deletion (they have no restore): the same chunks, the items first and the
+        // deepest first, then the drive row once no upload row refers to it (the hourly job removes those after
+        // it aborted their staging).
+        const DELETED_DRIVES: &str =
+            "deleted_at IS NOT NULL AND (kind = 'personal' OR deleted_at <= $1)";
         loop {
             let mut transaction = self.database.immediate_transaction().await?;
             let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "DELETE FROM drive_items WHERE id IN (SELECT item.id FROM drive_items AS item \
-                 WHERE item.drive_id IN (SELECT id FROM drives WHERE kind = 'personal' \
-                 AND deleted_at IS NOT NULL AND workspace_id IN ({LIVE_WORKSPACES})) \
+                 WHERE item.drive_id IN (SELECT id FROM drives WHERE {DELETED_DRIVES} \
+                 AND workspace_id IN ({LIVE_WORKSPACES})) \
                  AND NOT EXISTS (SELECT 1 FROM drive_uploads WHERE drive_uploads.drive_id = item.drive_id \
                  AND drive_uploads.item_id IS NULL) \
                  AND NOT EXISTS (SELECT 1 FROM drive_items AS child \
-                 WHERE child.drive_id = item.drive_id AND child.parent_id = item.id) LIMIT $1)"
+                 WHERE child.drive_id = item.drive_id AND child.parent_id = item.id) LIMIT $2)"
             )))
+            .bind(trash_cutoff)
             .bind(PURGE_DRIVE_ROWS)
             .execute(&mut *transaction)
             .await?
@@ -2432,11 +2436,11 @@ impl WorkspaceRepository {
         }
         let mut transaction = self.database.immediate_transaction().await?;
         sqlx::query(sqlx::AssertSqlSafe(format!(
-            "DELETE FROM drives WHERE kind = 'personal' AND deleted_at IS NOT NULL \
-             AND workspace_id IN ({LIVE_WORKSPACES}) \
+            "DELETE FROM drives WHERE {DELETED_DRIVES} AND workspace_id IN ({LIVE_WORKSPACES}) \
              AND NOT EXISTS (SELECT 1 FROM drive_items WHERE drive_items.drive_id = drives.id) \
              AND NOT EXISTS (SELECT 1 FROM drive_uploads WHERE drive_uploads.drive_id = drives.id)"
         )))
+        .bind(trash_cutoff)
         .execute(&mut *transaction)
         .await?;
         transaction.commit().await?;
