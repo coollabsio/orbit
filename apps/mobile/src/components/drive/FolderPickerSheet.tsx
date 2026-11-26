@@ -6,11 +6,13 @@ import type { DriveCrumb } from '@orbit/api/generated/types.gen'
 import { useChildren } from '../../hooks/drive'
 import { alpha, useTheme } from '../../theme'
 import { Button, Icon, IconButton, ListRow, Spinner, Text } from '../../ui'
+import { Select } from '../settings/Shell'
 import { Sheet, SheetList, SheetNote } from '../tasks/Sheet'
 
 /**
  * The web's `FolderPicker` as a sheet: walk the folders of one drive and choose where to put the items. `exclude` holds
- * the folders being moved, which can be neither chosen nor entered. `onPick(null)` is the drive root.
+ * the folders being moved, which can be neither chosen nor entered. `onPick(null)` is the drive root. With `drives` and
+ * `onDriveChange` a drive switcher shows above the folders (Save to Drive picks among the drives the user can edit).
  */
 export function FolderPickerSheet({
   visible,
@@ -20,6 +22,8 @@ export function FolderPickerSheet({
   driveName,
   exclude,
   opened,
+  drives,
+  onDriveChange,
   onPick,
   onClose,
 }: {
@@ -31,11 +35,18 @@ export function FolderPickerSheet({
   exclude: ReadonlySet<string>
   /** Changes with each opening, so the walk starts at the root again. */
   opened: number
+  drives?: readonly { id: string; name: string }[]
+  onDriveChange?: (driveId: string) => void
   onPick: (parentId: string | null) => void
   onClose: () => void
 }) {
   return (
     <Sheet visible={visible} title={title} onClose={onClose}>
+      {drives && drives.length > 1 && onDriveChange ? (
+        <View className="mx-4 mb-2">
+          <Select label="Drive" value={driveId} options={drives.map((drive) => ({ value: drive.id, label: drive.name }))} onChange={onDriveChange} />
+        </View>
+      ) : null}
       <Folders key={`${opened}/${driveId}`} confirmLabel={confirmLabel} driveId={driveId} driveName={driveName} exclude={exclude} onPick={onPick} />
     </Sheet>
   )

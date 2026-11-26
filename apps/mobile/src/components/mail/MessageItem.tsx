@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, Pressable, View } from 'react-native'
 import { fullDate, timeOfDay } from '../../data/format'
 import { attachmentPath, domainOf, firstLine, peopleLine, personName, splitTextQuote } from '../../data/mail'
 import * as mail from '../../data/mail-api'
+import { mailPartSource } from '../../drive/shareLib'
 import { deliverySummary, RECIPIENT_LABEL, recipientProblem, recipientState, type RecipientState } from '../../data/mail-status'
 import { fileSize } from '../../data/tasks'
 import { useOrbit } from '../../orbit-context'
@@ -13,6 +14,8 @@ import { useMembers } from '../../queries'
 import { errorMessage } from '../../session-context'
 import { type Colors, useTheme } from '../../theme'
 import { Avatar, Button, Icon, type IconName, Text } from '../../ui'
+import { ActionSheet } from '../settings/Dialog'
+import { useSaveToDriveFlow } from '../drive/SaveToDrive'
 import { openFile } from '../tasks/files'
 import { MailHtmlView } from './MailHtmlView'
 
@@ -109,7 +112,7 @@ export function MessageItem({ message, expanded, onToggle }: { message: MailMess
             </View>
           ) : null}
           <View className="mt-3">{message.has_html ? <MailHtmlView messageId={message.id} loadImages={loadImages} onBlockedImages={setBlocked} /> : <PlainBody text={message.body_text} />}</View>
-          {files.length > 0 ? <MailFiles files={files} /> : null}
+          {files.length > 0 ? <MailFiles messageId={message.id} files={files} /> : null}
         </View>
       ) : null}
     </View>
@@ -286,10 +289,12 @@ function RecipientProblem({ outboundId, recipient }: { outboundId: string; recip
 }
 
 /** The files of a message: a tap downloads one with the session (never in the URL) and opens the system preview. */
-function MailFiles({ files }: { files: MailMessageView['attachments'] }) {
+function MailFiles({ messageId, files }: { messageId: string; files: MailMessageView['attachments'] }) {
   const { colors } = useTheme()
   const { session, workspaceId } = useOrbit()
   const [opening, setOpening] = useState<string | null>(null)
+  const [menu, setMenu] = useState<MailMessageView['attachments'][number] | null>(null)
+  const save = useSaveToDriveFlow()
   const open = async (file: MailMessageView['attachments'][number]) => {
     if (opening) return
     const name = file.filename?.trim() || 'attachment'
@@ -305,7 +310,7 @@ function MailFiles({ files }: { files: MailMessageView['attachments'] }) {
   return (
     <View className="mt-3 gap-1.5">
       {files.map((file) => (
-        <Pressable key={file.id} accessibilityRole="button" accessibilityLabel={`Open ${file.filename || 'attachment'}`} onPress={() => void open(file)} className="self-start max-w-full min-h-9 flex-row items-center gap-2 px-2.5 rounded-md border border-border bg-card active:bg-muted">
+        <Pressable key={file.id} accessibilityRole="button" accessibilityLabel={`Open ${file.filename || 'attachment'}`} onPress={() => void open(file)} onLongPress={save.available ? () => setMenu(file) : undefined} className="self-start max-w-full min-h-9 flex-row items-center gap-2 px-2.5 rounded-md border border-border bg-card active:bg-muted">
           {opening === file.id ? <ActivityIndicator size="small" color={colors.mutedForeground} /> : <Icon name="documentDownload" size={16} color={colors.mutedForeground} />}
           <Text numberOfLines={1} className="shrink font-noto-medium text-[13px]">
             {file.filename?.trim() || 'attachment'}
@@ -313,6 +318,13 @@ function MailFiles({ files }: { files: MailMessageView['attachments'] }) {
           <Text className="text-[12px] text-muted-foreground">{fileSize(file.size)}</Text>
         </Pressable>
       ))}
+      <ActionSheet
+        visible={menu !== null}
+        title={menu?.filename?.trim() || 'attachment'}
+        actions={menu ? [{ label: 'Open', icon: 'documentDownload', onPress: () => void open(menu) }, { label: 'Save to Drive', icon: 'folderAdd', onPress: () => save.start(mailPartSource(messageId, menu.id)) }] : []}
+        onClose={() => setMenu(null)}
+      />
+      {save.element}
     </View>
   )
 }

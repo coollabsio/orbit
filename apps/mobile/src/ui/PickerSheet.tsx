@@ -16,6 +16,8 @@ export interface PickerOption {
   /** A mark before the selection check, such as a private project's lock. */
   trailing?: ReactNode
   selected?: boolean
+  /** Shown dimmed and not selectable. */
+  disabled?: boolean
 }
 
 /** The sheet's background: `sidebarPopover` for a sheet opened from the drawer, like the web sidebar's menus. */
@@ -46,8 +48,8 @@ export function PickerSheet({
         <Text className="p-4 pb-2 font-noto-semibold text-[17px] leading-[22px]">{title}</Text>
         <ScrollView>
           {options.map((option) => (
+            <View key={option.key} className={option.disabled ? 'opacity-50' : ''}>
             <ListRow
-              key={option.key}
               title={option.label}
               subtitle={option.subtitle}
               leading={option.leading}
@@ -57,8 +59,9 @@ export function PickerSheet({
                   {option.selected ? <Icon name="check" size={18} color={colors.primary} /> : null}
                 </View>
               ) : undefined}
-              onPress={() => onSelect(option.key)}
+              onPress={option.disabled ? undefined : () => onSelect(option.key)}
             />
+            </View>
           ))}
         </ScrollView>
     </BottomSheet>
