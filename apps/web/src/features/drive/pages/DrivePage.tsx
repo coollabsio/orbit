@@ -9,6 +9,7 @@ import { useItem } from '../api/items'
 import { useDrives } from '../api/drives'
 import { DriveBrowser, type DriveSource } from '../components/DriveBrowser'
 import { DriveSidebar } from '../components/DriveSidebar'
+import { DriveFilePage } from './DriveFilePage'
 
 export type DriveView = 'mine' | 'drive' | 'shared' | 'recent' | 'starred' | 'trash' | 'folder' | 'file'
 
@@ -52,10 +53,11 @@ function PersonalBrowser({ kind }: { kind: 'folder' | 'trash' }) {
 }
 
 /**
- * Drive: the list is in the app sidebar and the main pane shows the open view. File viewers (`file`) land later.
+ * Drive: the list is in the app sidebar and the main pane shows the open view. A file (`file`) opens in the full-screen viewer.
  */
 export function DrivePage({ view = 'mine' }: { view?: DriveView }) {
   const { folderId, driveId } = useParams()
+  if (view === 'file') return <DriveFilePage />
   let body
   if (view === 'folder' && folderId) body = <FolderRedirect folderId={folderId} />
   else if (view === 'mine') body = <PersonalBrowser key="mine" kind="folder" />

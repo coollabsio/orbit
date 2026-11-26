@@ -17,6 +17,7 @@ import {
   starDriveItem,
   trashDriveItems,
   unstarDriveItem,
+  viewDriveItem,
 } from '@orbit/api/generated/sdk.gen'
 import type { DriveCopyBody, DriveCreateFolderBody, DriveHitPage, DriveItem, DriveItemList, DriveItemPage, DriveItemView, DriveMoveBody } from '@orbit/api/generated/types.gen'
 import { queryKeys } from '@/api/queryKeys'
@@ -221,4 +222,9 @@ export function useDeleteForever(workspaceId: string) {
     },
     onSettled: invalidate,
   })
+}
+
+/** Tells the server the caller opened a file (it feeds Recent). A failure changes nothing for the viewer. */
+export function recordView(workspaceId: string, itemId: string): Promise<unknown> {
+  return viewDriveItem({ client: apiClient, path: { workspace_id: workspaceId, item_id: itemId } }).catch(() => undefined)
 }

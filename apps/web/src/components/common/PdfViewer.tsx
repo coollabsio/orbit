@@ -1,6 +1,6 @@
 // Full-screen PDF preview, like the ImageViewer. pdf.js draws each page into a canvas when it comes near the view:
 // no text layer, no links and no PDF scripts, so a file from anyone is safe to show. This module is loaded on demand.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Download, Xmark as X } from 'reicon-react'
 import { getDocument, GlobalWorkerOptions, version, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -24,9 +24,12 @@ const A4_RATIO = 297 / 210
 
 type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; pdf: PDFDocumentProxy }
 
-export function PdfViewer({ attachment, onClose }: { attachment: Attachment; onClose: () => void }) {
-  // Closing plays the dialog's exit first; the caller unmounts the viewer once it has finished.
-  const [open, setOpen] = useState(true)
+/**
+ * The scrolling pages of one PDF, fetched from `url` (same origin; `token` adds a Bearer header for a WebView that has
+ * no session cookie). Shared by the viewer below, the Drive file viewer and `pdfEmbed.tsx`. `failed` shows when the
+ * file cannot be fetched or parsed.
+ */
+export function PdfDocumentBody({ url, token, failed, className, onPages }: { url: string; token?: string; failed: ReactNode; className?: string; onPages?: (count: number) => void }) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
   const [width, setWidth] = useState(0)
   const resizeObserver = useRef<ResizeObserver | null>(null)
@@ -36,12 +39,14 @@ export function PdfViewer({ attachment, onClose }: { attachment: Attachment; onC
     let destroy: (() => Promise<void>) | null = null
     void (async () => {
       try {
-        const response = await fetch(attachment.url, { credentials: 'same-origin', signal: controller.signal })
+        const response = await fetch(url, { credentials: 'same-origin', signal: controller.signal, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) })
         if (!response.ok) throw new Error(`HTTP ${response.status}`)
         const task = getDocument({ data: new Uint8Array(await response.arrayBuffer()), useWasm: false, wasmUrl: WASM_URL, enableXfa: false })
         destroy = () => task.destroy()
         const pdf = await task.promise
-        if (!controller.signal.aborted) setLoaded({ status: 'ready', pdf })
+        if (controller.signal.aborted) return
+        setLoaded({ status: 'ready', pdf })
+        onPages?.(pdf.numPages)
       } catch {
         if (!controller.signal.aborted) setLoaded({ status: 'failed' })
       }
@@ -50,7 +55,7 @@ export function PdfViewer({ attachment, onClose }: { attachment: Attachment; onC
       controller.abort()
       void destroy?.()
     }
-  }, [attachment.url])
+  }, [url, token])
 
   // the pages follow the width of the scrolling area
   const measure = (element: HTMLDivElement | null) => {
@@ -61,6 +66,34 @@ export function PdfViewer({ attachment, onClose }: { attachment: Attachment; onC
   }
 
   const pageCount = loaded.status === 'ready' ? loaded.pdf.numPages : 0
+  return (
+    <>
+      <div ref={measure} className={cn('flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto overscroll-contain p-2 sm:p-6', className)}>
+        {loaded.status === 'loading' ? (
+          <Spinner className="m-auto opacity-70" aria-label="Loading the PDF" />
+        ) : loaded.status === 'failed' ? (
+          failed
+        ) : (
+          <>
+            {Array.from({ length: Math.min(pageCount, PAGE_LIMIT) }, (_, index) => (
+              <PdfPage key={index} pdf={loaded.pdf} number={index + 1} width={width} />
+            ))}
+            {pageCount > PAGE_LIMIT ? (
+              <p className="pb-4 text-sm opacity-70">
+                The first {PAGE_LIMIT} of {pageCount} pages are shown. Download the PDF to see all of them.
+              </p>
+            ) : null}
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
+export function PdfViewer({ attachment, onClose }: { attachment: Attachment; onClose: () => void }) {
+  // Closing plays the dialog's exit first; the caller unmounts the viewer once it has finished.
+  const [open, setOpen] = useState(true)
+  const [pageCount, setPageCount] = useState(0)
   const download = (
     <Tip label="Download PDF" side="bottom">
       <a
@@ -105,27 +138,16 @@ export function PdfViewer({ attachment, onClose }: { attachment: Attachment; onC
             </ViewerBarButton>
           </div>
         </div>
-        <div ref={measure} className="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto overscroll-contain p-2 sm:p-6">
-          {loaded.status === 'loading' ? (
-            <Spinner className="m-auto text-white/70" aria-label="Loading the PDF" />
-          ) : loaded.status === 'failed' ? (
+        <PdfDocumentBody
+          url={attachment.url}
+          onPages={setPageCount}
+          failed={
             <div className="m-auto flex flex-col items-center gap-3 text-center text-sm text-white/80">
               <p>This PDF cannot be shown here. Download it to open it.</p>
               {download}
             </div>
-          ) : (
-            <>
-              {Array.from({ length: Math.min(pageCount, PAGE_LIMIT) }, (_, index) => (
-                <PdfPage key={index} pdf={loaded.pdf} number={index + 1} width={width} />
-              ))}
-              {pageCount > PAGE_LIMIT ? (
-                <p className="pb-4 text-sm text-white/70">
-                  The first {PAGE_LIMIT} of {pageCount} pages are shown. Download the PDF to see all of them.
-                </p>
-              ) : null}
-            </>
-          )}
-        </div>
+          }
+        />
       </DialogContent>
     </Dialog>
   )
