@@ -401,6 +401,31 @@ Both checks run in the serialized write transaction, so they hold for concurrent
 
 1 GB is enough for a small team: it holds 40 files at the largest upload size (25 MB). With 10 workspaces per account, it limits one open-registration account to 10 GB. Raise the quota for customers who need more. Installations that kept the old 5 GB default got 1 GB with migration 0059; a quota the admin chose stays.
 
+## Drive
+
+Drive stores files and folders in the same object storage as attachments (local disk, or S3 when configured; see
+[Object storage](#object-storage-s3-backups-and-a-lost-server)). Its files count in the workspace storage quota.
+
+- **File size limit:** **Admin → Limits** `drive_max_file_bytes`, from 1 MiB to 5 TB, default 5 GB. A larger upload
+  fails with 413. The limit applies to new uploads only.
+- **Uploads use tus** at `/api/v1/workspaces/{ws}/drive/uploads` and `/api/public/v1/workspaces/{ws}/drive/uploads`.
+  The client sends `PATCH` requests of up to 32 MiB. Behind a reverse proxy:
+  - allow `PATCH` bodies of 64 MiB (nginx `client_max_body_size 64m;`),
+  - turn off request buffering (nginx `proxy_request_buffering off;`), so the body streams to Orbit,
+  - use long timeouts for read and send (for example 10 minutes), because a slow client takes time for one chunk.
+
+  Orbit sets no body timeout on this route. Caddy needs no setting for this.
+- **Resume:** an interrupted upload resumes from the last stored chunk. An upload that has no new chunk for 24 hours
+  expires, and the job `drive.uploads.expire` (hourly) removes its row and its staging data.
+- **S3:** a file that arrives in parts is joined in S3 with a multipart upload. Above 5 GiB the copy from the staging
+  object to its final key also uses multipart (`CopyObject` allows 5 GiB). Parts are at least 5 MiB. If a copy is
+  cancelled, an incomplete multipart upload can stay in the bucket: add a bucket lifecycle rule that aborts incomplete
+  multipart uploads after 7 days.
+- **Folder ZIP:** at most 8 ZIP downloads run at once on one server; the ninth gets 503 `zip_busy`. A ZIP holds at
+  most 10,000 files, and the route has no request timeout.
+- **Trash:** trashed items are purged after 30 days, in batches of 500 rows, so a huge folder does not hold the
+  write lock.
+
 ## Billing (Orbit Cloud)
 
 With `ORBIT_CLOUD=true`, every workspace needs a Stripe subscription to stay writable after its trial (7 days by default, `ORBIT_TRIAL_DAYS`). Each workspace pays one flat price for its plan; the plan is the Stripe price in `ORBIT_STRIPE_PRICES`. There is no free plan. A self-hosted server (`ORBIT_CLOUD` not set) has no billing routes, no billing page and no read-only check.
