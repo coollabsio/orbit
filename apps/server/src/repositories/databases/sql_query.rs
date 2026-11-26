@@ -524,6 +524,9 @@ impl Sql<'_> {
             SortKey::Text(at) => {
                 query.push(format_args!("v{at}.text_key"));
             }
+            SortKey::Title => {
+                query.push("NULLIF(pages.title_key, '')");
+            }
             SortKey::Ticked(at) => {
                 query.push(format_args!(
                     "CAST(CASE WHEN v{at}.num_key IS NULL THEN 0 ELSE 1 END AS BIGINT)"
@@ -1014,11 +1017,22 @@ fn date_rule(
     };
 }
 
-/// Reads the facts the planner needs about `needed`; the properties of `computed` are stored
-/// formulas and rollups.
+/// Whether `key` (a text key column) is cut or holds a digit run over 20 digits. For
+/// `pages.title_key`, the text of the `pages_title_key_lossy` index predicate.
+fn lossy(backend: Backend, key: &str) -> String {
+    let long_run = match backend {
+        Backend::Sqlite => format!("{key} GLOB '*{}*'", "[0-9]".repeat(DIGITS + 1)),
+        Backend::Postgres => format!("{key} ~ '[0-9]{{{}}}'", DIGITS + 1),
+    };
+    format!("length({key}) >= {LOSSY_TEXT_CHARS} OR {long_run}")
+}
+
+/// Reads the facts the planner needs about `needed` of the rows of `database_id`; the
+/// properties of `computed` are stored formulas and rollups.
 pub(super) async fn facts(
     tx: &mut Transaction<'_, Any>,
     backend: Backend,
+    database_id: Id,
     needed: &[(Id, Fact)],
     computed: &HashMap<Id, Form>,
 ) -> Result<Facts, DatabaseError> {
@@ -1030,20 +1044,24 @@ pub(super) async fn facts(
             "page_property_values"
         };
         match fact {
-            Fact::LossyText => {
-                let long_run = match backend {
-                    Backend::Sqlite => format!("text_key GLOB '*{}*'", "[0-9]".repeat(DIGITS + 1)),
-                    Backend::Postgres => {
-                        format!("text_key ~ '[0-9]{{{}}}'", DIGITS + 1)
+            Fact::LossyText | Fact::LossyTitle => {
+                let mut query = SqlBuilder::new(match fact {
+                    Fact::LossyTitle => format!(
+                        "SELECT EXISTS (SELECT 1 FROM pages WHERE ({}) AND parent_id = ",
+                        lossy(backend, "title_key")
+                    ),
+                    _ => format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE property_id = "),
+                });
+                match fact {
+                    Fact::LossyTitle => {
+                        query.push_bind(database_id.to_string());
+                        query.push(format_args!(" AND deleted_at IS NULL AND {NOT_TEMPLATE})"));
                     }
-                };
-                let mut query = SqlBuilder::new(format!(
-                    "SELECT EXISTS (SELECT 1 FROM {table} WHERE property_id = "
-                ));
-                query.push_bind(property.to_string());
-                query.push(format_args!(
-                    " AND (length(text_key) >= {LOSSY_TEXT_CHARS} OR {long_run}))"
-                ));
+                    _ => {
+                        query.push_bind(property.to_string());
+                        query.push(format_args!(" AND ({}))", lossy(backend, "text_key")));
+                    }
+                }
                 let orbit_platform::Flag(lossy) = query.build().fetch_one(&mut **tx).await?.get(0);
                 if lossy {
                     facts.lossy_text.insert(*property);

@@ -568,8 +568,8 @@ impl BackupItemRepository {
             sqlx::query(
                 "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, icon, \
                  cover_url, cover_position, content_json, content_text, position, creator_id, updated_by, \
-                 version, created_at, updated_at, full_width, kind) \
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18)",
+                 version, created_at, updated_at, full_width, kind, title_key) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18, $19)",
             )
             .bind(id.to_string())
             .bind(workspace_id.to_string())
@@ -589,6 +589,7 @@ impl BackupItemRepository {
             .bind(now.as_millis())
             .bind(i64::from(page.full_width))
             .bind(page.kind.as_str())
+            .bind(super::databases::title_key(&title))
             .execute(&mut *tx)
             .await?;
         }

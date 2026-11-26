@@ -1242,6 +1242,32 @@ async fn a_large_database_refuses_a_query_only_the_memory_engine_runs() {
     .await;
     assert_eq!(names(&sql["rows"]), ["R2", "R1"]);
     assert_eq!(sql["total"], json!(5_001));
+    let schema = fixture
+        .ok("GET", &format!("databases/{}", s.db), None)
+        .await;
+    let title = schema["properties"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|property| property["type"] == "title")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let by_title = page(
+        &fixture,
+        &s.db,
+        json!({"config": {"sorts": sort(&title, "desc")}, "limit": 2}),
+    )
+    .await;
+    assert_eq!(names(&by_title["rows"]), ["Row", "Row"]);
+    let by_title = page(
+        &fixture,
+        &s.db,
+        json!({"config": {"sorts": sort(&title, "asc")}, "limit": 2}),
+    )
+    .await;
+    assert_eq!(names(&by_title["rows"]), ["R1", "R2"]);
     for (body, detail) in [
         (
             json!({"search": "R1"}),
@@ -1264,6 +1290,38 @@ async fn a_large_database_refuses_a_query_only_the_memory_engine_runs() {
         );
         assert_eq!(refused.1["detail"], detail, "{body}");
     }
+    // The row limit is reached: one seeded row gets a long title as its writer would store it.
+    sqlx::query(
+        "UPDATE pages SET title = $1, title_key = $2 \
+         WHERE id = (SELECT id FROM pages WHERE parent_id = $3 AND title = 'Row' LIMIT 1)",
+    )
+    .bind("x".repeat(250))
+    .bind("x".repeat(200))
+    .bind(&s.db)
+    .execute(fixture.database.pool())
+    .await
+    .unwrap();
+    let cut = query(
+        &fixture,
+        &s.db,
+        json!({"config": {"sorts": sort(&title, "asc")}}),
+    )
+    .await;
+    assert_eq!(
+        problem(&cut),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("database_query_unsupported")
+        )
+    );
+    assert!(
+        cut.1["detail"]
+            .as_str()
+            .unwrap()
+            .contains("a key cut at 200 characters"),
+        "{}",
+        cut.1
+    );
 }
 
 #[tokio::test]

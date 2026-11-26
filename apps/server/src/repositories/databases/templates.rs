@@ -20,7 +20,8 @@ use super::files::{self, FileCopies};
 use super::{
     DatabaseError, DatabaseRepository, DatabaseRow, DatabaseView, DatePoint, NewRow, Property,
     PropertyKind, ViewConfig, Views, block_links, children_in_tx, copy_links, linked_databases,
-    open, parse_id, parse_value, properties_in_tx, raw_views, record_with, write_view_config,
+    open, parse_id, parse_value, properties_in_tx, raw_views, record_with, title_key,
+    write_view_config,
 };
 use super::{cells, relations, unique_id};
 use crate::billing::TrialLimit;
@@ -836,8 +837,8 @@ impl DatabaseRepository {
             });
         sqlx::query(
             "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, icon, position, \
-             creator_id, updated_by, version, created_at, updated_at, content_json, content_text, property_text) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, 0, $10, $11, '[]', '', '')",
+             creator_id, updated_by, version, created_at, updated_at, content_json, content_text, property_text, \
+             title_key) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, 0, $10, $11, '[]', '', '', $12)",
         )
         .bind(template_id.to_string())
         .bind(workspace_id.to_string())
@@ -850,6 +851,7 @@ impl DatabaseRepository {
         .bind(actor_id.to_string())
         .bind(now.as_millis())
         .bind(now.as_millis())
+        .bind(title_key(&title))
         .execute(&mut *tx)
         .await?;
         let placeholders = match &source {

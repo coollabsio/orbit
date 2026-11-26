@@ -65,6 +65,7 @@ pub use agent_schema::AgentPropertyChanges;
 pub use agent_views::{AgentPropertySpec, AgentViewChanges, AgentViewDetail, AgentViewSpec};
 pub use buttons::{ButtonAction, ButtonConfig, ButtonPress, CreatedRow, MAX_ACTIONS};
 pub use calendar::CalendarMode;
+pub(super) use cells::title_key;
 pub use computed::{ComputeScope, RelatedPage, is_computed};
 pub(super) use computed_store::queue_if_needed as queue_computed_values;
 use computed_store::store_rows as store_computed_rows;

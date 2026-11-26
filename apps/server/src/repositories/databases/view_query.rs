@@ -460,7 +460,14 @@ impl DatabaseRepository {
         let planned = stand_ins(&names.properties, &stored);
         let facts = if keys_ready {
             let needed = facts_needed(&config, &planned, &calculations, timeline);
-            sql_query::facts(&mut tx, self.database.backend(), &needed, &stored).await?
+            sql_query::facts(
+                &mut tx,
+                self.database.backend(),
+                database_id,
+                &needed,
+                &stored,
+            )
+            .await?
         } else {
             Facts::default()
         };

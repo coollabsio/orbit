@@ -355,6 +355,67 @@ async fn the_job_fills_missing_keys_and_readiness_follows() {
     assert!(repository.cell_keys_ready(database).await.unwrap());
 }
 
+/// Spec 9.12: the title writers store `pages.title_key`, and the job fills the keys of pages
+/// written before them; until then the database is not ready.
+#[tokio::test]
+async fn title_keys_follow_the_title_and_the_job_fills_them() {
+    let f = Fixture::new().await;
+    let db = f.create_database("Titles").await;
+    let row = id_of(&f.add_row(&db, json!({"title": "Item 2"})).await).to_owned();
+    let title_key = async |page: &str| -> Option<String> {
+        sqlx::query_scalar("SELECT title_key FROM pages WHERE id = $1")
+            .bind(page)
+            .fetch_one(f.database.pool())
+            .await
+            .unwrap()
+    };
+    assert_eq!(
+        title_key(&row).await.as_deref(),
+        Some("item 00000000000000000002")
+    );
+    let version = f.page(&row).await["version"].as_u64().unwrap();
+    f.ok(
+        "PATCH",
+        &format!("pages/{row}"),
+        Some(json!({"expected_version": version, "title": "Ünïcode 10"})),
+    )
+    .await;
+    assert_eq!(
+        title_key(&row).await.as_deref(),
+        Some("ünïcode 00000000000000000010")
+    );
+    let copy = id_of(
+        &f.ok("POST", &format!("pages/{row}/duplicate"), Some(json!({})))
+            .await,
+    )
+    .to_owned();
+    let copied: String = sqlx::query_scalar("SELECT title FROM pages WHERE id = $1")
+        .bind(&copy)
+        .fetch_one(f.database.pool())
+        .await
+        .unwrap();
+    assert_eq!(
+        title_key(&copy).await,
+        Some(copied.to_lowercase().replace("10", "00000000000000000010"))
+    );
+
+    let repository = DatabaseRepository::new((*f.database).clone());
+    let database = db.parse().unwrap();
+    assert!(repository.cell_keys_ready(database).await.unwrap());
+    sqlx::query("UPDATE pages SET title_key = NULL")
+        .execute(f.database.pool())
+        .await
+        .unwrap();
+    assert!(!repository.cell_keys_ready(database).await.unwrap());
+    while repository.fill_cell_keys().await.unwrap() > 0 {}
+    assert!(repository.cell_keys_ready(database).await.unwrap());
+    assert_eq!(
+        title_key(&row).await.as_deref(),
+        Some("ünïcode 00000000000000000010")
+    );
+    assert_eq!(title_key(&db).await.as_deref(), Some("titles"));
+}
+
 /// Prints the plans of the readiness check and of the job's queries on a database with many
 /// value rows (spec 5.3a: readiness is an index lookup).
 /// `PLAN_ROWS=50000 cargo nextest run -p orbit-server --test it plans_of_the_key_queries --run-ignored only --no-capture`

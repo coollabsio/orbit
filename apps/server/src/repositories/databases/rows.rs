@@ -14,7 +14,7 @@ use super::templates::Children;
 use super::{
     CellValue, ComputeScope, DatabaseError, DatabaseRepository, DatabaseRow, NOT_TEMPLATE, NewRow,
     Property, PropertyKind, RowPlacement, ensure_row_capacity, open, parse_id, parse_value,
-    properties_in_tx, record_with, store_computed_rows,
+    properties_in_tx, record_with, store_computed_rows, title_key,
 };
 use super::{cells, computed, files, relations, search, templates, unique_id};
 use crate::billing::TrialLimit;
@@ -172,8 +172,8 @@ impl DatabaseRepository {
             .collect();
         sqlx::query(
             "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, icon, position, \
-             creator_id, updated_by, version, created_at, updated_at, content_json, content_text, property_text) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, '[]', '', $13)",
+             creator_id, updated_by, version, created_at, updated_at, content_json, content_text, property_text, \
+             title_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, '[]', '', $13, $14)",
         )
         .bind(row_id.to_string())
         .bind(workspace_id.to_string())
@@ -188,6 +188,7 @@ impl DatabaseRepository {
         .bind(now.as_millis())
         .bind(now.as_millis())
         .bind(search::search_text(&properties, &search_values))
+        .bind(title_key(&input.title))
         .execute(&mut **tx)
         .await?;
         if let Some(fill) = &fill {

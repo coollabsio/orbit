@@ -18,7 +18,7 @@ use super::{
     MAX_NAME_CHARS, MAX_OPTIONS, MAX_PROPERTIES, MAX_ROWS, MAX_TEXT_CHARS, OptionColor, Property,
     PropertyKind, PropertyType, SelectOption, StatusGroup, StatusOption, ViewConfig, ViewType,
     Views, ensure_row_capacity, insert_property, open, properties_ids, properties_in_tx, raw_views,
-    record_with, renumber_rows, scalar_from_text, unlocked, write_view_config,
+    record_with, renumber_rows, scalar_from_text, title_key, unlocked, write_view_config,
 };
 use crate::billing::TrialLimit;
 use crate::repositories::billing::ensure_trial_capacity;
@@ -527,7 +527,8 @@ pub(super) async fn insert_rows(
     for (chunk_index, chunk) in rows.rows.chunks(ROW_BATCH).enumerate() {
         let mut query = SqlBuilder::new(
             "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, position, \
-             creator_id, updated_by, version, created_at, updated_at, content_json, content_text, property_text) VALUES ",
+             creator_id, updated_by, version, created_at, updated_at, content_json, content_text, property_text, \
+             title_key) VALUES ",
         );
         for (offset, row) in chunk.iter().enumerate() {
             let index = chunk_index * ROW_BATCH + offset;
@@ -549,6 +550,7 @@ pub(super) async fn insert_rows(
             query
                 .push(", '[]', '', ")
                 .push_bind(row.search_text.clone());
+            query.push(", ").push_bind(title_key(&row.title));
             query.push(")");
         }
         query.build().execute(&mut **tx).await?;

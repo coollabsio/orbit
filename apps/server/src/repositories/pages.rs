@@ -20,7 +20,7 @@ use super::billing::{TrialCapacityError, TrialLimitReached, ensure_trial_capacit
 use super::databases::{
     DatabaseSchema, LinkCopy, NOT_TEMPLATE, RowCapacityError, block_links, carry_row_values,
     copy_database_data, copy_links, ensure_row_capacity, insert_schema, is_template,
-    linked_databases, renumber_copy, row_search_lines,
+    linked_databases, renumber_copy, row_search_lines, title_key,
 };
 use super::page_files::{page_file_url, page_has_file, parse_page_file_url};
 use super::page_mentions::notify_new_mentions;
@@ -799,8 +799,8 @@ impl PageRepository {
         siblings.insert(index, id);
         let position = index as i64;
         sqlx::query(
-            "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, kind) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, $15)",
+            "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, kind, title_key) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, $15, $16)",
         )
         .bind(id.to_string())
         .bind(workspace_id.to_string())
@@ -817,6 +817,7 @@ impl PageRepository {
         .bind(serde_json::to_string(&content).map_err(|_| PageError::Corrupt)?)
         .bind(content_text(&content))
         .bind(input.kind.as_str())
+        .bind(title_key(&input.title))
         .execute(&mut *tx)
         .await?;
         if input.kind == PageKind::Database {
@@ -1177,7 +1178,7 @@ impl PageRepository {
         sqlx::query(
             "UPDATE pages SET title = $1, icon = $2, cover_url = $3, cover_position = $4, \
              content_json = COALESCE($5, content_json), content_text = COALESCE($6, content_text), \
-             full_width = $7, updated_by = $8, updated_at = $9, version = version + 1 \
+             full_width = $7, updated_by = $8, updated_at = $9, version = version + 1, title_key = $13 \
              WHERE id = $10 AND workspace_id = $11 AND deleted_at IS NULL AND version = $12",
         )
         .bind(&title)
@@ -1192,6 +1193,7 @@ impl PageRepository {
         .bind(page_id.to_string())
         .bind(workspace_id.to_string())
         .bind(current.version as i64)
+        .bind(title_key(&title))
         .execute(&mut *tx)
         .await?;
         if title != current.title {
@@ -3449,8 +3451,8 @@ pub(in crate::repositories) async fn copy_pages(
         sqlx::query(
             "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, icon, \
              cover_url, cover_position, content_json, content_text, position, creator_id, updated_by, \
-             version, created_at, updated_at, full_width, kind) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18)",
+             version, created_at, updated_at, full_width, kind, title_key) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18, $19)",
         )
         .bind(id.to_string())
         .bind(workspace_id.to_string())
@@ -3470,6 +3472,7 @@ pub(in crate::repositories) async fn copy_pages(
         .bind(now.as_millis())
         .bind(i64::from(original.full_width))
         .bind(original.kind.as_str())
+        .bind(title_key(&title))
         .execute(&mut **tx)
         .await?;
         audit::record(

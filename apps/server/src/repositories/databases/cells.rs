@@ -145,6 +145,12 @@ pub(super) fn text_key(text: &str) -> String {
     key_of(text, TEXT_KEY_CHARS)
 }
 
+/// `pages.title_key`: the [`text_key`] of a page's title. Every SQL that writes `pages.title`
+/// writes it too (`title_writers_write_the_key`).
+pub(in crate::repositories) fn title_key(title: &str) -> String {
+    text_key(title)
+}
+
 /// [`text_key`] without the cut, for a text the query binds rather than stores (a member's
 /// name); `None` when a digit run of more than 20 digits makes the key order differ from
 /// `compare_text`.
@@ -425,7 +431,8 @@ async fn insert_items(
     Ok(())
 }
 
-/// Whether every value of the live rows of `database_id` has keys of [`KEYS_VERSION`]. As
+/// Whether every value of the live rows of `database_id` has keys of [`KEYS_VERSION`], and every
+/// live row a title key (`pages_title_key_missing` holds the pages without one). As
 /// `property_id IN (…)`, both backends probe the partial index of rows without keys once per
 /// property; with a join, SQLite scanned each property's whole value index instead. SQLite
 /// names the index: statistics taken before the keys job filled the keys count every value in
@@ -449,13 +456,65 @@ pub(super) async fn keys_ready(
     .bind(database_id.to_string())
     .fetch_one(&mut **tx)
     .await?;
+    if missing {
+        return Ok(false);
+    }
+    let Flag(missing) = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (SELECT 1 FROM pages WHERE parent_id = $1 AND title_key IS NULL \
+         AND deleted_at IS NULL AND {NOT_TEMPLATE})"
+    )))
+    .bind(database_id.to_string())
+    .fetch_one(&mut **tx)
+    .await?;
     Ok(!missing)
 }
 
 impl DatabaseRepository {
     /// One round of `docs.cell_keys`: keys for up to 200 value rows without them, all of one
-    /// database (so one workspace). Returns how many it wrote; 0 when none is left.
+    /// database (so one workspace), else title keys for up to 200 pages of one workspace.
+    /// Returns how many it wrote; 0 when none is left.
     pub async fn fill_cell_keys(&self) -> Result<usize, DatabaseError> {
+        let written = self.fill_value_keys().await?;
+        if written > 0 {
+            return Ok(written);
+        }
+        self.fill_title_keys().await
+    }
+
+    async fn fill_title_keys(&self) -> Result<usize, DatabaseError> {
+        let Some(workspace_id) = sqlx::query_scalar::<_, String>(
+            "SELECT workspace_id FROM pages WHERE title_key IS NULL LIMIT 1",
+        )
+        .fetch_optional(self.database.pool())
+        .await?
+        else {
+            return Ok(0);
+        };
+        let mut tx = self
+            .database
+            .workspace_transaction(parse_id(&workspace_id)?)
+            .await?;
+        let pages = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT id, title FROM pages WHERE workspace_id = $1 AND title_key IS NULL LIMIT {BATCH}"
+        )))
+        .bind(&workspace_id)
+        .fetch_all(&mut *tx)
+        .await?;
+        for page in &pages {
+            let title: String = page.get("title");
+            // A title written since the read wrote its own key.
+            sqlx::query("UPDATE pages SET title_key = $1 WHERE id = $2 AND title = $3")
+                .bind(title_key(&title))
+                .bind(page.get::<String, _>("id"))
+                .bind(&title)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(pages.len())
+    }
+
+    async fn fill_value_keys(&self) -> Result<usize, DatabaseError> {
         let next = sqlx::query(
             "SELECT database_properties.workspace_id AS workspace_id, \
              database_properties.database_id AS database_id FROM page_property_values \
@@ -745,6 +804,48 @@ mod tests {
             found.is_empty(),
             "write value rows through repositories/databases/cells.rs, and stored formula and \
              rollup values through repositories/databases/computed_store.rs: {found:?}"
+        );
+    }
+
+    /// Spec 9.12: SQL that writes `pages.title` writes `title_key` too, so a title never sorts
+    /// by the key of an older title.
+    #[test]
+    fn title_writers_write_the_key() {
+        fn visit(dir: &std::path::Path, found: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    visit(&path, found);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    let source = std::fs::read_to_string(&path).unwrap();
+                    let flat = source.split_whitespace().collect::<Vec<_>>().join(" ");
+                    let statements = flat
+                        .split("INSERT INTO pages (")
+                        .skip(1)
+                        .filter_map(|rest| rest.split(')').next())
+                        .filter(|columns| columns.split([',', ' ']).any(|c| c == "title"))
+                        .chain(
+                            flat.split("UPDATE pages SET ")
+                                .skip(1)
+                                .filter_map(|rest| rest.split(" WHERE ").next())
+                                .filter(|set| set.contains("title = ")),
+                        );
+                    for statement in statements {
+                        if !statement.contains("title_key") {
+                            found.push(format!("{}: {statement}", path.display()));
+                        }
+                    }
+                }
+            }
+        }
+        let mut found = Vec::new();
+        visit(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut found,
+        );
+        assert!(
+            found.is_empty(),
+            "write `title_key = title_key(title)` with every `pages.title`: {found:#?}"
         );
     }
 }

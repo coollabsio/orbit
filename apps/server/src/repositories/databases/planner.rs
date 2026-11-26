@@ -57,8 +57,8 @@ pub(super) struct PlanInput<'a> {
 /// What the stored keys of a sorted property hold, read before planning.
 #[derive(Debug, Default)]
 pub(super) struct Facts {
-    /// Text properties with a key that was cut at 200 characters or holds a digit run of more
-    /// than 20 digits: their key order is not `compare_text`.
+    /// Text properties (and the title) with a key that was cut at 200 characters or holds a
+    /// digit run of more than 20 digits: their key order is not `compare_text`.
     pub lossy_text: HashSet<Id>,
     /// Date properties: the smallest and largest `date_key`.
     pub date_spans: HashMap<Id, (i64, i64)>,
@@ -68,6 +68,8 @@ pub(super) struct Facts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Fact {
     LossyText,
+    /// [`Fact::LossyText`] of the titles (`pages.title_key`).
+    LossyTitle,
     /// The span of the start keys.
     DateSpan,
     /// The span of the start and end keys.
@@ -89,6 +91,7 @@ pub(super) fn facts_needed(
                 Fact::LossyText,
             )
             | (PropertyKind::Date(_), Fact::DateSpan | Fact::DateEndSpan) => fact,
+            (PropertyKind::Title, Fact::LossyText) => Fact::LossyTitle,
             _ => return,
         };
         match needed.iter_mut().find(|(id, _)| *id == property.id) {
@@ -473,6 +476,8 @@ pub(super) struct SqlSort {
 pub(super) enum SortKey {
     Number(usize),
     Text(usize),
+    /// `pages.title_key`; an empty title has none.
+    Title,
     /// 0 for an unticked box, 1 for a ticked one.
     Ticked(usize),
     /// The option's position; a status without a value is at `default`.
@@ -518,9 +523,11 @@ impl SortKey {
     pub(super) const fn key_type(&self) -> KeyType {
         match self {
             Self::Number(_) => KeyType::Float,
-            Self::Text(_) | Self::Author { .. } | Self::People { .. } | Self::Options { .. } => {
-                KeyType::Text
-            }
+            Self::Text(_)
+            | Self::Title
+            | Self::Author { .. }
+            | Self::People { .. }
+            | Self::Options { .. } => KeyType::Text,
             Self::Ticked(_)
             | Self::Choice { .. }
             | Self::Date { .. }
@@ -856,14 +863,20 @@ impl<'a> Compiler<'a> {
         }
         let id = property.id;
         Ok(Some(match &property.kind {
-            PropertyKind::Title => return Err(blocked("titles have no sort key")),
-            PropertyKind::Text | PropertyKind::Url | PropertyKind::Email | PropertyKind::Phone => {
+            PropertyKind::Title
+            | PropertyKind::Text
+            | PropertyKind::Url
+            | PropertyKind::Email
+            | PropertyKind::Phone => {
                 if self.facts.lossy_text.contains(&id) {
                     return Err(blocked(
                         "a key cut at 200 characters or a digit run over 20 digits",
                     ));
                 }
-                SortKey::Text(self.at(id))
+                match property.kind {
+                    PropertyKind::Title => SortKey::Title,
+                    _ => SortKey::Text(self.at(id)),
+                }
             }
             PropertyKind::Number(_) | PropertyKind::UniqueId(_) => SortKey::Number(self.at(id)),
             PropertyKind::Checkbox => SortKey::Ticked(self.at(id)),

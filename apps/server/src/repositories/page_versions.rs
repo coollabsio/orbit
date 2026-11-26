@@ -332,7 +332,7 @@ pub async fn replace_content(
         serde_json::to_string(replacement.content).map_err(|_| PageError::Corrupt)?;
     let updated = sqlx::query(
         "UPDATE pages SET title = $1, icon = $2, content_json = $3, content_text = $4, \
-         updated_by = $5, updated_at = $6, version = version + 1 \
+         updated_by = $5, updated_at = $6, version = version + 1, title_key = $10 \
          WHERE id = $7 AND workspace_id = $8 AND deleted_at IS NULL AND version = $9",
     )
     .bind(replacement.title)
@@ -344,6 +344,7 @@ pub async fn replace_content(
     .bind(replacement.page_id.to_string())
     .bind(replacement.workspace_id.to_string())
     .bind(replacement.expected_version as i64)
+    .bind(super::databases::title_key(replacement.title))
     .execute(&mut **tx)
     .await?
     .rows_affected();

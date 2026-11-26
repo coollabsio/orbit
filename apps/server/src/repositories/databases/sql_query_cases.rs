@@ -97,13 +97,13 @@ pub(in crate::repositories::databases) async fn seed(
     for ((id, parent, title, kind, position), creator, editor, created, updated) in pages {
         sqlx::query(
             "INSERT INTO pages (id, workspace_id, parent_id, title, kind, position, creator_id, \
-             updated_by, created_at, updated_at, owner_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+             updated_by, created_at, updated_at, owner_id, title_key) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(id.to_string())
         .bind(workspace.to_string())
         .bind(parent.map(|parent| parent.to_string()))
-        .bind(title)
+        .bind(&title)
         .bind(kind)
         .bind(position)
         .bind(creator.to_string())
@@ -111,6 +111,7 @@ pub(in crate::repositories::databases) async fn seed(
         .bind(created)
         .bind(updated)
         .bind(actor.to_string())
+        .bind(cells::title_key(&title))
         .execute(&mut *tx)
         .await
         .unwrap();
@@ -221,9 +222,15 @@ async fn run(name: &str, config_of: impl Fn(&Value) -> ViewConfig) -> (Vec<Strin
             .unwrap();
         assert!(ready, "every seeded value has keys");
         let needed = facts_needed(&config, &planned.properties, &[], None);
-        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
-            .await
-            .unwrap();
+        let facts = facts(
+            &mut tx,
+            database.backend(),
+            database_id,
+            &needed,
+            &planned.stored,
+        )
+        .await
+        .unwrap();
         let plan = plan(&PlanInput {
             config: &config,
             properties: &planned.properties,
@@ -324,8 +331,8 @@ async fn the_sort_cases_pass_on_the_sql_engine() {
     })
     .await;
     assert!(failures.is_empty(), "{failures:#?}");
-    // Titles have no key (2). Rollups and formulas read their stored values.
-    report("sort", &memory, 2);
+    // Rollups and formulas read their stored values; titles sort by `pages.title_key`.
+    report("sort", &memory, 0);
 }
 
 /// The properties of a seeded fixture as the planner gets them: each formula and rollup is
@@ -562,9 +569,15 @@ async fn the_calculate_cases_pass_on_the_sql_engine() {
             }
         }
         let needed = facts_needed(&config, &planned.properties, &calculations, None);
-        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
-            .await
-            .unwrap();
+        let facts = facts(
+            &mut tx,
+            database.backend(),
+            seeded.1,
+            &needed,
+            &planned.stored,
+        )
+        .await
+        .unwrap();
         let plan = match plan(&PlanInput {
             calculations: &calculations,
             ..input(&planned, &fixture, &config, &facts)
@@ -623,9 +636,15 @@ async fn the_range_cases_pass_on_the_sql_engine() {
             Some(placement).filter(|placement| matches!(placement, Placement::Timeline { .. }));
         let mut tx = database.transaction().await.unwrap();
         let needed = facts_needed(&config, &planned.properties, &[], timeline);
-        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
-            .await
-            .unwrap();
+        let facts = facts(
+            &mut tx,
+            database.backend(),
+            seeded.1,
+            &needed,
+            &planned.stored,
+        )
+        .await
+        .unwrap();
         let plan = match plan(&PlanInput {
             window: Some((placement, window)),
             timeline,
@@ -992,9 +1011,15 @@ async fn random_queries_match_the_memory_engine() {
         };
         let mut tx = database.transaction().await.unwrap();
         let needed = facts_needed(&config, &planned.properties, &[], None);
-        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
-            .await
-            .unwrap();
+        let facts = facts(
+            &mut tx,
+            database.backend(),
+            database_id,
+            &needed,
+            &planned.stored,
+        )
+        .await
+        .unwrap();
         let plan = match plan(&PlanInput {
             config: &config,
             properties: &planned.properties,
@@ -1168,9 +1193,15 @@ async fn random_footers_boards_and_windows_match_the_memory_engine() {
         };
         let mut tx = database.transaction().await.unwrap();
         let needed = facts_needed(&config, properties, &calculations, timeline);
-        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
-            .await
-            .unwrap();
+        let facts = facts(
+            &mut tx,
+            database.backend(),
+            seeded.1,
+            &needed,
+            &planned.stored,
+        )
+        .await
+        .unwrap();
         let plan = match plan(&PlanInput {
             board: Some((columns, lanes)),
             window: Some((placement, window)),
@@ -1400,9 +1431,15 @@ async fn explain_the_first_page_at_scale() {
         };
         let mut tx = database.transaction().await.unwrap();
         let needed = facts_needed(&config, &planned.properties, &[], None);
-        let facts = facts(&mut tx, database.backend(), &needed, &planned.stored)
-            .await
-            .unwrap();
+        let facts = facts(
+            &mut tx,
+            database.backend(),
+            database_id,
+            &needed,
+            &planned.stored,
+        )
+        .await
+        .unwrap();
         let Plan::Sql(plan) = plan(&input(&planned, &fixture, &config, &facts)) else {
             panic!("the bench's view runs on SQL");
         };

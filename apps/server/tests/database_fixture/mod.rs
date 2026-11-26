@@ -313,7 +313,7 @@ pub async fn seed_rows(
     for start in (0..count).step_by(500) {
         let mut insert = SqlBuilder::new(
             "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, position, \
-             creator_id, updated_by, created_at, updated_at) ",
+             creator_id, updated_by, created_at, updated_at, title_key) ",
         );
         for position in start..count.min(start + 500) {
             insert.push(if position == start { "VALUES (" } else { ", (" });
@@ -325,7 +325,7 @@ pub async fn seed_rows(
             insert.push_bind(owner.clone()).push(", ");
             insert.push_bind(owner.clone()).push(", ");
             insert.push_bind(now).push(", ");
-            insert.push_bind(now).push(")");
+            insert.push_bind(now).push(", 'row')");
         }
         insert.build().execute(&mut *tx).await.unwrap();
     }
