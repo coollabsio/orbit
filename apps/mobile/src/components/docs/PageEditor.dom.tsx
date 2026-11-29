@@ -15,13 +15,15 @@ import { CollabSession, type CollabProblem, type CollabState } from '@orbit/edit
 import { collabSocket, COLLAB_FRAGMENT } from '@orbit/editor/collab/target'
 import { ticketWebSocket, type TicketResult } from '@orbit/editor/collab/ticketSocket'
 import { watchDeletedFiles } from '@orbit/editor/deletedFiles'
+import { type FileBlockActions, FileBlockActionsContext } from '@orbit/editor/fileActions'
 import { isSafeLinkHref } from '@orbit/editor/links'
+import { storedFile } from '@orbit/editor/storedFile'
 import { selectBlockExtension } from '@orbit/editor/selectBlock'
 import { collabUndoExtension } from '@orbit/editor/collab/undo'
 import { CALLOUT_DEFAULT_EMOJI, createEditorSchemas, type PageEditorInstance } from '@orbit/editor/schema'
 import { type DOMImperativeFactory, useDOMImperativeHandle } from 'expo/dom'
 import katex from 'katex'
-import { createContext, type CSSProperties, type Ref, use, useEffect, useRef, useState } from 'react'
+import { createContext, type CSSProperties, type Ref, use, useEffect, useMemo, useRef, useState } from 'react'
 import { WebsocketProvider } from 'y-websocket'
 import * as Y from 'yjs'
 
@@ -87,6 +89,10 @@ export interface PageEditorProps {
   /** The distinct database blocks of the document, whenever they change. */
   onDatabases: (blocks: DatabaseBlockRef[]) => Promise<void>
   openUrl: (url: string) => Promise<void>
+  /** Uploaded images and files offer "Save to Drive" (a guest has no Drive). */
+  canSaveFiles: boolean
+  /** "Save to Drive" of an uploaded file, by its block's URL. */
+  saveFile: (url: string) => Promise<void>
   onProblem: (problem: CollabProblem) => Promise<void>
   /** Handshakes keep failing: the screen checks the page over REST. */
   onProbe: () => Promise<void>
@@ -171,6 +177,27 @@ function DatabaseCard({ block }: { block: { props: { databaseId: string; linkId:
 function readyNote(card: Extract<DatabaseCardInfo, { state: 'ready' }>): string {
   const rows = card.rowCount === 1 ? '1 row' : `${card.rowCount.toLocaleString('en-US')} rows`
   return card.view ? `${rows} · ${card.view.name}` : rows
+}
+
+/** "Save to Drive" on a file block, or as an icon over an image. */
+function SaveFileButton({ name, image, onSave }: { name: string; image: boolean; onSave: () => void }) {
+  return (
+    <button
+      type="button"
+      className={image ? 'orbit-save-file orbit-save-file-image' : 'orbit-save-file'}
+      aria-label={image ? `Save ${name || 'image'} to Drive` : undefined}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onSave()
+      }}
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 10.5v5M9.5 13h5" />
+      </svg>
+      {image ? null : 'Save to Drive'}
+    </button>
+  )
 }
 
 /** The tree's database icon (a grid), drawn in the text color. */
@@ -304,6 +331,12 @@ export default function PageEditor(props: PageEditorProps) {
     '--orbit-primary': colors.primary,
   } as CSSProperties
 
+  const { canSaveFiles } = props
+  const fileActions = useMemo<FileBlockActions | null>(
+    () => (canSaveFiles ? ({ url, name, kind }) => (storedFile(url) ? <SaveFileButton name={name} image={kind === 'image'} onSave={() => void actions.current.saveFile(url)} /> : null) : null),
+    [canSaveFiles],
+  )
+
   const state = session?.state ?? CONNECTING
   const source: EditorProps['source'] | null = !live ? { content } : session && state.ready ? { connection: session.connection } : null
   return (
@@ -318,15 +351,17 @@ export default function PageEditor(props: PageEditorProps) {
             openDatabase: (block, viewId) => void actions.current.openDatabase(block, viewId),
           }}
         >
-          <Editor
-            key={`${pageId}:${epoch}:${generation}`}
-            source={source}
-            editable={live && editable && state.problem !== 'read-only'}
-            theme={theme}
-            server={server}
-            actions={actions}
-            editorRef={editorRef}
-          />
+          <FileBlockActionsContext value={fileActions}>
+            <Editor
+              key={`${pageId}:${epoch}:${generation}`}
+              source={source}
+              editable={live && editable && state.problem !== 'read-only'}
+              theme={theme}
+              server={server}
+              actions={actions}
+              editorRef={editorRef}
+            />
+          </FileBlockActionsContext>
         </LookupsContext>
       ) : (
         <div className="orbit-page-editor-loading" aria-label="Loading the page">

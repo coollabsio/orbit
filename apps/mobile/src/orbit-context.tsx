@@ -44,7 +44,7 @@ export function OrbitProvider({ children, noWorkspace }: { children: ReactNode; 
 
   const workspaceId = list.data?.find((item) => item.id === chosen && !item.deleted_at)?.id ?? list.data?.find((item) => !item.deleted_at)?.id
   // an upload belongs to the workspace it started in: any change of workspace stops them
-  useEffect(() => () => cancelAllUploads(), [workspaceId])
+  useEffect(() => () => void cancelAllUploads(), [workspaceId])
 
   const live = useMemo(() => list.data?.filter((workspace) => !workspace.deleted_at), [list.data])
   const workspace = live?.find((item) => item.id === chosen) ?? live?.[0]

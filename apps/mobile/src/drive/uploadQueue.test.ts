@@ -189,6 +189,25 @@ test('cancelAll stops every upload, terminates them on the server and drops the 
   expect(getUploads()).toHaveLength(1)
 })
 
+test('cancelAll waits for the server to drop the uploads, but not for long', async () => {
+  let drop = () => {}
+  const aborts = [new Promise<void>((resolve) => (drop = resolve)), new Promise<void>(() => {})]
+  deps.createUpload = () => ({ start: () => {}, abort: () => aborts.shift()! })
+  const settled = { value: false }
+  enqueue(auth, 'w1', target, [file('a')])
+  const first = cancelAll().then(() => (settled.value = true))
+  expect(getUploads()).toEqual([])
+  await flush()
+  expect(settled.value).toBe(false)
+  drop()
+  await first
+  // a server that never answers does not hold up the sign-out
+  enqueue(auth, 'w1', target, [file('b')])
+  await cancelAll(10)
+  // nothing to cancel: at once
+  await cancelAll()
+})
+
 test('a chunk grows so that a large file has at most 10,000 of them', () => {
   const mib = 1024 * 1024
   expect(chunkSize(0)).toBe(32 * mib)

@@ -180,7 +180,7 @@ export function cancel(id: string) {
   if (!job) return
   job.cancelled = true
   // terminates the upload on the server too
-  job.handle?.abort()
+  void job.handle?.abort()
   if (job.poll) clearTimeout(job.poll)
   jobs = jobs.filter((candidate) => candidate !== job)
   emit()
@@ -189,17 +189,23 @@ export function cancel(id: string) {
 
 /**
  * Sign-out and a workspace switch: cancels every upload (and removes it on the server while the token still works) and
- * drops the jobs, which hold the session token.
+ * drops the jobs, which hold the session token. The queue is empty at once; the promise settles when the server has
+ * answered, or after `waitMs` (an unreachable server must not hold up a sign-out).
  */
-export function cancelAll() {
+export async function cancelAll(waitMs = 3000): Promise<void> {
   const all = jobs
+  const ended: Promise<void>[] = []
   jobs = []
   for (const job of all) {
     job.cancelled = true
-    job.handle?.abort()
+    if (job.handle) ended.push(job.handle.abort())
     if (job.poll) clearTimeout(job.poll)
   }
   emit()
+  if (ended.length === 0) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([Promise.allSettled(ended), new Promise((resolve) => (timer = setTimeout(resolve, waitMs)))])
+  clearTimeout(timer)
 }
 
 export function retry(id: string) {

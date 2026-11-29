@@ -1,5 +1,6 @@
 import type { DriveAccessList, DriveMemberRoleBody, DriveSaveSource, DriveShareRoleBody } from '@orbit/api/generated/types.gen'
 import { ApiProblem } from '@orbit/api/problem'
+import { storedFile } from '@orbit/editor/storedFile'
 
 export const ROLE_LABEL: Record<string, string> = { owner: 'Owner', manager: 'Manager', editor: 'Editor', commenter: 'Commenter', viewer: 'Viewer' }
 
@@ -109,6 +110,11 @@ type SaveSource = DriveSaveSource
 
 /** The `source` of `POST /drive/save` for each place a file can come from (the web's `saveSource` callbacks). */
 export const taskAttachmentSource = (id: string): SaveSource => ({ kind: 'task_attachment', id })
+/** A file inside task text (`splitInlineFiles`), from its download path. */
+export function inlineFileSource(path: string): SaveSource | undefined {
+  const file = storedFile(path)
+  return file ? { kind: file.kind, id: file.id } : undefined
+}
 export const chatFileSource = (id: string): SaveSource => ({ kind: 'chat_file', id })
 export const mailFileSource = (id: string): SaveSource => ({ kind: 'mail_file', id })
 export const mailPartSource = (messageId: string, partId: string): SaveSource => ({ kind: 'mail_part', id: messageId, part_id: partId })

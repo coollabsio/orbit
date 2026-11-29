@@ -1,16 +1,13 @@
 use std::sync::{Arc, Mutex};
 
 use crate::drive_fixture::{Fixture, TestUser};
+use crate::push_api::{AUTH, KEY};
 use axum::http::StatusCode;
 use futures_util::future::BoxFuture;
 use orbit_domain::WorkspaceRole;
 use orbit_platform::{Id, TimestampMillis};
 use orbit_server::push::{PushSender, PushService, SendError, Subscription, Vapid};
 use serde_json::{Value, json};
-
-const KEY: &str =
-    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
-const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 
 fn base(fixture: &Fixture) -> String {
     format!("/api/v1/workspaces/{}/drive", fixture.workspace_id)

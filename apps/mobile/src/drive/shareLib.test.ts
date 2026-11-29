@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { DriveAccessList } from '@orbit/api/generated/types.gen'
 
-import { accessGroups, chatFileSource, driveDisplayName, drivePeople, heldProjectIds, mailPartSource, memberRoleOptions, saveBody, saveErrorMessage, saveTargets, shareRoleOptions, taskAttachmentSource } from './shareLib'
+import { accessGroups, chatFileSource, driveDisplayName, drivePeople, inlineFileSource, heldProjectIds, mailPartSource, memberRoleOptions, saveBody, saveErrorMessage, saveTargets, shareRoleOptions, taskAttachmentSource } from './shareLib'
 import { ApiProblem } from '@orbit/api/problem'
 
 test('an editor cannot pick manager-only roles', () => {
@@ -75,4 +75,12 @@ test('save errors map to short messages', () => {
   expect(saveErrorMessage(problem(403, 'forbidden'))).toBe("You can't save this file")
   expect(saveErrorMessage(problem(404, 'not_found'))).toBe("You can't save this file")
   expect(saveErrorMessage(new Error('x'))).toBe('The file was not saved.')
+})
+
+test('inlineFileSource: a file in task text is saved from its attachment', () => {
+  const id = (digit: string) => [8, 4, 4, 4, 12].map((length) => digit.repeat(length)).join('-')
+  const task = `/api/v1/workspaces/${id('1')}/tasks/${id('2')}`
+  expect(inlineFileSource(`${task}/attachments/${id('3')}/download`)).toEqual({ kind: 'task_attachment', id: id('3') })
+  expect(inlineFileSource(`${task}/comments/${id('4')}/attachments/${id('3')}/download`)).toEqual({ kind: 'task_attachment', id: id('3') })
+  expect(inlineFileSource('https://example.com/a.png')).toBeUndefined()
 })

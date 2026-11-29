@@ -21,7 +21,7 @@ export interface ShownFile {
   size?: number
   /** An admin deleted the stored file: it shows as "Deleted file" and does not open. */
   deleted?: boolean
-  /** Where "Save to Drive" reads the file from; none for a file that is not a stored attachment (inline files, drafts). */
+  /** Where "Save to Drive" reads the file from; none for a draft. */
   saveSource?: DriveSaveSource
 }
 

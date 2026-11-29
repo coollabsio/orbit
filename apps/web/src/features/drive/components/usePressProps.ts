@@ -14,13 +14,15 @@ export function usePressProps({ onSelect, onOpen }: Pick<BrowserViewProps, 'onSe
       touchStart.current = event.pointerType === 'touch' ? event.timeStamp : null
     },
     onClick: (event: MouseEvent) => {
+      // The entries of the `…` menu are portaled, but React bubbles their clicks through the row: they leave the
+      // selection as it is.
+      if (!event.currentTarget.contains(event.target as Node)) return
       onSelect(item, event)
       const tap = touchStart.current !== null && event.timeStamp - touchStart.current < LONG_PRESS
-      // The entries of the `…` menu are portaled, but React bubbles their clicks through the row.
-      if (tap && event.currentTarget.contains(event.target as Node)) onOpen(item)
+      if (tap) onOpen(item)
     },
-    onDoubleClick: () => {
-      if (touchStart.current === null) onOpen(item)
+    onDoubleClick: (event: MouseEvent) => {
+      if (touchStart.current === null && event.currentTarget.contains(event.target as Node)) onOpen(item)
     },
   })
 }

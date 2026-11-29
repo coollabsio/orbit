@@ -33,7 +33,7 @@ export function FilePreview(props: FileBlockProps) {
   const { name, url } = props.block.props
   const kind = filePreviewKind(name, url)
   const show = showsFilePreview(kind, url)
-  const actions = useFileBlockActions({ name, url })
+  const actions = useFileBlockActions({ name, url, kind: 'file' })
   return (
     <>
       <FileBlockWrapper {...props} style={show ? { width: '100%' } : undefined}>

@@ -1049,6 +1049,71 @@ async fn deleted_account_loses_drive_access_and_the_last_manager_check_holds() {
     assert_eq!(body["items"][0]["drive_id"], ann_drive.to_string());
 }
 
+#[tokio::test]
+async fn deleted_account_is_cleaned_up_in_every_workspace_and_no_one_else_is() {
+    let mut fixture = Fixture::new().await;
+    let ann = fixture.member("Ann", WorkspaceRole::Member).await;
+    let bob = fixture.member("Bob", WorkspaceRole::Member).await;
+    let first = fixture.workspace_id.clone();
+    let (status, body) = fixture
+        .request(
+            "POST",
+            "/api/v1/workspaces",
+            &fixture.owner,
+            Some(json!({ "name": "Two" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let second = body["id"].as_str().unwrap().to_owned();
+    for user in [&ann, &bob] {
+        sqlx::query(
+            "INSERT INTO memberships (id, workspace_id, user_id, role, version, created_at, updated_at) \
+             VALUES ($1, $2, $3, 'member', 0, 1, 1)",
+        )
+        .bind(Id::new_v7().to_string())
+        .bind(&second)
+        .bind(&user.id)
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    }
+    let mut uploads = Vec::new();
+    for workspace in [first, second] {
+        fixture.workspace_id = workspace;
+        let shared = fixture.shared_drive("Team", None).await;
+        let drive = fixture.personal_drive(&fixture.owner).await;
+        let item = fixture.item(drive, None, "file.txt", false).await;
+        for user in [&ann, &bob] {
+            fixture.drive_member(shared, user, "manager").await;
+            fixture.share(item, user, "viewer").await;
+            let own = fixture.personal_drive(user).await;
+            uploads.push((user.id == ann.id, pending_upload(&fixture, user, own).await));
+        }
+    }
+
+    orbit_server::repositories::identity::IdentityRepository::new((**fixture.db()).clone())
+        .delete_account(ann.id.parse().unwrap(), "request", TimestampMillis::now())
+        .await
+        .unwrap();
+
+    for sql in [
+        "SELECT COUNT(*) FROM drive_members WHERE user_id = $1",
+        "SELECT COUNT(*) FROM drive_shares WHERE user_id = $1",
+    ] {
+        assert_eq!(count(&fixture, sql, &[&ann.id]).await, 0, "{sql}");
+        assert_eq!(count(&fixture, sql, &[&bob.id]).await, 2, "{sql}");
+    }
+    let now = TimestampMillis::now().as_millis();
+    for (anns, upload) in uploads {
+        let expires: i64 = sqlx::query_scalar("SELECT expires_at FROM drive_uploads WHERE id = $1")
+            .bind(&upload)
+            .fetch_one(fixture.db().pool())
+            .await
+            .unwrap();
+        assert_eq!(expires <= now, anns);
+    }
+}
+
 /// Changes `user`'s role in the workspace, as the owner does.
 async fn set_role(fixture: &Fixture, user: &TestUser, role: WorkspaceRole) {
     let (membership, version): (String, i64) = sqlx::query_as(

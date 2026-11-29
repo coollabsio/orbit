@@ -1,5 +1,6 @@
 import type { CollabProblem } from '@orbit/editor/collab/session'
 import { isSafeLinkHref } from '@orbit/editor/links'
+import { storedFile } from '@orbit/editor/storedFile'
 import type { DatabaseDetail, PageSummary, TrashedPage } from '@orbit/api/generated/types.gen'
 import { ApiProblem } from '@orbit/api/problem'
 import { useQueries, useQuery } from '@tanstack/react-query'
@@ -17,6 +18,7 @@ import { usePageTrash } from '../../hooks/docs'
 import { useOrbit } from '../../orbit-context'
 import { useMembers, usePages } from '../../queries'
 import { useTheme } from '../../theme'
+import { useSaveToDriveFlow } from '../drive/SaveToDrive'
 import PageEditor, { type PageCardInfo, type PageEditorProps, type PageEditorRef } from './PageEditor.dom'
 
 const defaultHref = (pageId: string): Href => `/docs/${pageId}`
@@ -53,9 +55,10 @@ export const EditorView = memo(function EditorView({ ref, pageId, epoch, generat
   })
   const [height, setHeight] = useState(120)
   const [databaseBlocks, setDatabaseBlocks] = useState<DatabaseBlockRef[]>([])
-  const latest = useRef(callbacks)
+  const save = useSaveToDriveFlow()
+  const latest = useRef({ ...callbacks, save })
   useEffect(() => {
-    latest.current = callbacks
+    latest.current = { ...callbacks, save }
   })
   const mounted = useRef(true)
   useEffect(() => {
@@ -95,34 +98,42 @@ export const EditorView = memo(function EditorView({ ref, pageId, epoch, generat
         if (form) router.push(form)
         else if (isSafeLinkHref(url)) void Linking.openURL(url).catch(() => {})
       }),
+      saveFile: whileMounted(mounted, async (url: string) => {
+        const file = storedFile(url)
+        if (file?.workspaceId === workspaceId) latest.current.save.start({ kind: file.kind, id: file.id })
+      }),
       onProblem: whileMounted(mounted, async (problem: CollabProblem) => latest.current.onProblem(problem)),
       onProbe: whileMounted(mounted, async () => latest.current.onProbe()),
       onFormat: whileMounted(mounted, async (state: FormatState) => latest.current.onFormat(state)),
       onHeight: whileMounted(mounted, async (next: number) => setHeight(next)),
     }),
-    [client, pageId, session.server, session.token, pageHref],
+    [client, workspaceId, pageId, session.server, session.token, pageHref],
   )
   const dom = useMemo(() => ({ scrollEnabled: false, style: { height } }), [height])
 
   return (
-    <PageEditor
-      ref={ref}
-      dom={dom}
-      server={session.server}
-      workspaceId={workspaceId}
-      pageId={pageId}
-      epoch={epoch}
-      generation={generation}
-      editable={editable}
-      content={content}
-      theme={scheme}
-      colors={editorColors}
-      user={me}
-      pages={cards}
-      databases={databases}
-      members={names}
-      {...actions}
-    />
+    <>
+      <PageEditor
+        ref={ref}
+        dom={dom}
+        server={session.server}
+        workspaceId={workspaceId}
+        pageId={pageId}
+        epoch={epoch}
+        generation={generation}
+        editable={editable}
+        content={content}
+        theme={scheme}
+        colors={editorColors}
+        user={me}
+        pages={cards}
+        databases={databases}
+        members={names}
+        canSaveFiles={save.available}
+        {...actions}
+      />
+      {save.element}
+    </>
   )
 })
 

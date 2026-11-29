@@ -12,6 +12,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Tip } from '@/components/common/Tip'
 import { VIEWER_CONTROL } from '@/components/common/viewerControl'
 import { ViewerBarButton } from './ImageViewer'
+import { openPdf } from './pdfSource'
 
 GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -28,7 +29,7 @@ type Loaded = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; 
 /**
  * The scrolling pages of one PDF, fetched from `url` (same origin; `token` adds a Bearer header for a WebView that has
  * no session cookie). Shared by the viewer below, the Drive file viewer and `pdfEmbed.tsx`. `failed` shows when the
- * file cannot be fetched or parsed.
+ * file cannot be fetched or parsed, or is too large (`pdfSource.ts`).
  */
 export function PdfDocumentBody({ url, token, failed, className, onPages }: { url: string; token?: string; failed: ReactNode; className?: string; onPages?: (count: number) => void }) {
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' })
@@ -38,24 +39,31 @@ export function PdfDocumentBody({ url, token, failed, className, onPages }: { ur
   useEffect(() => {
     const controller = new AbortController()
     let destroy: (() => Promise<void>) | null = null
+    const close = () => {
+      controller.abort()
+      void destroy?.()
+      destroy = null
+    }
+    const fail = () => {
+      if (controller.signal.aborted) return
+      setLoaded({ status: 'failed' })
+      close()
+    }
     void (async () => {
       try {
-        const response = await fetch(url, { signal: controller.signal, ...(token ? { credentials: 'omit' as const, redirect: 'error' as const, headers: { Authorization: `Bearer ${token}` } } : { credentials: 'same-origin' as const }) })
-        if (!response.ok) throw new Error(`HTTP ${response.status}`)
-        const task = getDocument({ data: new Uint8Array(await response.arrayBuffer()), useWasm: false, wasmUrl: WASM_URL, enableXfa: false })
+        const source = await openPdf(url, { token, signal: controller.signal, onFailed: fail })
+        if (controller.signal.aborted) return
+        const task = getDocument({ ...source, useWasm: false, wasmUrl: WASM_URL, enableXfa: false })
         destroy = () => task.destroy()
         const pdf = await task.promise
         if (controller.signal.aborted) return
         setLoaded({ status: 'ready', pdf })
         onPages?.(pdf.numPages)
       } catch {
-        if (!controller.signal.aborted) setLoaded({ status: 'failed' })
+        fail()
       }
     })()
-    return () => {
-      controller.abort()
-      void destroy?.()
-    }
+    return close
   }, [url, token])
 
   // the pages follow the width of the scrolling area

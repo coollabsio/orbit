@@ -55,6 +55,49 @@ pub(crate) async fn leaver_cleanup(
     Ok(())
 }
 
+/// `leaver_cleanup` for every workspace an account leaves at once: the same three statements, whatever the number of
+/// workspaces. It reads the account's memberships, so it runs before they are deleted; a membership that owns its
+/// workspace stays, as in `delete_account`.
+pub(crate) async fn account_cleanup(
+    conn: &mut sqlx::AnyConnection,
+    user_id: orbit_platform::Id,
+    now: orbit_platform::TimestampMillis,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM drive_members WHERE user_id = $1 AND drive_id IN (\
+         SELECT drive.id FROM drives AS drive \
+         JOIN memberships AS membership ON membership.workspace_id = drive.workspace_id \
+         WHERE membership.user_id = $1 AND membership.id NOT IN \
+         (SELECT owner_membership_id FROM workspaces WHERE owner_membership_id IS NOT NULL))",
+    )
+    .bind(user_id.to_string())
+    .execute(&mut *conn)
+    .await?;
+    // From the account's shares outward: the workspaces can hold far more items than were shared with it.
+    sqlx::query(
+        "DELETE FROM drive_shares WHERE user_id = $1 AND item_id IN (\
+         SELECT share.item_id FROM drive_shares AS share \
+         JOIN drive_items AS item ON item.id = share.item_id \
+         JOIN memberships AS membership ON membership.workspace_id = item.workspace_id \
+         WHERE share.user_id = $1 AND membership.user_id = $1 AND membership.id NOT IN \
+         (SELECT owner_membership_id FROM workspaces WHERE owner_membership_id IS NOT NULL))",
+    )
+    .bind(user_id.to_string())
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        "UPDATE drive_uploads SET expires_at = $1, lease_until = NULL \
+         WHERE user_id = $2 AND item_id IS NULL AND workspace_id IN (\
+         SELECT workspace_id FROM memberships WHERE user_id = $2 AND id NOT IN \
+         (SELECT owner_membership_id FROM workspaces WHERE owner_membership_id IS NOT NULL))",
+    )
+    .bind(now.as_millis())
+    .bind(user_id.to_string())
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
 /// Tests only: `access` for integration tests, which cannot reach `pub(crate)` items. Each function takes
 /// a user id and applies `membership::actor` first, as the routes do.
 #[doc(hidden)]

@@ -504,7 +504,9 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
           className="min-h-0 min-w-0 flex-1 overflow-y-auto outline-none"
           onKeyDown={onKeyDown}
           onClick={(event) => {
-            if (!(event.target as HTMLElement).closest('[data-item-id]')) setSelected(new Set())
+            // Menus are portaled, but React bubbles their clicks through the region: they are not a click on its background.
+            const target = event.target as HTMLElement
+            if (event.currentTarget.contains(target) && !target.closest('[data-item-id]')) setSelected(new Set())
           }}
           {...containerDrop}
         >

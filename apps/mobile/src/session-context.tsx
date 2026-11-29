@@ -36,7 +36,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const end = async (error?: string) => {
     current.current = null
     // the uploads hold the session token: stop them and forget it
-    cancelAllUploads()
+    void cancelAllUploads()
     await clearSession()
     queryClient.clear()
     setState({ status: 'signed_out', error })
@@ -85,8 +85,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     current.current = null
-    // while the token still works, so the server drops the half-sent uploads too
-    cancelAllUploads()
+    // first, while the token still works: the server drops the half-sent uploads, which hold quota
+    await cancelAllUploads()
     if (state.status === 'signed_in') await endSession(state.client).catch(() => undefined)
     await end()
   }

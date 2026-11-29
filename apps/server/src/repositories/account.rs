@@ -115,21 +115,8 @@ impl IdentityRepository {
         if !owned.is_empty() {
             return Err(DeleteAccountError::OwnsWorkspaces(owned));
         }
-        // Each workspace the account leaves gets Drive's leaver cleanup, as a removed member does. This
-        // transaction is global (`immediate_transaction`), so it may touch every one of them.
-        let left: Vec<String> = sqlx::query_scalar(
-            "SELECT workspace_id FROM memberships WHERE user_id = $1 AND id NOT IN \
-             (SELECT owner_membership_id FROM workspaces WHERE owner_membership_id IS NOT NULL)",
-        )
-        .bind(&id)
-        .fetch_all(&mut *transaction)
-        .await?;
-        for workspace_id in left {
-            let workspace_id = workspace_id
-                .parse()
-                .map_err(|error| sqlx::Error::Decode(Box::new(error)))?;
-            crate::drive::leaver_cleanup(&mut transaction, workspace_id, user_id, now).await?;
-        }
+        // Each workspace the account leaves gets Drive's leaver cleanup, as a removed member does.
+        crate::drive::account_cleanup(&mut transaction, user_id, now).await?;
         sqlx::query(
             "DELETE FROM memberships WHERE user_id = $1 AND id NOT IN \
              (SELECT owner_membership_id FROM workspaces WHERE owner_membership_id IS NOT NULL)",

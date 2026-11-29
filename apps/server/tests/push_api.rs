@@ -140,9 +140,9 @@ struct Fixture {
     owner_cookie: String,
 }
 
-const KEY: &str =
+pub(crate) const KEY: &str =
     "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
-const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
+pub(crate) const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 
 impl Fixture {
     async fn new() -> Self {

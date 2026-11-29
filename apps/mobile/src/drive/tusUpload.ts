@@ -39,7 +39,8 @@ export interface StartUploadOptions {
 
 export interface UploadHandle {
   start: () => void
-  abort: () => void
+  /** Resolves when the server was told to drop the upload, or that failed. */
+  abort: () => Promise<void>
 }
 
 type TusError = Error & { originalResponse?: tus.DetailedError['originalResponse'] }
@@ -145,7 +146,7 @@ export function createTusUpload(options: StartUploadOptions): UploadHandle {
     // The user cancelled: also remove the upload on the server.
     abort: () => {
       aborted = true
-      upload.abort(true).catch(() => {})
+      return upload.abort(true).catch(() => {})
     },
   }
 }

@@ -200,6 +200,16 @@ test('a tap on a touch screen opens; a click only selects', async () => {
   expect(screen.getByTestId('where').textContent).toBe('/drive?file=a')
 })
 
+test('an entry of an item menu keeps a multi-selection', async () => {
+  const screen = mount({ kind: 'folder', driveId: 'd1' }, [item('a'), item('b'), item('c')])
+  await waitFor(() => expect(screen.getByText('a')).toBeTruthy())
+  fireEvent.click(rowOf(screen, 'a'))
+  fireEvent.click(rowOf(screen, 'b'), { ctrlKey: true })
+  await userEvent.click(within(rowOf(screen, 'a')).getByLabelText('Actions for a'))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'Star' }))
+  expect(['a', 'b', 'c'].map((name) => rowOf(screen, name).getAttribute('aria-selected'))).toEqual(['true', 'true', 'false'])
+})
+
 test('New folder creates a folder in the open folder', async () => {
   const { screen, calls } = mountWithCalls([item('a')])
   await userEvent.click(await screen.findByRole('button', { name: 'New' }))
