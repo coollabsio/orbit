@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { callRowText, emptyCalls, reduceCalls, seedCalls } from './state'
+import { callRowText, emptyCalls, liveCallLabel, liveConversationIds, reduceCalls, seedCalls } from './state'
 import type { CallView } from './types'
 
 function call(id: string, conversation: string, users: string[] = ['u1']): CallView {
@@ -97,5 +97,20 @@ describe('rings and call updates', () => {
     const ringing = { ...call('c1', 'dm', ['u1']), invites: [{ user_id: 'u2', state: 'ringing' as const }] }
     state = reduceCalls(state, { type: 'call.updated', call: ringing })
     expect(state.ringing.c1).toBeDefined()
+  })
+})
+
+describe('the live mark of the Chat link', () => {
+  test('lists the conversations whose call has someone in it', () => {
+    expect(liveConversationIds(emptyCalls)).toEqual([])
+    expect(liveConversationIds(seedCalls([call('c1', 'a'), call('c2', 'b', []), call('c3', 'c')]))).toEqual(['a', 'c'])
+    const ended = reduceCalls(seedCalls([call('c1', 'a')]), { type: 'call.ended', call_id: 'c1', conversation_id: 'a' })
+    expect(liveConversationIds(ended)).toEqual([])
+  })
+
+  test('names the conversations, and is absent without a call', () => {
+    expect(liveCallLabel([])).toBeUndefined()
+    expect(liveCallLabel(['#general'])).toBe('Live call: #general')
+    expect(liveCallLabel(['#general', 'Ada'])).toBe('Live calls: #general, Ada')
   })
 })

@@ -10,6 +10,7 @@ import { useWorkspaceEvents } from '@/features/realtime/useWorkspaceEvents'
 import { ChatProvider } from '@/features/chat/api/ChatProvider'
 import { CallProvider } from '@/features/calls/CallProvider'
 import { onCallEvent } from '@/features/calls/store'
+import { useLiveCallLabel } from '@/features/calls/useLiveCallLabel'
 import { CallPanel } from '@/features/calls/components/CallPanel'
 import { emitMailEvent, resyncMail } from '@/features/mail/api/events'
 import { useMailInboxUnread } from '@/features/mail/api/queries'
@@ -80,6 +81,7 @@ function Shell() {
   const guest = useIsGuest()
   const live = useWorkspaceEvents(workspace.id)
   const { total: chatBadge, unread: chatUnread } = useChatBadges()
+  const chatLive = useLiveCallLabel()
   const mailEnabled = useMailEnabled()
   const mailBadge = useMailInboxUnread()
   // The tab icon gets a dot while chat, mail or the Inbox has something unread. A guest has only chat.
@@ -191,7 +193,7 @@ function Shell() {
             {/* a guest has no Activity page */}
             {guest ? null : <ActivityBell unread={inboxUnread} />}
           </div>
-          <SidebarNav collapsed={sidebarCollapsed} chatBadge={chatBadge} chatUnread={chatUnread} mailBadge={mailBadge} mailEnabled={mailEnabled} isRoot={isRoot} pageListRef={hostsList ? setPageListSlot : undefined} />
+          <SidebarNav collapsed={sidebarCollapsed} chatBadge={chatBadge} chatUnread={chatUnread} chatLive={chatLive} mailBadge={mailBadge} mailEnabled={mailEnabled} isRoot={isRoot} pageListRef={hostsList ? setPageListSlot : undefined} />
           {chatEnabled ? (
             <div className="shrink-0 pt-2">
               <CallPanel collapsed={sidebarCollapsed} />
@@ -234,7 +236,7 @@ function Shell() {
             <CallPanel />
           </div>
         ) : null}
-        <MobileDock chatBadge={chatBadge} chatUnread={chatUnread} mailBadge={mailBadge} mailEnabled={mailEnabled} />
+        <MobileDock chatBadge={chatBadge} chatUnread={chatUnread} chatLive={chatLive} mailBadge={mailBadge} mailEnabled={mailEnabled} />
         {!guest && <DonationReminder />}
       </div>
 
@@ -246,7 +248,7 @@ function Shell() {
           style={sidebarTheme.style}
         >
           <MenuSurfaceContext value={menuSurface}>
-            <SidebarNav backShowsMenu onNavigate={() => setDrawerOpen(false)} chatBadge={chatBadge} chatUnread={chatUnread} mailBadge={mailBadge} mailEnabled={mailEnabled} isRoot={isRoot} />
+            <SidebarNav backShowsMenu onNavigate={() => setDrawerOpen(false)} chatBadge={chatBadge} chatUnread={chatUnread} chatLive={chatLive} mailBadge={mailBadge} mailEnabled={mailEnabled} isRoot={isRoot} />
           </MenuSurfaceContext>
         </SideSheetContent>
       </SideSheet>

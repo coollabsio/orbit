@@ -2,6 +2,7 @@ import { router } from 'expo-router'
 import { type ReactNode, useMemo, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 
+import { LiveMark } from '../../calls/LiveMark'
 import { AccountMenu } from '../../components/AccountMenu'
 import { CategorySheet, NewChannelSheet, NewMessageSheet } from '../../components/chat/ChannelSheets'
 import { ConversationOptions } from '../../components/chat/ConversationOptions'
@@ -261,6 +262,7 @@ function ConversationRow({ conversation, title, state, userId }: { conversation:
         onLongPress={() => setOptions(true)}
         end={
           <>
+            <LiveMark conversationId={conversation.id} />
             <IconButton icon="more" label={`Options for ${title}`} size={24} color={colors.mutedForeground} onPress={() => setOptions(true)} />
             {badge.count > 0 ? <CountBadge count={badge.count} /> : badge.unread ? <View className="size-1.5 bg-primary" /> : null}
           </>

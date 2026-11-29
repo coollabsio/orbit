@@ -49,6 +49,19 @@ export function reduceCalls(state: CallsState, wire: CallWire): CallsState {
   }
 }
 
+/** The conversations whose open call has someone in it, like the live mark of their rows. */
+export function liveConversationIds(state: CallsState): string[] {
+  return Object.values(state.calls)
+    .filter((call) => call.participants.length > 0)
+    .map((call) => call.conversation_id)
+}
+
+/** The text of the Chat link's live mark. Absent without a call. */
+export function liveCallLabel(titles: readonly string[]): string | undefined {
+  if (titles.length === 0) return undefined
+  return `${titles.length === 1 ? 'Live call' : 'Live calls'}: ${titles.join(', ')}`
+}
+
 /** The text of a call's chat row. `live` is true while the call is open (the row offers Join). */
 export function callRowText(summary: CallSummary): { text: string; live: boolean } {
   if (summary.ended_at === null) return { text: 'started a call', live: true }

@@ -140,6 +140,25 @@ test('the chat count shows on the Chat item, is in its name, stops at 99+ and hi
   expect(badgeOf(undefined)).toEqual({ name: 'Chat', badge: null })
 })
 
+test('a live call shows a wave on the Chat item, next to the count, and is in its name', () => {
+  const chatLink = (props: { chatLive?: string; chatBadge?: number; collapsed?: boolean }) => {
+    const view = render(
+      <MemoryRouter initialEntries={['/']}>
+        <SidebarNav chatEnabled {...props} />
+      </MemoryRouter>,
+    )
+    const link = view.getByRole('link', { name: /^Chat/ })
+    const result = { name: link.getAttribute('aria-label'), waves: view.container.querySelectorAll('[data-slot=sidebar-nav-live]').length, badge: link.querySelector('[data-slot=sidebar-nav-badge]')?.textContent ?? null }
+    view.unmount()
+    return result
+  }
+
+  expect(chatLink({ chatLive: 'Live call: #general' })).toEqual({ name: 'Chat, Live call: #general', waves: 1, badge: null })
+  expect(chatLink({ chatLive: 'Live call: #general', chatBadge: 3 })).toEqual({ name: 'Chat, 3 unread, Live call: #general', waves: 1, badge: '3' })
+  expect(chatLink({ chatLive: 'Live call: #general', collapsed: true }).waves).toBe(1)
+  expect(chatLink({})).toEqual({ name: 'Chat', waves: 0, badge: null })
+})
+
 test('inside account settings the sidebar shows its links, and Back returns to the last app page', () => {
   const view = render(
     <QueryClientProvider client={new QueryClient()}>
