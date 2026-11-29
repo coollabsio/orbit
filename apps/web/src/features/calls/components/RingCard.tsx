@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { useChatPeople } from '@/features/chat/components/messages/people'
-import { acceptRing, declineRing, useCallStore } from '../store'
+import { acceptRing, declineRing, joinOrToast, useCallStore } from '../store'
 
 /** An incoming DM call, at the top right of the screen. Esc declines. */
 export function RingCard({ decline }: { decline: (callId: string) => Promise<void> }) {
@@ -18,7 +18,7 @@ export function RingCard({ decline }: { decline: (callId: string) => Promise<voi
   if (!first) return null
   const caller = people.byId.get(first.from)
   const others = first.call.invites.length
-  const answer = (video: boolean) => void acceptRing(first.call.id, { video }).catch((error) => console.warn('[calls] join failed', error))
+  const answer = (video: boolean) => joinOrToast(acceptRing(first.call.id, { video }))
   return (
     <div
       role="alertdialog"

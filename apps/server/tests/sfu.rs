@@ -504,3 +504,196 @@ async fn a_device_sends_at_most_two_tracks_of_a_kind() {
     token.cancel();
     assert_eq!(offered(&seen), 2, "{seen:?}");
 }
+
+#[test]
+fn a_still_screen_share_leaves_room_for_cameras() {
+    use orbit_server::calls::sfu::screen_need;
+    assert_eq!(screen_need(0, 80), 100);
+    // More at once, less slowly, and never more than a share may need.
+    assert_eq!(screen_need(100, 800), 1000);
+    assert_eq!(screen_need(1000, 0), 500);
+    assert_eq!(screen_need(0, 9000), 1500);
+}
+
+/// An offer of `rtc`, as a client names its connection.
+fn named_offer(rtc: &mut Rtc, connection: &str, screens: &[String]) -> (String, SdpPendingOffer) {
+    let mut change = rtc.sdp_api();
+    change.add_channel("orbit".to_owned());
+    let (offer, pending) = change.apply().unwrap();
+    let payload = serde_json::json!({ "type": "offer", "sdp": offer.to_sdp_string(), "connection": connection, "screens": screens });
+    (payload.to_string(), pending)
+}
+
+fn new_rtc() -> Rtc {
+    Rtc::builder()
+        .set_crypto_provider(orbit_rtc_crypto::provider())
+        .set_dtls_cert(orbit_rtc_crypto::certificate().unwrap())
+        .build(Instant::now())
+}
+
+async fn message(out: &mut tokio::sync::mpsc::UnboundedReceiver<SfuOut>) -> serde_json::Value {
+    let message = tokio::time::timeout(Duration::from_secs(5), out.recv())
+        .await
+        .expect("the SFU answers")
+        .unwrap();
+    serde_json::from_str(&message.payload).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_connection_of_a_device_replaces_its_old_one() {
+    let address: SocketAddr = format!("127.0.0.1:{}", free_port()).parse().unwrap();
+    let token = CancellationToken::new();
+    let (sfu, mut out) = Sfu::start(address, address, 2500, token.clone())
+        .await
+        .unwrap();
+    let (call, device) = (Id::new_v7(), Id::new_v7());
+    let (first, _) = named_offer(&mut new_rtc(), "a", &[]);
+    sfu.signal(call, device, "description", first);
+    let answer = message(&mut out).await;
+    assert_eq!(
+        (&answer["type"], &answer["connection"]),
+        (&"answer".into(), &"a".into())
+    );
+    // The old one is still there (nothing said that it died): the new one is answered all the same.
+    let (second, pending) = {
+        let mut rtc = new_rtc();
+        let (offer, pending) = named_offer(&mut rtc, "b", &[]);
+        (offer, (rtc, pending))
+    };
+    sfu.signal(call, device, "description", second);
+    let answer = message(&mut out).await;
+    assert_eq!(
+        (&answer["type"], &answer["connection"]),
+        (&"answer".into(), &"b".into())
+    );
+    let (mut rtc, pending) = pending;
+    rtc.sdp_api()
+        .accept_answer(
+            pending,
+            SdpAnswer::from_sdp_string(answer["sdp"].as_str().unwrap()).unwrap(),
+        )
+        .unwrap();
+    assert_eq!(sfu.count().await.get(&call), Some(&1));
+    // What the old one still had on its way changes nothing.
+    sfu.signal(
+        call,
+        device,
+        "description",
+        serde_json::json!({ "type": "answer", "sdp": "v=0", "connection": "a" }).to_string(),
+    );
+    assert_eq!(sfu.count().await.get(&call), Some(&1));
+    token.cancel();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_screen_share_is_known_by_its_mid_and_keeps_its_place_when_it_stops_and_starts() {
+    let address: SocketAddr = format!("127.0.0.1:{}", free_port()).parse().unwrap();
+    let token = CancellationToken::new();
+    let (sfu, mut out) = Sfu::start(address, address, 2500, token.clone())
+        .await
+        .unwrap();
+    let call = Id::new_v7();
+    let mut clients = HashMap::new();
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        let (client, offer) = Client::new();
+        sfu.signal(call, client.id, "description", offer);
+        clients.insert(client.id, client);
+    }
+    let ids: Vec<Id> = clients.keys().copied().collect();
+    let (sharer, viewer) = (ids[0], ids[1]);
+    let ready = run_until(
+        &sfu,
+        &mut out,
+        call,
+        &mut clients,
+        &mut seen,
+        |_| {},
+        |clients, seen| {
+            clients
+                .values()
+                .all(|client| client.connected && client.pending.is_none())
+                && seen
+                    .iter()
+                    .filter(|(_, payload)| payload.contains("\"offer\""))
+                    .count()
+                    == 2
+        },
+    )
+    .await;
+    assert!(ready, "both connect and get each other's audio");
+    let screen = {
+        let client = clients.get_mut(&sharer).unwrap();
+        let mut change = client.rtc.sdp_api();
+        let mid = change.add_media(MediaKind::Video, Direction::SendOnly, None, None, None);
+        let (offer, pending) = change.apply().unwrap();
+        client.pending = Some(pending);
+        let payload = serde_json::json!({ "type": "offer", "sdp": offer.to_sdp_string(), "screens": [mid.to_string()] });
+        sfu.signal(call, sharer, "description", payload.to_string());
+        mid
+    };
+    let stream = format!(
+        "a=msid:{} ",
+        orbit_server::calls::sfu::stream_id(sharer, true)
+    );
+    let offers = |seen: &[(Id, String)]| {
+        seen.iter()
+            .filter(|(to, payload)| {
+                *to == viewer && payload.contains("\"offer\"") && payload.contains(&stream)
+            })
+            .map(|(_, payload)| payload.clone())
+            .collect::<Vec<_>>()
+    };
+    let shown = run_until(
+        &sfu,
+        &mut out,
+        call,
+        &mut clients,
+        &mut seen,
+        |_| {},
+        |clients, seen| !offers(seen).is_empty() && clients[&sharer].pending.is_none(),
+    )
+    .await;
+    assert!(shown, "the viewer gets the share");
+    let sections = |payload: &str| payload.matches("m=").count();
+    let before = sections(&offers(&seen)[0]);
+    // Off and on again, twice, with the next offer right behind each answer.
+    for direction in [
+        Direction::Inactive,
+        Direction::SendOnly,
+        Direction::Inactive,
+        Direction::SendOnly,
+    ] {
+        let known = seen.len();
+        let client = clients.get_mut(&sharer).unwrap();
+        let mut change = client.rtc.sdp_api();
+        change.set_direction(screen, direction);
+        let (offer, pending) = change.apply().unwrap();
+        client.pending = Some(pending);
+        let payload = serde_json::json!({ "type": "offer", "sdp": offer.to_sdp_string(), "screens": [screen.to_string()] });
+        sfu.signal(call, sharer, "description", payload.to_string());
+        let moved = run_until(
+            &sfu,
+            &mut out,
+            call,
+            &mut clients,
+            &mut seen,
+            |_| {},
+            |clients, seen| {
+                clients[&sharer].pending.is_none()
+                    && seen[known..]
+                        .iter()
+                        .any(|(to, payload)| *to == viewer && payload.contains("\"offer\""))
+            },
+        )
+        .await;
+        assert!(moved, "the viewer hears of {direction:?}");
+    }
+    let last = seen
+        .iter()
+        .rev()
+        .find(|(to, payload)| *to == viewer && payload.contains("\"offer\""))
+        .unwrap();
+    assert_eq!(sections(&last.1), before, "no new section for each time");
+    token.cancel();
+}

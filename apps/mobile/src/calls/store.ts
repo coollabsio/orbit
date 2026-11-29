@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import { Platform } from 'react-native'
+import { Alert, Platform } from 'react-native'
 import InCallManager from 'react-native-incall-manager'
+import { errorText } from '@orbit/calls/errors'
 import { createCallStore, type CallStoreState } from '@orbit/calls/store'
 import { callKit } from '../../modules/orbit-callkit'
 import { nativePlatform } from './adapter'
@@ -19,7 +20,21 @@ export const callStore = createCallStore({
     else InCallManager.stopRingtone()
   },
   ringsHere: (ring) => ringsInApp(ring),
+  // A call that ended by itself says why: the call bar is gone.
+  onEnded: ({ reason, error, workspaceId, conversationId }) => {
+    if (reason === 'replaced') Alert.alert('You joined the call on another device')
+    if (reason !== 'dropped') return
+    const rejoin = () => void callStore.joinCall(conversationId, { video: false }).catch((failure: unknown) => Alert.alert('The call could not start', errorText(failure, 'Try again.')))
+    Alert.alert('You were disconnected from the call', error, callStore.get().workspaceId === workspaceId ? [{ text: 'Close', style: 'cancel' }, { text: 'Rejoin', onPress: rejoin }] : undefined)
+  },
+  onDeviceError: (device, error) => {
+    console.warn(`[calls] ${device} failed`, error)
+    Alert.alert('The camera could not start', errorText(error, 'Try again.'))
+  },
 })
+
+// A call does not outlive the session: its microphone goes off, and the others see the user leave.
+beforeSignOut(() => callStore.leaveCall())
 
 /** CallKit and VoIP pushes, on an iPhone build that has them. */
 export const callKitControl: CallKitControl | null = callKit ? createCallKit(callKit, callStore) : null

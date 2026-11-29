@@ -18,6 +18,13 @@ const MAX_TRACKS_PER_KIND: usize = 2;
 const LAYER_GONE_AFTER: Duration = Duration::from_millis(1500);
 /// A connection that never connects, or stays disconnected this long, closes.
 const DEAD_AFTER: Duration = Duration::from_secs(30);
+/// An offer of the SFU with no answer for this long: the device lost it for good, and the connection closes so that
+/// the device makes a new one.
+const ANSWER_WITHIN: Duration = Duration::from_secs(30);
+/// How often the bitrate of the screen shares a device receives is measured.
+const MEASURE_EVERY: Duration = Duration::from_secs(1);
+/// The most a screen share may need.
+const SCREEN_MAX_KBPS: u64 = 1500;
 /// At most one keyframe request a second for each layer of a track.
 const KEYFRAME_EVERY: Duration = Duration::from_secs(1);
 
@@ -35,6 +42,11 @@ enum OutState {
     ToOpen,
     Negotiating(Mid),
     Open(Mid),
+    /// The sender paused it (camera off, share ended): the slot stays, so turning it on again adds nothing to the offers.
+    ToPause(Mid),
+    NegotiatingPause(Mid),
+    Paused(Mid),
+    ToResume(Mid),
     ToStop(Mid),
     NegotiatingStop(Mid),
 }
@@ -56,6 +68,9 @@ pub(super) struct TrackOut {
     last_time: Option<MediaTime>,
     /// When a packet of each layer (low, medium, high) last came.
     seen: [Option<Instant>; 3],
+    /// Forwarded since the last measurement, and the bitrate it gave.
+    bytes: usize,
+    kbps: u64,
 }
 
 impl TrackOut {
@@ -64,9 +79,23 @@ impl TrackOut {
             OutState::ToOpen => None,
             OutState::Negotiating(mid)
             | OutState::Open(mid)
+            | OutState::ToPause(mid)
+            | OutState::NegotiatingPause(mid)
+            | OutState::Paused(mid)
+            | OutState::ToResume(mid)
             | OutState::ToStop(mid)
             | OutState::NegotiatingStop(mid) => Some(mid),
         }
+    }
+}
+
+impl TrackOut {
+    /// Not paused or stopped, nor on its way there.
+    fn sends(&self) -> bool {
+        matches!(
+            self.state,
+            OutState::ToOpen | OutState::Negotiating(_) | OutState::Open(_) | OutState::ToResume(_)
+        )
     }
 }
 
@@ -88,9 +117,14 @@ pub(super) enum Propagate {
 pub(super) struct Peer {
     pub id: Id,
     pub rtc: Rtc,
-    pending: Option<SdpPendingOffer>,
+    /// The client's name of this connection: a new one replaces it, and what belongs to another one is ignored.
+    connection: Option<String>,
+    /// The SFU's offer that waits for its answer, and since when.
+    pending: Option<(SdpPendingOffer, Instant)>,
     /// The stream id of the device's screen share (its descriptions say which).
     screen_stream: Option<String>,
+    /// The mids of the device's screen share (its descriptions say which).
+    screen_mids: Vec<String>,
     pub tracks_in: Vec<TrackIn>,
     /// Tracks the device stopped sending; one may send again on the same transceiver.
     paused: Vec<TrackIn>,
@@ -98,6 +132,8 @@ pub(super) struct Peer {
     /// The layer it wants of each other device's camera; Low until it says.
     wants: HashMap<Id, Layer>,
     estimate_kbps: u64,
+    /// When the bitrates of the screen shares were last measured.
+    measured: Instant,
     cap_kbps: u64,
     /// Keyframe requests to this device, per track and layer.
     keyframes_asked: HashMap<(Mid, Option<Rid>), Instant>,
@@ -115,6 +151,19 @@ struct Description {
     sdp: String,
     #[serde(default)]
     screen: Option<String>,
+    #[serde(default)]
+    screens: Vec<String>,
+    #[serde(default)]
+    connection: Option<String>,
+}
+
+/// The connection an offer opens, when the client names it.
+#[must_use]
+pub(super) fn offered_connection(payload: &str) -> Option<String> {
+    let description: Description = serde_json::from_str(payload).ok()?;
+    (description.kind == "offer")
+        .then_some(description.connection)
+        .flatten()
 }
 
 #[derive(serde::Deserialize)]
@@ -139,6 +188,18 @@ pub fn layer_goal(seen: &[Option<Instant>; 3], target: Rid, now: Instant) -> Rid
         .map_or(target, |index| Rid::from(LAYERS[index]))
 }
 
+/// What a screen share needs of a connection, in kb/s: a quarter more than it sent in the last second (`now`), at once
+/// when that is more than before, and half the way down when it is less.
+#[must_use]
+pub fn screen_need(before: u64, now: u64) -> u64 {
+    let need = (now * 5 / 4).min(SCREEN_MAX_KBPS);
+    if need >= before {
+        need
+    } else {
+        (before + need) / 2
+    }
+}
+
 /// The stream a receiver sees another device's track in: the device's id, with `.screen` for its screen share. (A
 /// `:` would not survive: SDP stream ids are tokens.)
 #[must_use]
@@ -151,17 +212,20 @@ pub fn stream_id(origin: Id, screen: bool) -> String {
 }
 
 impl Peer {
-    pub fn new(id: Id, rtc: Rtc, cap_kbps: u64) -> Self {
+    pub fn new(id: Id, rtc: Rtc, cap_kbps: u64, connection: Option<String>) -> Self {
         Self {
             id,
             rtc,
+            connection,
             pending: None,
             screen_stream: None,
+            screen_mids: Vec::new(),
             tracks_in: Vec::new(),
             paused: Vec::new(),
             tracks_out: Vec::new(),
             wants: HashMap::new(),
             estimate_kbps: 300,
+            measured: Instant::now(),
             cap_kbps,
             keyframes_asked: HashMap::new(),
             created: Instant::now(),
@@ -170,48 +234,79 @@ impl Peer {
         }
     }
 
-    /// A connection that never connected, or lost ICE, for 30 seconds.
+    /// Whether an offer with this connection name is for another connection than this one.
+    pub fn replaced_by(&self, connection: Option<&str>) -> bool {
+        connection.is_some() && connection != self.connection.as_deref()
+    }
+
+    /// A connection that never connected, lost ICE, or did not answer an offer, for 30 seconds.
     pub fn dead(&self, now: Instant) -> bool {
         !self.rtc.is_alive()
             || (!self.connected && now.duration_since(self.created) > DEAD_AFTER)
             || self
                 .lost_since
                 .is_some_and(|since| now.duration_since(since) > DEAD_AFTER)
+            || self
+                .pending
+                .as_ref()
+                .is_some_and(|(_, since)| now.duration_since(*since) > ANSWER_WITHIN)
     }
 
     /// A description from the device. Returns the answer to send back, if it was an offer it takes.
     pub fn describe(&mut self, payload: &str) -> Option<String> {
         let description: Description = serde_json::from_str(payload).ok()?;
+        // What the device's earlier connection still had on its way.
+        if self.replaced_by(description.connection.as_deref()) {
+            return None;
+        }
+        let taken = self.take(&description);
+        if taken.is_none() {
+            // The two sides no longer agree: the connection closes, and the device makes a new one.
+            tracing::debug!(participant = %self.id, kind = description.kind, "SFU description not taken");
+            self.rtc.disconnect();
+        }
+        taken.flatten()
+    }
+
+    /// `None` when the description could not be taken; otherwise the answer to send, if there is one.
+    fn take(&mut self, description: &Description) -> Option<Option<String>> {
         match description.kind.as_str() {
             "offer" => {
                 // Glare: the SFU is the impolite side and keeps its own offer; the device rolls back, answers it,
                 // and offers again.
                 if self.pending.is_some() {
-                    return None;
+                    return Some(None);
                 }
-                self.screen_stream = description.screen;
+                self.screen_stream.clone_from(&description.screen);
+                self.screen_mids.clone_from(&description.screens);
                 let offer = SdpOffer::from_sdp_string(&description.sdp).ok()?;
                 let answer = self.rtc.sdp_api().accept_offer(offer).ok()?;
-                Some(
-                    serde_json::json!({ "type": "answer", "sdp": answer.to_sdp_string() })
-                        .to_string(),
-                )
+                Some(Some(self.payload("answer", &answer.to_sdp_string())))
             }
             "answer" => {
-                let pending = self.pending.take()?;
+                // An answer sent twice: the first one counted.
+                let Some((pending, _)) = self.pending.take() else {
+                    return Some(None);
+                };
                 let answer = SdpAnswer::from_sdp_string(&description.sdp).ok()?;
                 self.rtc.sdp_api().accept_answer(pending, answer).ok()?;
                 for track in &mut self.tracks_out {
-                    if let OutState::Negotiating(mid) = track.state {
-                        track.state = OutState::Open(mid);
-                    }
+                    track.state = match track.state {
+                        OutState::Negotiating(mid) => OutState::Open(mid),
+                        OutState::NegotiatingPause(mid) => OutState::Paused(mid),
+                        state => state,
+                    };
                 }
                 self.tracks_out
                     .retain(|track| !matches!(track.state, OutState::NegotiatingStop(_)));
-                None
+                Some(None)
             }
-            _ => None,
+            _ => Some(None),
         }
+    }
+
+    fn payload(&self, kind: &str, sdp: &str) -> String {
+        serde_json::json!({ "type": kind, "sdp": sdp, "connection": self.connection }).to_string()
     }
 
     /// Offers the tracks to add or stop, when nothing is being negotiated. Returns the offer to send.
@@ -233,6 +328,14 @@ impl Peer {
                     );
                     track.state = OutState::Negotiating(mid);
                 }
+                OutState::ToPause(mid) => {
+                    change.set_direction(mid, str0m::media::Direction::Inactive);
+                    track.state = OutState::NegotiatingPause(mid);
+                }
+                OutState::ToResume(mid) => {
+                    change.set_direction(mid, str0m::media::Direction::SendOnly);
+                    track.state = OutState::Negotiating(mid);
+                }
                 OutState::ToStop(mid) => {
                     change.stop_media(mid);
                     track.state = OutState::NegotiatingStop(mid);
@@ -244,12 +347,63 @@ impl Peer {
             return None;
         }
         let (offer, pending) = change.apply()?;
-        self.pending = Some(pending);
-        Some(serde_json::json!({ "type": "offer", "sdp": offer.to_sdp_string() }).to_string())
+        self.pending = Some((pending, Instant::now()));
+        Some(self.payload("offer", &offer.to_sdp_string()))
+    }
+
+    /// Tracks the device paused (camera off, share ended) or sends again on their transceivers. Read from the
+    /// connection, not from `Event::MediaChanged`: str0m drops that event when a second description comes before it
+    /// was polled (an answer and the next offer).
+    fn follow_directions(&mut self, propagate: &mut Vec<Propagate>) {
+        let receives = |rtc: &Rtc, mid: Mid| {
+            rtc.media(mid)
+                .is_some_and(|media| media.direction().is_receiving())
+        };
+        let mut index = 0;
+        while let Some(track) = self.tracks_in.get(index) {
+            if receives(&self.rtc, track.mid) {
+                index += 1;
+                continue;
+            }
+            let track = self.tracks_in.remove(index);
+            propagate.push(Propagate::TrackClose(track.mid));
+            self.paused.push(track);
+        }
+        let mut index = 0;
+        while let Some(track) = self.paused.get(index) {
+            if !receives(&self.rtc, track.mid) {
+                index += 1;
+                continue;
+            }
+            let track = self.paused.remove(index);
+            self.track_in(track.mid, track.kind, track.simulcast, propagate);
+        }
+    }
+
+    /// What the screen shares this device receives need: their bitrate of the last second, going down slowly. Cameras
+    /// get the rest (a share that stands still needs little).
+    fn measure(&mut self, now: Instant, propagate: &mut Vec<Propagate>) {
+        let elapsed = now.duration_since(self.measured);
+        if elapsed < MEASURE_EVERY {
+            return;
+        }
+        self.measured = now;
+        let mut screens = false;
+        for track in &mut self.tracks_out {
+            let kbps = track.bytes as u64 * 8 / (elapsed.as_millis() as u64).max(1);
+            track.kbps = screen_need(track.kbps, kbps);
+            track.bytes = 0;
+            screens |= track.screen;
+        }
+        if screens {
+            self.choose_layers(propagate);
+        }
     }
 
     /// The next output of the connection: a packet to send or a time to wake. Events become `propagate` items.
     pub fn poll(&mut self, propagate: &mut Vec<Propagate>) -> Result<Output, str0m::RtcError> {
+        self.follow_directions(propagate);
+        self.measure(Instant::now(), propagate);
         loop {
             let output = self.rtc.poll_output()?;
             let Output::Event(event) = output else {
@@ -263,28 +417,6 @@ impl Peer {
                 }
                 Event::MediaAdded(added) if added.direction.is_receiving() => {
                     self.track_in(added.mid, added.kind, added.simulcast.is_some(), propagate);
-                }
-                Event::MediaChanged(changed) if changed.direction.is_receiving() => {
-                    // A stopped track sends again on its old transceiver.
-                    if let Some(index) = self
-                        .paused
-                        .iter()
-                        .position(|track| track.mid == changed.mid)
-                    {
-                        let track = self.paused.swap_remove(index);
-                        self.track_in(track.mid, track.kind, track.simulcast, propagate);
-                    }
-                }
-                Event::MediaChanged(changed) => {
-                    // The device stopped sending this track (camera off, share ended): the others stop it too.
-                    if let Some(index) = self
-                        .tracks_in
-                        .iter()
-                        .position(|track| track.mid == changed.mid)
-                    {
-                        self.paused.push(self.tracks_in.remove(index));
-                        propagate.push(Propagate::TrackClose(changed.mid));
-                    }
                 }
                 Event::MediaData(data) => {
                     if !data.contiguous {
@@ -344,11 +476,15 @@ impl Peer {
         if same_kind >= MAX_TRACKS_PER_KIND || self.tracks_in.iter().any(|track| track.mid == mid) {
             return;
         }
-        let screen = self.screen_stream.as_deref().is_some_and(|screen| {
-            self.rtc
-                .media(mid)
-                .is_some_and(|media| media.stream_id() == screen)
-        });
+        let screen = self
+            .screen_mids
+            .iter()
+            .any(|screen| *screen == mid.to_string())
+            || self.screen_stream.as_deref().is_some_and(|screen| {
+                self.rtc
+                    .media(mid)
+                    .is_some_and(|media| media.stream_id() == screen)
+            });
         let track = TrackIn {
             mid,
             kind,
@@ -382,19 +518,41 @@ impl Peer {
     /// Another device's track becomes one this device receives; a video asks its sender for a keyframe.
     pub fn open_track(&mut self, origin: Id, track: &TrackIn, propagate: &mut Vec<Propagate>) {
         let first = track.simulcast.then(|| Rid::from("l"));
-        self.tracks_out.push(TrackOut {
-            origin,
-            origin_mid: track.mid,
-            kind: track.kind,
-            screen: track.screen,
-            simulcast: track.simulcast,
-            state: OutState::ToOpen,
-            current: None,
-            target: first,
-            offset: 0,
-            last_time: None,
-            seen: [None; 3],
-        });
+        // The sender turned it on again: its slot is still here.
+        let resumed = self
+            .tracks_out
+            .iter_mut()
+            .filter(|out| out.origin == origin && out.origin_mid == track.mid)
+            .find_map(|out| {
+                out.state = match out.state {
+                    OutState::ToPause(mid) => OutState::Open(mid),
+                    OutState::NegotiatingPause(mid) | OutState::Paused(mid) => {
+                        OutState::ToResume(mid)
+                    }
+                    _ => return None,
+                };
+                out.current = None;
+                out.target = first;
+                out.seen = [None; 3];
+                Some(())
+            });
+        if resumed.is_none() {
+            self.tracks_out.push(TrackOut {
+                origin,
+                origin_mid: track.mid,
+                kind: track.kind,
+                screen: track.screen,
+                simulcast: track.simulcast,
+                state: OutState::ToOpen,
+                current: None,
+                target: first,
+                offset: 0,
+                last_time: None,
+                seen: [None; 3],
+                bytes: 0,
+                kbps: 0,
+            });
+        }
         if track.kind == MediaKind::Video {
             propagate.push(Propagate::Keyframe {
                 origin,
@@ -406,7 +564,7 @@ impl Peer {
         self.choose_layers(propagate);
     }
 
-    /// `origin` stopped sending its track `mid` (or left, when `mid` is none): those tracks stop here.
+    /// `origin` stopped sending its track `mid` (it pauses here), or left (`mid` is none: its tracks stop here).
     pub fn close_tracks_of(&mut self, origin: Id, mid: Option<Mid>) {
         if mid.is_none() {
             self.wants.remove(&origin);
@@ -415,14 +573,23 @@ impl Peer {
             if track.origin != origin || mid.is_some_and(|mid| mid != track.origin_mid) {
                 return true;
             }
-            match track.state {
-                OutState::ToOpen => false,
-                OutState::Open(mid) | OutState::Negotiating(mid) => {
-                    track.state = OutState::ToStop(mid);
-                    true
+            let Some(slot) = track.mid() else {
+                // Never offered.
+                return false;
+            };
+            if mid.is_none() {
+                if !matches!(track.state, OutState::NegotiatingStop(_)) {
+                    track.state = OutState::ToStop(slot);
                 }
-                _ => true,
+            } else {
+                track.state = match track.state {
+                    OutState::Open(_) | OutState::Negotiating(_) => OutState::ToPause(slot),
+                    // Not resumed yet: still paused, or on its way there.
+                    OutState::ToResume(_) => OutState::ToPause(slot),
+                    state => state,
+                };
             }
+            true
         });
     }
 
@@ -432,20 +599,23 @@ impl Peer {
         let audio = self
             .tracks_out
             .iter()
-            .filter(|track| track.kind == MediaKind::Audio)
+            .filter(|track| track.kind == MediaKind::Audio && track.sends())
             .count() as u64;
-        let screens = self
+        let screens: Vec<u64> = self
             .tracks_out
             .iter()
-            .filter(|track| track.screen && track.kind == MediaKind::Video)
-            .count() as u64;
-        let fixed = audio * 40 + screens * 1500;
+            .filter(|track| track.screen && track.kind == MediaKind::Video && track.sends())
+            .map(|track| track.kbps)
+            .collect();
+        let fixed = audio * 40 + screens.iter().sum::<u64>();
+        // The estimator looks for room up to what the shares may need.
+        let most = audio * 40 + screens.len() as u64 * SCREEN_MAX_KBPS;
         let budget = (self.estimate_kbps * 9 / 10).saturating_sub(fixed);
         let cameras: Vec<usize> = self
             .tracks_out
             .iter()
             .enumerate()
-            .filter(|(_, track)| track.simulcast)
+            .filter(|(_, track)| track.simulcast && track.sends())
             .map(|(index, _)| index)
             .collect();
         let wants: Vec<Layer> = cameras
@@ -462,7 +632,7 @@ impl Peer {
         let sent: u64 = picked.iter().map(|layer| layer.kbps(self.cap_kbps)).sum();
         self.rtc.bwe().set_bitrate(
             Bitrate::kbps((sent + fixed).max(100)),
-            Bitrate::kbps((wanted + fixed).max(300)),
+            Bitrate::kbps((wanted + most).max(300)),
         );
         for (index, layer) in cameras.into_iter().zip(picked) {
             let target = layer.rid().map(Rid::from);
@@ -523,6 +693,9 @@ impl Peer {
                 data.time.frequency(),
             );
             track.last_time = Some(time);
+        }
+        if track.screen {
+            track.bytes += data.data.len();
         }
         let writer = self.rtc.writer(mid)?;
         let pt = writer.match_params(data.params)?;

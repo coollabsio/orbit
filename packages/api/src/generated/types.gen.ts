@@ -1043,6 +1043,11 @@ export type ChatCallFlagsBody = {
 
 export type ChatCallJoinBody = {
     /**
+     * The call this device was dropped from: it comes back only while that call is open (404 otherwise), and only
+     * while no other device of the caller is in a call (409).
+     */
+    call_id?: string | null;
+    /**
      * Made by the client for one browser tab or one app; at most 64 characters.
      */
     device_id: string;

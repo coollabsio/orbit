@@ -3,12 +3,10 @@ import { Headphones, Microphone2, MicrophoneSlash, Minimize, Monitor, PhoneHangu
 import { cn } from 'cn'
 import { Tip } from '@/components/common/Tip'
 import { UserAvatar } from '@/components/common/UserAvatar'
-import { useChatContext } from '@/features/chat/api/chatContext'
-import { useConversations } from '@/features/chat/api/queries'
-import { conversationTitle, useChatPeople } from '@/features/chat/components/messages/people'
 import type { CallParticipant } from '@orbit/calls/types'
 import type { SessionSnapshot } from '@orbit/calls/session'
 import { callActions, leaveCall, setExpanded, useCallStore } from '../store'
+import { useCallNames } from '../useCallNames'
 import { MediaVideo } from './MediaVideo'
 import { SignalBars } from './SignalBars'
 
@@ -16,9 +14,7 @@ import { SignalBars } from './SignalBars'
 export function CallView() {
   const active = useCallStore((store) => store.active)
   const expanded = useCallStore((store) => store.expanded)
-  const people = useChatPeople()
-  const { currentUserId } = useChatContext()
-  const conversations = useConversations().data
+  const { byId, title } = useCallNames()
   useEffect(() => {
     if (!expanded) return
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setExpanded(false)
@@ -27,8 +23,6 @@ export function CallView() {
   }, [expanded])
   if (!expanded || !active || active.state === 'ended') return null
   const participants = active.call?.participants ?? []
-  const conversation = conversations?.find((entry) => entry.id === active.conversationId)
-  const title = conversation ? conversationTitle(conversation, people, currentUserId) : 'Call'
   const sharer = participants.find((participant) => (participant.id === active.participantId ? active.local.screenStream : participant.screen && active.remote[participant.id]?.screen))
   const screen = sharer ? (sharer.id === active.participantId ? active.local.screenStream : active.remote[sharer.id]?.screen) : null
 
@@ -38,7 +32,7 @@ export function CallView() {
         <span className="truncate">{title}</span>
         <span className="ml-auto inline-flex items-center gap-1.5 text-xs font-normal text-white/70">
           <SignalBars level={active.level} route={active.call?.route === 'sfu' ? 'Relay' : 'P2P'} />
-          {active.level === 'good' ? 'Good' : active.level === 'weak' ? 'Weak' : 'Bad'} · {active.call?.route === 'sfu' ? 'Relay' : 'P2P'}
+          {active.state === 'reconnecting' ? 'Reconnecting…' : active.level === 'good' ? 'Good' : active.level === 'weak' ? 'Weak' : 'Bad'} · {active.call?.route === 'sfu' ? 'Relay' : 'P2P'}
         </span>
         <Tip label="Back to the app (Esc)">
           <button type="button" aria-label="Back to the app" className="flex size-8 items-center justify-center rounded-md hover:bg-white/10" onClick={() => setExpanded(false)}>
@@ -51,11 +45,11 @@ export function CallView() {
         <div className="grid min-h-0 flex-1 grid-cols-[1fr_220px] gap-3 max-md:grid-cols-1">
           <div className="relative min-h-0 overflow-hidden rounded-xl bg-black">
             <MediaVideo stream={screen} fit="contain" />
-            <span className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-0.5 text-xs">{`${people.byId.get(sharer.user_id)?.name ?? 'Someone'}'s screen`}</span>
+            <span className="absolute bottom-2 left-2 rounded bg-black/60 px-2 py-0.5 text-xs">{`${byId.get(sharer.user_id)?.name ?? 'Someone'}'s screen`}</span>
           </div>
           <div className="flex min-h-0 flex-col gap-3 overflow-y-auto max-md:flex-row">
             {participants.map((participant) => (
-              <Tile key={participant.id} participant={participant} active={active} name={people.byId.get(participant.user_id)?.name ?? 'Unknown'} user={people.byId.get(participant.user_id)} />
+              <Tile key={participant.id} participant={participant} active={active} name={byId.get(participant.user_id)?.name ?? 'Unknown'} user={byId.get(participant.user_id)} />
             ))}
           </div>
         </div>
@@ -65,7 +59,7 @@ export function CallView() {
           style={{ gridTemplateColumns: `repeat(${participants.length <= 1 ? 1 : participants.length <= 4 ? 2 : 3}, minmax(0, 1fr))` }}
         >
           {participants.map((participant) => (
-            <Tile key={participant.id} participant={participant} active={active} name={people.byId.get(participant.user_id)?.name ?? 'Unknown'} user={people.byId.get(participant.user_id)} />
+            <Tile key={participant.id} participant={participant} active={active} name={byId.get(participant.user_id)?.name ?? 'Unknown'} user={byId.get(participant.user_id)} />
           ))}
         </div>
       )}

@@ -7,7 +7,7 @@
 import { createPeerLink, type PeerLink } from './peer'
 import { LADDER, budgetKbps, nextRung, sampleFromStats, signalLevel, type RungState, type Sample, type SignalLevel } from './quality'
 import { preferCodecs, tuneOpus, type OpusOptions } from './sdp'
-import type { CallApi, CallFlags, CallLimits, CallSignalView, CallView, CallWire, IceServer, LayerWish, NoiseMode } from './types'
+import type { CallApi, CallFlags, CallJoin, CallLimits, CallSignalView, CallView, CallWire, IceServer, LayerWish, NoiseMode } from './types'
 
 export interface CallPlatform {
   createPeerConnection(config: RTCConfiguration): RTCPeerConnection
@@ -28,7 +28,8 @@ export type RemoteMedia = {
 export type EndReason = 'left' | 'ended' | 'replaced' | 'dropped' | 'error'
 
 export type SessionSnapshot = {
-  state: 'idle' | 'joining' | 'joined' | 'ended'
+  /** `reconnecting`: the server does not answer, or dropped this device, and it tries to come back. */
+  state: 'idle' | 'joining' | 'joined' | 'reconnecting' | 'ended'
   conversationId: string
   callId: string | null
   participantId: string | null
@@ -57,10 +58,31 @@ export type SessionOptions = {
   noise: NoiseMode
   /** Heartbeats and stats; off in tests. */
   timers?: boolean
+  /** The first wait before a failed request is tried again. Default 500 ms; it doubles up to ten times this. */
+  retryMs?: number
 }
 
 const HEARTBEAT_MS = 10_000
 const STATS_MS = 2_000
+/** A call of another workspace than the one the app shows gets no live events: it is read this often. */
+const POLL_MS = 3_000
+/** Every third heartbeat also reads the call, for live events that were lost. */
+const READ_EVERY_HEARTBEATS = 3
+/** A request that hangs for this long (a dead network) failed. */
+const REQUEST_MS = 10_000
+/** A signal is tried this long; an offer that still got lost is sent again by the watchdog. */
+const SIGNAL_TRIES_MS = 60_000
+/** The server was not reached for this long: the call shows that it reconnects. */
+const LOST_MS = 15_000
+/**
+ * A dropped device comes back by itself only this long after the server last heard of it. After a longer sleep the
+ * microphone must not go live in a call that the user forgot.
+ */
+const REJOIN_MS = 5 * 60_000
+/** An offer with no answer for this long is sent again. */
+const ANSWER_MS = 8_000
+/** A connection that does not connect within this time starts again. */
+const CONNECT_MS = 15_000
 const SPEAKING_LEVEL = 0.02
 const SPEAKING_HOLD_MS = 600
 const VOICE: OpusOptions = { stereo: false, maxKbps: 32 }
@@ -75,6 +97,16 @@ const LOW_KBPS = 150
 const MEDIUM_MIN_KBPS = 300
 const DEFAULT_LIMITS: CallLimits = { p2p_limit: 4, camera_max_kbps: 2500, screen_max_height: 1440, screen_max_fps: 30 }
 
+/**
+ * A place in the connection for one kind of track. It stays for the life of the connection: off, it sends nothing and
+ * is `inactive`; on again, it sends the new track. A new place for each time would make the descriptions grow until
+ * they no longer fit in a signal.
+ */
+type Slot = { transceiver: RTCRtpTransceiver; on: boolean }
+
+/** Signals of one peer wait for the ones before them: a description for all, a candidate for the last description. */
+type Outbox = { description: Promise<void>; all: Promise<unknown> }
+
 type Peer = {
   id: string
   pc: RTCPeerConnection
@@ -83,8 +115,13 @@ type Peer = {
   /** The remote side's screen stream id, from its descriptions. */
   remoteScreen: string | null
   media: RemoteMedia
-  camera: RTCRtpSender | null
-  screen: RTCRtpSender[]
+  camera: Slot | null
+  screen: { audio: Slot | null; video: Slot | null }
+  /** When it was last seen connected, or made. */
+  connectedAt: number
+  /** The SFU connection's name: descriptions of an earlier connection carry another one. */
+  connection: string | null
+  remoteScreenMids: Set<string>
   /** Signals are applied in order. */
   queue: Promise<void>
   /** The SFU's data channel, for layer wishes. */
@@ -116,6 +153,21 @@ export class CallSession {
   private sfuMedia: Record<string, RemoteMedia> = {}
   private wants: Record<string, LayerWish> = {}
   private screenBusy = false
+  /** The stream that names the screen share in the descriptions: the first one, so a later share keeps the name. */
+  private screenName: MediaStream | null = null
+  private outboxes = new Map<string, Outbox>()
+  /** When the server last answered. */
+  private heardAt = 0
+  private lost = false
+  private heartbeats = 0
+  private heartbeating = false
+  /** The app shows another workspace: no live events of this call come. */
+  private polling = false
+  /** A change of mute, camera or screen did not reach the server. */
+  private unsaved = false
+  /** Changes go out one after the other: the last one must win. */
+  private patches: Promise<void> = Promise.resolve()
+  private connections = 0
   private levels: Record<string, SignalLevel> = {}
   private stats: Record<string, Sample> = {}
   private speakingUntil: Record<string, number> = {}
@@ -164,15 +216,11 @@ export class CallSession {
         await this.api.leave(joined.call.id, joined.participant_id).catch(() => {})
         return
       }
-      this.callId = joined.call.id
-      this.participantId = joined.participant_id
-      this.iceServers = joined.ice_servers
-      this.limits = joined.limits
-      this.status = 'joined'
-      this.sync(joined.call)
+      this.adopt(joined)
       if (this.options.timers !== false) {
         this.timers.push(setInterval(() => void this.heartbeat(), HEARTBEAT_MS))
         this.timers.push(setInterval(() => void this.sample(), STATS_MS))
+        this.timers.push(setInterval(() => void this.poll(), POLL_MS))
       }
       // Offers that came before this device listened.
       void this.fetchSignals()
@@ -192,6 +240,24 @@ export class CallSession {
 
   async leave(): Promise<void> {
     await this.end('left', true)
+  }
+
+  private adopt(joined: CallJoin) {
+    this.callId = joined.call.id
+    this.participantId = joined.participant_id
+    this.iceServers = joined.ice_servers
+    this.limits = joined.limits
+    this.status = 'joined'
+    this.heard()
+    this.sync(joined.call)
+  }
+
+  /** The server has this device in the call. */
+  private heard() {
+    this.heardAt = Date.now()
+    if (!this.lost) return
+    this.lost = false
+    this.emit()
   }
 
   /** A frame of the live socket: chat call events and `call` signals. */
@@ -214,9 +280,41 @@ export class CallSession {
     }
   }
 
-  /** The live socket connected again: signals may have been missed. */
+  /** The live socket connected again, the network is back, or the page woke: look at once whether the call goes on. */
   async onReconnect(): Promise<void> {
-    if (this.status === 'joined') await this.fetchSignals()
+    if (this.status !== 'joined') return
+    await Promise.all([this.heartbeat(), this.fetchSignals()])
+  }
+
+  /** The app shows another workspace (`true`), so the call is polled instead of following the live socket. */
+  setPolling(polling: boolean) {
+    this.polling = polling
+  }
+
+  /** The open calls as the server lists them now: the socket may have lost what led there. */
+  reconcile(calls: CallView[]) {
+    if (this.status !== 'joined') return
+    const call = calls.find((entry) => entry.id === this.callId)
+    if (!call) {
+      // It ended, or this device can no longer read it: the heartbeat says which.
+      void this.heartbeat()
+      return
+    }
+    this.sync(call)
+    this.repairFlags()
+  }
+
+  /** Mute, camera and screen as this device has them, when a lost request left the others with something else. */
+  private repairFlags() {
+    const me = this.call?.participants.find((participant) => participant.id === this.participantId)
+    if (!me || this.status !== 'joined') return
+    const flags = this.flags()
+    if ((Object.keys(flags) as (keyof typeof flags)[]).some((flag) => me[flag] !== flags[flag])) void this.patch(flags)
+  }
+
+  private flags() {
+    const { muted, deafened, camera, screen } = this.local
+    return { muted, deafened, camera, screen }
   }
 
   async setMuted(muted: boolean): Promise<void> {
@@ -247,23 +345,32 @@ export class CallSession {
     } finally {
       this.cameraBusy = false
     }
+    if (this.local.camera === on) await this.patch({ camera: on })
   }
 
   private async switchCamera(on: boolean): Promise<void> {
     if (on) {
-      this.camera = await this.platform.getCamera(this.limits)
+      const camera = await this.platform.getCamera(this.limits)
+      // The call ended while the camera opened: nothing captures on.
+      if (this.over()) {
+        stop(camera)
+        return
+      }
+      this.camera = camera
+      for (const track of camera.getVideoTracks()) {
+        // The camera was unplugged, or the system took it away.
+        track.addEventListener?.('ended', () => {
+          if (this.camera === camera) void this.setCamera(false)
+        })
+      }
       for (const peer of this.peers.values()) this.addCamera(peer)
     } else {
-      for (const peer of this.peers.values()) {
-        if (peer.camera) peer.pc.removeTrack(peer.camera)
-        peer.camera = null
-      }
+      for (const peer of this.peers.values()) this.pause(peer, peer.camera)
       for (const track of this.camera?.getTracks() ?? []) track.stop()
       this.camera = null
     }
     this.local.camera = on
     this.emit()
-    await this.patch({ camera: on })
   }
 
   async startScreen({ smooth }: { smooth: boolean }): Promise<void> {
@@ -275,12 +382,20 @@ export class CallSession {
     } finally {
       this.screenBusy = false
     }
+    // The call ended while the picker was open: nothing captures on.
+    if (this.over()) {
+      stop(screen)
+      return
+    }
     for (const track of screen.getVideoTracks()) {
       track.contentHint = smooth ? 'motion' : 'detail'
-      track.addEventListener?.('ended', () => void this.stopScreen())
+      track.addEventListener?.('ended', () => {
+        if (this.screen === screen) void this.stopScreen()
+      })
     }
     for (const track of screen.getAudioTracks()) track.contentHint = 'music'
     this.screen = screen
+    this.screenName ??= screen
     for (const peer of this.peers.values()) this.addScreen(peer)
     this.local.screen = true
     this.emit()
@@ -290,8 +405,8 @@ export class CallSession {
   async stopScreen(): Promise<void> {
     if (!this.local.screen) return
     for (const peer of this.peers.values()) {
-      for (const sender of peer.screen) peer.pc.removeTrack(sender)
-      peer.screen = []
+      this.pause(peer, peer.screen.audio)
+      this.pause(peer, peer.screen.video)
     }
     for (const track of this.screen?.getTracks() ?? []) track.stop()
     this.screen = null
@@ -317,11 +432,16 @@ export class CallSession {
   // The devices of the call.
 
   private sync(call: CallView) {
-    this.call = call
     const others = new Set(call.participants.map((participant) => participant.id))
     if (!others.has(this.participantId ?? '')) {
-      void this.end('dropped', false)
+      // Dropped, or an update from before this device joined that came late: the server says which.
+      void this.heartbeat()
       return
+    }
+    this.call = call
+    // What is kept about a device that left must not count for the call any more.
+    for (const kept of [this.levels, this.stats, this.speakingUntil]) {
+      for (const id of Object.keys(kept)) if (!others.has(id)) delete kept[id]
     }
     others.delete(this.participantId ?? '')
     if (call.route === 'sfu') {
@@ -343,6 +463,17 @@ export class CallSession {
       }
     }
     this.emit()
+  }
+
+  private closePeers() {
+    for (const peer of this.peers.values()) peer.link.close()
+    this.peers.clear()
+    this.outboxes.clear()
+    this.sfuMedia = {}
+    this.sfuEpoch = null
+    this.levels = {}
+    this.stats = {}
+    this.speakingUntil = {}
   }
 
   /** One connection to the SFU: the mesh closes, and a new epoch (the call moved) makes a new connection. */
@@ -395,21 +526,36 @@ export class CallSession {
       link: undefined as unknown as PeerLink,
       rung: { rung: 0, good: 0, bad: 0 },
       remoteScreen: null,
+      remoteScreenMids: new Set(),
       media: {},
       camera: null,
-      screen: [],
+      screen: { audio: null, video: null },
+      connectedAt: Date.now(),
+      connection: id === SFU ? `${this.options.deviceId}.${++this.connections}` : null,
       queue: Promise.resolve(),
     }
     peer.link = createPeerLink({
       pc,
       // The SFU is the impolite side: the device gives way.
       polite: id === SFU || (this.participantId ?? '') < id,
-      send: (kind, payload) => this.send(id, kind, payload),
+      send: (kind, payload) => this.send(peer, kind, payload),
       tune: (sdp) => tuneOpus(sdp, (mid) => (this.isScreenAudio(peer, mid) ? SCREEN_AUDIO : VOICE)),
-      describe: () => ({ screen: this.screen?.id ?? null }),
+      describe: () => ({
+        screen: this.screen ? (this.screenName?.id ?? null) : null,
+        screens: [peer.screen.audio, peer.screen.video].map((slot) => slot?.transceiver.mid).filter((mid) => typeof mid === 'string'),
+        ...(peer.connection === null ? {} : { connection: peer.connection }),
+      }),
       onDescribed: (fields) => {
         peer.remoteScreen = typeof fields.screen === 'string' ? fields.screen : null
+        peer.remoteScreenMids = new Set(Array.isArray(fields.screens) ? (fields.screens as string[]) : [])
       },
+      needsOffer: () =>
+        [peer.camera, peer.screen.audio, peer.screen.video].some((slot) => {
+          const now = slot?.transceiver.currentDirection
+          // Not negotiated yet: `negotiationneeded` speaks for a new one.
+          if (!slot || now === null || now === undefined) return false
+          return slot.on !== (now === 'sendonly' || now === 'sendrecv')
+        }),
       onFailed: id === SFU ? () => this.reconnectSfu(peer) : undefined,
     })
     pc.ontrack = (event) => this.onTrack(peer, event)
@@ -420,7 +566,9 @@ export class CallSession {
       peer.channel = channel
     }
     for (const track of this.mic?.getAudioTracks() ?? []) {
-      const sender = pc.addTrack(track, this.mic!)
+      // The SFU sends each person's audio on its own transceiver, so this one only sends: otherwise the SFU's side of
+      // it would look like a person who is not there.
+      const sender = id === SFU ? pc.addTransceiver(track, { direction: 'sendonly', streams: [this.mic!] }).sender : pc.addTrack(track, this.mic!)
       this.prefer(pc, sender, 'audio', ['audio/red', 'audio/opus'])
     }
     if (this.camera) this.addCamera(peer)
@@ -431,21 +579,21 @@ export class CallSession {
   private addCamera(peer: Peer) {
     const track = this.camera?.getVideoTracks()[0]
     if (!track) return
-    if (peer.id === SFU) {
-      // Three layers: the SFU sends each receiver the one that fits its connection and tile.
-      const high = this.limits.camera_max_kbps
-      peer.camera = peer.pc.addTransceiver(track, {
-        direction: 'sendonly',
-        streams: [this.mic ?? this.camera!],
-        sendEncodings: [
-          { rid: 'l', scaleResolutionDownBy: 4, maxBitrate: LOW_KBPS * 1000 },
-          { rid: 'm', scaleResolutionDownBy: 2, maxBitrate: Math.max(MEDIUM_MIN_KBPS, Math.round(high / 3)) * 1000 },
-          { rid: 'h', scaleResolutionDownBy: 1, maxBitrate: high * 1000 },
-        ],
-      }).sender
-      return
-    }
-    peer.camera = peer.pc.addTrack(track, this.mic ?? this.camera!)
+    // It starts at full quality again.
+    peer.rung = { rung: 0, good: 0, bad: 0 }
+    const high = this.limits.camera_max_kbps
+    peer.camera = this.resume(peer, peer.camera, track, this.mic ?? this.camera!, {
+      // Through the SFU, three layers: it sends each receiver the one that fits its connection and tile.
+      sendEncodings:
+        peer.id === SFU
+          ? [
+              { rid: 'l', scaleResolutionDownBy: 4, maxBitrate: LOW_KBPS * 1000 },
+              { rid: 'm', scaleResolutionDownBy: 2, maxBitrate: Math.max(MEDIUM_MIN_KBPS, Math.round(high / 3)) * 1000 },
+              { rid: 'h', scaleResolutionDownBy: 1, maxBitrate: high * 1000 },
+            ]
+          : undefined,
+    })
+    if (peer.id !== SFU) void this.applyRung(peer, high)
   }
 
   private addScreen(peer: Peer) {
@@ -453,17 +601,42 @@ export class CallSession {
     if (!screen) return
     // The share's choice (smooth motion or sharp text) lives on its track, so a new connection (the SFU) keeps it.
     const smooth = screen.getVideoTracks()[0]?.contentHint === 'motion'
-    for (const track of screen.getTracks()) {
-      const sender = peer.pc.addTrack(track, screen)
-      peer.screen.push(sender)
-      if (track.kind === 'video') {
-        this.prefer(peer.pc, sender, 'video', SCREEN_CODECS)
-        const parameters = sender.getParameters()
-        parameters.degradationPreference = smooth ? 'maintain-framerate' : 'maintain-resolution'
-        for (const encoding of parameters.encodings ?? []) encoding.maxFramerate = this.limits.screen_max_fps
-        void sender.setParameters(parameters).catch(() => {})
-      }
+    const name = this.screenName ?? screen
+    const audio = screen.getAudioTracks()[0]
+    if (audio) peer.screen.audio = this.resume(peer, peer.screen.audio, audio, name)
+    const video = screen.getVideoTracks()[0]
+    if (!video) return
+    const made = peer.screen.video === null
+    peer.screen.video = this.resume(peer, peer.screen.video, video, name)
+    const sender = peer.screen.video.transceiver.sender
+    if (made) this.prefer(peer.pc, sender, 'video', SCREEN_CODECS)
+    const parameters = sender.getParameters()
+    parameters.degradationPreference = smooth ? 'maintain-framerate' : 'maintain-resolution'
+    for (const encoding of parameters.encodings ?? []) encoding.maxFramerate = this.limits.screen_max_fps
+    void sender.setParameters(parameters).catch(() => {})
+  }
+
+  /**
+   * Sends `track` in its slot, which is made the first time. Always its own transceiver: `addTrack` would take one that
+   * receives from the SFU, and the SFU does not read what comes there.
+   */
+  private resume(peer: Peer, slot: Slot | null, track: MediaStreamTrack, stream: MediaStream, init: RTCRtpTransceiverInit = {}): Slot {
+    if (!slot) {
+      return { transceiver: peer.pc.addTransceiver(track, { direction: 'sendonly', streams: [stream], ...init }), on: true }
     }
+    void slot.transceiver.sender.replaceTrack(track).catch((error) => console.warn('[calls] track not replaced', error))
+    slot.transceiver.direction = 'sendonly'
+    slot.on = true
+    peer.link.negotiate()
+    return slot
+  }
+
+  private pause(peer: Peer, slot: Slot | null) {
+    if (!slot?.on) return
+    void slot.transceiver.sender.replaceTrack(null).catch(() => {})
+    slot.transceiver.direction = 'inactive'
+    slot.on = false
+    peer.link.negotiate()
   }
 
   /** Codec order on the sender's transceiver, where the platform supports it. */
@@ -479,10 +652,7 @@ export class CallSession {
   }
 
   private isScreenAudio(peer: Peer, mid: string | null): boolean {
-    if (mid === null) return false
-    return peer.pc
-      .getTransceivers()
-      .some((transceiver) => transceiver.mid === mid && peer.screen.includes(transceiver.sender) && transceiver.sender.track?.kind === 'audio')
+    return mid !== null && peer.screen.audio?.transceiver.mid === mid
   }
 
   private onTrack(peer: Peer, event: RTCTrackEvent) {
@@ -500,7 +670,8 @@ export class CallSession {
       this.emit()
       return
     }
-    if (stream.id === peer.remoteScreen) peer.media = { ...peer.media, screen: stream }
+    const mid = event.transceiver?.mid
+    if (stream.id === peer.remoteScreen || (mid && peer.remoteScreenMids.has(mid))) peer.media = { ...peer.media, screen: stream }
     else peer.media = { ...peer.media, main: stream }
     if (event.track.kind === 'audio' && this.local.deafened) event.track.enabled = false
     this.emit()
@@ -515,26 +686,59 @@ export class CallSession {
 
   // Signals.
 
-  private send(to: string, kind: CallSignalView['kind'], payload: string) {
-    if (!this.callId || !this.participantId) return
-    if (to === SFU) {
-      void this.api.sfuSignal(this.callId, { from: this.participantId, kind, payload }).catch((error) => {
-        console.warn('[calls] SFU signal failed', error)
-      })
-      return
+  /**
+   * Sends a signal of one connection. Order matters (an offer that overtakes the answer before it breaks the
+   * negotiation), so a description waits for everything before it, and a candidate for the description before it. A
+   * request that fails is tried again.
+   */
+  private send(peer: Peer, kind: CallSignalView['kind'], payload: string) {
+    // ICE-lite: the SFU learns this device's address from its checks.
+    if (peer.id === SFU && kind === 'candidate') return
+    const callId = this.callId
+    const from = this.participantId
+    if (!callId || !from) return
+    const until = Date.now() + SIGNAL_TRIES_MS
+    const current = () => this.status === 'joined' && this.participantId === from && this.peers.get(peer.id) === peer
+    const post = async () => {
+      for (let attempt = 0; current() && Date.now() < until; attempt++) {
+        try {
+          if (peer.id === SFU) await within(this.api.sfuSignal(callId, { from, kind, payload }))
+          else await within(this.api.signal(callId, { from, to: peer.id, kind, payload }))
+          this.heard()
+          return
+        } catch (error) {
+          if (final(error)) {
+            console.warn('[calls] signal refused', error)
+            // The other device left, or this one was dropped: the heartbeat says which.
+            if (statusOf(error) === 404) void this.heartbeat()
+            return
+          }
+          await this.wait(attempt)
+        }
+      }
     }
-    void this.api.signal(this.callId, { from: this.participantId, to, kind, payload }).catch((error) => {
-      console.warn('[calls] signal failed', error)
+    const outbox = this.outboxes.get(peer.id) ?? { description: Promise.resolve(), all: Promise.resolve() }
+    const sent = (kind === 'description' ? outbox.all : outbox.description).then(post)
+    this.outboxes.set(peer.id, {
+      description: kind === 'description' ? sent : outbox.description,
+      all: kind === 'description' ? sent : Promise.all([outbox.all, sent]),
     })
+  }
+
+  /** The wait before the next try of a request. */
+  private wait(attempt: number): Promise<void> {
+    const first = this.options.retryMs ?? 500
+    return new Promise((resolve) => setTimeout(resolve, Math.min(first * 2 ** attempt, first * 10)))
   }
 
   /**
    * A live signal is applied at once, but only a read moves the cursor: a signal lost on the way (a cluster message, a
-   * reconnect) is older than the next live one, and the next read still gets it.
+   * reconnect) is older than the next live one, and the next read still gets it. While a read runs, it brings the
+   * signals in their order: a live one must not overtake them.
    */
   private receive(signal: CallSignalView) {
     if (this.seen.has(signal.id)) return
-    if (signal.payload === null) {
+    if (signal.payload === null || this.fetching) {
       void this.fetchSignals()
       return
     }
@@ -552,6 +756,11 @@ export class CallSession {
     this.seen.add(signal.id)
     const peer = this.peer(signal.from)
     const payload = signal.payload
+    // From the SFU to an earlier connection of this device.
+    if (peer.connection !== null && signal.kind === 'description') {
+      const { connection } = JSON.parse(payload) as { connection?: string | null }
+      if (connection && connection !== peer.connection) return true
+    }
     peer.queue = peer.queue
       .then(() => peer.link.receive(signal.kind, payload))
       .catch((error) => console.warn('[calls] signal not applied', error))
@@ -567,9 +776,10 @@ export class CallSession {
     const callId = this.callId
     const participantId = this.participantId
     if (!callId || !participantId) return Promise.resolve()
-    this.fetching = this.api
-      .signals(callId, participantId, this.cursor)
+    this.fetching = within(this.api.signals(callId, participantId, this.cursor))
       .then((signals) => {
+        // Read for a device that this one no longer is.
+        if (this.participantId !== participantId || this.status !== 'joined') return
         // The cursor stops before the first signal that waits, so the next read gets it again.
         let waiting = false
         for (const signal of [...signals].sort((a, b) => (a.id < b.id ? -1 : 1))) {
@@ -591,20 +801,104 @@ export class CallSession {
   // Timers.
 
   private async heartbeat() {
-    if (!this.callId || !this.participantId) return
+    const callId = this.callId
+    const participantId = this.participantId
+    if (!callId || !participantId || this.status !== 'joined' || this.heartbeating) return
+    this.heartbeating = true
+    const current = () => this.status === 'joined' && this.participantId === participantId
     try {
-      await this.api.heartbeat(this.callId, this.participantId)
+      await within(this.api.heartbeat(callId, participantId))
+      if (!current()) return
+      this.heard()
+      if (this.unsaved) void this.patch(this.flags())
       // Picks up any signal that the live socket lost.
       void this.fetchSignals()
+      if (this.heartbeats++ % READ_EVERY_HEARTBEATS === READ_EVERY_HEARTBEATS - 1) void this.read()
     } catch (error) {
-      if ((error as { status?: number }).status === 404) void this.end('dropped', false)
+      if (!current()) return
+      const status = statusOf(error)
+      if (status === 404) void this.rejoin()
+      // Signed out, or removed from the workspace.
+      else if (status === 401 || status === 403) void this.end('dropped', false)
+      else if (!this.lost && Date.now() - this.heardAt > LOST_MS) {
+        this.lost = true
+        this.emit()
+      }
+    } finally {
+      this.heartbeating = false
     }
+  }
+
+  private async poll() {
+    if (!this.polling || this.status !== 'joined') return
+    void this.fetchSignals()
+    await this.read()
+  }
+
+  private async read() {
+    const calls = await within(this.api.list()).catch(() => null)
+    if (calls) this.reconcile(calls)
+  }
+
+  /**
+   * The server dropped this device (it slept, or had no network for a while) but the call may go on: it comes back as
+   * a new participant, with its microphone, camera and screen share as they are.
+   */
+  private async rejoin() {
+    const callId = this.callId
+    if (this.status !== 'joined' || !callId) return
+    this.status = 'reconnecting'
+    this.closePeers()
+    this.emit()
+    for (let attempt = 0; this.status === 'reconnecting'; attempt++) {
+      if (Date.now() - this.heardAt > REJOIN_MS) return void this.end('dropped', false)
+      try {
+        const joined = await within(this.api.join(this.conversationId, { device_id: this.options.deviceId, video: false, call_id: callId }))
+        if (this.status !== 'reconnecting') {
+          // Left meanwhile.
+          await this.api.leave(joined.call.id, joined.participant_id).catch(() => {})
+          return
+        }
+        this.seen.clear()
+        this.cursor = undefined
+        this.adopt(joined)
+        this.repairFlags()
+        void this.fetchSignals()
+        return
+      } catch (error) {
+        if (this.status !== 'reconnecting') return
+        if (final(error)) {
+          const status = statusOf(error)
+          this.error = error instanceof Error ? error.message : String(error)
+          return void this.end(status === 404 ? 'ended' : status === 409 ? 'replaced' : 'dropped', false)
+        }
+        await this.wait(attempt)
+      }
+    }
+  }
+
+  /** Connections that got stuck: a lost offer or answer, or one that does not connect. */
+  private watch(peer: Peer) {
+    const now = Date.now()
+    const state = peer.pc.connectionState
+    peer.link.resendStale(ANSWER_MS)
+    // While the server does not answer, nothing can be negotiated.
+    if (state === 'connected' || state === undefined || this.lost) {
+      peer.connectedAt = now
+      return
+    }
+    if (now - peer.connectedAt < CONNECT_MS) return
+    peer.connectedAt = now
+    if (peer.id === SFU) this.reconnectSfu(peer)
+    else peer.pc.restartIce()
   }
 
   private async sample() {
     const now = Date.now()
     const peers = this.peers.size
-    for (const peer of this.peers.values()) {
+    for (const peer of [...this.peers.values()]) {
+      this.watch(peer)
+      if (this.peers.get(peer.id) !== peer) continue
       let report: Iterable<Record<string, unknown> & { type: string }>
       try {
         const stats = (await peer.pc.getStats()) as unknown as { values?: () => Iterable<never> } & Iterable<never>
@@ -631,7 +925,7 @@ export class CallSession {
         this.speakingUntil[this.participantId] = now + SPEAKING_HOLD_MS
       }
       // Through the SFU the camera sends its three layers; the SFU picks for each receiver.
-      if (peer.camera && peer.id !== SFU) {
+      if (peer.camera?.on && peer.id !== SFU) {
         peer.rung = nextRung(peer.rung, sample, { peers, capKbps: this.limits.camera_max_kbps })
         await this.applyRung(peer, budgetKbps(sample.availableKbps, peers, this.limits.camera_max_kbps))
       }
@@ -655,7 +949,7 @@ export class CallSession {
   }
 
   private async applyRung(peer: Peer, budget: number) {
-    const sender = peer.camera
+    const sender = peer.camera?.transceiver.sender
     if (!sender) return
     const rung = LADDER[peer.rung.rung] ?? LADDER[0]!
     const parameters = sender.getParameters()
@@ -675,11 +969,23 @@ export class CallSession {
 
   // State.
 
-  private async patch(flags: CallFlags) {
-    if (!this.callId || !this.participantId || this.status !== 'joined') return
-    await this.api.patch(this.callId, this.participantId, flags).catch((error) => {
-      console.warn('[calls] state not saved', error)
+  private patch(flags: CallFlags): Promise<void> {
+    const callId = this.callId
+    const participantId = this.participantId
+    if (!callId || !participantId || this.status !== 'joined') return Promise.resolve()
+    const patched = this.patches.then(async () => {
+      if (this.participantId !== participantId || this.status !== 'joined') return
+      try {
+        await within(this.api.patch(callId, participantId, flags))
+        this.unsaved = false
+      } catch (error) {
+        console.warn('[calls] state not saved', error)
+        // Saved when the server is there again.
+        this.unsaved = !final(error)
+      }
     })
+    this.patches = patched
+    return patched
   }
 
   private async end(reason: EndReason, tellServer: boolean) {
@@ -690,11 +996,15 @@ export class CallSession {
     this.endedReason = reason
     for (const timer of this.timers) clearInterval(timer)
     this.timers = []
-    for (const peer of this.peers.values()) peer.link.close()
-    this.peers.clear()
-    for (const stream of [this.mic, this.camera, this.screen]) for (const track of stream?.getTracks() ?? []) track.stop()
+    this.closePeers()
+    for (const stream of [this.mic, this.camera, this.screen]) stop(stream)
     this.emit()
     if (tellServer && callId && participantId) await this.api.leave(callId, participantId).catch(() => {})
+  }
+
+  /** The call ended here. A method, so an `await` before it does not narrow the status. */
+  private over(): boolean {
+    return this.status === 'ended'
   }
 
   private emit() {
@@ -709,7 +1019,7 @@ export class CallSession {
     for (const [id, peer] of this.peers) if (id !== SFU) remote[id] = peer.media
     Object.assign(remote, this.sfuMedia)
     return {
-      state: this.status,
+      state: this.lost && this.status === 'joined' ? 'reconnecting' : this.status,
       conversationId: this.conversationId,
       callId: this.callId,
       participantId: this.participantId,
@@ -726,4 +1036,27 @@ export class CallSession {
       error: this.error,
     }
   }
+}
+
+function stop(stream: MediaStream | null) {
+  for (const track of stream?.getTracks() ?? []) track.stop()
+}
+
+function statusOf(error: unknown): number | undefined {
+  return (error as { status?: number } | null)?.status
+}
+
+/** An error that the same request would get again: the server refused it. */
+function final(error: unknown): boolean {
+  const status = statusOf(error)
+  return status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429
+}
+
+/** A request on a dead network may hang for minutes: it fails after `REQUEST_MS`. */
+function within<T>(request: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('The server did not answer.')), REQUEST_MS)
+  })
+  return Promise.race([request, timeout]).finally(() => clearTimeout(timer))
 }

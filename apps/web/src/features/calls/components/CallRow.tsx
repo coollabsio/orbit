@@ -2,7 +2,7 @@ import { Call, CallSlash } from 'reicon-react'
 import { callRowText } from '@orbit/calls/state'
 import type { CallSummary } from '@orbit/calls/types'
 import { cn } from 'cn'
-import { joinCall, useCallStore } from '../store'
+import { joinCall, joinOrToast, useCallStore } from '../store'
 import { LiveWave } from './LiveWave'
 
 /** The chat row of a call: "Ada started a call · Join" while it is open, then how it went. */
@@ -29,7 +29,7 @@ export function CallRow({ conversationId, summary, author, time }: { conversatio
         <button
           type="button"
           className="ml-auto rounded-md bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-400"
-          onClick={() => void joinCall(conversationId, { video: false }).catch((error) => console.warn('[calls] join failed', error))}
+          onClick={() => joinOrToast(joinCall(conversationId, { video: false }))}
         >
           Join
         </button>

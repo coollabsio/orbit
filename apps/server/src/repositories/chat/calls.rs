@@ -129,12 +129,16 @@ pub(super) struct CallRow {
 impl ChatRepository {
     /// Starts the call of a conversation, or joins its open call, from one device. A public channel that the caller
     /// is not in is joined first. The caller's device in another call (or another of its devices) leaves.
+    ///
+    /// `rejoin` is the call a device was dropped from (a lost connection): it comes back only while that call is open,
+    /// so it never starts a new one, and only while no other device of the caller is in a call.
     pub async fn join_call(
         &self,
         workspace_id: Id,
         actor_id: Id,
         conversation_id: Id,
         device_id: &str,
+        rejoin: Option<Id>,
         policy: &JoinPolicy<'_>,
         now: TimestampMillis,
     ) -> Result<Written<CallJoined>, ChatError> {
@@ -159,11 +163,17 @@ impl ChatRepository {
         }
         let mut signals = CallSignals::default();
         let open = open_call_id(&mut tx, conversation_id).await?;
+        if rejoin.is_some() && rejoin != open {
+            return Err(ChatError::NotFound);
+        }
         // The caller's device in a call of this workspace leaves it (the route moved one in another workspace out
         // first). A rejoin from the same device is a new participant too: its old connections are gone.
         if let Some((participant_id, call_id, device)) =
             current_device(&mut tx, actor_id, workspace_id).await?
         {
+            if rejoin.is_some() && device != device_id {
+                return Err(ChatError::Conflict("You are in a call on another device."));
+            }
             let settle = Some(call_id) != open;
             leave_device(
                 &mut tx,

@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router'
-import { Pressable, View } from 'react-native'
+import { Alert, Pressable, View } from 'react-native'
+import { errorText } from '@orbit/calls/errors'
 
 import { Avatar, Icon, Text } from '../ui'
 import { useTheme } from '../theme'
@@ -17,7 +18,7 @@ export function RingOverlay({ decline }: { decline: (callId: string) => Promise<
   if (!first) return null
   const caller = person(first.from)
   const answer = (video: boolean) => {
-    void callStore.acceptRing(first.call.id, { video }).catch((error) => console.warn('[calls] join failed', error))
+    void callStore.acceptRing(first.call.id, { video }).catch((error: unknown) => Alert.alert('The call could not start', errorText(error, 'Try again.')))
     router.push('/call')
   }
   return (

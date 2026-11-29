@@ -4,7 +4,7 @@
  * React hook with `useSyncExternalStore(store.subscribe, () => select(store.get()))`.
  */
 
-import { CallSession, type CallPlatform, type SessionSnapshot } from './session'
+import { CallSession, type CallPlatform, type EndReason, type SessionSnapshot } from './session'
 import { emptyCalls, reduceCalls, seedCalls, type CallsState } from './state'
 import type { CallApi, CallView, CallWire, NoiseMode } from './types'
 
@@ -13,11 +13,15 @@ export type CallStoreState = {
   api: CallApi | null
   calls: CallsState
   session: CallSession | null
+  /** The workspace of the session's call: it goes on while the app shows another one. */
+  sessionWorkspaceId: string | null
   /** The session's state, kept here so one subscription sees everything. */
   active: SessionSnapshot | null
   /** The full call view is open. */
   expanded: boolean
 }
+
+export type EndedCall = { reason: EndReason; error?: string; workspaceId: string; conversationId: string; callId: string | null }
 
 export type CallStoreOptions = {
   platform: CallPlatform
@@ -28,6 +32,10 @@ export type CallStoreOptions = {
   onRinging?: (ringing: boolean) => void
   /** Whether this client rings for a ring (an iPhone whose system call screen rings for it does not). Default: all. */
   ringsHere?: (ring: CallsState['ringing'][string]) => boolean
+  /** This client's call ended without the user's leave (the call ended, another device took over, the connection was lost). */
+  onEnded?: (ended: EndedCall) => void
+  /** The camera or the screen share did not start. */
+  onDeviceError?: (device: 'camera' | 'screen', error: unknown) => void
   /** Heartbeats and stats; off in tests. */
   timers?: boolean
   /** A ring ends by itself after this, if its stop never comes (the server rings for 30 s). Default 35 s. */
@@ -37,11 +45,15 @@ export type CallStoreOptions = {
 export type CallStore = ReturnType<typeof createCallStore>
 
 export function createCallStore(options: CallStoreOptions) {
-  let state: CallStoreState = { workspaceId: null, api: null, calls: emptyCalls, session: null, active: null, expanded: false }
+  let state: CallStoreState = { workspaceId: null, api: null, calls: emptyCalls, session: null, sessionWorkspaceId: null, active: null, expanded: false }
   const listeners = new Set<() => void>()
   let stopSession: (() => void) | null = null
   let ringing = false
   let lastList: (() => Promise<CallView[]>) | null = null
+  /** One join at a time: two quick ones would each open a microphone. */
+  let joins: Promise<void> = Promise.resolve()
+  /** The frames that came while the open calls were read, for each read. */
+  const reads = new Set<CallWire[]>()
 
   function set(change: Partial<CallStoreState>) {
     state = { ...state, ...change }
@@ -56,39 +68,59 @@ export function createCallStore(options: CallStoreOptions) {
   function clearSession() {
     stopSession?.()
     stopSession = null
-    set({ session: null, active: null, expanded: false })
+    set({ session: null, sessionWorkspaceId: null, active: null, expanded: false })
   }
 
   async function leaveCall() {
     if (state.session) await state.session.leave()
   }
 
-  async function joinCall(conversationId: string, { video }: { video: boolean }) {
-    const api = state.api
-    if (!api) return
+  function joinCall(conversationId: string, options: { video: boolean }): Promise<void> {
+    const join = joins.then(() => joinNow(conversationId, options))
+    joins = join.catch(() => {})
+    return join
+  }
+
+  async function joinNow(conversationId: string, { video }: { video: boolean }) {
+    const { api, workspaceId } = state
+    if (!api || !workspaceId) return
     if (state.session && state.active?.conversationId === conversationId && state.active.state !== 'ended') return
     await leaveCall()
     const session = new CallSession(options.platform, api, { deviceId: options.deviceId(), noise: options.noise(), timers: options.timers })
     stopSession = session.subscribe(() => {
+      if (state.session !== session) return
       const active = session.snapshot()
-      if (active.state === 'ended') clearSession()
-      else set({ active })
+      if (active.state !== 'ended') return set({ active })
+      clearSession()
+      const reason = active.endedReason ?? 'ended'
+      if (reason !== 'left' && reason !== 'error') {
+        options.onEnded?.({ reason, error: active.error, workspaceId, conversationId, callId: active.callId })
+      }
     })
-    set({ session, active: session.snapshot() })
+    session.setPolling(workspaceId !== state.workspaceId)
+    set({ session, sessionWorkspaceId: workspaceId, active: session.snapshot() })
     try {
       await session.join(conversationId, { video })
     } catch (error) {
-      clearSession()
+      if (state.session === session) clearSession()
       throw error
     }
   }
 
   async function readCalls(workspaceId: string, list: () => Promise<CallView[]>) {
+    const frames: CallWire[] = []
+    reads.add(frames)
     try {
-      const calls = await list()
-      if (state.workspaceId === workspaceId) set({ calls: { ...seedCalls(calls), ringing: state.calls.ringing } })
+      const open = await list()
+      if (state.workspaceId !== workspaceId) return
+      // What came meanwhile may be newer than the list: a call that ended must not come back.
+      const { calls } = frames.reduce(reduceCalls, seedCalls(open))
+      set({ calls: { calls, ringing: state.calls.ringing } })
+      if (state.sessionWorkspaceId === workspaceId) state.session?.reconcile(open)
     } catch (error) {
       console.warn('[calls] open calls not read', error)
+    } finally {
+      reads.delete(frames)
     }
   }
 
@@ -106,6 +138,7 @@ export function createCallStore(options: CallStoreOptions) {
       if (state.workspaceId !== workspaceId) set({ workspaceId, api, calls: emptyCalls })
       else set({ api })
       lastList = list
+      state.session?.setPolling(state.sessionWorkspaceId !== workspaceId)
       await readCalls(workspaceId, list)
     },
 
@@ -119,6 +152,7 @@ export function createCallStore(options: CallStoreOptions) {
       // Rings reach every socket of the user; a client shows the ones of its own workspace.
       if (wire.type === 'call.ring' && wire.workspace_id !== workspaceId) return
       if (workspaceId !== state.workspaceId) return
+      for (const frames of reads) frames.push(wire)
       const calls = reduceCalls(state.calls, wire)
       if (calls !== state.calls) set({ calls })
       if (wire.type === 'call.ring') {
@@ -185,12 +219,12 @@ export function createCallStore(options: CallStoreOptions) {
       if (state.session && state.active) void state.session.setDeafened(!state.active.local.deafened)
     },
     toggleCamera() {
-      if (state.session && state.active) void state.session.setCamera(!state.active.local.camera).catch((error) => console.warn('[calls] camera failed', error))
+      if (state.session && state.active) void state.session.setCamera(!state.active.local.camera).catch((error) => options.onDeviceError?.('camera', error))
     },
     toggleScreen(smooth = false) {
       if (!state.session || !state.active) return
       if (state.active.local.screen) void state.session.stopScreen()
-      else void state.session.startScreen({ smooth }).catch((error) => console.warn('[calls] screen share failed', error))
+      else void state.session.startScreen({ smooth }).catch((error) => options.onDeviceError?.('screen', error))
     },
   }
 }

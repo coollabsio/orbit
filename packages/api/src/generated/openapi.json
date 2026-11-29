@@ -83870,6 +83870,13 @@
           "device_id"
         ],
         "properties": {
+          "call_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The call this device was dropped from: it comes back only while that call is open (404 otherwise), and only\nwhile no other device of the caller is in a call (409)."
+          },
           "device_id": {
             "type": "string",
             "description": "Made by the client for one browser tab or one app; at most 64 characters."

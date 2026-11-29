@@ -1,5 +1,6 @@
 import { router } from 'expo-router'
-import { Pressable, View } from 'react-native'
+import { Alert, Pressable, View } from 'react-native'
+import { errorText } from '@orbit/calls/errors'
 import { callRowText } from '@orbit/calls/state'
 import type { CallSummary } from '@orbit/calls/types'
 
@@ -24,7 +25,7 @@ export function CallRow({ conversationId, summary, author, time }: { conversatio
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Join call"
-          onPress={() => void callStore.joinCall(conversationId, { video: false }).then(() => router.push('/call')).catch(() => {})}
+          onPress={() => void callStore.joinCall(conversationId, { video: false }).then(() => router.push('/call')).catch((error: unknown) => Alert.alert('The call could not start', errorText(error, 'Try again.')))}
           className="ml-auto rounded-md bg-emerald-500 px-2.5 py-1"
         >
           <Text className="text-xs font-noto-semibold" style={{ color: colors.background }}>Join</Text>

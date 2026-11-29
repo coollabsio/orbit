@@ -799,8 +799,9 @@ session, negotiation, quality, store, API), server `repositories/chat/calls.rs`,
 (local file). Operators: `docs/operations.md#calls`.
 
 - Voice, video and screen share in DMs, group DMs and channels. DMs ring for 30 seconds (decline or no answer ends a
-  1:1 call as "Missed call"); channels are drop-in with a live mark in the sidebar. One call per conversation, one
-  device per user: a new device takes over.
+  1:1 call as "Missed call"); channels are drop-in with a live mark on their row and a green
+  wave on the Chat link (sidebar, phone dock and drawer; `useLiveCallLabel`) while a conversation of the user has a
+  call. One call per conversation, one device per user: a new device takes over.
 - Peer-to-peer mesh (up to the admin's limit, 2–6), with Orbit's built-in TURN server (UDP) or an external one. A
   larger call moves to Orbit's own SFU (`calls/sfu`, str0m with the pure-RustCrypto `crates/rtc-crypto`); Relay mode
   sends every call there. Cameras send three simulcast layers; the SFU picks one per receiver from its bandwidth
@@ -810,6 +811,17 @@ session, negotiation, quality, store, API), server `repositories/chat/calls.rs`,
   call · Join", then "Call · n min · n people" or "Missed call".
 - Quality adapts to the network: a ladder lowers resolution, then frame rate, then pauses video (audio stays), from
   `getStats` every 2 seconds. Opus with FEC and DTX (32 kb/s voice, 96 kb/s stereo screen audio), RED where supported.
+- A device the server dropped (30 s without a heartbeat) comes back by itself as a new participant, with its microphone,
+  camera and share (`CallSession.rejoin`, `call_id` in the join body): only while that call is open, not while the user
+  is in a call on another device, and not after five minutes away. The panel shows "Reconnecting…". A call that ended by
+  itself says why in a toast. Sign-out, an expired session and leaving the page leave the call (`lib/signOut.ts`). A
+  call goes on in another workspace, polled there (`setPolling`).
+- Negotiation: signals of one connection go out in order and are tried again; an offer without an answer is sent again;
+  a connection that does not connect starts again. Camera and screen keep one transceiver each (never `addTrack`: it
+  takes a transceiver that receives from the SFU), and descriptions name the screen share by mid (`screens`) and the SFU
+  connection (`connection`). After a change of a slot call `link.negotiate()`: `negotiationneeded` stays quiet for a
+  transceiver the SFU offered as `inactive`. The SFU reads directions itself (`follow_directions`), as str0m can drop
+  `MediaChanged`, and reserves for a screen share what it sends, so cameras keep their room.
 - Noise suppression on web: RNNoise (default), the browser's filter, or off (Account → Voice & video). Mobile uses
   the OS voice processing. Mobile watches screen shares but does not share, and needs a development build.
 - Admin → Calls: on/off, people in a call, TURN mode, address and ports, a TURN test from the browser, video limits,

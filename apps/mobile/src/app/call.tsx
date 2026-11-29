@@ -21,7 +21,7 @@ export default function CallScreen() {
   const active = useCallStore((state) => state.active)
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const person = usePerson()
+  const person = usePerson({ inCall: true })
   const [speaker, setSpeakerOn] = useState(false)
   useEffect(() => {
     if (!active || active.state === 'ended') router.back()
@@ -46,7 +46,7 @@ export default function CallScreen() {
           <Icon name="chevronDown" size={22} color={dark.foreground} />
         </Pressable>
         <Text className="flex-1 text-center font-noto-semibold" style={{ color: dark.foreground }}>
-          {active.state === 'joining' ? 'Joining…' : `${participants.length} in call · ${active.level === 'good' ? 'Good' : active.level === 'weak' ? 'Weak' : 'Bad'} · ${active.call?.route === 'sfu' ? 'Relay' : 'P2P'}`}
+          {active.state === 'joining' ? 'Joining…' : active.state === 'reconnecting' ? 'Reconnecting…' : `${participants.length} in call · ${active.level === 'good' ? 'Good' : active.level === 'weak' ? 'Weak' : 'Bad'} · ${active.call?.route === 'sfu' ? 'Relay' : 'P2P'}`}
         </Text>
         <View className="size-9" />
       </View>

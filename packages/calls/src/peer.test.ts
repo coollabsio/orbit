@@ -83,4 +83,38 @@ describe('createPeerLink', () => {
     a.oniceconnectionstatechange?.()
     expect(a.restarts).toBe(1)
   })
+
+  test('a change the browser does not report is offered, after the negotiation that runs', async () => {
+    const a = new FakePeerConnection('a')
+    const sent: Message[] = []
+    let needs = false
+    const link = createPeerLink({ pc: a as unknown as RTCPeerConnection, polite: true, send: (kind, payload) => sent.push({ kind, payload }), needsOffer: () => needs })
+    link.negotiate()
+    await settle()
+    expect(sent).toHaveLength(0)
+    needs = true
+    link.negotiate()
+    await settle()
+    expect(sent).toHaveLength(1)
+    // Changed again while that offer waits for its answer.
+    link.negotiate()
+    await settle()
+    expect(sent).toHaveLength(1)
+    await link.receive('description', JSON.stringify({ type: 'answer', sdp: 'answer b' }))
+    await settle()
+    expect(sent).toHaveLength(2)
+    // The other side refuses it: it is not offered for ever.
+    await link.receive('description', JSON.stringify({ type: 'answer', sdp: 'answer b' }))
+    await settle()
+    expect(sent).toHaveLength(2)
+  })
+
+  test('an answer that comes twice changes nothing', async () => {
+    const { a, linkA } = pair()
+    a.addTrack(new FakeTrack('audio'))
+    await settle()
+    await linkA.receive('description', JSON.stringify({ type: 'answer', sdp: 'answer b' }))
+    await linkA.receive('description', JSON.stringify({ type: 'answer', sdp: 'answer b' }))
+    expect(a.signalingState).toBe('stable')
+  })
 })

@@ -51,8 +51,10 @@ export function useCycles(projectId: string | null) {
   return useQuery({ queryKey: keys.cycles(workspaceId, projectId ?? ''), queryFn: () => taskApi.cycles(client, workspaceId, projectId!), enabled: projectId !== null })
 }
 
-export function useMembers() {
-  const { client, workspaceId } = useOrbit()
+/** The members of the open workspace, or of `of`. */
+export function useMembers(of?: string | null) {
+  const { client, workspaceId: open } = useOrbit()
+  const workspaceId = of ?? open
   return useQuery({ queryKey: keys.members(workspaceId), queryFn: () => api.members(client, workspaceId) })
 }
 

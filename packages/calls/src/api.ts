@@ -15,7 +15,7 @@ import {
 import type { CallApi, CallJoin, CallSignalView, CallView } from './types'
 
 /** The call routes of one workspace, as `CallSession` uses them. */
-export function createCallApi(client: ApiClient, workspaceId: string): CallApi & { list(): Promise<CallView[]>; decline(callId: string): Promise<void> } {
+export function createCallApi(client: ApiClient, workspaceId: string): CallApi & { decline(callId: string): Promise<void> } {
   const base = { client, throwOnError: true as const }
   return {
     async join(conversationId, body) {

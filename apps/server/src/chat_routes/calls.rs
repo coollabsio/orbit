@@ -34,6 +34,10 @@ pub(crate) struct ChatCallJoinBody {
     #[serde(default)]
     #[schema(required = false)]
     video: bool,
+    /// The call this device was dropped from: it comes back only while that call is open (404 otherwise), and only
+    /// while no other device of the caller is in a call (409).
+    #[serde(default)]
+    call_id: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -73,6 +77,11 @@ pub(crate) async fn join_chat_call(
 ) -> Result<Json<ChatWrite<CallJoinView>>, ApiError> {
     let call = Call::enter(&state, &headers, &uri, &workspace, &request_id).await?;
     let conversation_id = call.id(&conversation)?;
+    let rejoin = body
+        .call_id
+        .as_deref()
+        .map(|id| call.body_id(id, "call_id"))
+        .transpose()?;
     let database = state.identity.database();
     let calls = settings::load(database)
         .await
@@ -87,6 +96,9 @@ pub(crate) async fn join_chat_call(
         .device_in_other_workspace(call.workspace_id, call.actor_id)
         .await
         .map_err(|error| call.problem(error))?;
+    if rejoin.is_some() && elsewhere.is_some() {
+        return Err(call.problem(ChatError::Conflict("You are in a call on another device.")));
+    }
     if let Some((other, old_call, participant)) = elsewhere {
         let (left, _) = state
             .publish(
@@ -122,6 +134,7 @@ pub(crate) async fn join_chat_call(
                 call.actor_id,
                 conversation_id,
                 &body.device_id,
+                rejoin,
                 &policy,
                 TimestampMillis::now(),
             ),

@@ -2113,3 +2113,67 @@ async fn a_dm_call_rings_an_android_phone_that_rings_and_not_an_older_app() {
     assert_eq!(decline(bea.id.to_string(), token).await, 204);
     server.stop().await;
 }
+
+/// `user`'s device comes back to `call`, which it was dropped from.
+async fn rejoin(
+    server: &Server,
+    user: &User,
+    conversation: &str,
+    device: &str,
+    call: &Value,
+) -> (u16, Value) {
+    server
+        .request(
+            user,
+            "POST",
+            &format!("/conversations/{conversation}/call"),
+            Some(json!({ "device_id": device, "video": false, "call_id": call })),
+        )
+        .await
+}
+
+#[tokio::test]
+async fn a_dropped_device_comes_back_to_its_call() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let general = server.general(&owner).await;
+    let joined = server.join(&owner, &general, "tab").await;
+    server.join(&bea, &general, "b").await;
+    server.leave(&owner, &joined).await;
+    let call = &joined["call"]["id"];
+    let (status, back) = rejoin(&server, &owner, &general, "tab", call).await;
+    assert_eq!(status, 200, "{back}");
+    assert_eq!(&back["result"]["call"]["id"], call);
+    assert_ne!(back["result"]["participant_id"], joined["participant_id"]);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_dropped_device_never_starts_a_new_call() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let dm = server.dm(&owner, &[&bea]).await;
+    let joined = server.join(&owner, &dm, "tab").await;
+    server.leave(&owner, &joined).await;
+    let (status, _) = rejoin(&server, &owner, &dm, "tab", &joined["call"]["id"]).await;
+    assert_eq!(status, 404, "the call ended");
+    assert!(server.calls(&owner).await.is_empty(), "and nobody rings");
+    // Another call of the conversation is not the one it was in, either.
+    server.join(&bea, &dm, "b").await;
+    let (status, _) = rejoin(&server, &owner, &dm, "tab", &joined["call"]["id"]).await;
+    assert_eq!(status, 404);
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn a_dropped_device_does_not_take_the_call_from_another_device() {
+    let (server, owner) = Server::start().await;
+    let general = server.general(&owner).await;
+    let laptop = server.join(&owner, &general, "laptop").await;
+    let phone = server.join(&owner, &general, "phone").await;
+    let (status, _) = rejoin(&server, &owner, &general, "laptop", &laptop["call"]["id"]).await;
+    assert_eq!(status, 409);
+    let listed = server.calls(&owner).await;
+    assert_eq!(listed[0]["participants"][0]["id"], phone["participant_id"]);
+    server.stop().await;
+}

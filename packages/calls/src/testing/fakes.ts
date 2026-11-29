@@ -62,6 +62,31 @@ export class FakeSender {
   }
 }
 
+type FakeInit = { direction?: string; streams?: FakeStream[]; sendEncodings?: Record<string, unknown>[] }
+
+export class FakeTransceiver {
+  private way: string
+  readonly sender: FakeSender
+  readonly init: FakeInit
+  readonly mid: string | null
+  private readonly changed: () => void
+  constructor(sender: FakeSender, init: FakeInit, mid: string | null, changed: () => void) {
+    this.sender = sender
+    this.init = init
+    this.mid = mid
+    this.changed = changed
+    this.way = init.direction ?? 'sendrecv'
+  }
+  get direction() {
+    return this.way
+  }
+  set direction(way: string) {
+    if (way === this.way) return
+    this.way = way
+    this.changed()
+  }
+}
+
 /** Signaling states as the W3C spec moves them; each change of tracks asks for a negotiation. */
 export class FakePeerConnection {
   signalingState: 'stable' | 'have-local-offer' | 'have-remote-offer' = 'stable'
@@ -75,6 +100,8 @@ export class FakePeerConnection {
   onnegotiationneeded: (() => void) | null = null
   onicecandidate: ((event: { candidate: unknown }) => void) | null = null
   oniceconnectionstatechange: (() => void) | null = null
+  onconnectionstatechange: (() => void) | null = null
+  connectionState: string | undefined = undefined
   ontrack: ((event: unknown) => void) | null = null
   stats: Record<string, unknown>[] = []
   private offers = 0
@@ -94,14 +121,15 @@ export class FakePeerConnection {
     sender.track = null
     queueMicrotask(() => this.onnegotiationneeded?.())
   }
-  readonly transceivers: { sender: FakeSender; init: { direction?: string; sendEncodings?: Record<string, unknown>[] }; mid: string | null }[] = []
+  readonly transceivers: FakeTransceiver[] = []
   readonly channels: FakeChannel[] = []
-  addTransceiver(track: FakeTrack, init: { direction?: string; sendEncodings?: Record<string, unknown>[] }) {
+  addTransceiver(track: FakeTrack, init: FakeInit = {}) {
     const sender = new FakeSender(track)
     this.senders.push(sender)
-    this.transceivers.push({ sender, init, mid: null })
+    const transceiver = new FakeTransceiver(sender, init, String(this.transceivers.length), () => queueMicrotask(() => this.onnegotiationneeded?.()))
+    this.transceivers.push(transceiver)
     queueMicrotask(() => this.onnegotiationneeded?.())
-    return { sender }
+    return transceiver
   }
   createDataChannel(label: string) {
     const channel = new FakeChannel(label)

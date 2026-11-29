@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createCallStore } from './store'
+import { createCallStore, type EndedCall } from './store'
 import type { CallPlatform } from './session'
 import { FakePeerConnection, FakeStream, FakeTrack } from './testing/fakes'
 import type { CallApi, CallView } from './types'
@@ -32,15 +32,22 @@ function harness() {
     signal: async () => {},
     sfuSignal: async () => {},
     signals: async () => [],
+    list: async () => [],
   }
+  const mics: FakeTrack[] = []
   const platform: CallPlatform = {
     createPeerConnection: () => new FakePeerConnection('pc') as unknown as RTCPeerConnection,
-    getMic: async () => new FakeStream([new FakeTrack('audio')]) as unknown as MediaStream,
+    getMic: async () => {
+      const mic = new FakeTrack('audio')
+      mics.push(mic)
+      return new FakeStream([mic]) as unknown as MediaStream
+    },
     getCamera: async () => new FakeStream([new FakeTrack('video')]) as unknown as MediaStream,
   }
   const rings: boolean[] = []
-  const store = createCallStore({ platform, deviceId: () => 'tab', noise: () => 'standard', onRinging: (on) => rings.push(on), timers: false, ringMs: 50 })
-  return { store, api, left, rings }
+  const ended: EndedCall[] = []
+  const store = createCallStore({ platform, deviceId: () => 'tab', noise: () => 'standard', onRinging: (on) => rings.push(on), onEnded: (call) => ended.push(call), timers: false, ringMs: 50 })
+  return { store, api, left, rings, ended, mics }
 }
 
 describe('createCallStore', () => {
@@ -145,5 +152,49 @@ describe('store upkeep', () => {
     open = []
     await store.refresh()
     expect(store.get().calls.calls).toEqual({})
+  })
+})
+
+describe('createCallStore edge cases', () => {
+  test('two joins at once leave one call and one live microphone', async () => {
+    const { store, api, mics } = harness()
+    await store.attachWorkspace('w1', api, async () => [])
+    await Promise.all([store.joinCall('a', { video: false }), store.joinCall('a', { video: false }), store.joinCall('b', { video: false })])
+    expect(store.get().active?.conversationId).toBe('b')
+    expect(mics.filter((mic) => mic.readyState === 'live')).toHaveLength(1)
+  })
+
+  test('a call that ended while the list was read does not come back', async () => {
+    const { store, api } = harness()
+    let answer = (_calls: CallView[]) => {}
+    const reading = store.attachWorkspace('w1', api, () => new Promise((resolve) => (answer = resolve)))
+    store.handleWire('w1', { type: 'call.ended', call_id: 'c1', conversation_id: 'a' })
+    answer([view('c1', 'a', ['x'])])
+    await reading
+    expect(store.get().calls.calls).toEqual({})
+  })
+
+  test('says why a call ended that the user did not leave', async () => {
+    const { store, api, ended } = harness()
+    await store.attachWorkspace('w1', api, async () => [])
+    await store.joinCall('a', { video: false })
+    store.handleWire('w1', { type: 'call.replaced', call_id: 'call-a', participant_id: 'me' })
+    expect(ended).toEqual([{ reason: 'replaced', error: undefined, workspaceId: 'w1', conversationId: 'a', callId: 'call-a' }])
+    await store.joinCall('a', { video: false })
+    await store.leaveCall()
+    expect(ended).toHaveLength(1)
+  })
+
+  test('the call goes on in another workspace, whose list does not end it', async () => {
+    const { store, api } = harness()
+    await store.attachWorkspace('w1', api, async () => [])
+    await store.joinCall('a', { video: false })
+    await store.attachWorkspace('w2', api, async () => [])
+    expect(store.get().active?.state).toBe('joined')
+    expect(store.get().sessionWorkspaceId).toBe('w1')
+    expect((store.get().session as unknown as { polling: boolean }).polling).toBe(true)
+    await store.attachWorkspace('w1', api, async () => [view('call-a', 'a', ['me', 'zed'])])
+    expect((store.get().session as unknown as { polling: boolean }).polling).toBe(false)
+    expect(store.get().active?.call?.participants).toHaveLength(2)
   })
 })

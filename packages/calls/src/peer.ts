@@ -17,12 +17,21 @@ export type PeerLinkOptions = {
   describe?: () => Record<string, unknown>;
   /** The extra fields of a remote description. */
   onDescribed?: (fields: Record<string, unknown>) => void;
+  /**
+   * Whether a transceiver does not do what it should. `negotiationneeded` does not always say so: it stays quiet for a
+   * transceiver whose last offer came from the other side as `inactive` (the SFU offers a paused one so).
+   */
+  needsOffer?: () => boolean;
   /** Called instead of an ICE restart when the connection fails (the SFU link makes a new connection). */
   onFailed?: () => void;
 };
 
 export type PeerLink = {
   receive(kind: "description" | "candidate", payload: string): Promise<void>;
+  /** Tracks changed: offers them if `needsOffer` says so (after the negotiation that runs now, if there is one). */
+  negotiate(): void;
+  /** Sends an offer again that got no answer for `afterMs` (it, or its answer, was lost). */
+  resendStale(afterMs: number): void;
   close(): void;
 };
 
@@ -35,6 +44,10 @@ export function createPeerLink(options: PeerLinkOptions): PeerLink {
   let pending: RTCIceCandidateInit[] = [];
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
   let closed = false;
+  /** When the offer that waits for its answer went out. */
+  let offeredAt: number | null = null;
+  /** Tracks changed while an offer waited for its answer: look again after it. */
+  let lookAgain = false;
 
   const sendDescription = () => {
     const local = pc.localDescription;
@@ -58,16 +71,17 @@ export function createPeerLink(options: PeerLinkOptions): PeerLink {
     return next;
   };
 
-  pc.onnegotiationneeded = () => {
-    void enqueue(async () => {
+  const offer = () =>
+    enqueue(async () => {
       if (pc.signalingState !== "stable" || closed) return;
       try {
         makingOffer = true;
-        const offer = await pc.createOffer();
+        const made = await pc.createOffer();
         await pc.setLocalDescription({
-          type: offer.type,
-          sdp: tune(offer.sdp ?? ""),
+          type: made.type,
+          sdp: tune(made.sdp ?? ""),
         });
+        offeredAt = Date.now();
         sendDescription();
       } catch (error) {
         console.warn("[calls] offer failed", error);
@@ -75,6 +89,12 @@ export function createPeerLink(options: PeerLinkOptions): PeerLink {
         makingOffer = false;
       }
     });
+  pc.onnegotiationneeded = () => void offer();
+
+  const offerIfNeeded = () => {
+    if (closed || !options.needsOffer?.()) return;
+    if (pc.signalingState === "stable" && !makingOffer) void offer();
+    else lookAgain = true;
   };
 
   pc.onicecandidate = (event) => {
@@ -82,6 +102,11 @@ export function createPeerLink(options: PeerLinkOptions): PeerLink {
   };
 
   const recover = () => (options.onFailed ? options.onFailed() : pc.restartIce());
+
+  // The DTLS side can fail while ICE stays up.
+  pc.onconnectionstatechange = () => {
+    if (!closed && pc.connectionState === "failed" && pc.iceConnectionState !== "failed") recover();
+  };
 
   pc.oniceconnectionstatechange = () => {
     const state = pc.iceConnectionState;
@@ -107,7 +132,24 @@ export function createPeerLink(options: PeerLinkOptions): PeerLink {
 
   return {
     receive(kind, payload) {
-      return enqueue(() => apply(kind, payload));
+      return enqueue(() => apply(kind, payload)).then(() => {
+        if (kind !== "description" || pc.signalingState !== "stable") return;
+        // After an answer only if something changed since our offer: one that the other side refuses is not repeated.
+        const answered = (JSON.parse(payload) as { type: string }).type === "answer";
+        if (answered && !lookAgain) return;
+        lookAgain = false;
+        offerIfNeeded();
+      });
+    },
+    negotiate() {
+      // After the operations that wait now.
+      void enqueue(async () => {}).then(offerIfNeeded);
+    },
+    resendStale(afterMs) {
+      if (closed || pc.signalingState !== "have-local-offer") return;
+      if (offeredAt === null || Date.now() - offeredAt < afterMs) return;
+      offeredAt = Date.now();
+      sendDescription();
     },
     close() {
       closed = true;
@@ -115,6 +157,7 @@ export function createPeerLink(options: PeerLinkOptions): PeerLink {
       pc.onnegotiationneeded = null;
       pc.onicecandidate = null;
       pc.oniceconnectionstatechange = null;
+      pc.onconnectionstatechange = null;
       pc.close();
     },
   };
@@ -138,6 +181,8 @@ export function createPeerLink(options: PeerLinkOptions): PeerLink {
       type: "offer" | "answer";
       sdp: string;
     };
+    // An answer sent twice, or to an offer that gave way: the negotiation it belongs to is over.
+    if (type === "answer" && pc.signalingState !== "have-local-offer") return;
     const readyForOffer =
       !makingOffer && (pc.signalingState === "stable" || settingRemoteAnswer);
     const collision = type === "offer" && !readyForOffer;
@@ -147,8 +192,11 @@ export function createPeerLink(options: PeerLinkOptions): PeerLink {
     // Before the remote description: its tracks arrive (`ontrack`) while it is set.
     options.onDescribed?.(fields);
     settingRemoteAnswer = type === "answer";
-    await pc.setRemoteDescription({ type, sdp });
-    settingRemoteAnswer = false;
+    try {
+      await pc.setRemoteDescription({ type, sdp });
+    } finally {
+      settingRemoteAnswer = false;
+    }
     await flush();
     if (type === "offer") {
       const answer = await pc.createAnswer();

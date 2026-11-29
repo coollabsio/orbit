@@ -79,7 +79,10 @@ export type CallFlags = Partial<Pick<CallParticipant, 'muted' | 'deafened' | 'ca
 
 /** The HTTP calls a session makes; each app builds it on its own API client. */
 export interface CallApi {
-  join(conversationId: string, body: { device_id: string; video: boolean }): Promise<CallJoin>
+  /** `call_id`: come back to the call this device was dropped from (404 when it ended, 409 when the user is in a call on another device). */
+  join(conversationId: string, body: { device_id: string; video: boolean; call_id?: string }): Promise<CallJoin>
+  /** The open calls of the user's conversations. */
+  list(): Promise<CallView[]>
   leave(callId: string, participantId: string): Promise<void>
   patch(callId: string, participantId: string, flags: CallFlags): Promise<void>
   /** Rejects with `{ status: 404 }` when the device is no longer in the call. */

@@ -15,6 +15,9 @@ import { CallView } from './components/CallView'
 import { RingCard } from './components/RingCard'
 import { useCommand } from '@/shortcuts/useCommand'
 
+/** The call is left when the shell does not come back within a moment. */
+let leaving: ReturnType<typeof setTimeout> | undefined
+
 /**
  * Keeps the calls of the open workspace current, plays the remote audio of this tab's call, and shows the ring
  * card and the expanded call. Mount once, inside `ChatProvider`.
@@ -35,15 +38,38 @@ export function CallProvider({ workspaceId }: { workspaceId: string }) {
     }
     wasConnected.current = connected
   }, [status, workspaceId, api])
+  // The network is back, or the page woke (a laptop that slept): the call looks at once whether it goes on.
+  useEffect(() => {
+    const wake = () => document.visibilityState === 'visible' && handleReconnect()
+    window.addEventListener('online', wake)
+    window.addEventListener('pageshow', wake)
+    document.addEventListener('visibilitychange', wake)
+    return () => {
+      window.removeEventListener('online', wake)
+      window.removeEventListener('pageshow', wake)
+      document.removeEventListener('visibilitychange', wake)
+    }
+  }, [])
+  // The app's shell went away (the session ended, a page without the shell): no call goes on where nobody sees it. Not
+  // at once, as a remount (StrictMode, a hot update) is no reason to leave.
+  useEffect(() => {
+    clearTimeout(leaving)
+    return () => {
+      leaving = setTimeout(() => void callStore.leaveCall(), 500)
+    }
+  }, [])
   // Leaving the page leaves the call, so the others do not wait 30 seconds for this device.
   useEffect(() => {
     const leave = () => {
       const active = currentCall()
       if (active?.callId && active.participantId) {
-        navigator.sendBeacon?.(
-          `/api/v1/workspaces/${workspaceId}/chat/calls/${active.callId}/leave`,
-          new Blob([JSON.stringify({ participant_id: active.participantId })], { type: 'application/json' }),
-        )
+        // `keepalive`: the request outlives the page. In the workspace of the call, not the one that shows.
+        void fetch(`/api/v1/workspaces/${callStore.get().sessionWorkspaceId ?? workspaceId}/chat/calls/${active.callId}/leave`, {
+          method: 'POST',
+          keepalive: true,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ participant_id: active.participantId }),
+        }).catch(() => {})
       }
     }
     window.addEventListener('pagehide', leave)

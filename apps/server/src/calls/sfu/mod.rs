@@ -8,7 +8,7 @@
 pub mod layers;
 mod peer;
 
-pub use self::peer::{layer_goal, stream_id};
+pub use self::peer::{layer_goal, screen_need, stream_id};
 
 /// The longest signal between a device and the SFU: the SFU's offers grow with the people in the call.
 pub const MAX_SFU_SIGNAL_BYTES: usize = 524_288;
@@ -266,12 +266,21 @@ impl Engine {
                     return Some(call);
                 }
                 let room = self.rooms.entry(call).or_default();
+                // The device made a new connection (its network changed, its page slept): the old one is gone, even if
+                // nothing said so yet.
+                let connection = peer::offered_connection(&payload);
+                if room
+                    .iter()
+                    .any(|peer| peer.id == participant && peer.replaced_by(connection.as_deref()))
+                {
+                    leave(room, participant);
+                }
                 if !room.iter().any(|peer| peer.id == participant) {
                     let public = self.public;
                     let cap = self.cap_kbps;
                     let certificate = &self.certificate;
                     let Ok(Some(mut peer)) = catch_unwind(AssertUnwindSafe(|| {
-                        new_peer(participant, public, certificate, cap)
+                        new_peer(participant, public, certificate, cap, connection.clone())
                     })) else {
                         return Some(call);
                     };
@@ -512,6 +521,7 @@ fn new_peer(
     public: SocketAddr,
     certificate: &orbit_rtc_crypto::DtlsCert,
     cap_kbps: u64,
+    connection: Option<String>,
 ) -> Option<Peer> {
     // Opus, VP8 and H264 only: every browser and phone has them, and short offers stay short with many people.
     let mut rtc = Rtc::builder()
@@ -525,5 +535,5 @@ fn new_peer(
         .enable_bwe(Some(Bitrate::kbps(300)))
         .build(Instant::now());
     rtc.add_local_candidate(Candidate::host(public, "udp").ok()?)?;
-    Some(Peer::new(id, rtc, cap_kbps))
+    Some(Peer::new(id, rtc, cap_kbps, connection))
 }

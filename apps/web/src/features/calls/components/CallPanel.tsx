@@ -3,10 +3,8 @@ import { Headphones, Maximize4, Microphone2, MicrophoneSlash, Monitor, PhoneHang
 import { cn } from 'cn'
 import { Tip } from '@/components/common/Tip'
 import { UserAvatar } from '@/components/common/UserAvatar'
-import { useChatContext } from '@/features/chat/api/chatContext'
-import { useConversations } from '@/features/chat/api/queries'
-import { conversationTitle, useChatPeople } from '@/features/chat/components/messages/people'
 import { callActions, leaveCall, setExpanded, useCallStore } from '../store'
+import { useCallNames } from '../useCallNames'
 import { pickPreview } from '../preview'
 import { MediaVideo } from './MediaVideo'
 import { SignalBars } from './SignalBars'
@@ -18,14 +16,11 @@ import { canPopOut, popOut } from './popOut'
  */
 export function CallPanel({ collapsed }: { collapsed?: boolean }) {
   const active = useCallStore((store) => store.active)
-  const people = useChatPeople()
-  const { currentUserId } = useChatContext()
-  const conversations = useConversations().data
+  const names = useCallNames()
   const elapsed = useElapsed(active?.call?.started_at ?? null)
   if (!active || active.state === 'ended') return null
   const call = active.call
-  const conversation = conversations?.find((entry) => entry.id === active.conversationId)
-  const title = conversation ? conversationTitle(conversation, people, currentUserId) : 'Call'
+  const { title } = names
   const participants = call?.participants ?? []
   const preview = pickPreview({
     selfId: active.participantId,
@@ -34,13 +29,14 @@ export function CallPanel({ collapsed }: { collapsed?: boolean }) {
     speaking: active.speaking,
     local: active.local,
   })
-  const joining = active.state === 'joining'
-  const previewName = preview ? (people.byId.get(participants.find((entry) => entry.id === preview.participantId)?.user_id ?? '')?.name ?? '') : ''
+  const reconnecting = active.state === 'reconnecting'
+  const label = active.state === 'joining' ? 'Joining…' : reconnecting ? 'Reconnecting…' : 'In call'
+  const previewName = preview ? (names.byId.get(participants.find((entry) => entry.id === preview.participantId)?.user_id ?? '')?.name ?? '') : ''
 
   if (collapsed) {
     return (
       <div className="flex flex-col items-center gap-1 rounded-lg border border-sidebar-border bg-sidebar-accent/60 p-1">
-        <Tip label={`In call · ${title}`} side="right">
+        <Tip label={`${label} · ${title}`} side="right">
           <span className="flex size-8 items-center justify-center">
             <SignalBars level={active.level} />
           </span>
@@ -90,8 +86,8 @@ export function CallPanel({ collapsed }: { collapsed?: boolean }) {
 
       <div className="flex min-w-0 items-center gap-1.5">
         <SignalBars level={active.level} sample={worst(active.stats)} />
-        <span className={cn('font-semibold', active.level === 'good' ? 'text-emerald-500' : active.level === 'weak' ? 'text-amber-500' : 'text-red-500')}>
-          {joining ? 'Joining…' : 'In call'}
+        <span className={cn('font-semibold', reconnecting ? 'text-amber-500' : active.level === 'good' ? 'text-emerald-500' : active.level === 'weak' ? 'text-amber-500' : 'text-red-500')}>
+          {label}
         </span>
         <span className="min-w-0 truncate text-sidebar-nav-muted">
           · {title}
@@ -109,7 +105,7 @@ export function CallPanel({ collapsed }: { collapsed?: boolean }) {
       {participants.length > 0 && !preview ? (
         <div className="flex flex-wrap gap-1">
           {participants.map((participant) => {
-            const user = people.byId.get(participant.user_id)
+            const user = names.byId.get(participant.user_id)
             const speaking = active.speaking.includes(participant.id)
             return (
               <Tip key={participant.id} label={`${user?.name ?? 'Unknown'}${participant.muted ? ' · muted' : ''}`}>

@@ -24,7 +24,7 @@ export function CallBar() {
       >
         <Icon name="call" size={14} color={colors.background} />
         <Text className="text-xs font-noto-semibold" style={{ color: colors.background }}>
-          {active.state === 'joining' ? 'Joining…' : `In call · ${people}`}
+          {active.state === 'joining' ? 'Joining…' : active.state === 'reconnecting' ? 'Reconnecting…' : `In call · ${people}`}
         </Text>
         <Pressable
           accessibilityRole="button"
