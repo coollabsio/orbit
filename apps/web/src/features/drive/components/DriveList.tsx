@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import type { DriveSort, DriveSortKey } from '../api/items'
 import { fileIcon, formatBytes, formatModified, viewerKind } from '../driveLib'
 import { ItemContextMenu, ItemMenuButton, type ItemHandlers, type ItemMenuContext } from './ItemMenu'
+import { usePressProps } from './usePressProps'
 
 export interface BrowserRow {
   item: DriveItem
@@ -119,9 +120,10 @@ function SortHead({ label, sortKey, sort, onSort, className }: { label: string; 
   )
 }
 
-/** The rows as a table. A click selects, a double click opens, a drag moves. */
+/** The rows as a table. A click selects, a double click (on touch, a tap) opens, a drag moves. */
 export function DriveList(props: BrowserViewProps) {
   const { rows, selected, sort, onSort, ownerOf, menuCtx, handlers, onSelect, onContextSelect, onOpen, renamingId, onRenameSubmit, onRenameCancel, dragProps, dropProps, overKey } = props
+  const pressProps = usePressProps({ onSelect, onOpen })
   return (
     <Table>
       <TableHeader>
@@ -151,8 +153,7 @@ export function DriveList(props: BrowserViewProps) {
                   tabIndex={isSelected ? 0 : -1}
                   data-state={isSelected ? 'selected' : undefined}
                   className={cn('group cursor-default select-none', overKey === item.id && 'bg-primary/10 outline outline-1 -outline-offset-1 outline-primary')}
-                  onClick={(event: MouseEvent) => onSelect(item, event)}
-                  onDoubleClick={() => onOpen(item)}
+                  {...pressProps(item)}
                   onContextMenu={() => onContextSelect(item)}
                   {...dragProps(item)}
                   {...drop}

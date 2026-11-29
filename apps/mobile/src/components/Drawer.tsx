@@ -123,6 +123,8 @@ interface NavLink {
   icon: IconName
   /** A project's colour and icon: its mark replaces the icon tile. */
   project?: { color: string; icon_url?: string | null }
+  /** A shared drive's emoji replaces the icon tile. */
+  emoji?: string | null
   /** A mail label's colour: a dot replaces the icon tile. */
   color?: string
   /** A private project: a lock follows the label. */
@@ -457,7 +459,7 @@ function DriveArea({ pathname, onBack, go }: { pathname: string; onBack: () => v
       {row({ label: 'Starred', icon: 'star', href: '/drive/list/starred', active: view === 'starred' })}
       {row({ label: 'Trash', icon: 'trash', href: '/drive/list/trash', active: view === 'trash' })}
       {shared.length > 0 ? <Section label="Shared drives" /> : null}
-      {shared.map((drive) => row({ label: drive.name ?? 'Shared drive', icon: 'folder', href: `/drive/${drive.id}`, active: driveId === drive.id }))}
+      {shared.map((drive) => row({ label: drive.name ?? 'Shared drive', icon: 'folder', emoji: drive.icon, href: `/drive/${drive.id}`, active: driveId === drive.id }))}
     </>
   )
 }
@@ -544,6 +546,12 @@ function NavRow({ link, onPress, onLongPress, tone = 'brand', accent = false }: 
             // the web's `dotIcon`: the project's colour where the icon would be, as wide as the icon or tile
             <View className={`items-center justify-center ${flat ? 'w-[18px]' : 'w-[30px]'}`}>
               <ProjectMark project={link.project} className="size-2.5 rounded-[3px]" />
+            </View>
+          ) : link.emoji ? (
+            <View className={`max-w-14 items-center justify-center ${flat ? 'min-w-[18px]' : 'min-w-[30px]'}`}>
+              <RNText numberOfLines={1} className="text-[15px] text-sidebar-nav">
+                {link.emoji}
+              </RNText>
             </View>
           ) : flat && !accent ? (
             <Icon name={link.icon} size={18} color={alpha(link.active || pressed ? colors.sidebarNavActive : colors.sidebarNav, 0.9)} />

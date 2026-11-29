@@ -3,7 +3,7 @@
  *
  * File source: tus-js-client's React Native path. Given `{ uri, … }` it fetches the uri with an XMLHttpRequest as a
  * `blob`, which React Native keeps in its native blob store: the bytes are not copied into JS memory, and each
- * 32 MiB chunk is `blob.slice()`, sent natively. The session token goes in the `Authorization` header only.
+ * chunk is `blob.slice()`, sent natively. The session token goes in the `Authorization` header only.
  */
 import * as tus from 'tus-js-client'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
@@ -11,8 +11,13 @@ import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import type { StoredSession } from '../session'
 import { type DrivePickedFile, formatBytes } from './driveLib'
 
-/** Chunks of 32 MiB (S3 parts need at least 5 MiB). */
-export const CHUNK_SIZE = 32 * 1024 * 1024
+const MIB = 1024 * 1024
+/** A chunk is one S3 part: an upload has at most 10,000 of them. */
+const MAX_PARTS = 10_000
+
+/** Chunks of 32 MiB, larger for a file with more than 10,000 of these. The server takes at most 64 MiB. */
+export const chunkSize = (bytes: number) => Math.min(64 * MIB, Math.max(32 * MIB, Math.ceil(bytes / MAX_PARTS / MIB) * MIB))
+
 export const RETRY_DELAYS = [0, 1000, 3000, 5000, 10000]
 
 export function uploadEndpoint(server: string, workspaceId: string): string {
@@ -100,7 +105,7 @@ export function createTusUpload(options: StartUploadOptions): UploadHandle {
   const source = { uri: file.uri, name: file.name, type: file.mimeType, size: file.size }
   const upload = new tus.Upload(source as unknown as Blob, {
     endpoint,
-    chunkSize: CHUNK_SIZE,
+    chunkSize: chunkSize(file.size ?? 0),
     retryDelays: RETRY_DELAYS,
     urlStorage,
     // The default fingerprint ignores the target, so the same file sent to another folder would resume (and land

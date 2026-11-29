@@ -40,7 +40,7 @@ class FakeUpload {
 mock.module('tus-js-client', () => ({ Upload: FakeUpload }))
 
 const { enqueue, cancel, cancelAll, retry, getUploads, resetUploads, deps, MAX_PARALLEL } = await import('./uploadQueue')
-const { uploadErrorMessage, uploadEndpoint } = await import('./tusUpload')
+const { chunkSize, uploadErrorMessage, uploadEndpoint } = await import('./tusUpload')
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 const originalDeps = { ...deps }
@@ -187,4 +187,11 @@ test('cancelAll stops every upload, terminates them on the server and drops the 
   enqueue(auth, 'w1', target, [file('again')])
   await flush()
   expect(getUploads()).toHaveLength(1)
+})
+
+test('a chunk grows so that a large file has at most 10,000 of them', () => {
+  const mib = 1024 * 1024
+  expect(chunkSize(0)).toBe(32 * mib)
+  expect(chunkSize(320_000 * mib + 1)).toBe(33 * mib)
+  expect(chunkSize(1_000_000 * mib)).toBe(64 * mib)
 })

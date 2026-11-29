@@ -13,7 +13,6 @@ export interface ItemHandlers {
   onMove: (item: DriveItem) => void
   onCopy: (item: DriveItem) => void
   onStar: (item: DriveItem, starred: boolean) => void
-  /** The share dialog is a later task; until it lands the entry stays visible and does nothing. */
   onShare: (item: DriveItem) => void
   onDetails: (item: DriveItem) => void
   onTrash: (item: DriveItem) => void

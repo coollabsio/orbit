@@ -3,6 +3,7 @@ import { NavLink } from 'react-router'
 import { Add as Plus, Clock, Folder, People, Setting2 as Settings, Star, Trash } from 'reicon-react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
+import { Emoji } from '@/components/common/Emoji'
 import { Tip } from '@/components/common/Tip'
 import { InAppSidebar, SidebarListHeader } from '@/app/shell/InAppSidebar'
 import { useInAppSidebar } from '@/app/shell/sidebarSlot'
@@ -13,10 +14,16 @@ import { NewDriveModal } from './NewDriveModal'
 const rowClass =
   'flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-[0.8125rem] font-medium text-sidebar-nav transition-colors outline-none hover:bg-sidebar-accent/50 hover:text-sidebar-nav-active focus-visible:ring-2 focus-visible:ring-ring/50 aria-[current=page]:bg-sidebar-accent/70 aria-[current=page]:text-sidebar-nav-active'
 
-function Row({ to, end = true, icon: Icon, label }: { to: string; end?: boolean; icon: ComponentType<{ className?: string }>; label: string }) {
+function Row({ to, end = true, icon: Icon, emoji, label }: { to: string; end?: boolean; icon: ComponentType<{ className?: string }>; /** Replaces the icon. */ emoji?: string | null; label: string }) {
   return (
     <NavLink to={to} end={end} className={rowClass}>
-      <Icon className="size-4 shrink-0" />
+      {emoji ? (
+        <span aria-hidden="true" className="max-w-12 min-w-4 shrink-0 truncate text-center leading-none">
+          <Emoji value={emoji} />
+        </span>
+      ) : (
+        <Icon className="size-4 shrink-0" />
+      )}
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </NavLink>
   )
@@ -54,7 +61,7 @@ export function DriveSidebar({ onSettings }: { onSettings?: (driveId: string) =>
         <div data-slot="shared-drives" className={cn('flex max-h-[50%] flex-col gap-0.5 overflow-y-auto px-2 pb-2')}>
           {shared.map((drive) => (
             <div key={drive.id} className="group/drive relative">
-              <Row to={`/drive/${drive.id}`} end={false} icon={Folder} label={drive.name ?? 'Shared drive'} />
+              <Row to={`/drive/${drive.id}`} end={false} icon={Folder} emoji={drive.icon} label={drive.name ?? 'Shared drive'} />
               {onSettings && drive.role === 'manager' ? (
                 <Button
                   type="button"

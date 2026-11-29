@@ -1,6 +1,10 @@
 /** The pure parts of the Drive browsing screens: routes, the list kinds, the row menu and the row subtitle. */
+import { ApiProblem } from '@orbit/api/problem'
+import type { Drive, DriveItem } from '@orbit/api/generated/types.gen'
+
 import { shortDate } from '../data/format'
 import { canEditRole, formatBytes } from './driveLib'
+import { driveDisplayName } from './shareLib'
 
 export type ListKind = 'shared' | 'recent' | 'starred' | 'trash' | 'search'
 
@@ -49,3 +53,28 @@ export function itemSubtitle(item: { kind: string; status: string; byte_size: nu
 
 /** The settings of a shared drive (a screen of the share and settings work). */
 export const SETTINGS_HREF = (driveId: string) => `/drive/settings/${driveId}`
+
+/**
+ * A query has nothing good to show (the web's `loadFailed`): it failed with no data, or the server refused it (the item
+ * is gone). A refetch that only lost the connection keeps what is on the screen.
+ */
+export const loadFailed = (query: { data: unknown; isError: boolean; error: unknown }): boolean =>
+  query.isError && (query.data === undefined || (query.error instanceof ApiProblem && query.error.status < 500))
+
+/**
+ * What the app calls the drive of an item. A drive missing from the caller's list is one they only reach through a share
+ * (another member's My Drive, or a shared drive they are not in).
+ */
+export function driveLabel(drives: Drive[] | undefined, driveId: string | undefined): string {
+  if (!drives) return 'Drive'
+  const drive = drives.find((candidate) => candidate.id === driveId)
+  return drive ? driveDisplayName(drive) : 'Shared with me'
+}
+
+/** Who owns an item. In a drive that is not in the caller's list, the person who added the item stands in for the owner. */
+export function ownerName(drives: Drive[] | undefined, members: { user_id: string; display_name: string }[] | undefined, item: Pick<DriveItem, 'drive_id' | 'created_by'>): string {
+  const drive = drives?.find((candidate) => candidate.id === item.drive_id)
+  if (drive && drive.kind !== 'personal') return driveDisplayName(drive)
+  const userId = drive ? drive.owner_user_id : item.created_by
+  return members?.find((member) => member.user_id === userId)?.display_name ?? ''
+}

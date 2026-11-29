@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { DriveItem } from '@orbit/api/generated/types.gen'
@@ -9,7 +9,7 @@ import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { useDrives } from '../api/drives'
 import { DEFAULT_SORT, recordView, useChildren, useItem } from '../api/items'
 import { isDriveNotFound } from '../api/shared'
-import { fileFromSearch, itemPath, withFile } from '../driveLib'
+import { driveLabel, fileFromSearch, itemPath, ownerName, withFile } from '../driveLib'
 import { FileViewer } from './FileViewer'
 
 /** What the browser puts in the router state when it opens a file: the files of its list, in its order. */
@@ -43,7 +43,9 @@ function OpenFile({ itemId, routeState, open, onClosed, onShare }: { itemId: str
   const fromBrowser = routeState?.fromBrowser === true
   const known = fromState?.find((sibling) => sibling.id === itemId)
   // The list already has the item: the file shows at once, also when ← and → go to the next one.
-  const item = view.isError ? undefined : (view.data?.item ?? known)
+  // A refetch that fails does not close it; only a file that is gone does.
+  const missing = isDriveNotFound(view.error)
+  const item = missing ? undefined : (view.data?.item ?? known)
   const children = useChildren(workspace.id, item?.drive_id, item?.parent_id ?? null, DEFAULT_SORT, Boolean(item) && !known)
   const siblings = useMemo(() => {
     const list = known ? fromState! : (children.data?.pages.flatMap((page) => page.items) ?? [])
@@ -56,10 +58,22 @@ function OpenFile({ itemId, routeState, open, onClosed, onShare }: { itemId: str
     if (ready) void recordView(workspace.id, itemId).then(() => queryClient.invalidateQueries({ queryKey: queryKeys.drive.recent(workspace.id) }))
   }, [queryClient, workspace.id, itemId, ready])
 
-  if (item?.kind === 'folder') return <Navigate to={itemPath(item)} replace />
+  // The link of a folder leads to the folder. It has no viewer, so no exit animation clears it.
+  const isFolder = item?.kind === 'folder'
+  useEffect(() => {
+    if (isFolder && !open) onClosed()
+  }, [isFolder, open, onClosed])
+  // A second Esc before the first one's navigation has run must not go back twice.
+  const closing = useRef(false)
+  useEffect(() => {
+    closing.current = false
+  }, [itemId, open])
+
+  if (isFolder) return open ? <Navigate to={itemPath(item)} replace /> : null
 
   const close = () => {
-    if (!open) return
+    if (!open || closing.current) return
+    closing.current = true
     if (fromBrowser) void navigate(-1)
     else void navigate({ pathname: location.pathname, search: withFile(location.search, null) }, { replace: true })
   }
@@ -69,7 +83,6 @@ function OpenFile({ itemId, routeState, open, onClosed, onShare }: { itemId: str
 
   const frame = { open, onClose: close, onClosed }
   if (!item) {
-    const missing = isDriveNotFound(view.error)
     return (
       <FileViewer
         {...frame}
@@ -87,8 +100,5 @@ function OpenFile({ itemId, routeState, open, onClosed, onShare }: { itemId: str
   }
   if (!ready) return <FileViewer {...frame} notice={<p className="m-auto text-sm text-white/80">The upload of this file has not finished.</p>} />
 
-  const drive = drives.data?.find((candidate) => candidate.id === item.drive_id)
-  const driveName = drive?.kind === 'personal' ? 'My Drive' : (drive?.name ?? 'Shared drive')
-  const ownerName = drive?.kind === 'personal' ? (members.data?.find((member) => member.id === drive.owner_user_id)?.name ?? '') : driveName
-  return <FileViewer {...frame} item={item} siblings={siblings} ownerName={ownerName} driveName={driveName} onNavigate={go} {...(onShare ? { onShare } : {})} />
+  return <FileViewer {...frame} item={item} siblings={siblings} ownerName={ownerName(drives.data, members.data, item)} driveName={driveLabel(drives.data, item.drive_id)} onNavigate={go} {...(onShare ? { onShare } : {})} />
 }

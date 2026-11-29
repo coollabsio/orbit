@@ -4,8 +4,9 @@ import { type ReactNode, useMemo, useState } from 'react'
 import { FlatList, View } from 'react-native'
 
 import { pickFiles } from '../tasks/files'
-import { itemActions, type ItemAction, itemHref, LIST_TITLES, type ListKind, SETTINGS_HREF, SHARE_HREF } from '../../drive/browse'
+import { driveLabel, itemActions, type ItemAction, itemHref, LIST_TITLES, type ListKind, loadFailed, SETTINGS_HREF, SHARE_HREF } from '../../drive/browse'
 import { canEditRole } from '../../drive/driveLib'
+import { rememberList } from '../../drive/openList'
 import { confirmAction, showError } from '../../hooks/chat'
 import {
   useChildren,
@@ -120,10 +121,7 @@ export function DriveBrowser({
   const inTrash = kind === 'trash'
   const rootRole = drive?.role
   const canUpload = Boolean(folder) && canEditRole(folderId ? open.data?.role : rootRole)
-  const nameOf = (id: string | undefined) => {
-    const named = drives.data?.find((candidate) => candidate.id === id)
-    return named ? (named.kind === 'personal' ? 'My Drive' : (named.name ?? 'Shared drive')) : 'Drive'
-  }
+  const nameOf = (id: string | undefined) => driveLabel(drives.data, id)
   const driveTitle = nameOf(driveId)
   const heading = title ?? (folder ? (folderId ? (open.data?.item.name ?? 'Folder') : driveTitle) : trashSource ? `Trash · ${driveTitle}` : LIST_TITLES[source.kind as ListKind])
   const byId = useMemo(() => new Map(items.map((item) => [item.id, item])), [items])
@@ -158,7 +156,9 @@ export function DriveBrowser({
   }
 
   const openItem = (item: DriveItem) => {
-    if (item.status === 'ready' && !inTrash) router.push(itemHref(item))
+    if (item.status !== 'ready' || inTrash) return
+    if (item.kind === 'file') rememberList(items)
+    router.push(itemHref(item))
   }
   const isStarred = (item: DriveItem) => kind === 'starred' || starredIds.has(item.id)
   const runAction = (action: ItemAction, item: DriveItem): SheetAction => {
@@ -248,7 +248,7 @@ export function DriveBrowser({
       {header}
       {waiting ? (
         <LoadingView />
-      ) : state.isError ? (
+      ) : loadFailed(state) ? (
         <ErrorView error={state.error} onRetry={() => void state.refetch()} />
       ) : (
         <FlatList

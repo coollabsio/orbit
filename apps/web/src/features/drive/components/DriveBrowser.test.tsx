@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import type { WorkspaceRecord } from '@orbit/api/generated/types.gen'
@@ -22,15 +22,19 @@ const drive = { id: 'd1', kind: 'personal', name: null, owner_user_id: 'u1', rol
 
 const member = (userId: string, name: string) => ({ id: `m-${userId}`, user_id: userId, display_name: name, email: `${userId}@example.com`, role: 'member', avatar_url: null })
 
-function mount(source: DriveSource, items: unknown[], members: unknown[] = []) {
+let lastClient: QueryClient
+
+function mount(source: DriveSource, items: unknown[], members: unknown[] = [], itemView?: unknown) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL((input as Request).url)
+    if (itemView && /\/drive\/items\/[^/]+$/.test(url.pathname)) return Response.json(itemView)
     if (url.pathname.endsWith('/drive/drives')) return Response.json({ items: [drive] })
     if (url.pathname.endsWith('/members')) return Response.json({ items: members, next_cursor: null })
     if (url.pathname.endsWith('/trash')) return Response.json({ items })
     return Response.json({ items, next_cursor: null })
   }) as unknown as typeof fetch
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  lastClient = client
   const workspace = { id: 'w1' } as WorkspaceRecord
   const Where = () => {
     const { pathname, search } = useLocation()
@@ -155,4 +159,61 @@ test('dragging items onto a folder row moves them', async () => {
   await waitFor(() => expect(calls.length).toBe(1))
   expect(calls[0]!.path).toBe('/api/v1/workspaces/w1/drive/items/move')
   expect(JSON.parse(calls[0]!.body)).toEqual({ drive_id: 'd1', item_ids: ['a'], parent_id: 'f' })
+})
+
+test('a background refetch that fails keeps the list', async () => {
+  const screen = mount({ kind: 'folder', driveId: 'd1' }, [item('a')])
+  await waitFor(() => expect(screen.getByText('a')).toBeTruthy())
+  globalThis.fetch = (async () => Response.json({ title: 'Down', status: 503 }, { status: 503, headers: { 'content-type': 'application/problem+json' } })) as unknown as typeof fetch
+  await act(async () => {
+    await lastClient.refetchQueries()
+    // the query client tells the components a moment later
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  expect(lastClient.getQueryCache().getAll().some((query) => query.state.status === 'error')).toBe(true)
+  expect(screen.getByText('a')).toBeTruthy()
+})
+
+test('a folder of a drive the caller is not in leads back to Shared with me', async () => {
+  const folder = item('f2', { drive_id: 'other', kind: 'folder' })
+  const screen = mount({ kind: 'folder', driveId: 'other', folderId: 'f2' }, [], [], { item: folder, path: [], role: 'viewer', starred: false })
+  const root = await screen.findByRole('link', { name: 'Shared with me' })
+  expect(root.getAttribute('href')).toBe('/drive/shared')
+  expect(screen.getByText('f2')).toBeTruthy()
+})
+
+test('a tap on a touch screen opens; a click only selects', async () => {
+  const screen = mount({ kind: 'folder', driveId: 'd1' }, [item('a')])
+  await waitFor(() => expect(screen.getByText('a')).toBeTruthy())
+  const tap = (pointerType: string, target: HTMLElement) => {
+    fireEvent.pointerDown(target, { pointerType })
+    fireEvent.click(target)
+  }
+  tap('mouse', rowOf(screen, 'a'))
+  expect(screen.getByTestId('where').textContent).toBe('/drive')
+  expect(rowOf(screen, 'a').getAttribute('aria-selected')).toBe('true')
+  // an entry of the row's menu is not a tap on the row
+  await userEvent.click(within(rowOf(screen, 'a')).getByLabelText('Actions for a'))
+  tap('touch', await screen.findByRole('menuitem', { name: 'Star' }))
+  expect(screen.getByTestId('where').textContent).toBe('/drive')
+  tap('touch', rowOf(screen, 'a'))
+  expect(screen.getByTestId('where').textContent).toBe('/drive?file=a')
+})
+
+test('New folder creates a folder in the open folder', async () => {
+  const { screen, calls } = mountWithCalls([item('a')])
+  await userEvent.click(await screen.findByRole('button', { name: 'New' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name: 'New folder' }))
+  await userEvent.type(await screen.findByLabelText('Folder name'), '  Plans ')
+  await userEvent.click(screen.getByRole('button', { name: 'Create folder' }))
+  await waitFor(() => expect(calls.length).toBe(1))
+  expect(calls[0]!.path).toBe('/api/v1/workspaces/w1/drive/folders')
+  expect(JSON.parse(calls[0]!.body)).toEqual({ drive_id: 'd1', parent_id: null, name: 'Plans' })
+  await waitFor(() => expect(screen.queryByLabelText('Folder name')).toBeNull())
+})
+
+test('a view that is not a folder has no New menu', async () => {
+  const screen = mount({ kind: 'shared' }, [item('a')])
+  await waitFor(() => expect(screen.getByText('a')).toBeTruthy())
+  expect(screen.queryByRole('button', { name: 'New' })).toBeNull()
 })

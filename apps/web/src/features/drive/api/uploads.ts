@@ -4,8 +4,13 @@ import { formatBytes } from '../driveLib'
 import { createDriveFolder, getDriveItem } from '@orbit/api/generated/sdk.gen'
 import type { DriveCreateFolderBody, DriveItem } from '@orbit/api/generated/types.gen'
 
-/** Chunks of 32 MiB (S3 parts need at least 5 MiB). */
-export const CHUNK_SIZE = 32 * 1024 * 1024
+const MIB = 1024 * 1024
+/** A chunk is one S3 part: an upload has at most 10,000 of them. */
+const MAX_PARTS = 10_000
+
+/** Chunks of 32 MiB, larger for a file with more than 10,000 of these. The server takes at most 64 MiB. */
+export const chunkSize = (bytes: number) => Math.min(64 * MIB, Math.max(32 * MIB, Math.ceil(bytes / MAX_PARTS / MIB) * MIB))
+
 const RETRY_DELAYS = [0, 1000, 3000, 5000, 10000]
 
 export function uploadEndpoint(workspaceId: string): string {
@@ -66,7 +71,7 @@ export function createTusUpload(options: StartUploadOptions): UploadHandle {
   const { file } = options
   const upload = new tus.Upload(file, {
     endpoint: uploadEndpoint(options.workspaceId),
-    chunkSize: CHUNK_SIZE,
+    chunkSize: chunkSize(file.size),
     retryDelays: RETRY_DELAYS,
     // The default fingerprint ignores the target, so the same file sent to another folder would resume (and land
     // in) the first folder's upload.

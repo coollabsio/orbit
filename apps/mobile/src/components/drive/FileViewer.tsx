@@ -4,8 +4,9 @@ import { ScrollView, View } from 'react-native'
 
 import type { DriveItem } from '@orbit/api/generated/types.gen'
 
-import { FILE_SHARE_HREF, itemHref } from '../../drive/browse'
+import { driveLabel, FILE_SHARE_HREF, itemHref, loadFailed, ownerName } from '../../drive/browse'
 import { formatBytes, viewerKind } from '../../drive/driveLib'
+import { isReadyFile, openList } from '../../drive/openList'
 import { fullDate } from '../../data/format'
 import { useChildren, useDrives, useItem, useRecordView } from '../../hooks/drive'
 import { useMembers } from '../../queries'
@@ -14,9 +15,7 @@ import { Button, EmptyState, ErrorView, HeaderTitle, IconButton, LoadingView, Pa
 import { Sheet } from '../tasks/Sheet'
 import { AudioBody, ImageBody, NoPreview, PdfBody, TextBody, useDownload, VideoBody } from './viewers'
 
-const isReadyFile = (item: DriveItem) => item.kind === 'file' && item.status === 'ready'
-
-const close = () => (router.canGoBack() ? router.back() : router.navigate('/drive'))
+const close = () => (router.canGoBack() ? router.back() : router.replace('/drive'))
 
 /**
  * One Drive file (the web's `DriveFileOverlay` and `FileViewer`), in a full-screen modal over the list: a body for its kind, and the name, previous and next
@@ -37,8 +36,10 @@ export function FileViewer({ itemId }: { itemId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id, item?.kind, item?.status])
 
-  const siblingsQuery = useChildren(item?.drive_id, item?.parent_id ?? null, undefined, Boolean(item) && item?.kind === 'file')
-  const siblings = useMemo(() => (siblingsQuery.data?.pages.flatMap((page) => page.items) ?? []).filter(isReadyFile), [siblingsQuery.data])
+  // The files of the list this one was opened from (Recent, a search, …); a link uses the files of its folder.
+  const list = openList(itemId)
+  const siblingsQuery = useChildren(item?.drive_id, item?.parent_id ?? null, undefined, item?.kind === 'file' && !list)
+  const siblings = useMemo(() => list ?? (siblingsQuery.data?.pages.flatMap((page) => page.items) ?? []).filter(isReadyFile), [list, siblingsQuery.data])
   const index = item ? siblings.findIndex((sibling) => sibling.id === item.id) : -1
   const previous = index > 0 ? siblings[index - 1] : undefined
   const next = index >= 0 ? siblings[index + 1] : undefined
@@ -70,7 +71,7 @@ export function FileViewer({ itemId }: { itemId: string }) {
       </SafeAreaView>
     )
   }
-  if (view.isError || !item) {
+  if (loadFailed(view) || !item) {
     return (
       <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background">
         {header}
@@ -109,14 +110,11 @@ function Details({ item, visible, onClose }: { item: DriveItem; visible: boolean
   const members = useMembers()
   const view = useItem(item.id)
   const download = useDownload(item)
-  const drive = drives.data?.find((candidate) => candidate.id === item.drive_id)
-  const driveName = drive?.kind === 'personal' ? 'My Drive' : (drive?.name ?? 'Shared drive')
-  const owner = drive?.kind === 'personal' ? (members.data?.find((member) => member.user_id === drive.owner_user_id)?.display_name ?? '') : driveName
-  const location = [driveName, ...(view.data?.path.map((crumb) => crumb.name) ?? [])].join(' / ')
+  const location = [driveLabel(drives.data, item.drive_id), ...(view.data?.path.map((crumb) => crumb.name) ?? [])].join(' / ')
   const rows: [string, string][] = [
     ['Type', item.kind === 'folder' ? 'Folder' : (item.media_type ?? 'File')],
     ['Size', item.kind === 'folder' ? '—' : formatBytes(item.byte_size)],
-    ['Owner', owner],
+    ['Owner', ownerName(drives.data, members.data, item)],
     ['Location', location],
     ['Modified', fullDate(item.updated_at)],
     ['Created', fullDate(item.created_at)],

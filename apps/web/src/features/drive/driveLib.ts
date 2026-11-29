@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import { DocumentCode, DocumentText, Gallery, Headphone, Document as FileIcon, VideoPlay } from 'reicon-react'
+import type { Drive, DriveItem } from '@orbit/api/generated/types.gen'
 
 export type ViewerKind = 'image' | 'video' | 'audio' | 'pdf' | 'text' | 'markdown' | 'none'
 
@@ -61,6 +62,25 @@ export const fileIcon = (kind: ViewerKind): DriveIcon => ICONS[kind]
 
 /** The roles that may change what is in a drive or a folder. */
 export const canEditRole = (role: string | null | undefined) => role === 'owner' || role === 'manager' || role === 'editor'
+
+/**
+ * What the UI calls the drive of an item. A drive missing from the caller's list is one they only reach through a share
+ * (another member's My Drive, or a shared drive they are not in).
+ */
+export function driveLabel(drives: Drive[] | undefined, driveId: string): string {
+  if (!drives) return 'Drive'
+  const drive = drives.find((candidate) => candidate.id === driveId)
+  if (!drive) return 'Shared with me'
+  return drive.kind === 'personal' ? 'My Drive' : (drive.name ?? 'Shared drive')
+}
+
+/** Who owns an item. In a drive that is not in the caller's list, the person who added the item stands in for the owner. */
+export function ownerName(drives: Drive[] | undefined, members: { id: string; name: string }[] | undefined, item: DriveItem): string {
+  const drive = drives?.find((candidate) => candidate.id === item.drive_id)
+  if (drive && drive.kind !== 'personal') return drive.name ?? 'Shared drive'
+  const userId = drive ? drive.owner_user_id : item.created_by
+  return members?.find((member) => member.id === userId)?.name ?? ''
+}
 
 /** `1.5 MB`: decimal units, as the server limits are. */
 export function formatBytes(bytes: number): string {

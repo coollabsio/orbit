@@ -38,8 +38,8 @@ export default function DriveScreen() {
         router.push(`/drive/${drive.id}`)
       },
     })
-  const row = (title: string, icon: IconName, onPress: () => void, subtitle?: string) => (
-    <ListRow key={title} title={title} subtitle={subtitle} leading={<Icon name={icon} size={18} color={colors.primary} />} trailing={<Icon name="chevronRight" size={14} color={muted} />} onPress={onPress} />
+  const row = (title: string, icon: IconName, onPress: () => void, emoji?: string | null) => (
+    <ListRow key={title} title={title} leading={emoji ? <Text numberOfLines={1} className="min-w-[18px] max-w-14 text-center text-[16px]">{emoji}</Text> : <Icon name={icon} size={18} color={colors.primary} />} trailing={<Icon name="chevronRight" size={14} color={muted} />} onPress={onPress} />
   )
 
   return (
@@ -85,7 +85,7 @@ export default function DriveScreen() {
           <View className="flex-row items-center justify-between px-4 pb-1 pt-4">
             <Text className="font-noto-medium text-[12px] text-muted-foreground">Shared drives</Text>
           </View>
-          {shared.map((drive) => row(drive.name ?? 'Shared drive', 'folder', () => router.push(`/drive/${drive.id}`)))}
+          {shared.map((drive) => row(drive.name ?? 'Shared drive', 'folder', () => router.push(`/drive/${drive.id}`), drive.icon))}
           {shared.length === 0 ? (
             <View className="items-start gap-2 px-4 py-2">
               <Text className="text-[13px] text-muted-foreground">No shared drives yet.</Text>

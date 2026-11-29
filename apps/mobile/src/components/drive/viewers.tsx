@@ -8,7 +8,7 @@ import { WebView as NativeWebView } from 'react-native-webview'
 import type { DriveItem } from '@orbit/api/generated/types.gen'
 
 import { downloadPath, formatBytes, TEXT_PREVIEW_MAX } from '../../drive/driveLib'
-import { allowPdfEmbedRequest, pdfEmbedMessage, pdfEmbedUri } from '../../drive/pdfEmbed'
+import { allowPdfEmbedRequest, pdfEmbedMessage, pdfEmbedUri, pdfEmbedWhitelist } from '../../drive/pdfEmbed'
 import { cutPreview, isTruncated, previewStatus, previewTotal, TEXT_PREVIEW_RANGE } from '../../drive/textPreview'
 import { useOrbit } from '../../orbit-context'
 import { errorMessage } from '../../session-context'
@@ -217,7 +217,7 @@ export function PdfBody({ item }: { item: DriveItem }) {
     <WebView
       ref={webView}
       source={{ uri: pdfEmbedUri(session.server) }}
-      originWhitelist={[`${new URL(session.server).origin}/*`]}
+      originWhitelist={pdfEmbedWhitelist(session.server)}
       onShouldStartLoadWithRequest={(request) => allowPdfEmbedRequest(request.url, session.server)}
       javaScriptEnabled
       domStorageEnabled={false}

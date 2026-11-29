@@ -40,7 +40,8 @@ function Row({ entry }: { entry: UploadEntry }) {
 }
 
 /**
- * The uploads of this session: a card at the bottom right with the overall progress and a row for each file.
+ * The uploads of this session: a card at the bottom right (above the dock on a phone) with the overall progress
+ * and a row for each file.
  * It shows nothing until a file is queued, and its rows stay until the user clears them.
  */
 export function UploadTray({ workspaceId }: { workspaceId: string }) {
@@ -62,7 +63,7 @@ export function UploadTray({ workspaceId }: { workspaceId: string }) {
   const busy = entries.length - finished - failed
   const summary = busy === 0 ? (failed > 0 ? `${failed} failed` : `${finished} uploaded`) : `${finished} of ${entries.length} · ${percent(entries)}%`
   return (
-    <section aria-label="Uploads" data-workspace={workspaceId} className="fixed bottom-4 right-4 z-50 w-80 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg">
+    <section aria-label="Uploads" data-workspace={workspaceId} className="fixed bottom-4 right-4 z-50 w-80 max-[899px]:bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] max-sm:inset-x-2 max-sm:w-auto overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg">
       <header className="flex items-center gap-1 border-b px-3 py-2">
         <h2 className="flex-1 text-sm font-medium">{summary}</h2>
         <Button type="button" variant="ghost" size="icon-xs" aria-label={open ? 'Collapse uploads' : 'Expand uploads'} aria-expanded={open} onClick={() => setOpen(!open)}>

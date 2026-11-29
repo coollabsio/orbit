@@ -42,7 +42,7 @@ class FakeUpload {
 mock.module('tus-js-client', () => ({ Upload: FakeUpload }))
 
 const { enqueue: rawEnqueue, cancel, retry, getUploads, resetUploads, deps, MAX_PARALLEL } = await import('./uploadQueue')
-const { uploadErrorMessage } = await import('./api/uploads')
+const { chunkSize, uploadErrorMessage } = await import('./api/uploads')
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 const enqueue = async (...args: Parameters<typeof rawEnqueue>) => {
@@ -84,6 +84,14 @@ test('runs at most three uploads at once', async () => {
   expect(started[0]!.options.metadata).toEqual({ drive_id: 'd1', parent_id: '', name: 'a', type: 'text/plain' })
   expect(started[0]!.options.headers['X-Orbit-Contract']).toBeTruthy()
   expect(started[0]!.options.chunkSize).toBe(32 * 1024 * 1024)
+})
+
+test('a chunk grows so that a large file has at most 10,000 of them', () => {
+  const mib = 1024 * 1024
+  expect(chunkSize(0)).toBe(32 * mib)
+  expect(chunkSize(320_000 * mib)).toBe(32 * mib)
+  expect(chunkSize(320_000 * mib + 1)).toBe(33 * mib)
+  expect(chunkSize(1_000_000 * mib)).toBe(64 * mib)
 })
 
 test('folder upload creates folders before files', async () => {

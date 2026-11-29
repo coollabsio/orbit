@@ -1,9 +1,10 @@
-import { Redirect, router, useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams } from 'expo-router'
 
 import { DriveBrowser } from '../../../../components/drive/DriveBrowser'
+import { itemHref, loadFailed } from '../../../../drive/browse'
 import { useItem } from '../../../../hooks/drive'
 import { alpha, useTheme } from '../../../../theme'
-import { EmptyState, ErrorView, IconButton, LoadingView, PaneHeader, SafeAreaView } from '../../../../ui'
+import { Button, EmptyState, ErrorView, IconButton, LoadingView, PaneHeader, SafeAreaView } from '../../../../ui'
 import { ApiProblem } from '@orbit/api/problem'
 
 /** A folder: the screen needs its drive, which only the item knows (a notification links to the folder alone). */
@@ -24,7 +25,7 @@ export default function FolderScreen() {
       </SafeAreaView>
     )
   }
-  if (item.isError) {
+  if (loadFailed(item) || !item.data) {
     const gone = item.error instanceof ApiProblem && item.error.status === 404
     return (
       <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
@@ -33,7 +34,15 @@ export default function FolderScreen() {
       </SafeAreaView>
     )
   }
-  // a file link that went through the folder route
-  if (item.data.item.kind !== 'folder') return <Redirect href={`/drive/file/${id}`} />
-  return <DriveBrowser key={id} source={{ kind: 'folder', driveId: item.data.item.drive_id, folderId: id }} />
+  const open = item.data.item
+  // A file link that went through the folder route. The viewer is a modal over the tabs: a redirect would replace them.
+  if (open.kind !== 'folder') {
+    return (
+      <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
+        {header}
+        <EmptyState icon="document" title="This is a file" action={<Button label="Open file" variant="outline" onPress={() => router.push(itemHref(open) as never)} />} />
+      </SafeAreaView>
+    )
+  }
+  return <DriveBrowser key={id} source={{ kind: 'folder', driveId: open.drive_id, folderId: id }} />
 }

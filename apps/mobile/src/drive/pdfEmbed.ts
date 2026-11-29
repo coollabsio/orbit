@@ -13,6 +13,12 @@ export const pdfEmbedUri = (server: string) => `${server.replace(/\/+$/, '')}${P
 export const pdfEmbedMessage = (workspaceId: string, itemId: string, token: string): string =>
   JSON.stringify({ url: downloadPath(workspaceId, { id: itemId, kind: 'file' }), token })
 
+/**
+ * The WebView's `originWhitelist`: the bare origin. The library matches it against the origin of a page, without a path,
+ * so `${origin}/*` matches nothing (iOS then opens the page in Safari). `allowPdfEmbedRequest` is the exact check.
+ */
+export const pdfEmbedWhitelist = (server: string): string[] => [new URL(server).origin]
+
 /** The WebView may load only the embed page (the page makes its own fetches; the WebView itself never navigates away). Also the test for "the page showing now is the embed page", before the token is posted. */
 export function allowPdfEmbedRequest(requestUrl: string, server: string): boolean {
   try {

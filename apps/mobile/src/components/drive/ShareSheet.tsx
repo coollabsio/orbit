@@ -4,6 +4,7 @@ import { Alert, ScrollView, View } from 'react-native'
 
 import type { DriveShareRoleBody } from '@orbit/api/generated/types.gen'
 
+import { loadFailed } from '../../drive/browse'
 import { accessGroups, driveErrorMessage, drivePeople, roleLabel, shareRoleOptions } from '../../drive/shareLib'
 import { useAccess, useItem, useRemoveShare, useSetShare } from '../../hooks/drive'
 import { useOrbit } from '../../orbit-context'
@@ -16,7 +17,7 @@ import { InitialAvatar, Note, Select } from '../settings/Shell'
 const COMMENTER_TIP = 'Can view now; comments arrive with Documents, Sheets and Slides.'
 const ADD_TIP = 'Workspace members only; guests cannot open Drive files. Whoever you add also reaches everything inside a folder.'
 
-const back = () => (router.canGoBack() ? router.back() : router.navigate('/drive'))
+const back = () => (router.canGoBack() ? router.back() : router.replace('/drive'))
 
 /**
  * Share an item with workspace members (never guests) and see who has access and through what: a direct share, a folder
@@ -77,7 +78,7 @@ export function ShareSheet({ itemId, modal }: { itemId: string; modal?: boolean 
       </SafeAreaView>
     )
   }
-  if (view.isError || !item) {
+  if (loadFailed(view) || !item) {
     return (
       <SafeAreaView edges={edges} className="flex-1 bg-background">
         {header}
@@ -112,7 +113,7 @@ export function ShareSheet({ itemId, modal }: { itemId: string; modal?: boolean 
             Who has access
           </Text>
           {access.isPending ? <Note loading>Loading…</Note> : null}
-          {access.isError ? <Note error>The list could not be loaded.</Note> : null}
+          {loadFailed(access) ? <Note error>The list could not be loaded.</Note> : null}
           {groups.map((group) => (
             <View key={group.key} className="gap-1">
               <Text className="text-[12px] font-noto-medium text-muted-foreground">{group.label}</Text>

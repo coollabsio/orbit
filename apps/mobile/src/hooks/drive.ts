@@ -166,7 +166,9 @@ export function useDeleteForever() {
 /** Tells the server the caller opened a file (it feeds Recent). A failure changes nothing for the viewer. */
 export function useRecordView() {
   const { client, workspaceId } = useOrbit()
-  return (itemId: string) => api.recordView(client, workspaceId, itemId)
+  const queryClient = useQueryClient()
+  // Recent can be the list under the viewer: it shows the file that was just opened.
+  return (itemId: string) => api.recordView(client, workspaceId, itemId).then(() => queryClient.invalidateQueries({ queryKey: driveKeys.recent(workspaceId) }))
 }
 
 // ---- sharing

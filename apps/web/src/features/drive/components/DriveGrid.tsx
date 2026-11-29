@@ -1,11 +1,12 @@
-import type { MouseEvent } from 'react'
 import { cn } from 'cn'
 import { formatBytes } from '../driveLib'
 import { FailedBadge, ItemIcon, RenameInput, type BrowserViewProps } from './DriveList'
 import { ItemContextMenu, ItemMenuButton } from './ItemMenu'
+import { usePressProps } from './usePressProps'
 
 /** The rows as cards: the same selection, menu and drag gestures as the table. */
 export function DriveGrid({ rows, selected, ownerOf, menuCtx, handlers, onSelect, onContextSelect, onOpen, renamingId, onRenameSubmit, onRenameCancel, dragProps, dropProps, overKey }: BrowserViewProps) {
+  const pressProps = usePressProps({ onSelect, onOpen })
   return (
     <div role="listbox" aria-multiselectable="true" aria-label="Files" className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3 p-3">
       {rows.map(({ item }) => {
@@ -29,8 +30,7 @@ export function DriveGrid({ rows, selected, ownerOf, menuCtx, handlers, onSelect
                   isSelected && 'border-primary bg-primary/5',
                   overKey === item.id && 'border-primary bg-primary/10',
                 )}
-                onClick={(event: MouseEvent) => onSelect(item, event)}
-                onDoubleClick={() => onOpen(item)}
+                {...pressProps(item)}
                 onContextMenu={() => onContextSelect(item)}
                 {...dragProps(item)}
                 {...drop}

@@ -8,11 +8,12 @@ import { EmptyState } from '@/components/common/EmptyState'
 import { PaneHeader, PaneTitle } from '@/components/common/Pane'
 import { Tip } from '@/components/common/Tip'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { useMembers } from '@/features/workspaces/api'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
+import { loadFailed } from '@/lib/connection'
 import { useEmptyTrash, useDrives } from '../api/drives'
 import {
   DEFAULT_SORT,
@@ -33,7 +34,7 @@ import {
   type DriveSort,
   type DriveSortKey,
 } from '../api/items'
-import { canEditRole, itemPath, withFile } from '../driveLib'
+import { canEditRole, driveLabel, itemPath, ownerName, withFile } from '../driveLib'
 import { Breadcrumbs } from './Breadcrumbs'
 import { enqueue } from '../uploadQueue'
 import { DetailsPanel } from './DetailsPanel'
@@ -41,10 +42,11 @@ import { DriveGrid } from './DriveGrid'
 import { DriveList, type BrowserRow, type BrowserViewProps, type DropTarget, type SelectEvent } from './DriveList'
 import { FolderPicker } from './FolderPicker'
 import type { ItemHandlers } from './ItemMenu'
+import { NewFolderModal } from './NewFolderModal'
 
 export type DriveSource =
   | { kind: 'folder'; driveId: string; folderId?: string }
-  | { kind: 'shared' | 'recent' | 'starred' | 'search'; q?: string }
+  | { kind: 'shared' | 'recent' | 'starred' }
   | { kind: 'trash'; driveId: string }
 
 export interface DriveBrowserProps {
@@ -109,16 +111,16 @@ function sortRows(rows: BrowserRow[], order: DriveSort | null): BrowserRow[] {
 type Picker = { mode: 'move' | 'copy'; items: DriveItem[] }
 
 /**
- * Drive's file browser: one folder, a view (Shared, Recent, Starred), a search or a drive's trash, as a table or a
- * grid. It owns the selection, the menus, rename, move and the drag gestures.
+ * Drive's file browser: one folder, a view (Shared, Recent, Starred) or a drive's trash, and the search over them, as a
+ * table or a grid. It owns the selection, the menus, rename, move and the drag gestures.
  */
 export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: DriveBrowserProps) {
   const { workspace } = useWorkspace()
   const workspaceId = workspace.id
   const navigate = useNavigate()
   const location = useLocation()
-  const [text, setText] = useState(source.kind === 'search' ? (source.q ?? '') : '')
-  const [query, setQuery] = useState(text)
+  const [text, setText] = useState('')
+  const [query, setQuery] = useState('')
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), 250)
     return () => clearTimeout(timer)
@@ -132,6 +134,7 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [picker, setPicker] = useState<Picker | null>(null)
   const [details, setDetails] = useState<DriveItem | null>(null)
+  const [newFolder, setNewFolder] = useState(false)
   const [starredIds, setStarredIds] = useState<ReadonlySet<string>>(new Set())
   const drag = useRef<{ ids: string[]; driveId: string } | null>(null)
   const [overKey, setOverKey] = useState<string | null>(null)
@@ -166,17 +169,17 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
     const paged = (pages: { items: DriveItem[] }[] | undefined): BrowserRow[] => (pages ?? []).flatMap((page) => page.items).map((item) => ({ item, path: [] }))
     switch (kind) {
       case 'folder':
-        return { rows: paged(children.data?.pages), state: children, sorted: true }
+        return { rows: paged(children.data?.pages), state: children }
       case 'shared':
-        return { rows: sortRows(paged(shared.data?.pages), sort), state: shared, sorted: false }
+        return { rows: sortRows(paged(shared.data?.pages), sort), state: shared }
       case 'recent':
-        return { rows: sortRows(recent.data?.items ?? [], sort), state: recent, sorted: false }
+        return { rows: sortRows(recent.data?.items ?? [], sort), state: recent }
       case 'starred':
-        return { rows: sortRows(starred.data?.items ?? [], sort), state: starred, sorted: false }
+        return { rows: sortRows(starred.data?.items ?? [], sort), state: starred }
       case 'search':
-        return { rows: sortRows(search.data?.items ?? [], sort), state: search, sorted: false }
+        return { rows: sortRows(search.data?.items ?? [], sort), state: search }
       default:
-        return { rows: sortRows(paged(trash.data ? [trash.data] : undefined), sort), state: trash, sorted: false }
+        return { rows: sortRows(paged(trash.data ? [trash.data] : undefined), sort), state: trash }
     }
   }, [kind, children, shared, recent, starred, search, trash, sort])
   const { rows, state } = listing
@@ -184,19 +187,8 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
   const fetchingNext = 'isFetchingNextPage' in state && state.isFetchingNextPage
 
   const driveById = useMemo(() => new Map((drives.data ?? []).map((drive) => [drive.id, drive])), [drives.data])
-  const driveName = (driveId: string) => {
-    const drive = driveById.get(driveId)
-    return drive?.kind === 'personal' ? 'My Drive' : (drive?.name ?? 'Shared drive')
-  }
-  const memberName = (userId: string | null | undefined) => members.data?.find((member) => member.id === userId)?.name ?? ''
-  const ownerOf = (item: DriveItem) => {
-    const drive = driveById.get(item.drive_id)
-    // A drive missing from the list is one the caller only reaches through a share (another member's My Drive, or a
-    // shared drive they are not in): the person who added the item stands in for the owner.
-    if (!drive) return memberName(item.created_by)
-    if (drive.kind !== 'personal') return drive.name ?? 'Shared drive'
-    return memberName(drive.owner_user_id)
-  }
+  const driveName = (driveId: string) => driveLabel(drives.data, driveId)
+  const ownerOf = (item: DriveItem) => ownerName(drives.data, members.data, item)
 
   const inTrash = kind === 'trash'
   const itemsById = useMemo(() => new Map(rows.map((row) => [row.item.id, row.item])), [rows])
@@ -316,7 +308,8 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
     },
   })
 
-  const canUpload = canEditRole(driveById.get(folder?.driveId ?? '')?.role)
+  // In a folder the folder's own role counts: it can come from a share, in a drive the caller is not in.
+  const canUpload = canEditRole(folder?.folderId ? openFolder.data?.role : driveById.get(folder?.driveId ?? '')?.role)
   const upload = (sources: (File | FileSystemEntry)[], target: DropTarget) => {
     enqueue(workspaceId, target, sources).catch((error) => toast.error(message(error)))
   }
@@ -406,7 +399,9 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
     }
   }
 
-  const personal = crumbSource ? driveById.get(crumbSource.driveId)?.kind === 'personal' : false
+  const crumbDrive = crumbSource ? driveById.get(crumbSource.driveId) : undefined
+  // A folder shared from a drive the caller is not in: there is no drive root to go to.
+  const crumbRoot = crumbDrive?.kind === 'personal' ? '/drive' : drives.data && !crumbDrive ? '/drive/shared' : `/drive/${crumbSource?.driveId}`
   const crumbs = openFolder.data ? [...openFolder.data.path, { id: openFolder.data.item.id, name: openFolder.data.item.name }] : []
   const title = kind === 'folder' ? 'Files' : TITLES[kind]
   const viewProps: BrowserViewProps = {
@@ -439,7 +434,7 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
       <PaneHeader>
         {crumbSource ? (
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <Breadcrumbs driveId={crumbSource.driveId} driveName={driveName(crumbSource.driveId)} path={crumbs} personal={personal} dropProps={dropProps} overKey={overKey} />
+            <Breadcrumbs driveId={crumbSource.driveId} driveName={driveName(crumbSource.driveId)} path={crumbs} rootTo={crumbRoot} dropProps={dropProps} overKey={overKey} />
             {query ? <span className="shrink-0 text-xs text-muted-foreground">Search results</span> : null}
           </div>
         ) : (
@@ -466,16 +461,18 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
             <input ref={folderInput} type="file" multiple hidden aria-label="Choose a folder" onChange={picked} {...{ webkitdirectory: '' }} />
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button type="button" size="sm" />}>
-                <Plus /> Upload
+                <Plus /> New
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-auto min-w-40">
-                <DropdownMenuItem onClick={() => filesInput.current?.click()}>Files</DropdownMenuItem>
-                <DropdownMenuItem onClick={() => folderInput.current?.click()}>Folder</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setNewFolder(true)}>New folder</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => filesInput.current?.click()}>Upload files</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => folderInput.current?.click()}>Upload folder</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </>
         ) : null}
-        {crumbSource && onSettings && driveById.get(crumbSource.driveId)?.kind === 'shared' ? (
+        {crumbSource && onSettings && crumbDrive?.kind === 'shared' ? (
           <Tip label="Drive settings">
             <Button type="button" variant="ghost" size="icon-xs" aria-label="Drive settings" onClick={() => onSettings(crumbSource.driveId)}>
               <Settings />
@@ -511,9 +508,9 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
           }}
           {...containerDrop}
         >
-          {state.isPending && (kind !== 'search' || query) ? (
+          {state.isPending ? (
             <Spinner className="m-auto mt-24 text-muted-foreground" />
-          ) : state.isError ? (
+          ) : loadFailed(state) ? (
             <EmptyState icon={empty.icon} title="Could not load the files" description={message(state.error)} />
           ) : rows.length === 0 ? (
             <EmptyState icon={empty.icon} title={empty.title} description={empty.description} />
@@ -532,6 +529,7 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
         </div>
         {details ? <DetailsPanel item={details} ownerName={ownerOf(details)} driveName={driveName(details.drive_id)} onClose={() => setDetails(null)} /> : null}
       </div>
+      {newFolder && folder ? <NewFolderModal driveId={folder.driveId} parentId={folderId} onClose={() => setNewFolder(false)} /> : null}
       {picker ? (
         <FolderPicker
           title={picker.mode === 'move' ? `Move ${noun(picker.items.length)}` : `Copy ${noun(picker.items.length)}`}

@@ -18,17 +18,6 @@ import { itemPath, withFile } from '../driveLib'
 
 export type DriveView = 'mine' | 'drive' | 'shared' | 'recent' | 'starred' | 'trash' | 'folder' | 'file'
 
-const TITLES: Record<DriveView, string> = {
-  mine: 'My Drive',
-  drive: 'Shared drive',
-  shared: 'Shared with me',
-  recent: 'Recent',
-  starred: 'Starred',
-  trash: 'Trash',
-  folder: 'Folder',
-  file: 'File',
-}
-
 /**
  * A link to an item (`/drive/folder/:id` and `/drive/file/:id`, from a notification or a copied link): opens the folder
  * in its drive, or the file over its folder. A file in a drive the caller is not in opens over Shared with me.
@@ -78,7 +67,6 @@ export function DrivePage({ view = 'mine' }: { view?: DriveView }) {
   else if (view === 'drive' && driveId) body = <DriveBrowser key={`${driveId}/${folderId ?? ""}`} source={{ kind: 'folder', driveId, ...(folderId ? { folderId } : {}) } satisfies DriveSource} onShare={setSharing} onSettings={setSettingsDriveId} />
   else if (view === 'trash') body = driveId ? <DriveBrowser key={driveId} source={{ kind: 'trash', driveId }} onShare={setSharing} /> : <PersonalBrowser key="trash" kind="trash" onShare={setSharing} />
   else if (view === 'shared' || view === 'recent' || view === 'starred') body = <DriveBrowser key={view} source={{ kind: view }} onShare={setSharing} />
-  else body = <EmptyState icon={Folder} title={TITLES[view]} />
   return (
     <>
       <DriveSidebar onSettings={setSettingsDriveId} />
