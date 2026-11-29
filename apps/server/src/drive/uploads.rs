@@ -25,7 +25,7 @@ use futures_util::StreamExt;
 use orbit_domain::Actor;
 use orbit_platform::{
     Database, Id, Job, JobKind, JobStore, ObjectStorage, RequestId, Row, S3Bucket, TimestampMillis,
-    UploadService, WorkspaceBucket,
+    UploadService, WORKSPACE_STORAGE_USED, WorkspaceBucket,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -46,8 +46,10 @@ const TUS_EXTENSIONS: &str = "creation,termination,expiration";
 pub const FINALIZE_JOB: &str = "drive.finalize";
 /// The hourly job that removes uploads nobody finished.
 pub const EXPIRE_JOB: &str = "drive.uploads.expire";
-/// An upload nobody finished is removed this long after it was created.
+/// An upload nobody finished is removed this long after its last chunk (or its creation).
 const EXPIRY_MILLIS: i64 = 24 * 60 * 60 * 1000;
+/// And at the latest this long after it was created, however slowly its chunks come in.
+const MAX_AGE_MILLIS: i64 = 7 * 24 * 60 * 60 * 1000;
 /// How long a PATCH holds the upload while it writes a chunk. A server that dies keeps it this long.
 const LEASE_MILLIS: i64 = 5 * 60 * 1000;
 /// How long a HEAD (or an empty PATCH) waits for a completion before it answers 423; well below the request
@@ -60,7 +62,8 @@ const S3_MAX_PARTS: usize = 10_000;
 /// Rows that one expiry transaction deletes.
 const EXPIRE_BATCH: i64 = 200;
 pub(super) const UPLOAD_COLUMNS: &str = "id, workspace_id, user_id, drive_id, parent_id, name, \
-     declared_media_type, size, upload_offset, storage, staging_key, s3_upload_id, parts, item_id, expires_at";
+     declared_media_type, size, upload_offset, storage, staging_key, s3_upload_id, parts, item_id, created_at, \
+     expires_at";
 /// A header that names the drive item of a finished upload.
 const ITEM_HEADER: &str = "orbit-item-id";
 
@@ -126,6 +129,7 @@ pub(super) struct UploadRow {
     s3_upload_id: Option<String>,
     parts: Vec<Part>,
     pub(super) item_id: Option<Id>,
+    created_at: i64,
     expires_at: i64,
 }
 
@@ -156,6 +160,7 @@ pub(super) fn upload_from_row(row: &sqlx::any::AnyRow) -> Result<UploadRow, sqlx
             .get::<Option<String>, _>("item_id")
             .map(id)
             .transpose()?,
+        created_at: row.get("created_at"),
         expires_at: row.get("expires_at"),
     })
 }
@@ -387,6 +392,21 @@ impl DriveUploads {
         let expires_at = now.saturating_add(EXPIRY_MILLIS);
         let inserted = async {
             let mut tx = self.database.workspace_transaction(workspace_id).await?;
+            // The bytes that open uploads will stage count toward the quota too, though no blob holds them yet.
+            let (quota, used, open): (i64, i64, i64) =
+                sqlx::query_as(sqlx::AssertSqlSafe(format!(
+                    "SELECT workspace_storage_quota_bytes, ({WORKSPACE_STORAGE_USED}), \
+                     (SELECT CAST(COALESCE(SUM(size), 0) AS BIGINT) FROM drive_uploads \
+                     WHERE workspace_id = $1 AND item_id IS NULL AND expires_at > $2) \
+                     FROM instance_settings WHERE id = 1"
+                )))
+                .bind(workspace_id.to_string())
+                .bind(now)
+                .fetch_one(&mut *tx)
+                .await?;
+            if quota > 0 && used.saturating_add(open).saturating_add(size) > quota {
+                return Err(DriveError::QuotaExceeded);
+            }
             sqlx::query(
                 "INSERT INTO drive_uploads (id, workspace_id, user_id, drive_id, parent_id, name, \
                  declared_media_type, size, upload_offset, storage, staging_key, s3_upload_id, parts, \
@@ -408,7 +428,8 @@ impl DriveUploads {
             .bind(expires_at)
             .execute(&mut *tx)
             .await?;
-            tx.commit().await
+            tx.commit().await?;
+            Ok::<_, DriveError>(())
         }
         .await;
         if let Err(error) = inserted {
@@ -617,7 +638,7 @@ impl DriveUploads {
     }
 
     /// Leases the upload at its offset, writes the chunk (outside any transaction) and moves the offset; each
-    /// chunk moves the expiry to a day from now. Returns the new offset and expiry, and the lease when the
+    /// chunk moves the expiry to a day from now, at most [`MAX_AGE_MILLIS`] after the creation. Returns the new offset and expiry, and the lease when the
     /// upload is now complete (the completion keeps it).
     async fn write_chunk(
         &self,
@@ -687,7 +708,9 @@ impl DriveUploads {
         let complete = offset == upload.size;
         let new_offset = i64::try_from(offset).map_err(|_| DriveError::TooLarge)?;
         let committed_at = TimestampMillis::now().as_millis();
-        let expires_at = committed_at.saturating_add(EXPIRY_MILLIS);
+        let expires_at = committed_at
+            .saturating_add(EXPIRY_MILLIS)
+            .min(upload.created_at.saturating_add(MAX_AGE_MILLIS));
         let parts = serde_json::to_string(&parts).map_err(storage_error)?;
         let moved = async {
             let mut tx = self

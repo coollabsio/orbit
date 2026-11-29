@@ -605,6 +605,8 @@ async fn control_characters_in_names_are_422() {
         )
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = read(&fixture, &fixture.owner, "search?q=x%00y").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
 /// Stores `bytes` as a blob of the fixture workspace (no reference yet) and returns its id and storage key.

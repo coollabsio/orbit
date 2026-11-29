@@ -400,7 +400,10 @@ impl AdminRepository {
 }
 
 /// The users who hold a share on an item that is in `drive_id` (read before the items move).
-async fn share_holders(tx: &mut Transaction<'_, Any>, drive_id: Id) -> Result<Vec<Id>, DriveError> {
+pub(super) async fn share_holders(
+    tx: &mut Transaction<'_, Any>,
+    drive_id: Id,
+) -> Result<Vec<Id>, DriveError> {
     let rows: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT user_id FROM drive_shares WHERE item_id IN \
          (SELECT id FROM drive_items WHERE drive_id = $1)",

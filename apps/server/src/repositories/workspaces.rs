@@ -2441,14 +2441,17 @@ impl WorkspaceRepository {
         // that stops midway is finished by the next one.
         loop {
             let mut transaction = self.database.immediate_transaction().await?;
-            // The unfinished uploads into these folders expire first (their parent becomes NULL), so the
-            // hourly job aborts their staging and their completion fails.
-            sqlx::query(sqlx::AssertSqlSafe(format!(
-                "UPDATE drive_uploads SET expires_at = $1 WHERE item_id IS NULL AND expires_at > $1 \
-                 AND parent_id IN (SELECT item.id FROM drive_items AS item \
+            // The uploads into these folders or of these files expire first (their parent or item becomes NULL),
+            // so the hourly job removes their staging, and none of them completes (again).
+            let expired = format!(
+                "(SELECT item.id FROM drive_items AS item \
                  WHERE item.trashed_root_id IN (SELECT root.id FROM drive_items AS root \
                  WHERE root.trashed_root_id = root.id AND root.trashed_at <= $2 \
                  AND root.workspace_id IN ({LIVE_WORKSPACES})))"
+            );
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE drive_uploads SET expires_at = $1 WHERE expires_at > $1 \
+                 AND (item_id IN {expired} OR (item_id IS NULL AND parent_id IN {expired}))"
             )))
             .bind(now.as_millis())
             .bind(trash_cutoff)
@@ -2472,8 +2475,6 @@ impl WorkspaceRepository {
                 break;
             }
         }
-        // A drive with a pending upload waits until the hourly job aborted the staged bytes and removed the row:
-        // deleting the drive would cascade the upload row away first.
         // Orphan drives that an admin deleted (a personal drive is only deleted that way) at once, and shared
         // drives 30 days after their deletion (they have no restore): the same chunks, the items first and the
         // deepest first, then the drive row once no upload row refers to it (the hourly job removes those after
@@ -2571,12 +2572,30 @@ impl WorkspaceRepository {
                 ("mail_receipts", PURGE_BATCH),
                 ("mail_file_links", PURGE_ROW_BATCH),
                 ("mail_draft_files", PURGE_ROW_BATCH),
-                // Drive files hold their blobs with ON DELETE RESTRICT too; a folder takes its children along.
-                ("drive_items", PURGE_ROW_BATCH),
             ] {
                 summary.attachment_references_purged += self
                     .delete_in_batches(table, "workspace_id = $1", of_workspace, batch)
                     .await?;
+            }
+            // Drive files hold their blobs with ON DELETE RESTRICT too. The items without children go first: the
+            // cascade of a folder is not in the row count (SQLite), and has no limit.
+            loop {
+                let mut transaction = self.database.immediate_transaction().await?;
+                let rows = sqlx::query(
+                    "DELETE FROM drive_items WHERE id IN (SELECT item.id FROM drive_items AS item \
+                     WHERE item.workspace_id = $1 AND NOT EXISTS (SELECT 1 FROM drive_items AS child \
+                     WHERE child.parent_id = item.id) LIMIT $2)",
+                )
+                .bind(&workspace_id)
+                .bind(PURGE_DRIVE_ROWS)
+                .execute(&mut *transaction)
+                .await?
+                .rows_affected();
+                transaction.commit().await?;
+                summary.attachment_references_purged += rows;
+                if rows == 0 {
+                    break;
+                }
             }
             // A blob that something still references stays, so the batches go on from the last id.
             let mut after = String::new();
@@ -2803,8 +2822,8 @@ impl WorkspaceRepository {
                     _ => store.delete_temporary(std::path::Path::new(&path)).await,
                 };
                 if let Err(error) = released {
-                    // The row goes back, so the next run tries again. If that fails too, the file is untracked
-                    // and reconcile deletes it.
+                    // The row goes back, so the next run tries again (this run read its rows before). If that
+                    // fails too, the file is untracked and reconcile deletes it.
                     let created_at: i64 = row.get("created_at");
                     if let Err(error) = self
                         .requeue_file_deletion(&id, &path_kind, &path, created_at)
@@ -2812,8 +2831,14 @@ impl WorkspaceRepository {
                     {
                         tracing::warn!(%error, path, "a file deletion was not queued again");
                     }
-                    failure = Some(error);
-                    break;
+                    // One file that fails does not hold up the others; an unreachable bucket fails them all.
+                    let stop = error.is_unreachable();
+                    tracing::warn!(%error, path, "a file could not be deleted; retrying on the next run");
+                    failure.get_or_insert(error);
+                    if stop {
+                        break;
+                    }
+                    continue;
                 }
             }
             purged += removed;

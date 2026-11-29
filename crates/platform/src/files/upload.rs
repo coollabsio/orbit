@@ -1464,7 +1464,10 @@ impl UploadService {
                 // Only after the row is gone, and outside the transaction. An upload of the same bytes on another
                 // server may already have a new row for this key: in S3 a release only refreshes the object, and
                 // without S3 there is one server, where the operation lock keeps uploads out of a reconcile.
-                self.store.release(&storage_key).await?;
+                // A release that fails leaves an untracked file, which a later reconcile deletes.
+                if let Err(error) = self.store.release(&storage_key).await {
+                    tracing::warn!(storage_key, %error, "a file that nothing uses could not be released");
+                }
             }
         }
 

@@ -196,6 +196,45 @@ async fn the_mover_moves_blobs_to_s3_and_back_while_reads_keep_working() {
     assert!(!fixture.bucket.any("blobs/").await.unwrap());
 }
 
+#[tokio::test]
+#[cfg(unix)]
+async fn a_blob_that_cannot_move_does_not_stop_the_others() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = Fixture::new(false).await;
+    let mut keys = Vec::new();
+    for contents in [&b"one"[..], b"two", b"three"] {
+        keys.push(fixture.upload(contents).await);
+    }
+    fixture.storage.configure(ObjectStorageState {
+        bucket: Some(fixture.bucket.clone()),
+        attachments: true,
+        backups: false,
+        ..Default::default()
+    });
+    // The first blob of the pass cannot be read.
+    let first = fixture.local.blobs().await.unwrap().remove(0);
+    let mode = |mode| {
+        std::fs::set_permissions(&first.path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(0o000);
+    assert!(fixture.store.move_blobs().await.is_err());
+    for key in &keys {
+        assert_eq!(fixture.in_bucket(key).await, *key != first.storage_key);
+    }
+    let status = fixture.store.status().unwrap();
+    assert_eq!(status.remaining, 1);
+    assert!(status.error.is_some());
+
+    mode(0o600);
+    assert_eq!(fixture.store.move_blobs().await.unwrap(), 1);
+    assert!(fixture.in_bucket(&first.storage_key).await);
+    assert_eq!(
+        fixture.store.status().unwrap(),
+        orbit_platform::BlobMoveStatus::default()
+    );
+}
+
 fn with_workspace_bucket(
     fixture: &Fixture,
     workspace_id: Id,

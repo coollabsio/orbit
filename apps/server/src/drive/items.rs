@@ -403,8 +403,8 @@ impl ItemRepository {
         let mut events = Vec::new();
         for id in ids {
             let (item, role) = editable_item(&mut tx, workspace_id, actor, id).await?;
-            if let Some(root) = access::share_root(&mut tx, workspace_id, actor, id).await? {
-                // A user who reaches the item only through a share stays inside the shared subtree and
+            if let Some(root) = access::write_root(&mut tx, workspace_id, actor, id).await? {
+                // A user who may edit the item only through a share stays inside the shared subtree and
                 // never moves the shared folder itself.
                 let inside = match target_parent {
                     Some(parent) if item.drive_id == target_drive => {
@@ -717,7 +717,7 @@ impl ItemRepository {
     ) -> Result<HitPage, DriveError> {
         let limit = page_limit(query.limit);
         let q = query.q.trim();
-        if q.chars().count() > NAME_LIMIT {
+        if q.chars().count() > NAME_LIMIT || q.chars().any(char::is_control) {
             return Err(DriveError::Validation("q"));
         }
         let kind = query.kind.as_deref().map(kind_condition).transpose()?;
@@ -1135,7 +1135,7 @@ pub(crate) fn name_key(name: &str) -> String {
 }
 
 /// The sibling-index key of a parent: the root is the empty string, as in the unique index.
-pub(super) fn parent_key(parent: Option<Id>) -> String {
+pub(crate) fn parent_key(parent: Option<Id>) -> String {
     parent.map(|parent| parent.to_string()).unwrap_or_default()
 }
 
@@ -1412,7 +1412,8 @@ pub(super) fn decode_cursor(cursor: &str) -> Option<(i64, String, String)> {
         .ok()
         .filter(|group| [0, 1].contains(group))?;
     let id = parts.next()?.parse::<Id>().ok()?.to_string();
-    let key = parts.next()?.to_owned();
+    // Postgres refuses a NUL in text.
+    let key = parts.next().filter(|key| !key.contains('\0'))?.to_owned();
     Some((group, key, id))
 }
 

@@ -72,6 +72,14 @@ pub enum BlobStoreError {
     ObjectStorage(#[from] S3Error),
 }
 
+impl BlobStoreError {
+    /// The bucket cannot be reached, so every other request to it fails too.
+    #[must_use]
+    pub fn is_unreachable(&self) -> bool {
+        matches!(self, Self::ObjectStorage(S3Error::Request(error)) if error.is_connect())
+    }
+}
+
 /// Blobs are deduplicated per workspace by content.
 fn blob_storage_key(upload: &StagedUpload) -> String {
     format!(

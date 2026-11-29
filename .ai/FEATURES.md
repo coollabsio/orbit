@@ -701,8 +701,6 @@ Core files (web): `features/drive/pages/*` (browser, shared drive settings), `fe
 (query hooks), `features/drive/viewers/*`, the upload queue in `features/drive/upload*`. Mobile: `apps/mobile/src/drive/*` and `app/drive/*`.
 Server: `apps/server/src/drive/*` (`access.rs` is the only place that decides who sees an item).
 
-Drive stores files and folders. Spec and plan are local files (`docs/superpowers/`).
-
 - Drives: each member has a personal "My Drive" (made on first use, one for each workspace) and can create shared
   drives. A shared drive has members with the roles manager, editor and viewer, and can be linked to one project.
   Guests have no Drive access. Sharing with a guest answers 422.

@@ -142,7 +142,7 @@ impl ObjectStorage {
 pub struct BlobMoveStatus {
     /// Blobs still waiting to move to the active tier.
     pub remaining: usize,
-    /// The error that stopped the last pass; it is retried on the next pass.
+    /// The first error of the last pass; its blob is retried on the next pass.
     pub error: Option<String>,
 }
 
@@ -159,6 +159,46 @@ struct MoveStatuses {
 struct WorkspaceMove {
     active: bool,
     status: BlobMoveStatus,
+}
+
+/// A pass that moved nothing ends after this many failures: the bucket refuses everything (revoked keys).
+const MAX_MOVE_FAILURES: usize = 100;
+
+/// One pass of a move. A blob that fails is logged and left for the next pass; the pass goes on and reports the
+/// first failure at its end. An unreachable bucket ends the pass.
+#[derive(Default)]
+struct MovePass {
+    moved: usize,
+    failed: usize,
+    failure: Option<BlobStoreError>,
+}
+
+impl MovePass {
+    fn record(
+        &mut self,
+        storage_key: &str,
+        result: Result<(), BlobStoreError>,
+    ) -> Result<(), BlobStoreError> {
+        match result {
+            Ok(()) => self.moved += 1,
+            Err(error) => {
+                tracing::warn!(storage_key, %error, "a file could not be moved; retrying on the next pass");
+                self.failed += 1;
+                if error.is_unreachable() || (self.moved == 0 && self.failed >= MAX_MOVE_FAILURES) {
+                    return Err(error);
+                }
+                self.failure.get_or_insert(error);
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(self) -> Result<usize, BlobStoreError> {
+        match self.failure {
+            Some(error) => Err(error),
+            None => Ok(self.moved),
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -327,13 +367,14 @@ impl TieredBlobStore {
         if !own.active {
             let objects = own.bucket.list(&prefix).await?;
             set_remaining(objects.len());
-            for (index, object) in objects.iter().enumerate() {
+            let mut pass = MovePass::default();
+            for object in &objects {
                 let _mutation = self.mutations.begin().await;
-                self.download(&own.bucket, &object.key).await?;
-                own.bucket.delete(&object.key).await?;
-                set_remaining(objects.len() - index - 1);
+                let moved = self.move_to_local(&own.bucket, &object.key).await;
+                pass.record(&object.key, moved)?;
+                set_remaining(objects.len() - pass.moved);
             }
-            return Ok(objects.len());
+            return pass.finish();
         }
         let local: Vec<_> = local
             .iter()
@@ -345,25 +386,42 @@ impl TieredBlobStore {
         };
         let total = local.len() + remote.len();
         set_remaining(total);
-        for (index, object) in local.iter().enumerate() {
+        let mut pass = MovePass::default();
+        for object in &local {
             let _mutation = self.mutations.begin().await;
-            self.upload_local(&own.bucket, &object.storage_key, &object.path)
-                .await?;
-            set_remaining(total - index - 1);
+            let moved = self
+                .upload_local(&own.bucket, &object.storage_key, &object.path)
+                .await;
+            pass.record(&object.storage_key, moved)?;
+            set_remaining(total - pass.moved);
         }
         if let Some(bucket) = installation {
-            for (index, object) in remote.iter().enumerate() {
+            for object in &remote {
                 let _mutation = self.mutations.begin().await;
-                // Through this server's disk, a tier that reads find: two endpoint names for one bucket make the
-                // source and the target one object, and the delete from the source removes it from the target too.
-                self.download(bucket, &object.key).await?;
-                bucket.delete(&object.key).await?;
-                let path = self.local.path(&object.key)?;
-                self.upload_local(&own.bucket, &object.key, &path).await?;
-                set_remaining(remote.len() - index - 1);
+                let moved = async {
+                    // Through this server's disk, a tier that reads find: two endpoint names for one bucket make the
+                    // source and the target one object, and the delete from the source removes it from the target
+                    // too.
+                    self.move_to_local(bucket, &object.key).await?;
+                    let path = self.local.path(&object.key)?;
+                    self.upload_local(&own.bucket, &object.key, &path).await
+                }
+                .await;
+                pass.record(&object.key, moved)?;
+                set_remaining(total - pass.moved);
             }
         }
-        Ok(total)
+        pass.finish()
+    }
+
+    /// Moves a blob from `bucket` to this server's disk.
+    async fn move_to_local(
+        &self,
+        bucket: &S3Bucket,
+        storage_key: &str,
+    ) -> Result<(), BlobStoreError> {
+        self.download(bucket, storage_key).await?;
+        Ok(bucket.delete(storage_key).await?)
     }
 
     /// Puts a blob from this server's disk into `bucket` (unless it is there already), then deletes it from the
@@ -396,24 +454,28 @@ impl TieredBlobStore {
             let mut objects = self.local.blobs().await?;
             objects.retain(|object| installation(&object.storage_key));
             self.set_counted(state.attachments, objects.len());
-            for (index, object) in objects.iter().enumerate() {
+            let mut pass = MovePass::default();
+            for object in &objects {
                 let _mutation = self.mutations.begin().await;
-                self.upload_local(bucket, &object.storage_key, &object.path)
-                    .await?;
-                self.set_remaining(objects.len() - index - 1);
+                let moved = self
+                    .upload_local(bucket, &object.storage_key, &object.path)
+                    .await;
+                pass.record(&object.storage_key, moved)?;
+                self.set_remaining(objects.len() - pass.moved);
             }
-            Ok(objects.len())
+            pass.finish()
         } else {
             let mut objects = bucket.list("blobs/").await?;
             objects.retain(|object| installation(&object.key));
             self.set_counted(state.attachments, objects.len());
-            for (index, object) in objects.iter().enumerate() {
+            let mut pass = MovePass::default();
+            for object in &objects {
                 let _mutation = self.mutations.begin().await;
-                self.download(bucket, &object.key).await?;
-                bucket.delete(&object.key).await?;
-                self.set_remaining(objects.len() - index - 1);
+                let moved = self.move_to_local(bucket, &object.key).await;
+                pass.record(&object.key, moved)?;
+                self.set_remaining(objects.len() - pass.moved);
             }
-            Ok(objects.len())
+            pass.finish()
         }
     }
 

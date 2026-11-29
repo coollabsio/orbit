@@ -578,3 +578,162 @@ async fn retention_removes_a_big_subtree_in_chunks_and_resumes() {
     assert_eq!(rows(&fixture).await, 1);
     assert_eq!(count(&fixture, keep).await, 1);
 }
+
+#[tokio::test]
+async fn a_drive_viewer_with_an_editor_share_stays_inside_the_share() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.shared_drive("Team", None).await;
+    let editor = fixture.member("Ed", WorkspaceRole::Member).await;
+    fixture.drive_member(drive, &editor, "viewer").await;
+    let folder = fixture.item(drive, None, "F", true).await;
+    let inside = fixture.item(drive, Some(folder), "inside.txt", false).await;
+    let other = fixture.item(drive, Some(folder), "other.txt", false).await;
+    fixture.share(folder, &editor, "editor").await;
+    let move_to = async |id: Id, parent: Option<Id>| {
+        fixture
+            .request(
+                "POST",
+                &format!("{}/items/move", base(&fixture)),
+                &editor,
+                Some(json!({
+                    "item_ids": [id.to_string()], "drive_id": drive.to_string(),
+                    "parent_id": parent.map(|id| id.to_string()),
+                })),
+            )
+            .await
+            .0
+    };
+
+    // Not the shared folder itself, nor out of it.
+    assert_eq!(
+        trash(&fixture, &editor, &[folder]).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let second = fixture.item(drive, None, "Second", true).await;
+    fixture.share(second, &editor, "editor").await;
+    assert_eq!(move_to(folder, Some(second)).await, StatusCode::FORBIDDEN);
+    assert_eq!(move_to(inside, Some(second)).await, StatusCode::FORBIDDEN);
+    assert_eq!(move_to(inside, None).await, StatusCode::FORBIDDEN);
+
+    // Inside it: yes, but only what they trashed comes back.
+    let (status, body) = trash(&fixture, &editor, &[inside]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = restore(&fixture, &editor, inside).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let manager = fixture.member("Man", WorkspaceRole::Member).await;
+    fixture.drive_member(drive, &manager, "manager").await;
+    trash(&fixture, &manager, &[other]).await;
+    assert_eq!(
+        restore(&fixture, &editor, other).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // An item whose folder is gone does not go to the root of the drive, which they may only view.
+    trash(&fixture, &editor, &[inside]).await;
+    trash(&fixture, &manager, &[folder]).await;
+    let (status, body) = restore(&fixture, &editor, inside).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(body["code"], "parent_unavailable");
+}
+
+#[tokio::test]
+async fn restore_needs_an_editor_role_on_the_parent() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.shared_drive("Team", None).await;
+    let editor = fixture.member("Ed", WorkspaceRole::Member).await;
+    fixture.drive_member(drive, &editor, "editor").await;
+    let folder = fixture.item(drive, None, "F", true).await;
+    fixture.share(folder, &editor, "editor").await;
+    let (status, body) = trash(&fixture, &editor, &[folder]).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // Now only a viewer of the drive: the share is on the folder, not on the root it returns to.
+    sqlx::query("UPDATE drive_members SET role = 'viewer' WHERE user_id = $1")
+        .bind(&editor.id)
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(
+        restore(&fixture, &editor, folder).await.0,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
+async fn a_purged_workspace_deletes_a_big_tree_and_queues_its_blobs() {
+    let fixture = Fixture::new().await;
+    let drive = fixture.personal_drive(&fixture.owner).await;
+    let workspace: Id = fixture.workspace_id.parse().unwrap();
+    let finalization = fixture.uploads.begin_finalization().await;
+    let prepared = finalization
+        .prepare_bytes(workspace, b"purged with its workspace")
+        .await
+        .unwrap();
+    let mut transaction = fixture.db().immediate_transaction().await.unwrap();
+    let blob = finalization
+        .finalize_bytes_in_transaction(&mut transaction, &prepared)
+        .await
+        .unwrap();
+    // A folder with files, which sort before more than a batch of other files at the root.
+    let mut parent = None;
+    for index in 0..5 {
+        let folder = Id::new_v7();
+        sqlx::query(
+            "INSERT INTO drive_items (id, workspace_id, drive_id, parent_id, kind, name, name_key, created_by, \
+             updated_by, created_at, updated_at, version) VALUES ($1, $2, $3, $4, 'folder', $5, $5, $6, $6, 1, 1, 0)",
+        )
+        .bind(folder.to_string())
+        .bind(&fixture.workspace_id)
+        .bind(drive.to_string())
+        .bind(parent)
+        .bind(format!("a{index}"))
+        .bind(&fixture.owner.id)
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+        parent = Some(folder.to_string());
+    }
+    for index in 0..2_700 {
+        let inside = index < 600;
+        sqlx::query(
+            "INSERT INTO drive_items (id, workspace_id, drive_id, parent_id, kind, name, name_key, blob_id, \
+             byte_size, created_by, updated_by, created_at, updated_at, version) \
+             VALUES ($1, $2, $3, $4, 'file', $5, $5, $6, 25, $7, $7, 1, 1, 0)",
+        )
+        .bind(Id::new_v7().to_string())
+        .bind(&fixture.workspace_id)
+        .bind(drive.to_string())
+        .bind(parent.clone().filter(|_| inside))
+        .bind(format!("{}{index:04}", if inside { "b" } else { "c" }))
+        .bind(blob.id.to_string())
+        .bind(&fixture.owner.id)
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    }
+    sqlx::query("UPDATE workspaces SET deleted_at = 1 WHERE id = $1")
+        .bind(&fixture.workspace_id)
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    transaction.commit().await.unwrap();
+    drop(finalization);
+
+    WorkspaceRepository::new((**fixture.db()).clone())
+        .purge_retention(TimestampMillis::now())
+        .await
+        .unwrap();
+
+    assert_eq!(rows(&fixture).await, 0);
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM workspaces WHERE id = $1")
+        .bind(&fixture.workspace_id)
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    let queued: Vec<String> =
+        sqlx::query_scalar("SELECT path FROM attachment_file_deletions WHERE path_kind = 'blob'")
+            .fetch_all(fixture.db().pool())
+            .await
+            .unwrap();
+    assert_eq!(queued, [blob.storage_key]);
+}

@@ -101,7 +101,7 @@ impl TrashRepository {
                 continue;
             }
             let (item, role) = editable_item(&mut tx, workspace_id, actor, id).await?;
-            if access::share_root(&mut tx, workspace_id, actor, id).await? == Some(id) {
+            if access::write_root(&mut tx, workspace_id, actor, id).await? == Some(id) {
                 return Err(DriveError::Forbidden);
             }
             sqlx::query(sqlx::AssertSqlSafe(format!(
@@ -180,7 +180,7 @@ impl TrashRepository {
             return Err(DriveError::Forbidden);
         }
         let mark = marks(&mut tx, item_id).await?;
-        let share_only = access::share_root(&mut tx, workspace_id, actor, item_id)
+        let share_only = access::write_root(&mut tx, workspace_id, actor, item_id)
             .await?
             .is_some();
         if share_only && mark.trashed_by.as_deref() != Some(&*actor.user_id.to_string()) {
@@ -212,6 +212,13 @@ impl TrashRepository {
         if share_only && parent != item.parent_id {
             // The drive root is outside the share: the user would lose the item.
             return Err(DriveError::Unprocessable("parent_unavailable"));
+        }
+        let target = match parent {
+            Some(parent) => access::role_on_item(&mut tx, workspace_id, actor, parent).await?,
+            None => access::role_on_drive(&mut tx, workspace_id, actor, item.drive_id).await?,
+        };
+        if !target.is_some_and(DriveRole::can_edit) {
+            return Err(DriveError::Forbidden);
         }
         let name = unique_name_with(
             &mut tx,
@@ -428,18 +435,19 @@ impl TrashRepository {
 /// Deletes up to `limit` rows of the subtree of `root`, the deepest first, so each row goes after its
 /// children and the cascade of a `DELETE` stays small. The root is the last row.
 ///
-/// The unfinished uploads into a folder of the subtree expire first (their `parent_id` becomes NULL with the
-/// folder), so the hourly job aborts their staging, an S3 multipart upload too, and their completion fails.
+/// The unfinished uploads into a folder of the subtree and the uploads of its files expire first (their `parent_id`
+/// or `item_id` becomes NULL with the row), so the hourly job removes their staging, an S3 multipart upload too, and
+/// none of them completes: a late HEAD of a finished one would make its file again.
 async fn delete_chunk(
     conn: &mut AnyConnection,
     root: Id,
     limit: i64,
     now: TimestampMillis,
 ) -> Result<u64, sqlx::Error> {
+    let subtree = subtree_ids("$2");
     sqlx::query(sqlx::AssertSqlSafe(format!(
-        "UPDATE drive_uploads SET expires_at = $1 WHERE item_id IS NULL AND expires_at > $1 \
-         AND parent_id IN ({})",
-        subtree_ids("$2")
+        "UPDATE drive_uploads SET expires_at = $1 WHERE expires_at > $1 \
+         AND (item_id IN ({subtree}) OR (item_id IS NULL AND parent_id IN ({subtree})))"
     )))
     .bind(now.as_millis())
     .bind(root.to_string())

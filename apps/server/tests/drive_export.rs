@@ -649,23 +649,15 @@ async fn import_can_run_again_after_a_stop() {
     let (zip, _) = export(&source, &source.owner.id, ExportMode::Full).await;
 
     let target = Fixture::new().await;
-    let (service, _, import_id) = import(&target, &zip).await;
+    import(&target, &zip).await;
     let before: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM drive_items WHERE workspace_id = $1")
             .bind(&target.workspace_id)
             .fetch_one(target.db().pool())
             .await
             .unwrap();
-    // The job ran again, as after a crash that did not record the end: nothing is written twice.
-    sqlx::query("UPDATE orbit_imports SET status = 'importing' WHERE id = $1")
-        .bind(import_id.to_string())
-        .execute(target.db().pool())
-        .await
-        .unwrap();
-    service
-        .run_import(import_id, &JobRun::default())
-        .await
-        .unwrap();
+    // The same archive again, as after a run that stopped: nothing is written twice.
+    import(&target, &zip).await;
     let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM drive_items WHERE workspace_id = $1")
         .bind(&target.workspace_id)
         .fetch_one(target.db().pool())
@@ -761,4 +753,85 @@ async fn personal_import_gives_the_importer_their_my_drive() {
     .unwrap();
     assert_eq!(owner, target.owner.id);
     assert_eq!(creator, target.owner.id);
+}
+
+#[tokio::test]
+async fn import_gives_a_taken_name_a_suffix() {
+    let source = Fixture::new().await;
+    let team = source.shared_drive("Team", None).await;
+    source.drive_member(team, &source.owner, "manager").await;
+    let docs = source.item(team, None, "docs", true).await;
+    file(&source, team, Some(docs), "a.txt", b"a").await;
+    file(&source, team, Some(docs), "a (1).txt", b"a1").await;
+    file(&source, team, None, "b.txt", b"b").await;
+    let (zip, _) = export(&source, &source.owner.id, ExportMode::Full).await;
+
+    let target = Fixture::new().await;
+    import(&target, &zip).await;
+    let items = items_of(&target, "Team").await;
+    let drive: Id = sqlx::query_scalar::<_, String>("SELECT id FROM drives WHERE name = 'Team'")
+        .fetch_one(target.db().pool())
+        .await
+        .unwrap()
+        .parse()
+        .unwrap();
+    // The run stopped before the files; somebody uploaded files with their names meanwhile.
+    for name in ["a.txt", "a (1).txt", "b.txt"] {
+        sqlx::query("DELETE FROM drive_items WHERE id = $1")
+            .bind(&items[name].0)
+            .execute(target.db().pool())
+            .await
+            .unwrap();
+    }
+    let docs: Id = items["docs"].0.parse().unwrap();
+    target.item(drive, Some(docs), "A.txt", false).await;
+    target.item(drive, None, "b.txt", false).await;
+    import(&target, &zip).await;
+
+    let items = items_of(&target, "Team").await;
+    assert!(items.contains_key("b (1).txt"), "{items:?}");
+    assert_eq!(blob_bytes(&target, &items["b (1).txt"].0).await, b"b");
+    let mut inside = Vec::new();
+    for (name, (id, parent)) in &items {
+        if *parent == Some(docs.to_string()) && name != "A.txt" {
+            inside.push(blob_bytes(&target, id).await);
+        }
+    }
+    inside.sort();
+    assert_eq!(inside, [b"a".to_vec(), b"a1".to_vec()]);
+}
+
+#[tokio::test]
+async fn import_leaves_a_folder_that_moved_to_another_drive_alone() {
+    let source = Fixture::new().await;
+    let mine = source.personal_drive(&source.owner).await;
+    file(&source, mine, None, "mine.txt", b"mine").await;
+    let team = source.shared_drive("Team", None).await;
+    source.drive_member(team, &source.owner, "manager").await;
+    let docs = source.item(team, None, "docs", true).await;
+    file(&source, team, Some(docs), "a.txt", b"a").await;
+    let (zip, _) = export(&source, &source.owner.id, ExportMode::Full).await;
+
+    let target = Fixture::new().await;
+    target.personal_drive(&target.owner).await;
+    import(&target, &zip).await;
+    // The files went; the folder and the merge folder moved to another drive.
+    let other = target.shared_drive("Other", None).await;
+    sqlx::query("DELETE FROM drive_items WHERE kind = 'file'")
+        .execute(target.db().pool())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE drive_items SET drive_id = $1")
+        .bind(other.to_string())
+        .execute(target.db().pool())
+        .await
+        .unwrap();
+    import(&target, &zip).await;
+
+    let files: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM drive_items WHERE kind = 'file'")
+        .fetch_one(target.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(files, 0);
+    assert_eq!(items_of(&target, "Other").await.len(), 2);
 }

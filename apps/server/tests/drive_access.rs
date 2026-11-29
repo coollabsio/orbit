@@ -226,6 +226,43 @@ async fn project_linked_drive_follows_project_access() {
         .await
         .unwrap();
     assert_eq!(item_role(&fixture, &member, file).await, Some("editor"));
+
+    // A project in the trash gives no access; the membership stays.
+    sqlx::query("UPDATE projects SET deleted_at = 1 WHERE id = $1")
+        .bind(&project)
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(item_role(&fixture, &member, file).await, Some("viewer"));
+    assert_eq!(item_role(&fixture, &admin, file).await, None);
+    let mut conn = fixture.db().pool().acquire().await.unwrap();
+    let audience = access::audience(&mut conn, ws(&fixture), file)
+        .await
+        .unwrap();
+    assert_eq!(audience, [id(&member)]);
+    let visible = access::visible_item_ids(&mut conn, id(&admin))
+        .await
+        .unwrap();
+    assert!(visible.is_empty());
+}
+
+#[tokio::test]
+async fn control_characters_in_drive_names_and_icons_are_422() {
+    let fixture = Fixture::new().await;
+    for body in [
+        serde_json::json!({ "name": "a\0b" }),
+        serde_json::json!({ "name": "Design", "icon": "a\0b" }),
+    ] {
+        let (status, _) = fixture
+            .request(
+                "POST",
+                &drive_path(&fixture, "/drives"),
+                &fixture.owner,
+                Some(body.clone()),
+            )
+            .await;
+        assert_eq!(status, 422, "{body}");
+    }
 }
 
 #[tokio::test]

@@ -10,6 +10,7 @@ use orbit_platform::{
 use orbit_server::drive::finalize::finalize_upload;
 use orbit_server::drive::uploads::DriveUploads;
 use orbit_server::repositories::api_tokens::ApiTokenScope;
+use orbit_server::repositories::workspaces::WorkspaceRepository;
 use serde_json::Value;
 use tower::ServiceExt;
 
@@ -438,6 +439,112 @@ async fn over_quota_is_413() {
     assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(reply.body["code"], "storage_quota_exceeded");
     assert_eq!(uploads_count(&fixture).await, 0);
+}
+
+#[tokio::test]
+async fn open_uploads_count_toward_the_quota() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    set_instance(&fixture, "workspace_storage_quota_bytes", 10).await;
+
+    let (_, id) = location(&create(&fixture, &owner, drive, None, "a.bin", 8).await);
+    let reply = create(&fixture, &owner, drive, None, "b.bin", 3).await;
+    assert_eq!(reply.status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(reply.body["code"], "storage_quota_exceeded");
+    // The refused upload leaves no staging file.
+    assert_eq!(temporary_files(&fixture), 1);
+    location(&create(&fixture, &owner, drive, None, "c.bin", 2).await);
+    // An expired one no longer counts.
+    sqlx::query("UPDATE drive_uploads SET expires_at = 1 WHERE id = $1")
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    location(&create(&fixture, &owner, drive, None, "b.bin", 3).await);
+}
+
+#[tokio::test]
+async fn a_slow_upload_expires_seven_days_after_its_creation() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let (path, id) = location(&create(&fixture, &owner, drive, None, "a.bin", 8).await);
+    let hour = 60 * 60 * 1000;
+    let created_at = TimestampMillis::now().as_millis() - (7 * 24 - 1) * hour;
+    sqlx::query("UPDATE drive_uploads SET created_at = $1 WHERE id = $2")
+        .bind(created_at)
+        .bind(id.to_string())
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let reply = patch(&fixture, &owner, &path, 0, b"abcd".to_vec()).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.body);
+    let expires: i64 = sqlx::query_scalar("SELECT expires_at FROM drive_uploads WHERE id = $1")
+        .bind(id.to_string())
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(expires, created_at + 7 * 24 * hour);
+}
+
+#[tokio::test]
+async fn a_late_head_does_not_bring_back_a_deleted_file() {
+    let fixture = Fixture::new().await;
+    let owner = fixture.owner.clone();
+    let drive = fixture.personal_drive(&owner).await;
+    let base = format!("/api/v1/workspaces/{}/drive", fixture.workspace_id);
+    let mut paths = Vec::new();
+    for name in ["forever.bin", "retention.bin"] {
+        let (id, item) = upload_file(&fixture, &owner, drive, name, b"bytes").await;
+        paths.push((format!("{}/{id}", uploads_path(&fixture)), item));
+    }
+    let items: Vec<String> = paths.iter().map(|(_, item)| item.to_string()).collect();
+    let (status, body) = fixture
+        .request(
+            "POST",
+            &format!("{base}/items/trash"),
+            &owner,
+            Some(serde_json::json!({ "item_ids": items })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = fixture
+        .request(
+            "DELETE",
+            &format!("{base}/items/{}", items[0]),
+            &owner,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    sqlx::query("UPDATE drive_items SET trashed_at = 1 WHERE id = $1")
+        .bind(&items[1])
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    WorkspaceRepository::new((**fixture.db()).clone())
+        .purge_retention(TimestampMillis::now())
+        .await
+        .unwrap();
+
+    for (path, _) in &paths {
+        assert_eq!(
+            head(&fixture, &owner, path).await.status,
+            StatusCode::NOT_FOUND
+        );
+    }
+    let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM drive_items")
+        .fetch_one(fixture.db().pool())
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    let removed = drive_uploads(&fixture)
+        .expire(TimestampMillis::now())
+        .await
+        .unwrap();
+    assert_eq!(removed, 2);
+    assert_eq!(temporary_files(&fixture), 0);
 }
 
 #[tokio::test]

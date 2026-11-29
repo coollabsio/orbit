@@ -905,6 +905,14 @@ async fn deleted_shared_drive_frees_its_project_and_is_purged_after_30_days() {
         .await
         .unwrap();
     let upload = pending_upload(&fixture, &fixture.owner, drive_id).await;
+    // A share holder with no role on the drive.
+    sqlx::query("UPDATE projects SET private = 1 WHERE id = $1")
+        .bind(&project)
+        .execute(fixture.db().pool())
+        .await
+        .unwrap();
+    let holder = fixture.member("Holder", WorkspaceRole::Member).await;
+    fixture.share(folder, &holder, "viewer").await;
 
     let (status, body) = fixture
         .request(
@@ -926,6 +934,16 @@ async fn deleted_shared_drive_frees_its_project_and_is_purged_after_30_days() {
             .await
             .unwrap();
     assert_eq!(project_id, None);
+    let told: String = sqlx::query_scalar(
+        "SELECT recipients_json FROM live_events WHERE frame LIKE '%drive_removed%'",
+    )
+    .fetch_one(fixture.db().pool())
+    .await
+    .unwrap();
+    assert!(
+        told.contains(&holder.id) && told.contains(&fixture.owner.id),
+        "{told}"
+    );
     let expires: i64 = sqlx::query_scalar("SELECT expires_at FROM drive_uploads WHERE id = $1")
         .bind(&upload)
         .fetch_one(fixture.db().pool())

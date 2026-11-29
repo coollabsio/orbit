@@ -452,7 +452,8 @@ Drive stores files and folders in the same object storage as attachments (local 
 
   Orbit sets no body timeout on this route. Caddy needs no setting for this.
 - **Resume:** an interrupted upload resumes from the last stored chunk. An upload that has no new chunk for 24 hours
-  expires, and the job `drive.uploads.expire` (hourly) removes its row and its staging data.
+  expires, and the job `drive.uploads.expire` (hourly) removes its row and its staging data. An upload that still
+  gets chunks expires 7 days after it was created.
 - **S3:** a file that arrives in parts is joined in S3 with a multipart upload. Above 5 GiB the copy from the staging
   object to its final key also uses multipart (`CopyObject` allows 5 GiB). Parts are at least 5 MiB. If a copy is
   cancelled, an incomplete multipart upload can stay in the bucket: add a bucket lifecycle rule that aborts incomplete
@@ -460,11 +461,12 @@ Drive stores files and folders in the same object storage as attachments (local 
 - **Folder ZIP:** at most 8 ZIP downloads run at once on one server; the ninth gets 503 `zip_busy`. A ZIP holds at
   most 10,000 files, and the route has no request timeout.
 - **Trash:** trashed items are purged after 30 days, in batches of 500 rows, so a huge folder does not hold the
-  write lock. Deleting a folder for good expires the unfinished uploads into it, so the hourly job aborts their
+  write lock. Deleting a folder or file for good expires the uploads into it, so the hourly job aborts their
   staging (also an S3 multipart upload).
 - **Deleted shared drives:** a deleted shared drive cannot be restored. It disappears at once, its project link is
   freed, and the same purge deletes the drive and all its files 30 days later.
-- **Storage quota:** an upload that does not fit fails with 413 `storage_quota_exceeded`, as attachments do.
+- **Storage quota:** an upload that does not fit fails with 413 `storage_quota_exceeded`, as attachments do. The sizes
+  of the workspace's open uploads count toward the quota when a new upload starts.
 - **Members who leave:** a removed member, a deleted account and a member who becomes a guest lose their drive
   memberships and the shares granted to them. Their My Drive stays as an orphan in **Workspace settings → Drives**,
   where an owner or admin transfers or deletes it; a guest who becomes a member again gets it back untouched.

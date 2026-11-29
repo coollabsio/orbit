@@ -181,6 +181,9 @@ pub struct S3Bucket {
     /// `host[:port]` of the endpoint.
     authority: String,
     client: reqwest::Client,
+    /// Without a read timeout, for requests whose time depends on the size of a file: a PUT or a server-side copy
+    /// answers only at its end, and a request's own timeout does not lift the client's read timeout.
+    transfers: reqwest::Client,
 }
 
 struct Target {
@@ -245,22 +248,25 @@ impl S3Bucket {
                 "bucket must use lowercase letters, digits, '-' and '.'".to_owned(),
             ));
         }
-        let mut client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(Duration::from_secs(120))
-            .redirect(reqwest::redirect::Policy::none());
-        if public_only {
-            // A proxy from the environment would resolve the host itself, past the public-address filter.
-            client = client
-                .dns_resolver(std::sync::Arc::new(crate::PublicResolver))
-                .no_proxy();
-        }
-        let client = client.build()?;
+        let client = || {
+            let client = reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(10))
+                .redirect(reqwest::redirect::Policy::none());
+            if public_only {
+                // A proxy from the environment would resolve the host itself, past the public-address filter.
+                client
+                    .dns_resolver(std::sync::Arc::new(crate::PublicResolver))
+                    .no_proxy()
+            } else {
+                client
+            }
+        };
         Ok(Self {
             scheme: endpoint.scheme().to_owned(),
             authority,
             config,
-            client,
+            client: client().read_timeout(Duration::from_secs(120)).build()?,
+            transfers: client().build()?,
         })
     }
 
@@ -306,10 +312,9 @@ impl S3Bucket {
         let file = tokio::fs::File::open(path).await.map_err(io)?;
         let length = file.metadata().await.map_err(io)?.len();
         let response = self
-            .request(Method::PUT, key, &[], &[])
+            .transfer(length, Method::PUT, key, &[], &[])
             .header(CONTENT_LENGTH, length)
             .header(CONTENT_TYPE, "application/octet-stream")
-            .timeout(transfer_timeout(length))
             .body(reqwest::Body::wrap_stream(
                 tokio_util::io::ReaderStream::new(file),
             ))
@@ -405,15 +410,49 @@ impl S3Bucket {
     }
 
     /// Copies the object onto itself, which sets its last-modified time to now. Returns `false` when it does
-    /// not exist.
+    /// not exist. The size (from a HEAD) sets the timeout and, above 5 GiB, makes it a multipart copy.
     pub async fn touch(&self, key: &str) -> Result<bool, S3Error> {
+        self.touch_in_parts(key, SINGLE_COPY_BYTES, COPY_PART_BYTES)
+            .await
+    }
+
+    async fn touch_in_parts(
+        &self,
+        key: &str,
+        single_limit: u64,
+        part_size: u64,
+    ) -> Result<bool, S3Error> {
+        let response = self
+            .request(Method::HEAD, key, &[], &[])
+            .timeout(QUICK_REQUEST_TIMEOUT)
+            .send()
+            .await?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(false);
+        }
+        let response = expect_success(response).await?;
+        // `content_length()` of a HEAD response is that of its empty body.
+        let size = response
+            .headers()
+            .get(CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(UNKNOWN_OBJECT_BYTES);
+        if size > single_limit {
+            return match self.copy_large_in_parts(key, key, size, part_size).await {
+                Ok(()) => Ok(true),
+                Err(S3Error::Status { code, .. }) if code == "NoSuchKey" => Ok(false),
+                Err(error) => Err(error),
+            };
+        }
         let source = format!(
             "/{}/{}",
             self.config.bucket,
             uri_encode(&self.full_key(key), false)
         );
         let response = self
-            .request(
+            .transfer(
+                size,
                 Method::PUT,
                 key,
                 &[],
@@ -424,7 +463,6 @@ impl S3Bucket {
             )
             .header(CONTENT_TYPE, "application/octet-stream")
             .header(CONTENT_LENGTH, 0)
-            .timeout(SMALL_REQUEST_TIMEOUT)
             .send()
             .await?;
         if response.status() == StatusCode::NOT_FOUND {
@@ -612,7 +650,8 @@ impl S3Bucket {
             .await
             .map_err(io)?;
         let response = self
-            .request(
+            .transfer(
+                length,
                 Method::PUT,
                 key,
                 &[
@@ -622,7 +661,6 @@ impl S3Bucket {
                 &[],
             )
             .header(CONTENT_LENGTH, length)
-            .timeout(transfer_timeout(length))
             .body(reqwest::Body::wrap_stream(
                 tokio_util::io::ReaderStream::new(file.take(length)),
             ))
@@ -696,7 +734,8 @@ impl S3Bucket {
             uri_encode(&self.full_key(source_key), true)
         );
         let response = self
-            .request(
+            .transfer(
+                range.1.saturating_sub(range.0) + 1,
                 Method::PUT,
                 key,
                 &[
@@ -712,7 +751,6 @@ impl S3Bucket {
                 ],
             )
             .header(CONTENT_LENGTH, 0)
-            .timeout(transfer_timeout(range.1.saturating_sub(range.0) + 1))
             .send()
             .await?;
         let body = read_text(expect_success(response).await?, SMALL_BODY_BYTES).await?;
@@ -740,14 +778,14 @@ impl S3Bucket {
         }
         body.push_str("</CompleteMultipartUpload>");
         let response = self
-            .request(
+            .transfer(
+                bytes,
                 Method::POST,
                 key,
                 &[("uploadId", upload_id.to_owned())],
                 &[("content-type", "application/xml".to_owned())],
             )
             .header(CONTENT_LENGTH, body.len())
-            .timeout(transfer_timeout(bytes))
             .body(body)
             .send()
             .await?;
@@ -786,9 +824,14 @@ impl S3Bucket {
             uri_encode(&self.full_key(source_key), true)
         );
         let response = self
-            .request(Method::PUT, dest_key, &[], &[("x-amz-copy-source", source)])
+            .transfer(
+                size,
+                Method::PUT,
+                dest_key,
+                &[],
+                &[("x-amz-copy-source", source)],
+            )
             .header(CONTENT_LENGTH, 0)
-            .timeout(transfer_timeout(size))
             .send()
             .await?;
         let body = read_text(expect_success(response).await?, SMALL_BODY_BYTES).await?;
@@ -890,6 +933,30 @@ impl S3Bucket {
         query: &[(&str, String)],
         headers: &[(&str, String)],
     ) -> reqwest::RequestBuilder {
+        self.request_on(&self.client, method, key, query, headers)
+    }
+
+    /// A request for `bytes` of a file, bounded only by [`transfer_timeout`].
+    fn transfer(
+        &self,
+        bytes: u64,
+        method: Method,
+        key: &str,
+        query: &[(&str, String)],
+        headers: &[(&str, String)],
+    ) -> reqwest::RequestBuilder {
+        self.request_on(&self.transfers, method, key, query, headers)
+            .timeout(transfer_timeout(bytes))
+    }
+
+    fn request_on(
+        &self,
+        client: &reqwest::Client,
+        method: Method,
+        key: &str,
+        query: &[(&str, String)],
+        headers: &[(&str, String)],
+    ) -> reqwest::RequestBuilder {
         let target = self.target(key);
         let mut query: Vec<(String, String)> = query
             .iter()
@@ -924,7 +991,7 @@ impl S3Bucket {
             UNSIGNED_PAYLOAD,
             Utc::now(),
         );
-        let mut builder = self.client.request(method, url);
+        let mut builder = client.request(method, url);
         for (name, value) in signed {
             if name != "host" {
                 builder = builder.header(name, value);
@@ -1226,6 +1293,26 @@ mod tests {
                 .unwrap()
                 .map(|body| body.len()),
             Some(SMALL_BODY_BYTES + 1)
+        );
+    }
+
+    #[tokio::test]
+    async fn touch_copies_by_size() {
+        let (config, stats) = crate::start_fake_s3_with_stats().await;
+        let bucket = S3Bucket::new(config).unwrap();
+        assert!(!bucket.touch("missing").await.unwrap());
+        bucket.put_bytes("object", vec![7; 25]).await.unwrap();
+        assert!(bucket.touch("object").await.unwrap());
+        assert_eq!(stats.self_copies(), 1);
+        assert!(bucket.touch_in_parts("object", 20, 10).await.unwrap());
+        assert_eq!(stats.self_copies(), 1);
+        assert_eq!(
+            stats.part_copies(),
+            [(0, 9), (10, 19), (20, 24)].map(|(start, end)| ("object".to_owned(), start, end))
+        );
+        assert_eq!(
+            bucket.get_bytes("object").await.unwrap(),
+            Some(vec![7; 25])
         );
     }
 

@@ -10,12 +10,13 @@ use sqlx::{Any, AnyConnection, Transaction};
 use thiserror::Error;
 
 use super::access::{self, DriveRole};
+use super::admin::share_holders;
 use super::events::{self, DriveChange};
 use super::model::{DriveMemberRecord, DriveRecord};
 use super::shares;
 use crate::audit::{self, AuditOutcome};
 use crate::repositories::membership;
-use crate::repositories::project_access::{ProjectScope, user_sees_project_sql};
+use crate::repositories::project_access::ProjectScope;
 
 const DRIVE_COLUMNS: &str = "id, workspace_id, kind, owner_user_id, name, icon, project_id, created_by, \
      created_at, updated_at, deleted_at, version";
@@ -496,8 +497,12 @@ impl DriveRepository {
         if expected_version != current.version {
             return Err(version_conflict(&current, role)?);
         }
-        // Who sees the drive is decided before it goes: nobody has a role on a trashed drive.
-        let recipients = drive_audience(&mut tx, workspace_id, drive_id).await?;
+        // Who sees the drive is decided before it goes: nobody has a role on a trashed drive. Share holders lose
+        // the shared items too.
+        let mut recipients = drive_audience(&mut tx, workspace_id, drive_id).await?;
+        recipients.extend(share_holders(&mut tx, drive_id).await?);
+        recipients.sort_unstable();
+        recipients.dedup();
         // There is no restore: the retention purge deletes the drive and its files 30 days later. The project
         // is free for a new drive at once, and the pending uploads expire now, so the hourly job aborts their
         // staging (no storage call runs in a write transaction).
@@ -550,7 +555,7 @@ async fn users_of_unlinked(
     let Some(project_id) = before.project_id else {
         return Ok(Vec::new());
     };
-    let linked = user_sees_project_sql("$2", "memberships.user_id");
+    let linked = access::linked_project_sql("$2", "memberships.user_id");
     let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT memberships.user_id FROM memberships WHERE memberships.workspace_id = $1 \
          AND memberships.role <> 'guest' AND {linked}"
@@ -658,7 +663,8 @@ fn version_conflict(
 
 fn name(value: String) -> Result<String, DriveError> {
     let value = value.trim().to_owned();
-    if value.is_empty() || value.chars().count() > NAME_LIMIT {
+    if value.is_empty() || value.chars().count() > NAME_LIMIT || value.chars().any(char::is_control)
+    {
         return Err(DriveError::Validation("name"));
     }
     Ok(value)
@@ -666,7 +672,8 @@ fn name(value: String) -> Result<String, DriveError> {
 
 fn icon(value: String) -> Result<String, DriveError> {
     let value = value.trim().to_owned();
-    if value.is_empty() || value.chars().count() > ICON_LIMIT {
+    if value.is_empty() || value.chars().count() > ICON_LIMIT || value.chars().any(char::is_control)
+    {
         return Err(DriveError::Validation("icon"));
     }
     Ok(value)
@@ -705,7 +712,7 @@ pub(super) async fn drive_audience(
     workspace_id: Id,
     drive_id: Id,
 ) -> Result<Vec<Id>, DriveError> {
-    let linked = user_sees_project_sql("drive_audience.project_id", "memberships.user_id");
+    let linked = access::linked_project_sql("drive_audience.project_id", "memberships.user_id");
     let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT memberships.user_id FROM memberships \
          JOIN drives AS drive_audience ON drive_audience.id = $1 \

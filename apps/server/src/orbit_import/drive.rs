@@ -2,7 +2,7 @@
 //! an account here, a guest or a suspended member is left out, and the importer becomes a manager). A My Drive goes to
 //! the member it belongs to (the importer, in a personal import); when that member has a My Drive already (there is only
 //! one), the items go into a new folder named after the import. Folders and files get new ids, parents before children
-//! (the archive lists them in that order); names are validated and, where the tree changes shape, made unique. An item
+//! (the archive lists them in that order); names are validated and made unique among the items already there. An item
 //! deeper than [`MAX_DEPTH`] is moved up into the deepest folder that fits instead of being left out. Shares are matched
 //! by email like members.
 //!
@@ -11,7 +11,7 @@
 //! in `orbit_import_links` in the same transaction as its row, so a run that stops can run again and finds what is
 //! done. Nothing is announced: no notice, no live event.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use orbit_platform::{
     Id, PreparedUpload, Row, SqlBuilder, StagedUpload, TimestampMillis, UploadError,
@@ -24,7 +24,7 @@ use super::{OrbitImportService, OrbitImportTreeDrive, Run, StoredFailure, record
 use crate::drive::access::DriveRole;
 use crate::drive::download::normalize_media_type;
 use crate::drive::finalize::media_type;
-use crate::drive::items::{MAX_DEPTH, item_name, name_key, unique_name_with};
+use crate::drive::items::{MAX_DEPTH, item_name, name_key, parent_key, unique_name_with};
 use crate::notion::import::clamp;
 use crate::task_import::{Failure, stopped};
 use crate::workspace_export::ExportMode;
@@ -118,8 +118,6 @@ struct Pending {
     parent: Option<Id>,
     folder: bool,
     name: String,
-    /// The name may be taken by a sibling here (the item was moved up), so it is checked inside the transaction.
-    unique: bool,
     declared_type: Option<String>,
     created_by: Id,
     updated_by: Id,
@@ -221,7 +219,7 @@ async fn import_drive(
                 .await
                 .map_err(|error| Failure::Item(error.to_string()))?;
         let ids: Vec<&str> = items.iter().map(|item| item.id.as_str()).collect();
-        let existing = existing_items(service, run, &ids).await?;
+        let existing = existing_items(service, run, state.drive_id, &ids).await?;
         for item in &items {
             if service.should_stop(run).await? {
                 flush(service, run, &state, &mut pending).await?;
@@ -238,9 +236,9 @@ async fn import_drive(
             if item.id.is_empty() || (!folder && item.kind != "file") {
                 continue;
             }
-            if let Some((id, parent, trashed)) = existing.get(&item.id) {
-                // Trashed since an earlier run: left in the trash, with what was in it.
-                if folder && !trashed {
+            if let Some((id, parent, here)) = existing.get(&item.id) {
+                // Trashed or moved to another drive since an earlier run: left there, with what was in it.
+                if folder && *here {
                     let depth = if *parent == parent_slot.id {
                         parent_slot.depth + 1
                     } else {
@@ -261,10 +259,10 @@ async fn import_drive(
                 tracing::warn!(item = %item.id, "a drive item was left out: its name is not valid");
                 continue;
             };
-            let (parent, depth, moved_up) = if parent_slot.depth + 1 > MAX_DEPTH {
-                (parent_slot.parent, parent_slot.depth, true)
+            let (parent, depth) = if parent_slot.depth + 1 > MAX_DEPTH {
+                (parent_slot.parent, parent_slot.depth)
             } else {
-                (parent_slot.id, parent_slot.depth + 1, false)
+                (parent_slot.id, parent_slot.depth + 1)
             };
             let staged = if folder {
                 None
@@ -312,7 +310,6 @@ async fn import_drive(
                 parent,
                 folder,
                 name,
-                unique: moved_up,
                 declared_type: item.media_type.clone(),
                 created_by,
                 updated_by,
@@ -367,17 +364,20 @@ fn valid_name(name: &str, limit: usize) -> Option<String> {
     item_name(&cleaned).ok()
 }
 
-/// The new ids of the page's items that an earlier run imported, with the folder each sits in.
+/// The new ids of the page's items that an earlier run imported, with the folder each sits in and whether it is
+/// still in `drive_id` and not in the trash.
 async fn existing_items(
     service: &OrbitImportService,
     run: &Run,
+    drive_id: Id,
     ids: &[&str],
 ) -> Result<HashMap<String, (Id, Option<Id>, bool)>, Failure> {
     if ids.is_empty() {
         return Ok(HashMap::new());
     }
     let mut query = SqlBuilder::new(
-        "SELECT orbit_import_links.source_id, drive_items.id, drive_items.parent_id, drive_items.trashed_at FROM orbit_import_links \
+        "SELECT orbit_import_links.source_id, drive_items.id, drive_items.drive_id, drive_items.parent_id, \
+         drive_items.trashed_at FROM orbit_import_links \
          JOIN drive_items ON drive_items.id = orbit_import_links.orbit_id \
          WHERE orbit_import_links.workspace_id = ",
     );
@@ -403,8 +403,9 @@ async fn existing_items(
         let parent = row
             .get::<Option<String>, _>("parent_id")
             .and_then(|parent| parent.parse::<Id>().ok());
-        let trashed = row.get::<Option<i64>, _>("trashed_at").is_some();
-        found.insert(row.get("source_id"), (id, parent, trashed));
+        let here = row.get::<Option<i64>, _>("trashed_at").is_none()
+            && row.get::<String, _>("drive_id") == drive_id.to_string();
+        found.insert(row.get("source_id"), (id, parent, here));
     }
     Ok(found)
 }
@@ -451,15 +452,17 @@ async fn ensure_drive(
     if let Some(drive_id) = linked {
         let root = match service.linked(run, "drive_item", &root_source).await? {
             Some(folder) => {
-                // The folder of a merge that was trashed since: the drive is left alone, not filled again.
+                // The folder of a merge that was trashed or moved to another drive since: the drive is left alone,
+                // not filled again.
                 let live: i64 = sqlx::query_scalar(
-                    "SELECT COUNT(*) FROM drive_items WHERE id = $1 AND trashed_at IS NULL",
+                    "SELECT COUNT(*) FROM drive_items WHERE id = $1 AND drive_id = $2 AND trashed_at IS NULL",
                 )
                 .bind(folder.to_string())
+                .bind(drive_id.to_string())
                 .fetch_one(service.database().pool())
                 .await?;
                 if live == 0 {
-                    tracing::warn!(drive = %drive.id, "a drive was left out: its import folder is in the trash");
+                    tracing::warn!(drive = %drive.id, "a drive was left out: its import folder is in the trash or another drive");
                     return Ok(None);
                 }
                 Slot {
@@ -779,31 +782,31 @@ async fn write_batch(
     let uploads = &service.inner.uploads;
     let has_files = batch.iter().any(|row| row.staged.is_some());
     let mut left_out: Vec<usize> = Vec::new();
+    let mut prepared: HashMap<usize, PreparedUpload> = HashMap::new();
     let written = async {
-        // Installing the bytes takes the storage's operation lock, held until the transaction ends.
+        for (index, row) in batch.iter().enumerate() {
+            let Some(staged) = &row.staged else {
+                continue;
+            };
+            // The storage's operation lock is held for one file at a time, so the uploads of this server go on
+            // between the files. A blob that was reclaimed or changed meanwhile fails its finalize below.
+            let finalization = uploads.begin_finalization().await;
+            match finalization.prepare(staged).await {
+                Ok(upload) => {
+                    prepared.insert(index, upload);
+                }
+                Err(UploadError::StorageQuotaExceeded { .. }) => {
+                    tracing::warn!(item = %row.source_id, "a drive file was left out: the storage quota is full");
+                    left_out.push(index);
+                }
+                Err(error) => return Err(Failure::Transient(error.to_string())),
+            }
+        }
         let finalization = if has_files {
             Some(uploads.begin_finalization().await)
         } else {
             None
         };
-        let mut prepared: HashMap<usize, PreparedUpload> = HashMap::new();
-        if let Some(finalization) = &finalization {
-            for (index, row) in batch.iter().enumerate() {
-                let Some(staged) = &row.staged else {
-                    continue;
-                };
-                match finalization.prepare(staged).await {
-                    Ok(upload) => {
-                        prepared.insert(index, upload);
-                    }
-                    Err(UploadError::StorageQuotaExceeded { .. }) => {
-                        tracing::warn!(item = %row.source_id, "a drive file was left out: the storage quota is full");
-                        left_out.push(index);
-                    }
-                    Err(error) => return Err(Failure::Transient(error.to_string())),
-                }
-            }
-        }
         let now = service.database().database_now().await?;
         let mut tx = if has_files {
             service.database().immediate_transaction().await?
@@ -816,17 +819,20 @@ async fn write_batch(
         let mut inserts: Vec<Insert> = Vec::new();
         let mut links: Vec<(&str, Id)> = Vec::new();
         let mut shares: Vec<(Id, Id, &'static str, Id)> = Vec::new();
+        let mut taken = taken_names(&mut tx, state.drive_id, batch).await?;
         for (index, row) in batch.iter().enumerate() {
             if left_out.contains(&index) {
                 continue;
             }
             let mut name = row.name.clone();
-            if row.unique {
+            // A sibling has the name (an upload, a moved item, an item that was moved up): it gets a suffix.
+            if taken.contains(&(parent_key(row.parent), name_key(&name))) {
                 insert_rows(&mut tx, run, state.drive_id, &inserts).await?;
                 inserts.clear();
                 name = unique_name_with(&mut tx, state.drive_id, row.parent, &name, !row.folder)
                     .await?;
             }
+            taken.insert((parent_key(row.parent), name_key(&name)));
             let (mut blob_id, mut stored_type, mut size) = (None, None, 0);
             if let (Some(finalization), Some(staged), Some(upload)) =
                 (&finalization, &row.staged, prepared.get(&index))
@@ -926,7 +932,14 @@ async fn write_batch(
         Ok::<(), Failure>(())
     }
     .await;
-    // The batch's lock is released: files that were left out are given up now.
+    // The batch's lock is released: the blobs of a failed batch stop counting toward the quota, and files that were
+    // left out are given up now.
+    if written.is_err() && !prepared.is_empty() {
+        let finalization = uploads.begin_finalization().await;
+        for upload in prepared.values() {
+            finalization.abandon_upload(upload).await;
+        }
+    }
     for index in &left_out {
         if let Some(staged) = &batch[*index].staged {
             let _ = uploads.discard(staged).await;
@@ -952,6 +965,44 @@ async fn write_batch(
         .filter(|(index, row)| row.staged.is_some() && !left_out.contains(index))
         .count() as u64;
     Ok(())
+}
+
+/// The names of the batch that live items already have in the folders it goes to, as `(parent key, name key)`.
+async fn taken_names(
+    tx: &mut sqlx::Transaction<'_, sqlx::Any>,
+    drive_id: Id,
+    batch: &[Pending],
+) -> Result<HashSet<(String, String)>, sqlx::Error> {
+    let parents: HashSet<String> = batch.iter().map(|row| parent_key(row.parent)).collect();
+    let names: HashSet<String> = batch.iter().map(|row| name_key(&row.name)).collect();
+    let mut query =
+        SqlBuilder::new("SELECT parent_id, name_key FROM drive_items WHERE drive_id = ");
+    query
+        .push_bind(drive_id.to_string())
+        .push(" AND trashed_at IS NULL");
+    for (column, values) in [
+        ("COALESCE(parent_id, '')", parents),
+        ("name_key", names),
+    ] {
+        query.push(format_args!(" AND {column} IN ("));
+        let mut list = query.separated(", ");
+        for value in values {
+            list.push_bind(value);
+        }
+        query.push(")");
+    }
+    Ok(query
+        .build()
+        .fetch_all(&mut **tx)
+        .await?
+        .iter()
+        .map(|row| {
+            (
+                row.get::<Option<String>, _>("parent_id").unwrap_or_default(),
+                row.get("name_key"),
+            )
+        })
+        .collect())
 }
 
 async fn insert_rows(
