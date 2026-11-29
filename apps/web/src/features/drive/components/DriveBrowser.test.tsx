@@ -32,7 +32,10 @@ function mount(source: DriveSource, items: unknown[], members: unknown[] = []) {
   }) as unknown as typeof fetch
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const workspace = { id: 'w1' } as WorkspaceRecord
-  const Where = () => <output data-testid="where">{useLocation().pathname}</output>
+  const Where = () => {
+    const { pathname, search } = useLocation()
+    return <output data-testid="where">{pathname + search}</output>
+  }
   return render(
     <QueryClientProvider client={client}>
       <WorkspaceContext value={{ workspace, workspaces: [workspace], selectWorkspace: () => {} }}>
@@ -64,7 +67,7 @@ test('processing item shows spinner and is not openable', async () => {
   fireEvent.doubleClick(rowOf(screen, 'busy'))
   expect(screen.getByTestId('where').textContent).toBe('/drive')
   fireEvent.doubleClick(rowOf(screen, 'ready'))
-  expect(screen.getByTestId('where').textContent).toBe('/drive/file/ready')
+  expect(screen.getByTestId('where').textContent).toBe('/drive?file=ready')
 })
 
 test('recent keeps the server order until a column is chosen', async () => {

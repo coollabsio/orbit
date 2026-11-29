@@ -22,6 +22,9 @@ export const itemHref = (item: { id: string; kind: string }) => `/drive/${item.k
 /** The route of the share screen: the seam for the share sheet (it is not built by the browsing screens). */
 export const SHARE_HREF = (itemId: string) => `/drive/share/${itemId}`
 
+/** Share from the open viewer: a screen inside its modal (`SHARE_HREF` is in the tabs, under the modal). */
+export const FILE_SHARE_HREF = (itemId: string) => `/drive/file/${itemId}/share`
+
 export type ItemAction = 'open' | 'share' | 'rename' | 'move' | 'star' | 'trash' | 'restore' | 'deleteForever' | 'remove'
 
 /**

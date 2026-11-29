@@ -81,5 +81,17 @@ export const formatModified = (iso: string) => new Date(iso).toLocaleDateString(
 export const downloadUrl = (workspaceId: string, item: { id: string; kind: string }) =>
   `/api/v1/workspaces/${workspaceId}/drive/items/${item.id}/${item.kind === 'folder' ? 'zip' : 'download'}`
 
-/** Where opening an item goes: a folder opens in its drive, a file in the viewer. */
+/** The link of an item: a folder in its drive; a file's link opens the viewer over the file's folder. */
 export const itemPath = (item: { id: string; kind: string; drive_id: string }) => (item.kind === 'folder' ? `/drive/${item.drive_id}/${item.id}` : `/drive/file/${item.id}`)
+
+/** The search of the current page with a file open over it (`?file=<id>`), or with none (`null`). */
+export function withFile(search: string, itemId: string | null): string {
+  const params = new URLSearchParams(search)
+  if (itemId) params.set('file', itemId)
+  else params.delete('file')
+  const rest = params.toString()
+  return rest ? `?${rest}` : ''
+}
+
+/** The file a search opens over the page. */
+export const fileFromSearch = (search: string): string | null => new URLSearchParams(search).get('file') || null

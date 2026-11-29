@@ -70,6 +70,9 @@ export function useTextPreview(url: string, byteSize: number) {
   return state?.url === url ? state.value : null
 }
 
+/** The page a text file shows on, over the dark backdrop. */
+export const VIEWER_PAGE = 'mx-auto w-full max-w-4xl shrink-0 rounded-lg bg-background p-4 text-foreground sm:p-6'
+
 const extensionOf = (name: string) => (name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '')
 
 export function TruncatedNote() {
@@ -109,15 +112,15 @@ export function CodeText({ text, name }: { text: string; name: string }) {
 }
 
 export function PreviewFailed() {
-  return <p className="m-auto text-sm text-muted-foreground">The preview could not be loaded. Download the file to open it.</p>
+  return <p className="m-auto text-sm text-white/80">The preview could not be loaded. Download the file to open it.</p>
 }
 
 export function TextViewer({ url, name, byteSize }: { url: string; name: string; byteSize: number }) {
   const preview = useTextPreview(url, byteSize)
-  if (!preview) return <Spinner className="m-auto text-muted-foreground" aria-label="Loading the preview" />
+  if (!preview) return <Spinner className="m-auto text-white/70" aria-label="Loading the preview" />
   if (preview === 'failed') return <PreviewFailed />
   return (
-    <div className="mx-auto w-full max-w-4xl p-4">
+    <div data-viewer-page className={VIEWER_PAGE}>
       {preview.text === '' && !preview.truncated ? <p className="text-sm text-muted-foreground">This file is empty.</p> : <CodeText text={preview.text} name={name} />}
       {preview.truncated ? <TruncatedNote /> : null}
     </div>

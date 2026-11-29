@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Download } from 'reicon-react'
+import { cn } from 'cn'
+import { VIEWER_CONTROL } from '@/components/common/viewerControl'
 import { buttonVariants } from '@/components/ui/button'
 
 /** `<video>` or `<audio>` on the download URL (the server answers Range requests, so seeking works). A file the browser cannot play shows its download. */
@@ -7,9 +9,9 @@ export function MediaViewer({ kind, url, name }: { kind: 'video' | 'audio'; url:
   const [failed, setFailed] = useState(false)
   if (failed) {
     return (
-      <div role="alert" className="m-auto flex max-w-sm flex-col items-center gap-3 text-center text-sm text-muted-foreground">
+      <div role="alert" className="m-auto flex max-w-sm flex-col items-center gap-3 text-center text-sm text-white/80">
         <p>This {kind} cannot be played in the browser. Download it to open it.</p>
-        <a href={url} download={name} className={buttonVariants({ variant: 'outline' })}>
+        <a href={url} download={name} className={cn(buttonVariants({ variant: 'ghost' }), VIEWER_CONTROL)}>
           <Download /> Download
         </a>
       </div>

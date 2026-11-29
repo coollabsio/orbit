@@ -10,6 +10,7 @@ import { buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { Tip } from '@/components/common/Tip'
+import { VIEWER_CONTROL } from '@/components/common/viewerControl'
 import { ViewerBarButton } from './ImageViewer'
 
 GlobalWorkerOptions.workerSrc = workerUrl
@@ -98,7 +99,7 @@ export function PdfViewer({ attachment, onClose }: { attachment: Attachment; onC
         data-slot="image-viewer-button"
         href={attachment.url}
         download={attachment.fileName}
-        className={cn(buttonVariants({ variant: 'ghost', size: 'icon-lg' }), 'bg-white/10 text-white hover:bg-white/15 hover:text-white dark:hover:bg-white/15')}
+        className={cn(buttonVariants({ variant: 'ghost', size: 'icon-lg' }), VIEWER_CONTROL)}
         aria-label="Download PDF"
       >
         <Download className="size-4" />

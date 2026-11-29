@@ -4,7 +4,7 @@ import { ScrollView, View } from 'react-native'
 
 import type { DriveItem } from '@orbit/api/generated/types.gen'
 
-import { itemHref, SHARE_HREF } from '../../drive/browse'
+import { FILE_SHARE_HREF, itemHref } from '../../drive/browse'
 import { formatBytes, viewerKind } from '../../drive/driveLib'
 import { fullDate } from '../../data/format'
 import { useChildren, useDrives, useItem, useRecordView } from '../../hooks/drive'
@@ -16,10 +16,10 @@ import { AudioBody, ImageBody, NoPreview, PdfBody, TextBody, useDownload, VideoB
 
 const isReadyFile = (item: DriveItem) => item.kind === 'file' && item.status === 'ready'
 
-const back = () => (router.canGoBack() ? router.back() : router.navigate('/drive'))
+const close = () => (router.canGoBack() ? router.back() : router.navigate('/drive'))
 
 /**
- * One Drive file (the web's `DriveFilePage` and `FileViewer`): a body for its kind, and the name, previous and next
+ * One Drive file (the web's `DriveFileOverlay` and `FileViewer`), in a full-screen modal over the list: a body for its kind, and the name, previous and next
  * file, Share and Details above it. A file that is processing or failed shows its status; a media file that fails to
  * load falls back to its details and Download. Markdown shows as plain text on mobile.
  */
@@ -45,7 +45,7 @@ export function FileViewer({ itemId }: { itemId: string }) {
 
   const header = (
     <PaneHeader className="min-h-12 px-3">
-      <IconButton icon="back" label="Back" color={muted} onPress={back} />
+      <IconButton icon="close" label="Close" color={muted} onPress={close} />
       <HeaderTitle>{item?.name ?? 'File'}</HeaderTitle>
       {item && siblings.length > 1 ? (
         <View className="ml-auto flex-row items-center">
@@ -55,7 +55,7 @@ export function FileViewer({ itemId }: { itemId: string }) {
       ) : null}
       {item?.status === 'ready' ? (
         <View className={`${siblings.length > 1 ? '' : 'ml-auto'} flex-row items-center`}>
-          <IconButton icon="share" label="Share" color={muted} onPress={() => router.push(SHARE_HREF(item.id) as never)} />
+          <IconButton icon="share" label="Share" color={muted} onPress={() => router.push(FILE_SHARE_HREF(item.id) as never)} />
           <IconButton icon="infoCircle" label="Details" color={muted} onPress={() => setDetails(true)} />
         </View>
       ) : null}
@@ -64,7 +64,7 @@ export function FileViewer({ itemId }: { itemId: string }) {
 
   if (view.isPending) {
     return (
-      <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background">
         {header}
         <LoadingView />
       </SafeAreaView>
@@ -72,7 +72,7 @@ export function FileViewer({ itemId }: { itemId: string }) {
   }
   if (view.isError || !item) {
     return (
-      <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
+      <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background">
         {header}
         <ErrorView error={view.error} onRetry={() => void view.refetch()} />
       </SafeAreaView>
@@ -80,7 +80,7 @@ export function FileViewer({ itemId }: { itemId: string }) {
   }
 
   let body
-  if (item.kind === 'folder') body = <EmptyState icon="folder" title="This is a folder" action={<Button label="Open folder" variant="outline" onPress={() => router.replace(itemHref(item) as never)} />} />
+  if (item.kind === 'folder') body = <EmptyState icon="folder" title="This is a folder" action={<Button label="Open folder" variant="outline" onPress={() => router.dismissTo(itemHref(item) as never)} />} />
   else if (item.status === 'processing') body = <EmptyState icon="document" title="File not ready" description="The upload has not finished." />
   else if (item.status !== 'ready') body = <EmptyState icon="document" title="Upload failed" description="This file could not be stored. Remove it from the folder and upload it again." />
   else {
@@ -95,7 +95,7 @@ export function FileViewer({ itemId }: { itemId: string }) {
   }
 
   return (
-    <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
+    <SafeAreaView edges={['top', 'bottom', 'left', 'right']} className="flex-1 bg-background">
       {header}
       <View className="flex-1">{body}</View>
       <Details item={item} visible={details} onClose={() => setDetails(false)} />

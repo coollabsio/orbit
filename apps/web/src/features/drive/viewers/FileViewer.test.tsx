@@ -30,7 +30,7 @@ function mount(item: DriveItem, siblings: DriveItem[] = [item], fetcher?: (reque
     <QueryClientProvider client={client}>
       <WorkspaceContext value={{ workspace, workspaces: [workspace], selectWorkspace: () => {} }}>
         <MemoryRouter>
-          <FileViewer item={item} siblings={siblings} ownerName="Ada" driveName="My Drive" onNavigate={extra.onNavigate ?? (() => {})} onClose={extra.onClose ?? (() => {})} onShare={() => {}} />
+          <FileViewer open item={item} siblings={siblings} ownerName="Ada" driveName="My Drive" onNavigate={extra.onNavigate ?? (() => {})} onClose={extra.onClose ?? (() => {})} onShare={() => {}} />
         </MemoryRouter>
       </WorkspaceContext>
     </QueryClientProvider>,
@@ -108,8 +108,8 @@ test('arrow keys and buttons go through the siblings', async () => {
   const went: string[] = []
   let closed = 0
   const screen = mount(b, [a, b, c], undefined, { onNavigate: (item) => went.push(item.id), onClose: () => (closed += 1) })
-  fireEvent.keyDown(window, { key: 'ArrowLeft' })
-  fireEvent.keyDown(window, { key: 'ArrowRight' })
+  await waitFor(() => expect(document.activeElement?.tagName).toBe('MAIN'))
+  await userEvent.keyboard('{ArrowLeft}{ArrowRight}')
   await userEvent.click(screen.getByRole('button', { name: 'Next file' }))
   expect(went).toEqual(['a', 'c', 'c'])
   expect(closed).toBe(0)
@@ -140,4 +140,17 @@ test('a truncated file without a line break keeps its text, and a markdown image
   const screen = mount(file('m', 'README.md', 'text/markdown'), undefined, () => new Response('![pixel](https://evil.example/p.gif)', { status: 200 }))
   await waitFor(() => expect(screen.getByTestId('markdown-rendered')).toBeTruthy())
   expect(document.querySelector('img')).toBeNull()
+})
+
+test('a click on the backdrop closes the viewer, a click on the file or a selection that leaves it does not', async () => {
+  let closed = 0
+  const screen = mount(file('e', 'main.rs', 'text/x-rust'), undefined, undefined, { onClose: () => (closed += 1) })
+  const text = await screen.findByText('hello')
+  const stage = document.querySelector('[data-viewer] main')!
+  await userEvent.click(text)
+  fireEvent.pointerDown(text)
+  fireEvent.click(stage)
+  expect(closed).toBe(0)
+  await userEvent.click(stage)
+  expect(closed).toBe(1)
 })

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { itemActions, itemHref, itemSubtitle, listHref, parseListKind, SHARE_HREF } from './browse'
+import { FILE_SHARE_HREF, itemActions, itemHref, itemSubtitle, listHref, parseListKind, SHARE_HREF } from './browse'
 
 const item = (fields: Partial<Parameters<typeof itemActions>[0]> = {}) => ({ id: 'i1', kind: 'file', status: 'ready', role: 'editor', ...fields })
 
@@ -8,6 +8,7 @@ test('items open their own screens', () => {
   expect(itemHref({ id: 'f1', kind: 'file' })).toBe('/drive/file/f1')
   expect(itemHref({ id: 'd1', kind: 'folder' })).toBe('/drive/folder/d1')
   expect(SHARE_HREF('f1')).toBe('/drive/share/f1')
+  expect(FILE_SHARE_HREF('f1')).toBe('/drive/file/f1/share')
 })
 
 test('list kinds parse and build routes', () => {

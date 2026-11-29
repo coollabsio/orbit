@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { toast } from 'sonner'
 import { Add as Plus, Clock, Folder, Grid, Menu, People, SearchNormal, Setting2 as Settings, Star, Trash } from 'reicon-react'
 import type { DriveItem } from '@orbit/api/generated/types.gen'
@@ -33,7 +33,7 @@ import {
   type DriveSort,
   type DriveSortKey,
 } from '../api/items'
-import { canEditRole, itemPath } from '../driveLib'
+import { canEditRole, itemPath, withFile } from '../driveLib'
 import { Breadcrumbs } from './Breadcrumbs'
 import { enqueue } from '../uploadQueue'
 import { DetailsPanel } from './DetailsPanel'
@@ -113,6 +113,7 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
   const { workspace } = useWorkspace()
   const workspaceId = workspace.id
   const navigate = useNavigate()
+  const location = useLocation()
   const [text, setText] = useState(source.kind === 'search' ? (source.q ?? '') : '')
   const [query, setQuery] = useState(text)
   useEffect(() => {
@@ -219,8 +220,13 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
 
   const open = (item: DriveItem) => {
     if (item.status !== 'ready' || inTrash) return
-    // The viewer goes through the files of this list, in its order.
-    void navigate(itemPath(item), item.kind === 'file' ? { state: { fromBrowser: true, siblings: rows.map((row) => row.item).filter((row) => row.kind === 'file' && row.status === 'ready') } } : undefined)
+    if (item.kind === 'folder') {
+      void navigate(itemPath(item))
+      return
+    }
+    // The viewer opens over this page and goes through the files of this list, in its order.
+    const siblings = rows.map((row) => row.item).filter((row) => row.kind === 'file' && row.status === 'ready')
+    void navigate({ pathname: location.pathname, search: withFile(location.search, item.id) }, { state: { fromBrowser: true, siblings } })
   }
 
   const trashTargets = (items: DriveItem[]) => {

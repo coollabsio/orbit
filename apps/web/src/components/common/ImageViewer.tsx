@@ -8,6 +8,7 @@ import type { Attachment } from '@/lib/attachmentLib'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Tip } from '@/components/common/Tip'
+import { VIEWER_CONTROL } from '@/components/common/viewerControl'
 
 const MIN_ZOOM = 0.5
 const MAX_ZOOM = 4
@@ -35,7 +36,7 @@ export function ViewerBarButton({ className, size = 'icon-lg', title, ...props }
         data-slot="image-viewer-button"
         variant="ghost"
         size={size}
-        className={cn('bg-white/10 text-white hover:bg-white/15 hover:text-white dark:hover:bg-white/15', className)}
+        className={cn(VIEWER_CONTROL, className)}
         {...props}
       />
     </Tip>
@@ -149,7 +150,7 @@ export function ImageViewer({ attachment, onClose }: { attachment: Attachment; o
                 data-slot="image-viewer-button"
                 href={attachment.url}
                 download={attachment.fileName}
-                className={cn(buttonVariants({ variant: 'ghost', size: 'icon-lg' }), 'bg-white/10 text-white hover:bg-white/15 hover:text-white dark:hover:bg-white/15')}
+                className={cn(buttonVariants({ variant: 'ghost', size: 'icon-lg' }), VIEWER_CONTROL)}
                 aria-label="Download image"
                 onClick={(e) => e.stopPropagation()}
               >

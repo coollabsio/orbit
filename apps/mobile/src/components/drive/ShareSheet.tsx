@@ -21,9 +21,10 @@ const back = () => (router.canGoBack() ? router.back() : router.navigate('/drive
 /**
  * Share an item with workspace members (never guests) and see who has access and through what: a direct share, a folder
  * above, the drive's members or the linked project. Someone who cannot edit the item only reads the list (the web's
- * `ShareDialog`).
+ * `ShareDialog`). `modal`: the screen is inside the file viewer's modal, with no top bar above it.
  */
-export function ShareSheet({ itemId }: { itemId: string }) {
+export function ShareSheet({ itemId, modal }: { itemId: string; modal?: boolean }) {
+  const edges = modal ? (['top', 'bottom', 'left', 'right'] as const) : (['left', 'right'] as const)
   const { colors } = useTheme()
   const { user } = useOrbit()
   const view = useItem(itemId)
@@ -70,7 +71,7 @@ export function ShareSheet({ itemId }: { itemId: string }) {
   )
   if (view.isPending) {
     return (
-      <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
+      <SafeAreaView edges={edges} className="flex-1 bg-background">
         {header}
         <LoadingView />
       </SafeAreaView>
@@ -78,7 +79,7 @@ export function ShareSheet({ itemId }: { itemId: string }) {
   }
   if (view.isError || !item) {
     return (
-      <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
+      <SafeAreaView edges={edges} className="flex-1 bg-background">
         {header}
         <ErrorView error={view.error} onRetry={() => void view.refetch()} />
       </SafeAreaView>
@@ -86,7 +87,7 @@ export function ShareSheet({ itemId }: { itemId: string }) {
   }
 
   return (
-    <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
+    <SafeAreaView edges={edges} className="flex-1 bg-background">
       {header}
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-5 p-4 pb-8">
         {canShare ? (
