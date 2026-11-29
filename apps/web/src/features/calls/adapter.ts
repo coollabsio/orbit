@@ -45,8 +45,20 @@ async function getMic(mode: NoiseMode): Promise<MediaStream> {
 
 async function withRnnoise(raw: MediaStream): Promise<MediaStream> {
   rnnoise ??= loadRnnoise({ url: rnnoiseWasm, simdUrl: rnnoiseSimdWasm })
+  const wasmBinary = await rnnoise
+  // A page policy that refuses WebAssembly fails here. Inside the worklet it would only make the microphone silent.
+  await WebAssembly.compile(wasmBinary)
   const context = new AudioContext({ sampleRate: 48_000 })
-  const [wasmBinary] = await Promise.all([rnnoise, context.audioWorklet.addModule(rnnoiseWorklet)])
+  try {
+    return await filtered(raw, context, wasmBinary)
+  } catch (error) {
+    void context.close()
+    throw error
+  }
+}
+
+async function filtered(raw: MediaStream, context: AudioContext, wasmBinary: ArrayBuffer): Promise<MediaStream> {
+  await context.audioWorklet.addModule(rnnoiseWorklet)
   const source = context.createMediaStreamSource(raw)
   const filter = new RnnoiseWorkletNode(context, { maxChannels: 1, wasmBinary })
   const destination = context.createMediaStreamDestination()
