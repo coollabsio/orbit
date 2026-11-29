@@ -121,7 +121,8 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
   }, [text])
   const kind = query ? 'search' : source.kind
   const [mode, setMode] = useState<ViewMode>(readViewMode)
-  const [sort, setSort] = useState<DriveSort>(DEFAULT_SORT)
+  // `null` until a column is clicked: Recent then keeps the server's order (latest activity first).
+  const [chosenSort, setSort] = useState<DriveSort | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
   const anchor = useRef<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -131,6 +132,7 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
   const drag = useRef<{ ids: string[]; driveId: string } | null>(null)
   const [overKey, setOverKey] = useState<string | null>(null)
 
+  const sort = chosenSort ?? (kind === 'recent' ? null : DEFAULT_SORT)
   const folder = source.kind === 'folder' && !query ? source : null
   // The breadcrumb stays while a search runs inside a folder.
   const crumbSource = source.kind === 'folder' ? source : null
@@ -140,7 +142,7 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
   const drives = useDrives(workspaceId)
   const members = useMembers(workspaceId)
   const openFolder = useItem(workspaceId, crumbSource?.folderId)
-  const children = useChildren(workspaceId, folder?.driveId, folderId, sort, Boolean(folder))
+  const children = useChildren(workspaceId, folder?.driveId, folderId, sort ?? DEFAULT_SORT, Boolean(folder))
   const shared = useSharedWithMe(workspaceId, kind === 'shared')
   const recent = useRecent(workspaceId, kind === 'recent')
   const starred = useStarred(workspaceId, kind === 'starred')
@@ -164,7 +166,7 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
       case 'shared':
         return { rows: sortRows(paged(shared.data?.pages), sort), state: shared, sorted: false }
       case 'recent':
-        return { rows: sortRows(recent.data?.items ?? [], sort), state: recent, sorted: false }
+        return { rows: sort ? sortRows(recent.data?.items ?? [], sort) : (recent.data?.items ?? []), state: recent, sorted: false }
       case 'starred':
         return { rows: sortRows(starred.data?.items ?? [], sort), state: starred, sorted: false }
       case 'search':
@@ -182,10 +184,14 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
     const drive = driveById.get(driveId)
     return drive?.kind === 'personal' ? 'My Drive' : (drive?.name ?? 'Shared drive')
   }
+  const memberName = (userId: string | null | undefined) => members.data?.find((member) => member.id === userId)?.name ?? ''
   const ownerOf = (item: DriveItem) => {
     const drive = driveById.get(item.drive_id)
-    if (drive?.kind !== 'personal') return drive?.name ?? 'Shared drive'
-    return members.data?.find((member) => member.id === drive.owner_user_id)?.name ?? ''
+    // A drive missing from the list is one the caller only reaches through a share (another member's My Drive, or a
+    // shared drive they are not in): the person who added the item stands in for the owner.
+    if (!drive) return memberName(item.created_by)
+    if (drive.kind !== 'personal') return drive.name ?? 'Shared drive'
+    return memberName(drive.owner_user_id)
   }
 
   const inTrash = kind === 'trash'
@@ -381,7 +387,7 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
     }
   }
 
-  const onSort = (key: DriveSortKey) => setSort((current) => (current.sort === key ? { sort: key, desc: !current.desc } : { sort: key, desc: false }))
+  const onSort = (key: DriveSortKey) => setSort(sort?.sort === key ? { sort: key, desc: !sort.desc } : { sort: key, desc: false })
   const changeMode = (next: ViewMode) => {
     setMode(next)
     try {

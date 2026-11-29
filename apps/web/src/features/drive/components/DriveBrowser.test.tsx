@@ -20,11 +20,13 @@ const item = (id: string, over: Record<string, unknown> = {}) => ({
 
 const drive = { id: 'd1', kind: 'personal', name: null, owner_user_id: 'u1', role: 'owner', version: 1, workspace_id: 'w1', created_at: '', updated_at: '', created_by: 'u1', deleted_at: null, icon: null, project_id: null }
 
-function mount(source: DriveSource, items: unknown[]) {
+const member = (userId: string, name: string) => ({ id: `m-${userId}`, user_id: userId, display_name: name, email: `${userId}@example.com`, role: 'member', avatar_url: null })
+
+function mount(source: DriveSource, items: unknown[], members: unknown[] = []) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL((input as Request).url)
     if (url.pathname.endsWith('/drive/drives')) return Response.json({ items: [drive] })
-    if (url.pathname.endsWith('/members')) return Response.json({ items: [], next_cursor: null })
+    if (url.pathname.endsWith('/members')) return Response.json({ items: members, next_cursor: null })
     if (url.pathname.endsWith('/trash')) return Response.json({ items })
     return Response.json({ items, next_cursor: null })
   }) as unknown as typeof fetch
@@ -63,6 +65,22 @@ test('processing item shows spinner and is not openable', async () => {
   expect(screen.getByTestId('where').textContent).toBe('/drive')
   fireEvent.doubleClick(rowOf(screen, 'ready'))
   expect(screen.getByTestId('where').textContent).toBe('/drive/file/ready')
+})
+
+test('recent keeps the server order until a column is chosen', async () => {
+  const hits = ['zeta', 'alpha', 'mid'].map((name) => ({ item: item(name), path: [] }))
+  const screen = mount({ kind: 'recent' }, hits)
+  await waitFor(() => expect(screen.getByText('zeta')).toBeTruthy())
+  const order = () => [...screen.container.querySelectorAll('[data-item-id]')].map((row) => row.getAttribute('data-item-id'))
+  expect(order()).toEqual(['zeta', 'alpha', 'mid'])
+  await userEvent.click(screen.getByRole('button', { name: 'Name' }))
+  expect(order()).toEqual(['alpha', 'mid', 'zeta'])
+})
+
+test('an item from a drive outside the list shows who added it as owner', async () => {
+  const screen = mount({ kind: 'shared' }, [item('theirs', { drive_id: 'other', created_by: 'u2' })], [member('u2', 'Orbit Member')])
+  await waitFor(() => expect(within(rowOf(screen, 'theirs')).getByText('Orbit Member')).toBeTruthy())
+  expect(screen.queryByText('Shared drive')).toBeNull()
 })
 
 test('trash view offers restore and delete forever only', async () => {

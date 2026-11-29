@@ -29,7 +29,8 @@ export interface DropTarget {
 export interface BrowserViewProps {
   rows: BrowserRow[]
   selected: ReadonlySet<string>
-  sort: DriveSort
+  /** `null`: the rows keep the server's order (Recent). */
+  sort: DriveSort | null
   onSort: (key: DriveSortKey) => void
   ownerOf: (item: DriveItem) => string
   menuCtx: (item: DriveItem) => ItemMenuContext
@@ -102,14 +103,14 @@ export function RenameInput({ item, onSubmit, onCancel }: { item: DriveItem; onS
   )
 }
 
-function SortHead({ label, sortKey, sort, onSort, className }: { label: string; sortKey?: DriveSortKey; sort: DriveSort; onSort: (key: DriveSortKey) => void; className?: string }) {
-  const active = sortKey !== undefined && sort.sort === sortKey
+function SortHead({ label, sortKey, sort, onSort, className }: { label: string; sortKey?: DriveSortKey; sort: DriveSort | null; onSort: (key: DriveSortKey) => void; className?: string }) {
+  const active = sortKey !== undefined && sort?.sort === sortKey
   return (
     <TableHead className={className} aria-sort={active ? (sort.desc ? 'descending' : 'ascending') : undefined}>
       {sortKey ? (
         <button type="button" className="inline-flex items-center gap-1 outline-none hover:text-foreground focus-visible:text-foreground" onClick={() => onSort(sortKey)}>
           {label}
-          {active ? sort.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" /> : null}
+          {active ? sort?.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" /> : null}
         </button>
       ) : (
         label
