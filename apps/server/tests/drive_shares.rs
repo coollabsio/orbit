@@ -1,9 +1,7 @@
-mod drive_fixture;
-
 use std::sync::{Arc, Mutex};
 
+use crate::drive_fixture::{Fixture, TestUser};
 use axum::http::StatusCode;
-use drive_fixture::{Fixture, TestUser};
 use futures_util::future::BoxFuture;
 use orbit_domain::WorkspaceRole;
 use orbit_platform::{Id, TimestampMillis};

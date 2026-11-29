@@ -1,12 +1,10 @@
 //! Save to Drive: files of tasks, pages, chat and mail become drive items.
 
-mod drive_fixture;
-
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 
+use crate::drive_fixture::{Fixture, TestUser};
 use axum::http::StatusCode;
-use drive_fixture::{Fixture, TestUser};
 use orbit_domain::WorkspaceRole;
 use orbit_mail::{AuthOutcome, DmarcVerdict, Verdict};
 use orbit_platform::{Id, NewAttachmentReference, TimestampMillis, WORKSPACE_STORAGE_USED};

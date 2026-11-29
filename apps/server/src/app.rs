@@ -67,9 +67,10 @@ use crate::repositories::tasks::TaskRepository;
 use crate::repositories::workspaces::WorkspaceRepository;
 use crate::router::{ApiRoutes, production_router};
 use crate::socket_ticket::SocketTickets;
-use crate::static_assets::{FRONTEND_REVISION, StaticAssetError, StaticAssets};
+use crate::static_assets::{Frontend, StaticAssetError, StaticAssets};
 use crate::task_routes::TaskState;
 use crate::teamspace_routes::TeamspaceState;
+use crate::custom_page_routes::CustomPageState;
 use crate::trello::client::TrelloClientConfig;
 use crate::trello::import::{TrelloImportService, TrelloImportSettings};
 use crate::trello_import_routes::TrelloImportState;
@@ -111,6 +112,8 @@ pub struct App {
     mail_listener: Option<MailListener>,
     mail_status: Arc<MailListenerStatus>,
     mail_certificates: Arc<MailCertificates>,
+    /// Shared by mail and content images; its limit follows Admin → Limits.
+    image_proxy: Arc<crate::mail_image_proxy::ImageProxy>,
 }
 
 struct ProductionServices {
@@ -170,7 +173,7 @@ pub enum AppError {
 }
 
 impl App {
-    pub async fn build(config: Config) -> Result<Self, AppError> {
+    pub async fn build(config: Config, frontend: Frontend) -> Result<Self, AppError> {
         config
             .validate()
             .map_err(|error| AppError::Config(error.to_string()))?;
@@ -555,7 +558,7 @@ impl App {
             return Err(AppError::Readiness);
         }
 
-        let assets = StaticAssets::verified(crate::openapi::CONTRACT_ID, FRONTEND_REVISION)?;
+        let assets = StaticAssets::verified(frontend, crate::openapi::CONTRACT_ID)?;
         let mut origin_policy = OriginPolicy::new(&config.http.public_origin);
         if config.environment == orbit_platform::EnvironmentMode::Development {
             origin_policy = origin_policy.allow_any_http_origin();
@@ -579,6 +582,8 @@ impl App {
             cookie_mode,
             &config.http.public_origin,
         );
+        // One image proxy for mail and content images, so its limit on fetches at once is global.
+        let image_proxy = Arc::new(crate::mail_image_proxy::ImageProxy::new());
         let router = metrics.instrument(production_router(
             ApiRoutes {
                 billing: billing.clone(),
@@ -639,6 +644,12 @@ impl App {
                     backups.clone(),
                 )
                 .with_mailer(mailer)
+                // Orbit Cloud runs the newest build: only a self-hosted server asks for updates
+                .with_update_check(
+                    (!config.no_update_check && billing.is_none()).then(|| {
+                        crate::update_check::UpdateCheck::new(crate::update_check::VERSION_URL)
+                    }),
+                )
                 .with_rate_limits(config.rate_limits)
                 .with_object_storage(object_storage.clone(), blob_store.clone())
                 .with_uploads(attachment_state.uploads.clone())
@@ -681,6 +692,11 @@ impl App {
                     .with_uploads(attachment_state.uploads.clone(), object_storage.clone())
                     .with_mail(Arc::clone(&mail))
                     .with_tokens(Arc::new(ApiTokenRepository::new(database.clone()))),
+                custom_pages: CustomPageState::new(
+                    Arc::clone(&identity),
+                    config.http.public_origin.as_str(),
+                    cookie_mode,
+                ),
                 attachments: attachment_state.clone(),
                 integrations: IntegrationState::new(
                     Arc::new(ApiTokenRepository::new(database.clone())),
@@ -728,6 +744,7 @@ impl App {
                     cookie_mode,
                 )
                 .with_public_origin(&config.http.public_origin)
+                .with_image_proxy(Arc::clone(&image_proxy))
                 .with_mailer(chat_mailer)
                 .with_interactivity(
                     app_key,
@@ -749,7 +766,8 @@ impl App {
                 )
                 .with_health(Arc::clone(&mail_status), mail_dns)
                 .with_certificates(Arc::clone(&mail_certificates))
-                .with_inbound_opt(provider_intake),
+                .with_inbound_opt(provider_intake)
+                .with_image_proxy(Arc::clone(&image_proxy)),
                 webhooks: crate::webhooks::routes::WebhookState::new(
                     Arc::clone(&identity),
                     cookie_mode,
@@ -798,6 +816,7 @@ impl App {
             mail_listener,
             mail_status,
             mail_certificates,
+            image_proxy,
         })
     }
 
@@ -917,6 +936,14 @@ impl App {
             &mut services,
             "database ownership watch",
             watch_database_ownership(database, token),
+        );
+        let database = self.database.clone();
+        let image_proxy = Arc::clone(&self.image_proxy);
+        let token = service_shutdown.clone();
+        spawn_service(
+            &mut services,
+            "image proxy limit",
+            follow_image_proxy_limit(database, image_proxy, token),
         );
         let database = self.database.clone();
         let scheduler = production.scheduler;
@@ -1755,6 +1782,27 @@ async fn watch_database_ownership(
     }
 }
 
+/// Applies the saved image proxy limit (Admin → Limits or `ORBIT_IMAGE_PROXY_FETCHES`) now and every minute, so
+/// a change reaches every server without a restart. A failed read keeps the current limit until the next round.
+async fn follow_image_proxy_limit(
+    database: Database,
+    proxy: Arc<crate::mail_image_proxy::ImageProxy>,
+    shutdown: CancellationToken,
+) -> Result<(), String> {
+    let settings =
+        crate::repositories::instance_settings::InstanceSettingsRepository::new(database);
+    loop {
+        match settings.limits().await {
+            Ok(limits) => proxy.set_max_fetches(limits.image_proxy_fetches as usize),
+            Err(error) => tracing::warn!(%error, "the image proxy limit could not be read"),
+        }
+        tokio::select! {
+            () = shutdown.cancelled() => return Ok(()),
+            () = tokio::time::sleep(Duration::from_secs(60)) => {}
+        }
+    }
+}
+
 /// Runs a background service of [`App::serve`]; its error names it.
 fn spawn_service(
     services: &mut JoinSet<Result<(), String>>,
@@ -1796,6 +1844,8 @@ mod tests {
     use orbit_platform::{EnvironmentMode, Id};
     use tempfile::TempDir;
     use tokio::io::AsyncWriteExt;
+
+    use crate::static_assets::TEST_FRONTEND;
 
     #[tokio::test]
     async fn a_client_that_does_not_finish_its_headers_is_disconnected() {
@@ -1862,7 +1912,9 @@ mod tests {
     #[tokio::test]
     async fn composed_backup_waits_for_a_live_upload_mutation() {
         let root = TempDir::new().unwrap();
-        let app = App::build(test_config(&root)).await.unwrap();
+        let app = App::build(test_config(&root), &TEST_FRONTEND)
+            .await
+            .unwrap();
         let uploads = app.attachments.uploads.clone();
         let (mut writer, reader) = tokio::io::duplex(64);
         writer.write_all(b"in progress").await.unwrap();
@@ -1905,7 +1957,9 @@ mod tests {
     #[tokio::test]
     async fn composed_backup_waits_for_retention_attachment_mutation() {
         let root = TempDir::new().unwrap();
-        let app = App::build(test_config(&root)).await.unwrap();
+        let app = App::build(test_config(&root), &TEST_FRONTEND)
+            .await
+            .unwrap();
         let transaction = app.database.immediate_transaction().await.unwrap();
         let workspaces = Arc::clone(&app.workspaces);
         let retention = tokio::spawn(async move { workspaces.run_retention_maintenance().await });

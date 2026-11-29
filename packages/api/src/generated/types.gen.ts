@@ -77,6 +77,17 @@ export type ActiveUserCounts = {
     weekly: number;
 };
 
+export type AddMailSuppressionRequest = {
+    /**
+     * The address that Orbit must not send to.
+     */
+    address: string;
+    /**
+     * Why it is on the list (up to 500 characters).
+     */
+    detail?: string | null;
+};
+
 export type AdminDriveList = {
     items: Array<AdminDriveRecord>;
 };
@@ -320,6 +331,14 @@ export type AsanaImportReport = {
      */
     skipped_subtasks: number;
     /**
+     * Time tracking entries Orbit cannot hold (0 or more than 1,440 minutes, no valid day).
+     */
+    skipped_time_entries: number;
+    /**
+     * Asana time tracking entries added to the tasks.
+     */
+    time_entries_imported: number;
+    /**
      * Tasks whose Asana assignee has no Orbit member with the same email (left unassigned).
      */
     unmatched_assignees: number;
@@ -471,6 +490,10 @@ export type AuthOptions = {
      * Orbit Cloud: workspaces need a subscription (Settings → Billing) to be writable.
      */
     billing_enabled: boolean;
+    /**
+     * The most characters a chat message can have (Admin → Limits).
+     */
+    chat_message_max_chars: number;
     /**
      * A mail server is saved: password reset links and invitations go out by email.
      */
@@ -1093,7 +1116,8 @@ export type ChatSendBody = {
      */
     also_in_channel?: boolean;
     /**
-     * Markdown source, at most 4000 characters. Mentions are tokens: `<@user_id>`,
+     * Markdown source, at most the message limit (Admin → Limits, 20,000 characters by
+     * default; 422 `chat_message_too_long`). Mentions are tokens: `<@user_id>`,
      * `<#conversation_id>`, `<!channel>`, `<!here>`.
      */
     body: string;
@@ -1380,6 +1404,7 @@ export type CommentBody = {
      */
     mentioned_user_ids?: Array<string>;
     parent_id?: string | null;
+    time?: null | CommentTimeBody;
 };
 
 export type CommentRecord = {
@@ -1420,6 +1445,17 @@ export type CommentRecord = {
     workspace_id: string;
 };
 
+export type CommentTimeBody = {
+    /**
+     * Whole minutes, 1 to 1440.
+     */
+    minutes: number;
+    /**
+     * The day of the work, `YYYY-MM-DD`; today in the caller's timezone by default.
+     */
+    worked_on?: string | null;
+};
+
 export type CommentUpdateBody = {
     /**
      * Markdown. Send `body_json` instead for rich text (exactly one of the two).
@@ -1457,6 +1493,10 @@ export type CompressionStatus = CompressSummary & {
 
 export type Condition = {
     field: FilterField;
+    /**
+     * The task field (`/task-fields`) of a `custom_field` condition; omitted for other fields.
+     */
+    field_id?: string | null;
     operator: FilterOperator;
     /**
      * An array of strings, a date value, a pair of date values, or a string, depending on
@@ -1487,6 +1527,11 @@ export type ConnectedAccount = {
 };
 
 export type ContactKind = 'member' | 'contact' | 'seen';
+
+/**
+ * Image bytes in the API description.
+ */
+export type ContentImageBytes = Blob | File;
 
 export type ContextElement = {
     text: string;
@@ -1569,6 +1614,23 @@ export type CreateAsanaImportBody = {
      * when the import ends.
      */
     token: string;
+};
+
+export type CreateCustomPageBody = {
+    admins_only?: boolean;
+    icon?: string | null;
+    /**
+     * 1 to 60 characters after trimming.
+     */
+    name: string;
+    /**
+     * 1 to 48 lowercase letters, digits and single hyphens; the page opens at `/pages/{slug}`.
+     */
+    slug: string;
+    /**
+     * An https URL that `policy` allows, not on Orbit's own origin.
+     */
+    url: string;
 };
 
 export type CreateDatabaseFromCsvBody = {
@@ -2003,6 +2065,82 @@ export type CustomEmojiRecord = {
      * Same-origin image path. The image of an id never changes.
      */
     url: string;
+};
+
+export type CustomPage = {
+    /**
+     * Only owners and admins see the page.
+     */
+    admins_only: boolean;
+    created_at: string;
+    icon: string | null;
+    id: string;
+    name: string;
+    /**
+     * The page's address in Orbit: `/pages/{slug}`. Unique in the workspace.
+     */
+    slug: string;
+    updated_at: string;
+    /**
+     * The https URL the page frames.
+     */
+    url: string;
+    version: number;
+    workspace_id: string;
+};
+
+export type CustomPageList = {
+    /**
+     * The ids of the pages that the policy does not frame (their origin left the list): the app links to them.
+     */
+    blocked: Array<string>;
+    /**
+     * Whether the caller may add, change and remove pages.
+     */
+    can_manage: boolean;
+    items: Array<CustomPage>;
+    /**
+     * Which URLs a page may use (Admin, or `ORBIT_FRAME_ORIGINS`). `origins` is empty for callers who cannot manage
+     * pages. In the `off` mode, `items` is empty.
+     */
+    policy: CustomPagePolicy;
+};
+
+/**
+ * Which URLs workspace admins may use for custom pages.
+ */
+export type CustomPageMode = 'any' | 'listed' | 'off';
+
+/**
+ * The policy as the API shows it.
+ */
+export type CustomPagePolicy = {
+    mode: CustomPageMode;
+    /**
+     * The listed origins: the ones the `listed` mode allows. Admin keeps them in the other modes too.
+     */
+    origins: Array<string>;
+};
+
+export type CustomPagePolicyBody = {
+    mode: CustomPageMode;
+    /**
+     * https origins without a path, such as `https://grafana.example.com`, for the `listed` mode. Kept in the other
+     * modes. Not Orbit's own origin.
+     */
+    origins?: Array<string>;
+};
+
+export type CustomPageUpdateBody = {
+    admins_only?: boolean | null;
+    expected_version: number;
+    /**
+     * Absent: unchanged. `null`: cleared.
+     */
+    icon?: string | null;
+    name?: string | null;
+    slug?: string | null;
+    url?: string | null;
 };
 
 export type CustomRoleBody = {
@@ -2643,10 +2781,18 @@ export type DiscordEventResponse = {
 };
 
 export type DisplayOptions = {
+    /**
+     * Task fields shown on rows and cards after `properties`, in order (optional, default none).
+     */
+    custom_fields?: Array<string>;
     group_by: GroupBy;
     layout: Layout;
     order_by: OrderBy;
     order_direction: OrderDirection;
+    /**
+     * The task field of `order_by: custom_field`; omitted for every other ordering.
+     */
+    order_field_id?: string | null;
     properties: Array<TaskProperty>;
     show_completed: ShowCompleted;
     show_empty_groups: boolean;
@@ -3043,6 +3189,14 @@ export type EnvironmentView = {
      */
     backups_in_s3: boolean;
     /**
+     * `ORBIT_FRAME_ORIGINS`.
+     */
+    frame_origins: boolean;
+    /**
+     * `ORBIT_IMAGE_PROXY_FETCHES`.
+     */
+    image_proxy_fetches: boolean;
+    /**
      * `ORBIT_OIDC_PROVISION`.
      */
     oidc_provision: boolean;
@@ -3109,7 +3263,7 @@ export type FcmDeviceRecord = {
     label: string;
 };
 
-export type FilterField = 'status' | 'status_category' | 'assignee' | 'creator' | 'label' | 'priority' | 'project' | 'due_date' | 'created_at' | 'updated_at' | 'text' | 'parent' | 'sub_issues' | 'milestone' | 'cycle' | 'estimate';
+export type FilterField = 'status' | 'status_category' | 'assignee' | 'creator' | 'label' | 'priority' | 'project' | 'due_date' | 'created_at' | 'updated_at' | 'text' | 'parent' | 'sub_issues' | 'milestone' | 'cycle' | 'estimate' | 'custom_field';
 
 /**
  * An AND/OR group. An empty group matches every task.
@@ -3124,7 +3278,7 @@ export type FilterGroup = {
  */
 export type FilterNode = FilterGroup | Condition;
 
-export type FilterOperator = 'is' | 'is_not' | 'is_empty' | 'is_not_empty' | 'includes_any' | 'includes_all' | 'excludes' | 'before' | 'after' | 'between' | 'contains';
+export type FilterOperator = 'is' | 'is_not' | 'is_empty' | 'is_not_empty' | 'includes_any' | 'includes_all' | 'excludes' | 'before' | 'after' | 'between' | 'contains' | 'less_than' | 'greater_than';
 
 export type FinishAppPasskeyBody = {
     /**
@@ -3704,8 +3858,9 @@ export type IncomingWebhookPayload = {
     mrkdwn?: boolean | null;
     /**
      * Slack mrkdwn or Markdown; mentions are tokens: `<@user_id>`, `<#channel_id>`,
-     * `<!channel>`, `<!here>`. Longer than 4000 characters, it is cut. With `blocks` or
-     * `attachments` it is the plain text for notifications and search, and may be left out.
+     * `<!channel>`, `<!here>`. Longer than the message limit (Admin → Limits, 20,000 characters
+     * by default), it is cut. With `blocks` or `attachments` it is the plain text for
+     * notifications and search, and may be left out.
      */
     text?: string | null;
     /**
@@ -3734,6 +3889,10 @@ export type InstanceMailView = {
 };
 
 export type InstanceSettingsView = {
+    /**
+     * Which URLs workspace admins may use for custom pages: `ORBIT_FRAME_ORIGINS`, or else the saved policy.
+     */
+    custom_pages: CustomPagePolicy;
     /**
      * The settings that `ORBIT_*` environment variables set. They replace the saved values, and changing them
      * here gives 409 `set_by_environment`.
@@ -3874,14 +4033,49 @@ export type Limits = {
 };
 
 /**
+ * New limits for a shared installation. `null` or 0 is unlimited.
+ */
+export type LimitsBody = {
+    /**
+     * The most characters a new or edited chat message can have: 100–40000. Omitted: unchanged.
+     * A lower limit does not change existing messages; it applies when one is edited.
+     */
+    chat_message_max_chars?: number | null;
+    /**
+     * Bytes of the largest file Drive accepts, from 1048576 (1 MiB) to 5000000000000 (5 TB). Omitted: unchanged.
+     */
+    drive_max_file_bytes?: number | null;
+    /**
+     * Outside images (1–256) that one server loads at once. Omitted: unchanged.
+     */
+    image_proxy_fetches?: number | null;
+    /**
+     * Workspaces (not in the trash) one account may own. Instance admins are not limited.
+     */
+    max_owned_workspaces?: number | null;
+    /**
+     * Bytes of files one workspace may store.
+     */
+    workspace_storage_quota_bytes?: number | null;
+};
+
+/**
  * Limits for a shared installation. `null` is unlimited.
  */
 export type LimitsView = {
     /**
-     * Bytes of the largest file Drive accepts, from 1048576 (1 MiB) to 5000000000000 (5 TB). Left out or `null`
-     * on a save keeps the current value; 0 is refused.
+     * The most characters a new or edited chat message can have. Existing messages keep their text.
      */
-    drive_max_file_bytes?: number | null;
+    chat_message_max_chars: number;
+    /**
+     * Bytes of the largest file Drive accepts.
+     */
+    drive_max_file_bytes: number;
+    /**
+     * Outside images (mail, messages, pages, link cards) that one server loads at once through Orbit; more wait.
+     * One user has at most 6 of them.
+     */
+    image_proxy_fetches: number;
     /**
      * Workspaces (not in the trash) one account may own. Instance admins are not limited.
      */
@@ -4975,6 +5169,46 @@ export type ListRecentPage = {
     next_cursor: string | null;
 };
 
+export type ListTaskField = {
+    items: Array<{
+        /**
+         * The caller may rename, change or delete the field (its creator, or an owner or admin).
+         */
+        can_manage: boolean;
+        created_at: string;
+        created_by: string | null;
+        id: string;
+        kind: TaskFieldKind;
+        name: string;
+        /**
+         * The choices of a `select` or `multi_select` field; empty for other kinds.
+         */
+        options: Array<TaskFieldOption>;
+        /**
+         * Projects that show the field.
+         */
+        project_count: number;
+        updated_at: string;
+        version: number;
+        workspace_id: string;
+    }>;
+    /**
+     * Send it as `cursor` for the next page; `null` on the last page.
+     */
+    next_cursor: string | null;
+};
+
+export type ListTaskFieldValue = {
+    items: Array<{
+        field_id: string;
+        value: unknown;
+    }>;
+    /**
+     * Send it as `cursor` for the next page; `null` on the last page.
+     */
+    next_cursor: string | null;
+};
+
 export type ListTaskRelationRecord = {
     items: Array<{
         created_at: string;
@@ -5883,10 +6117,7 @@ export type MailSendPolicy = {
      * Percent of them that bounced hard.
      */
     hard_bounce_rate_7d: number;
-    /**
-     * The numbers that apply now (the tier's, or the custom ones).
-     */
-    limits: Limits;
+    limits: null | Limits;
     pause_reason?: string | null;
     /**
      * Set while sending is paused.
@@ -5913,7 +6144,8 @@ export type MailSendPolicyList = {
 export type MailSendRouteList = {
     default_route_id?: string | null;
     /**
-     * `ORBIT_MAIL_HOSTNAME` is set, so the `direct` kind can be created.
+     * `ORBIT_MAIL_HOSTNAME` is set and this is not Orbit Cloud, so the `direct` kind can be
+     * created.
      */
     direct_available: boolean;
     /**
@@ -7099,6 +7331,11 @@ export type OidcProvisionBody = {
 };
 
 /**
+ * A built-in task property a workspace may hide (Settings, Task fields).
+ */
+export type OptionalTaskProperty = 'milestone' | 'cycle' | 'estimate';
+
+/**
  * An Orbit import. Never contains the token.
  */
 export type OrbitImport = {
@@ -7117,6 +7354,7 @@ export type OrbitImport = {
 
 export type OrbitImportCreated = {
     channels?: number;
+    custom_pages?: number;
     /**
      * Folders of drives.
      */
@@ -7191,6 +7429,10 @@ export type OrbitImportSelection = {
      * Drives to import: a shared drive, or a My Drive (which is merged into a folder when the owner has one here).
      */
     drive_ids?: Array<string>;
+    /**
+     * The sidebar's custom pages; a page whose address this workspace already uses is skipped.
+     */
+    include_custom_pages?: boolean;
     include_private_pages?: boolean;
     project_ids?: Array<string>;
     teamspace_ids?: Array<string>;
@@ -7224,6 +7466,10 @@ export type OrbitImportStatus = 'scanning' | 'ready' | 'queued' | 'importing' | 
  */
 export type OrbitImportTree = {
     channels: Array<OrbitImportTreeChannel>;
+    /**
+     * The sidebar's custom pages (full exports only). Absent in a tree stored before them.
+     */
+    custom_page_count: number;
     /**
      * Drives of the archive. Archives made before Drive have none.
      */
@@ -7291,7 +7537,7 @@ export type OrbitImportUploadBody = {
     file: Blob | File;
 };
 
-export type OrderBy = 'manual' | 'priority' | 'created' | 'updated' | 'title' | 'due_date' | 'estimate';
+export type OrderBy = 'manual' | 'priority' | 'created' | 'updated' | 'title' | 'due_date' | 'estimate' | 'custom_field';
 
 export type OrderDirection = 'asc' | 'desc';
 
@@ -8009,6 +8255,40 @@ export type PageTaskCycle = {
     next_cursor?: string | null;
 };
 
+export type PageTaskField = {
+    items: Array<{
+        /**
+         * The caller may rename, change or delete the field (its creator, or an owner or admin).
+         */
+        can_manage: boolean;
+        created_at: string;
+        created_by: string | null;
+        id: string;
+        kind: TaskFieldKind;
+        name: string;
+        /**
+         * The choices of a `select` or `multi_select` field; empty for other kinds.
+         */
+        options: Array<TaskFieldOption>;
+        /**
+         * Projects that show the field.
+         */
+        project_count: number;
+        updated_at: string;
+        version: number;
+        workspace_id: string;
+    }>;
+    next_cursor?: string | null;
+};
+
+export type PageTaskFieldValue = {
+    items: Array<{
+        field_id: string;
+        value: unknown;
+    }>;
+    next_cursor?: string | null;
+};
+
 export type PageTaskMilestone = {
     items: Array<{
         /**
@@ -8083,6 +8363,11 @@ export type PageTaskRecord = {
          * Points, 0 to 1000; null when not estimated.
          */
         estimate: number | null;
+        /**
+         * The task's custom field values (by field id), also of fields its project does not show;
+         * options removed from a field are left out.
+         */
+        field_values: Array<TaskFieldValue>;
         id: string;
         label_ids: Array<string>;
         /**
@@ -8181,7 +8466,7 @@ export type PasswordConfirmationBody = {
  * A workspace capability that depends on the member's role. Actions open to
  * every member (tasks, projects, attachments, docs) are not listed here.
  */
-export type Permission = 'workspace.update' | 'workspace.delete' | 'workspace.transfer' | 'members.manage' | 'audit.view' | 'api_tokens.manage' | 'integrations.manage' | 'teamspaces.delete' | 'pages.purge' | 'views.manage_shared' | 'comments.moderate' | 'chat.manage' | 'mail.manage' | 'billing.manage' | 'storage.manage' | 'workspace.export' | 'workspace.export_personal' | 'roles.manage' | 'projects.view_private' | 'tasks.purge' | 'projects.manage';
+export type Permission = 'workspace.update' | 'workspace.delete' | 'workspace.transfer' | 'members.manage' | 'audit.view' | 'api_tokens.manage' | 'integrations.manage' | 'teamspaces.delete' | 'pages.purge' | 'views.manage_shared' | 'comments.moderate' | 'chat.manage' | 'mail.manage' | 'billing.manage' | 'storage.manage' | 'workspace.export' | 'workspace.export_personal' | 'roles.manage' | 'projects.view_private' | 'tasks.purge' | 'projects.manage' | 'time.manage';
 
 export type PersonalMailboxOverride = {
     local_part: string;
@@ -8372,6 +8657,13 @@ export type ProjectRecord = {
     updated_at: string;
     version: number;
     workspace_id: string;
+};
+
+export type ProjectTaskFieldsBody = {
+    /**
+     * Every field the project shows, in order; a field that is not listed is removed.
+     */
+    field_ids: Array<string>;
 };
 
 export type ProjectUpdateBody = {
@@ -8982,6 +9274,22 @@ export type PublicCreateTaskBody = {
     updated_at?: string | null;
 };
 
+export type PublicCreateTaskFieldBody = {
+    /**
+     * It never changes after creation.
+     */
+    kind: TaskFieldKind;
+    /**
+     * 1 to 100 characters, unique in the workspace (case-insensitive).
+     */
+    name: string;
+    /**
+     * The choices of a `select` or `multi_select` field (up to 100, each with a unique name and
+     * a `#rrggbb` color); leave it out for other kinds. Each option gets an `id`.
+     */
+    options?: Array<TaskFieldOptionInput>;
+};
+
 export type PublicCreateTeamspaceBody = {
     /**
      * An emoji, up to 64 characters.
@@ -9419,6 +9727,28 @@ export type PublicLockDocBody = {
      * `true` locks the doc, `false` unlocks it.
      */
     locked: boolean;
+};
+
+export type PublicLogTimeBody = {
+    billable?: boolean;
+    /**
+     * Whole minutes, 1 to 1440.
+     */
+    minutes: number;
+    /**
+     * Markdown, up to 10,000 characters.
+     */
+    note?: string;
+    /**
+     * The member who did the work. Default: the token's user. Logging for someone else needs
+     * `time.manage`; a service-account token must name the member.
+     */
+    user_id?: string | null;
+    /**
+     * The day of the work, `YYYY-MM-DD`. Default: today in the member's profile timezone (UTC
+     * when it has none).
+     */
+    worked_on?: string | null;
 };
 
 export type PublicMailContact = {
@@ -9894,6 +10224,14 @@ export type PublicProjectMember = {
     user_id: string;
 };
 
+export type PublicProjectTaskFieldsBody = {
+    /**
+     * Every gallery field that the project shows, in order; a field left out is removed from
+     * the project (its values stay). `[]` removes all.
+     */
+    field_ids: Array<string>;
+};
+
 export type PublicPutMailSettingsBody = {
     /**
      * 0, 5, 10, 20 or 30.
@@ -10138,6 +10476,15 @@ export type PublicTaskActivity = {
         [key: string]: unknown;
     };
     occurred_at: string;
+};
+
+export type PublicTaskFieldValueBody = {
+    /**
+     * By the field's kind: a string for `text` and `url`, a number for `number`, `YYYY-MM-DD`
+     * for `date`, an option `id` for `select`, a list of option ids for `multi_select`, `true`
+     * for `checkbox`. `null`, `""`, `false` and `[]` clear the value.
+     */
+    value: unknown;
 };
 
 /**
@@ -10598,6 +10945,25 @@ export type PublicUpdateTaskBody = {
 /**
  * A missing field keeps its value.
  */
+export type PublicUpdateTaskFieldBody = {
+    /**
+     * The `version` that you read.
+     */
+    expected_version: number;
+    /**
+     * 1 to 100 characters, unique in the workspace (case-insensitive).
+     */
+    name?: string | null;
+    /**
+     * Replaces every option. Send an option's `id` to keep it and the values that use it; an
+     * option without an `id` is new. Values of a removed option stop showing it.
+     */
+    options?: Array<TaskFieldOptionInput> | null;
+};
+
+/**
+ * A missing field keeps its value.
+ */
 export type PublicUpdateTeamspaceBody = {
     /**
      * The `version` that you read in `GET /teamspaces`.
@@ -10616,6 +10982,18 @@ export type PublicUpdateTeamspaceBody = {
      * teamspace for global docs.
      */
     project_id?: string | null;
+};
+
+export type PublicUpdateTimeEntryBody = {
+    billable?: boolean | null;
+    /**
+     * The entry's `version` as read; the edit fails with `409` when it changed since.
+     */
+    expected_version?: number | null;
+    minutes?: number | null;
+    note?: string | null;
+    user_id?: string | null;
+    worked_on?: string | null;
 };
 
 /**
@@ -11273,7 +11651,7 @@ export type SendMailDraftBody = {
 /**
  * A send tier (spec §5.8).
  */
-export type SendTier = 'new' | 'standard' | 'custom';
+export type SendTier = 'new' | 'standard' | 'custom' | 'unlimited';
 
 export type SessionRecord = {
     absolute_expires_at: string;
@@ -11757,6 +12135,87 @@ export type TaskCycleUpdateBody = {
     starts_at?: string | null;
 };
 
+export type TaskField = {
+    /**
+     * The caller may rename, change or delete the field (its creator, or an owner or admin).
+     */
+    can_manage: boolean;
+    created_at: string;
+    created_by: string | null;
+    id: string;
+    kind: TaskFieldKind;
+    name: string;
+    /**
+     * The choices of a `select` or `multi_select` field; empty for other kinds.
+     */
+    options: Array<TaskFieldOption>;
+    /**
+     * Projects that show the field.
+     */
+    project_count: number;
+    updated_at: string;
+    version: number;
+    workspace_id: string;
+};
+
+export type TaskFieldBody = {
+    kind: TaskFieldKind;
+    name: string;
+    /**
+     * The choices of a `select` or `multi_select` field. Absent: none.
+     */
+    options?: Array<TaskFieldOptionInput>;
+};
+
+export type TaskFieldKind = 'text' | 'number' | 'date' | 'select' | 'multi_select' | 'checkbox' | 'url' | 'time_tracking';
+
+export type TaskFieldOption = {
+    /**
+     * `#rrggbb`.
+     */
+    color: string;
+    id: string;
+    name: string;
+};
+
+/**
+ * An option of a create or update body: an `id` of the field's option keeps that option (and the
+ * values that point at it); no `id` adds a new option.
+ */
+export type TaskFieldOptionInput = {
+    color: string;
+    id?: string | null;
+    name: string;
+};
+
+export type TaskFieldUpdateBody = {
+    expected_version: number;
+    /**
+     * Absent: unchanged.
+     */
+    name?: string | null;
+    /**
+     * Absent: unchanged. Replaces every option: send the `id` of an option to keep it.
+     */
+    options?: Array<TaskFieldOptionInput> | null;
+};
+
+/**
+ * A task's value of one field. `value` is a string (`text`, `url`, `YYYY-MM-DD` for `date`, the
+ * option id for `select`), a number, `true` (`checkbox`) or option ids (`multi_select`).
+ */
+export type TaskFieldValue = {
+    field_id: string;
+    value: unknown;
+};
+
+export type TaskFieldValueBody = {
+    /**
+     * The new value (see `TaskFieldValue`); `null` clears it.
+     */
+    value: unknown;
+};
+
 export type TaskMilestone = {
     /**
      * Of `task_count`, the tasks in a completed status.
@@ -11836,6 +12295,13 @@ export type TaskProblem = {
     type: string;
 };
 
+export type TaskPropertiesBody = {
+    /**
+     * Every built-in task property the workspace hides; the others show.
+     */
+    hidden: Array<OptionalTaskProperty>;
+};
+
 export type TaskProperty = 'id' | 'status' | 'assignee' | 'priority' | 'project' | 'due_date' | 'labels' | 'created' | 'updated' | 'sub_issue_progress' | 'milestone' | 'cycle' | 'estimate';
 
 export type TaskQueryBody = {
@@ -11853,6 +12319,10 @@ export type TaskQueryBody = {
      * Ignored when `order_by` is `manual`.
      */
     order_direction: OrderDirection;
+    /**
+     * The task field of `order_by: custom_field` (required then, ignored otherwise).
+     */
+    order_field_id?: string | null;
     /**
      * Only direct children of this task.
      */
@@ -11905,6 +12375,11 @@ export type TaskRecord = {
      * Points, 0 to 1000; null when not estimated.
      */
     estimate: number | null;
+    /**
+     * The task's custom field values (by field id), also of fields its project does not show;
+     * options removed from a field are left out.
+     */
+    field_values: Array<TaskFieldValue>;
     id: string;
     label_ids: Array<string>;
     /**
@@ -12009,6 +12484,21 @@ export type TaskRelationRecord = {
 };
 
 export type TaskRelationType = 'blocks' | 'related' | 'duplicate';
+
+/**
+ * The time logged on a task, oldest day first, with the totals shown on the task.
+ */
+export type TaskTimeEntries = {
+    items: Array<TimeEntryRecord>;
+    /**
+     * Minutes logged on its live sub-issues, at every depth, that the caller sees.
+     */
+    sub_issues_minutes: number;
+    /**
+     * Minutes logged on the task itself.
+     */
+    total_minutes: number;
+};
 
 /**
  * Result of emptying the tasks trash.
@@ -12181,6 +12671,78 @@ export type ThreadStateRecord = {
 export type TierLimits = {
     new: Limits;
     standard: Limits;
+};
+
+export type TimeEntryBody = {
+    billable?: boolean;
+    /**
+     * Whole minutes, 1 to 1440.
+     */
+    minutes: number;
+    /**
+     * Markdown.
+     */
+    note?: string;
+    /**
+     * The member who did the work; the caller by default. Logging for someone else needs
+     * `time.manage`.
+     */
+    user_id?: string | null;
+    /**
+     * The day of the work, `YYYY-MM-DD`, in the person's timezone; today by default.
+     */
+    worked_on?: string | null;
+};
+
+export type TimeEntryRecord = {
+    billable: boolean;
+    /**
+     * Whether the caller may edit and delete this entry.
+     */
+    can_edit: boolean;
+    /**
+     * The comment the time was logged with (`/spend`); `null` otherwise or once it is deleted.
+     */
+    comment_id: string | null;
+    created_at: string;
+    /**
+     * The member who logged the entry; an owner or admin can log time for someone else.
+     */
+    created_by: string;
+    id: string;
+    /**
+     * Whole minutes, 1 to 1440.
+     */
+    minutes: number;
+    /**
+     * Markdown; empty when the entry has no note.
+     */
+    note: string;
+    project_id: string;
+    task_id: string;
+    updated_at: string;
+    /**
+     * The member who did the work.
+     */
+    user_id: string;
+    version: number;
+    /**
+     * The calendar day of the work, `YYYY-MM-DD`, in the person's timezone.
+     */
+    worked_on: string;
+    workspace_id: string;
+};
+
+export type TimeEntryUpdateBody = {
+    billable?: boolean | null;
+    /**
+     * When given, the edit fails with 409 unless the entry still has this version.
+     */
+    expected_version?: number | null;
+    minutes?: number | null;
+    note?: string | null;
+    user_id?: string | null;
+    worked_on?: string | null;
 };
 
 export type TotpSetup = {
@@ -12660,6 +13222,25 @@ export type UpdateMeBody = {
     title?: string | null;
 };
 
+/**
+ * Whether a newer Orbit release is out, for installation admins.
+ */
+export type UpdateStatus = {
+    /**
+     * The version this server runs.
+     */
+    current_version: string;
+    /**
+     * The newer release; `null` when the server runs the latest one, the check is off
+     * (`ORBIT_UPDATE_CHECK=false`, Orbit Cloud) or the CDN did not answer.
+     */
+    latest_version?: string | null;
+    /**
+     * The GitHub release page of `latest_version`.
+     */
+    release_url?: string | null;
+};
+
 export type Usage = {
     limit: number;
     used: number;
@@ -12966,6 +13547,11 @@ export type WorkspaceProblem = {
 
 export type WorkspaceRecord = {
     deleted_at?: string | null;
+    /**
+     * The built-in task properties the workspace hides in its task UI. Absent: none. Tasks keep
+     * their values, and the API still reads and writes them.
+     */
+    hidden_task_properties?: Array<OptionalTaskProperty>;
     id: string;
     name: string;
     /**
@@ -23175,6 +23761,144 @@ export type PublicMoveUnfinishedCycleTasksResponses = {
 
 export type PublicMoveUnfinishedCycleTasksResponse = PublicMoveUnfinishedCycleTasksResponses[keyof PublicMoveUnfinishedCycleTasksResponses];
 
+export type PublicListProjectTaskFieldsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/projects/{project_id}/fields';
+};
+
+export type PublicListProjectTaskFieldsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicListProjectTaskFieldsError = PublicListProjectTaskFieldsErrors[keyof PublicListProjectTaskFieldsErrors];
+
+export type PublicListProjectTaskFieldsResponses = {
+    /**
+     * Every field of the project; `next_cursor` is `null`
+     */
+    200: ListTaskField;
+};
+
+export type PublicListProjectTaskFieldsResponse = PublicListProjectTaskFieldsResponses[keyof PublicListProjectTaskFieldsResponses];
+
+export type PublicSetProjectTaskFieldsData = {
+    body: PublicProjectTaskFieldsBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/projects/{project_id}/fields';
+};
+
+export type PublicSetProjectTaskFieldsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicSetProjectTaskFieldsError = PublicSetProjectTaskFieldsErrors[keyof PublicSetProjectTaskFieldsErrors];
+
+export type PublicSetProjectTaskFieldsResponses = {
+    /**
+     * The project's fields, in order; `next_cursor` is `null`
+     */
+    200: ListTaskField;
+};
+
+export type PublicSetProjectTaskFieldsResponse = PublicSetProjectTaskFieldsResponses[keyof PublicSetProjectTaskFieldsResponses];
+
 export type PublicListLabelsData = {
     body?: never;
     headers?: {
@@ -24661,6 +25385,285 @@ export type PublicUpdateStatusResponses = {
 };
 
 export type PublicUpdateStatusResponse = PublicUpdateStatusResponses[keyof PublicUpdateStatusResponses];
+
+export type PublicListTaskFieldsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/task-fields';
+};
+
+export type PublicListTaskFieldsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicListTaskFieldsError = PublicListTaskFieldsErrors[keyof PublicListTaskFieldsErrors];
+
+export type PublicListTaskFieldsResponses = {
+    /**
+     * Every field; `next_cursor` is `null`
+     */
+    200: ListTaskField;
+};
+
+export type PublicListTaskFieldsResponse = PublicListTaskFieldsResponses[keyof PublicListTaskFieldsResponses];
+
+export type PublicCreateTaskFieldData = {
+    body: PublicCreateTaskFieldBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/task-fields';
+};
+
+export type PublicCreateTaskFieldErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicCreateTaskFieldError = PublicCreateTaskFieldErrors[keyof PublicCreateTaskFieldErrors];
+
+export type PublicCreateTaskFieldResponses = {
+    /**
+     * The new field
+     */
+    201: TaskField;
+};
+
+export type PublicCreateTaskFieldResponse = PublicCreateTaskFieldResponses[keyof PublicCreateTaskFieldResponses];
+
+export type PublicDeleteTaskFieldData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        field_id: string;
+    };
+    query: {
+        /**
+         * The `version` that you read: an opaque number below 2^53. Compare it for equality only.
+         */
+        expected_version: number;
+    };
+    url: '/api/public/v1/workspaces/{workspace_id}/task-fields/{field_id}';
+};
+
+export type PublicDeleteTaskFieldErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicDeleteTaskFieldError = PublicDeleteTaskFieldErrors[keyof PublicDeleteTaskFieldErrors];
+
+export type PublicDeleteTaskFieldResponses = {
+    /**
+     * The field is deleted
+     */
+    204: void;
+};
+
+export type PublicDeleteTaskFieldResponse = PublicDeleteTaskFieldResponses[keyof PublicDeleteTaskFieldResponses];
+
+export type PublicUpdateTaskFieldData = {
+    body: PublicUpdateTaskFieldBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        field_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/task-fields/{field_id}';
+};
+
+export type PublicUpdateTaskFieldErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicUpdateTaskFieldError = PublicUpdateTaskFieldErrors[keyof PublicUpdateTaskFieldErrors];
+
+export type PublicUpdateTaskFieldResponses = {
+    /**
+     * The field
+     */
+    200: TaskField;
+};
+
+export type PublicUpdateTaskFieldResponse = PublicUpdateTaskFieldResponses[keyof PublicUpdateTaskFieldResponses];
 
 export type PublicListTasksData = {
     body?: never;
@@ -26572,6 +27575,151 @@ export type PublicDownloadCommentAttachmentResponses = {
 
 export type PublicDownloadCommentAttachmentResponse = PublicDownloadCommentAttachmentResponses[keyof PublicDownloadCommentAttachmentResponses];
 
+export type PublicListTaskFieldValuesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        /**
+         * The task's UUID or identifier, such as `ENG-12`.
+         */
+        task: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/tasks/{task}/fields';
+};
+
+export type PublicListTaskFieldValuesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicListTaskFieldValuesError = PublicListTaskFieldValuesErrors[keyof PublicListTaskFieldValuesErrors];
+
+export type PublicListTaskFieldValuesResponses = {
+    /**
+     * The values; `next_cursor` is `null`
+     */
+    200: ListTaskFieldValue;
+};
+
+export type PublicListTaskFieldValuesResponse = PublicListTaskFieldValuesResponses[keyof PublicListTaskFieldValuesResponses];
+
+export type PublicSetTaskFieldValueData = {
+    body: PublicTaskFieldValueBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        /**
+         * The task's UUID or identifier, such as `ENG-12`.
+         */
+        task: string;
+        field_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/tasks/{task}/fields/{field_id}';
+};
+
+export type PublicSetTaskFieldValueErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicSetTaskFieldValueError = PublicSetTaskFieldValueErrors[keyof PublicSetTaskFieldValueErrors];
+
+export type PublicSetTaskFieldValueResponses = {
+    /**
+     * All the task's values; `next_cursor` is `null`
+     */
+    200: ListTaskFieldValue;
+};
+
+export type PublicSetTaskFieldValueResponse = PublicSetTaskFieldValueResponses[keyof PublicSetTaskFieldValueResponses];
+
 export type PublicListTaskGithubLinksData = {
     body?: never;
     headers?: {
@@ -26961,6 +28109,162 @@ export type PublicRestoreTaskResponses = {
 
 export type PublicRestoreTaskResponse = PublicRestoreTaskResponses[keyof PublicRestoreTaskResponses];
 
+export type PublicListTimeEntriesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        /**
+         * A task UUID or identifier such as `ENG-12` (any letter case).
+         */
+        task: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/tasks/{task}/time-entries';
+};
+
+export type PublicListTimeEntriesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicListTimeEntriesError = PublicListTimeEntriesErrors[keyof PublicListTimeEntriesErrors];
+
+export type PublicListTimeEntriesResponses = {
+    /**
+     * The entries and totals
+     */
+    200: TaskTimeEntries;
+};
+
+export type PublicListTimeEntriesResponse = PublicListTimeEntriesResponses[keyof PublicListTimeEntriesResponses];
+
+export type PublicLogTimeData = {
+    body: PublicLogTimeBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        /**
+         * A task UUID or identifier such as `ENG-12` (any letter case).
+         */
+        task: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/tasks/{task}/time-entries';
+};
+
+export type PublicLogTimeErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, origin_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicLogTimeError = PublicLogTimeErrors[keyof PublicLogTimeErrors];
+
+export type PublicLogTimeResponses = {
+    /**
+     * The new entry
+     */
+    201: TimeEntryRecord;
+};
+
+export type PublicLogTimeResponse = PublicLogTimeResponses[keyof PublicLogTimeResponses];
+
 export type PublicListTeamspacesData = {
     body?: never;
     headers?: {
@@ -27340,6 +28644,164 @@ export type PublicMoveTeamspaceResponses = {
 };
 
 export type PublicMoveTeamspaceResponse = PublicMoveTeamspaceResponses[keyof PublicMoveTeamspaceResponses];
+
+export type PublicDeleteTimeEntryData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        entry_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/time-entries/{entry_id}';
+};
+
+export type PublicDeleteTimeEntryErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, origin_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicDeleteTimeEntryError = PublicDeleteTimeEntryErrors[keyof PublicDeleteTimeEntryErrors];
+
+export type PublicDeleteTimeEntryResponses = {
+    /**
+     * The entry is deleted
+     */
+    204: void;
+};
+
+export type PublicDeleteTimeEntryResponse = PublicDeleteTimeEntryResponses[keyof PublicDeleteTimeEntryResponses];
+
+export type PublicUpdateTimeEntryData = {
+    body: PublicUpdateTimeEntryBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        entry_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/time-entries/{entry_id}';
+};
+
+export type PublicUpdateTimeEntryErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * workspace_read_only
+     */
+    402: Problem;
+    /**
+     * insufficient_scope, origin_forbidden
+     */
+    403: Problem;
+    /**
+     * not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch, conflict, task_conflict
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * service_unavailable
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicUpdateTimeEntryError = PublicUpdateTimeEntryErrors[keyof PublicUpdateTimeEntryErrors];
+
+export type PublicUpdateTimeEntryResponses = {
+    /**
+     * The entry with its new version
+     */
+    200: TimeEntryRecord;
+};
+
+export type PublicUpdateTimeEntryResponse = PublicUpdateTimeEntryResponses[keyof PublicUpdateTimeEntryResponses];
 
 export type PublicReorderViewFavoritesData = {
     body: PublicViewFavoritesOrderBody;
@@ -29297,7 +30759,7 @@ export type CreateInstanceMailProviderSendRouteErrors = {
      */
     413: TaskProblem;
     /**
-     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     * validation_failed, hostname_required, direct_not_available, private_host_refused, plain_smtp_refused
      */
     422: TaskProblem;
     /**
@@ -29675,7 +31137,7 @@ export type CreateInstanceMailSendRouteErrors = {
      */
     413: TaskProblem;
     /**
-     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     * validation_failed, hostname_required, direct_not_available, private_host_refused, plain_smtp_refused
      */
     422: TaskProblem;
     /**
@@ -29795,7 +31257,7 @@ export type UpdateInstanceMailSendRouteErrors = {
      */
     413: TaskProblem;
     /**
-     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     * validation_failed, hostname_required, direct_not_available, private_host_refused, plain_smtp_refused
      */
     422: TaskProblem;
     /**
@@ -30132,8 +31594,64 @@ export type GetInstanceSettingsResponses = {
 
 export type GetInstanceSettingsResponse = GetInstanceSettingsResponses[keyof GetInstanceSettingsResponses];
 
+export type SetCustomPagePolicyData = {
+    body: CustomPagePolicyBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/settings/custom-pages';
+};
+
+export type SetCustomPagePolicyErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch, set_by_environment
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * invalid_frame_origin
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type SetCustomPagePolicyError = SetCustomPagePolicyErrors[keyof SetCustomPagePolicyErrors];
+
+export type SetCustomPagePolicyResponses = {
+    200: InstanceSettingsView;
+};
+
+export type SetCustomPagePolicyResponse = SetCustomPagePolicyResponses[keyof SetCustomPagePolicyResponses];
+
 export type SaveLimitsData = {
-    body: LimitsView;
+    body: LimitsBody;
     headers?: {
         /**
          * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
@@ -30755,6 +32273,58 @@ export type SaveStorageOptionsResponses = {
 };
 
 export type SaveStorageOptionsResponse = SaveStorageOptionsResponses[keyof SaveStorageOptionsResponses];
+
+export type GetUpdateStatusData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/update';
+};
+
+export type GetUpdateStatusErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * installation_admin_required
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GetUpdateStatusError = GetUpdateStatusErrors[keyof GetUpdateStatusErrors];
+
+export type GetUpdateStatusResponses = {
+    200: UpdateStatus;
+};
+
+export type GetUpdateStatusResponse = GetUpdateStatusResponses[keyof GetUpdateStatusResponses];
 
 export type ListAdminUsersData = {
     body?: never;
@@ -33921,6 +35491,63 @@ export type PostIncomingWebhookResponses = {
 };
 
 export type PostIncomingWebhookResponse = PostIncomingWebhookResponses[keyof PostIncomingWebhookResponses];
+
+export type GetContentImageData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query: {
+        /**
+         * An absolute `http(s)` image URL on another server.
+         */
+        u: string;
+    };
+    url: '/api/v1/image';
+};
+
+export type GetContentImageErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * image_unavailable: not a public http(s) URL, not an allowed image, too large, or the other server failed
+     */
+    502: unknown;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GetContentImageError = GetContentImageErrors[keyof GetContentImageErrors];
+
+export type GetContentImageResponses = {
+    200: ContentImageBytes;
+};
+
+export type GetContentImageResponse = GetContentImageResponses[keyof GetContentImageResponses];
 
 export type GithubManifestCallbackData = {
     body?: never;
@@ -39927,6 +41554,246 @@ export type ListUnreadChatThreadsResponses = {
 };
 
 export type ListUnreadChatThreadsResponse = ListUnreadChatThreadsResponses[keyof ListUnreadChatThreadsResponses];
+
+export type ListCustomPagesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/custom-pages';
+};
+
+export type ListCustomPagesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * custom_page_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListCustomPagesError = ListCustomPagesErrors[keyof ListCustomPagesErrors];
+
+export type ListCustomPagesResponses = {
+    200: CustomPageList;
+};
+
+export type ListCustomPagesResponse = ListCustomPagesResponses[keyof ListCustomPagesResponses];
+
+export type CreateCustomPageData = {
+    body: CreateCustomPageBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/custom-pages';
+};
+
+export type CreateCustomPageErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, workspace_action_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * custom_page_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, custom_page_slug_taken, custom_page_limit
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * validation_failed, custom_page_origin_not_allowed
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type CreateCustomPageError = CreateCustomPageErrors[keyof CreateCustomPageErrors];
+
+export type CreateCustomPageResponses = {
+    201: CustomPage;
+};
+
+export type CreateCustomPageResponse = CreateCustomPageResponses[keyof CreateCustomPageResponses];
+
+export type DeleteCustomPageData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        page_id: string;
+    };
+    query: {
+        expected_version: number;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/custom-pages/{page_id}';
+};
+
+export type DeleteCustomPageErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, workspace_action_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * custom_page_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, conflict
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeleteCustomPageError = DeleteCustomPageErrors[keyof DeleteCustomPageErrors];
+
+export type DeleteCustomPageResponses = {
+    204: void;
+};
+
+export type DeleteCustomPageResponse = DeleteCustomPageResponses[keyof DeleteCustomPageResponses];
+
+export type UpdateCustomPageData = {
+    body: CustomPageUpdateBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        page_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/custom-pages/{page_id}';
+};
+
+export type UpdateCustomPageErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, workspace_action_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * custom_page_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, custom_page_slug_taken, conflict
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * validation_failed, custom_page_origin_not_allowed
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type UpdateCustomPageError = UpdateCustomPageErrors[keyof UpdateCustomPageErrors];
+
+export type UpdateCustomPageResponses = {
+    200: CustomPage;
+};
+
+export type UpdateCustomPageResponse = UpdateCustomPageResponses[keyof UpdateCustomPageResponses];
 
 export type CreateDatabaseFromCsvData = {
     body: CreateDatabaseFromCsvBody;
@@ -51886,7 +53753,7 @@ export type CreateWorkspaceMailProviderSendRouteErrors = {
      */
     413: TaskProblem;
     /**
-     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     * validation_failed, hostname_required, direct_not_available, private_host_refused, plain_smtp_refused
      */
     422: TaskProblem;
     /**
@@ -52242,7 +54109,7 @@ export type CreateWorkspaceMailSendRouteErrors = {
      */
     413: TaskProblem;
     /**
-     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     * validation_failed, hostname_required, direct_not_available, private_host_refused, plain_smtp_refused
      */
     422: TaskProblem;
     /**
@@ -52364,7 +54231,7 @@ export type UpdateWorkspaceMailSendRouteErrors = {
      */
     413: TaskProblem;
     /**
-     * validation_failed, hostname_required, private_host_refused, plain_smtp_refused
+     * validation_failed, hostname_required, direct_not_available, private_host_refused, plain_smtp_refused
      */
     422: TaskProblem;
     /**
@@ -53108,6 +54975,60 @@ export type ListMailSuppressionsResponses = {
 };
 
 export type ListMailSuppressionsResponse = ListMailSuppressionsResponses[keyof ListMailSuppressionsResponses];
+
+export type AddMailSuppressionData = {
+    body: AddMailSuppressionRequest;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/mail/suppressions';
+};
+
+export type AddMailSuppressionErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type AddMailSuppressionError = AddMailSuppressionErrors[keyof AddMailSuppressionErrors];
+
+export type AddMailSuppressionResponses = {
+    201: MailSuppression;
+};
+
+export type AddMailSuppressionResponse = AddMailSuppressionResponses[keyof AddMailSuppressionResponses];
 
 export type DeleteMailSuppressionData = {
     body?: never;
@@ -57125,6 +59046,112 @@ export type MoveUnfinishedCycleTasksResponses = {
 
 export type MoveUnfinishedCycleTasksResponse = MoveUnfinishedCycleTasksResponses[keyof MoveUnfinishedCycleTasksResponses];
 
+export type ListProjectTaskFieldsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/projects/{project_id}/fields';
+};
+
+export type ListProjectTaskFieldsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListProjectTaskFieldsError = ListProjectTaskFieldsErrors[keyof ListProjectTaskFieldsErrors];
+
+export type ListProjectTaskFieldsResponses = {
+    200: PageTaskField;
+};
+
+export type ListProjectTaskFieldsResponse = ListProjectTaskFieldsResponses[keyof ListProjectTaskFieldsResponses];
+
+export type SetProjectTaskFieldsData = {
+    body: ProjectTaskFieldsBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        project_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/projects/{project_id}/fields';
+};
+
+export type SetProjectTaskFieldsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SetProjectTaskFieldsError = SetProjectTaskFieldsErrors[keyof SetProjectTaskFieldsErrors];
+
+export type SetProjectTaskFieldsResponses = {
+    200: PageTaskField;
+};
+
+export type SetProjectTaskFieldsResponse = SetProjectTaskFieldsResponses[keyof SetProjectTaskFieldsResponses];
+
 export type DeleteGithubProjectConnectionData = {
     body?: never;
     headers?: {
@@ -59306,6 +61333,276 @@ export type DeleteStorageFileResponses = {
 
 export type DeleteStorageFileResponse = DeleteStorageFileResponses[keyof DeleteStorageFileResponses];
 
+export type ListTaskFieldsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/task-fields';
+};
+
+export type ListTaskFieldsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListTaskFieldsError = ListTaskFieldsErrors[keyof ListTaskFieldsErrors];
+
+export type ListTaskFieldsResponses = {
+    200: PageTaskField;
+};
+
+export type ListTaskFieldsResponse = ListTaskFieldsResponses[keyof ListTaskFieldsResponses];
+
+export type CreateTaskFieldData = {
+    body: TaskFieldBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/task-fields';
+};
+
+export type CreateTaskFieldErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type CreateTaskFieldError = CreateTaskFieldErrors[keyof CreateTaskFieldErrors];
+
+export type CreateTaskFieldResponses = {
+    201: TaskField;
+};
+
+export type CreateTaskFieldResponse = CreateTaskFieldResponses[keyof CreateTaskFieldResponses];
+
+export type DeleteTaskFieldData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        field_id: string;
+    };
+    query: {
+        expected_version: number;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/task-fields/{field_id}';
+};
+
+export type DeleteTaskFieldErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeleteTaskFieldError = DeleteTaskFieldErrors[keyof DeleteTaskFieldErrors];
+
+export type DeleteTaskFieldResponses = {
+    204: void;
+};
+
+export type DeleteTaskFieldResponse = DeleteTaskFieldResponses[keyof DeleteTaskFieldResponses];
+
+export type UpdateTaskFieldData = {
+    body: TaskFieldUpdateBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        field_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/task-fields/{field_id}';
+};
+
+export type UpdateTaskFieldErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type UpdateTaskFieldError = UpdateTaskFieldErrors[keyof UpdateTaskFieldErrors];
+
+export type UpdateTaskFieldResponses = {
+    200: TaskField;
+};
+
+export type UpdateTaskFieldResponse = UpdateTaskFieldResponses[keyof UpdateTaskFieldResponses];
+
+export type SetTaskPropertiesData = {
+    body: TaskPropertiesBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/task-properties';
+};
+
+export type SetTaskPropertiesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type SetTaskPropertiesError = SetTaskPropertiesErrors[keyof SetTaskPropertiesErrors];
+
+export type SetTaskPropertiesResponses = {
+    200: WorkspaceRecord;
+};
+
+export type SetTaskPropertiesResponse = SetTaskPropertiesResponses[keyof SetTaskPropertiesResponses];
+
 export type ListTasksData = {
     body?: never;
     headers?: {
@@ -60829,6 +63126,113 @@ export type DownloadCommentAttachmentResponses = {
 
 export type DownloadCommentAttachmentResponse = DownloadCommentAttachmentResponses[keyof DownloadCommentAttachmentResponses];
 
+export type ListTaskFieldValuesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/tasks/{task_id}/fields';
+};
+
+export type ListTaskFieldValuesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListTaskFieldValuesError = ListTaskFieldValuesErrors[keyof ListTaskFieldValuesErrors];
+
+export type ListTaskFieldValuesResponses = {
+    200: PageTaskFieldValue;
+};
+
+export type ListTaskFieldValuesResponse = ListTaskFieldValuesResponses[keyof ListTaskFieldValuesResponses];
+
+export type SetTaskFieldValueData = {
+    body: TaskFieldValueBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        task_id: string;
+        field_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/tasks/{task_id}/fields/{field_id}';
+};
+
+export type SetTaskFieldValueErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SetTaskFieldValueError = SetTaskFieldValueErrors[keyof SetTaskFieldValueErrors];
+
+export type SetTaskFieldValueResponses = {
+    200: PageTaskFieldValue;
+};
+
+export type SetTaskFieldValueResponse = SetTaskFieldValueResponses[keyof SetTaskFieldValueResponses];
+
 export type ListGithubLinksData = {
     body?: never;
     headers?: {
@@ -61184,6 +63588,124 @@ export type RestoreTaskResponses = {
 
 export type RestoreTaskResponse = RestoreTaskResponses[keyof RestoreTaskResponses];
 
+export type ListTimeEntriesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/tasks/{task_id}/time-entries';
+};
+
+export type ListTimeEntriesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * task_resource_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ListTimeEntriesError = ListTimeEntriesErrors[keyof ListTimeEntriesErrors];
+
+export type ListTimeEntriesResponses = {
+    200: TaskTimeEntries;
+};
+
+export type ListTimeEntriesResponse = ListTimeEntriesResponses[keyof ListTimeEntriesResponses];
+
+export type CreateTimeEntryData = {
+    body: TimeEntryBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        task_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/tasks/{task_id}/time-entries';
+};
+
+export type CreateTimeEntryErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden, task_action_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * task_resource_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type CreateTimeEntryError = CreateTimeEntryErrors[keyof CreateTimeEntryErrors];
+
+export type CreateTimeEntryResponses = {
+    201: TimeEntryRecord;
+};
+
+export type CreateTimeEntryResponse = CreateTimeEntryResponses[keyof CreateTimeEntryResponses];
+
 export type ListTeamspacesData = {
     body?: never;
     headers?: {
@@ -61490,6 +64012,128 @@ export type MoveTeamspaceResponses = {
 };
 
 export type MoveTeamspaceResponse = MoveTeamspaceResponses[keyof MoveTeamspaceResponses];
+
+export type DeleteTimeEntryData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        entry_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/time-entries/{entry_id}';
+};
+
+export type DeleteTimeEntryErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, task_action_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * task_resource_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DeleteTimeEntryError = DeleteTimeEntryErrors[keyof DeleteTimeEntryErrors];
+
+export type DeleteTimeEntryResponses = {
+    204: void;
+};
+
+export type DeleteTimeEntryResponse = DeleteTimeEntryResponses[keyof DeleteTimeEntryResponses];
+
+export type UpdateTimeEntryData = {
+    body: TimeEntryUpdateBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        entry_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/time-entries/{entry_id}';
+};
+
+export type UpdateTimeEntryErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, task_action_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * task_resource_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, task_conflict, conflict
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * validation_failed
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type UpdateTimeEntryError = UpdateTimeEntryErrors[keyof UpdateTimeEntryErrors];
+
+export type UpdateTimeEntryResponses = {
+    200: TimeEntryRecord;
+};
+
+export type UpdateTimeEntryResponse = UpdateTimeEntryResponses[keyof UpdateTimeEntryResponses];
 
 export type TransferOwnershipData = {
     body: TransferBody;

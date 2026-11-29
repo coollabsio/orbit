@@ -1,14 +1,12 @@
 //! Drive in the workspace export archive and in the Orbit import: who sees what in an export, and a tree that
 //! survives the trip into another workspace.
 
-mod drive_fixture;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use drive_fixture::Fixture;
+use crate::drive_fixture::Fixture;
 use orbit_domain::WorkspaceRole;
 use orbit_platform::{BlobStore, Id};
 use orbit_server::orbit_import::{

@@ -134,12 +134,12 @@ test('a broken image falls back to download', () => {
   expect(document.body.textContent).toMatch(/no preview/i)
 })
 
-test('a truncated file without a line break keeps its text, and a markdown image is not loaded', async () => {
+test('a truncated file without a line break keeps its text, and a markdown image loads through the image proxy', async () => {
   globalThis.fetch = (async () => new Response(new Uint8Array([97, 98, 99, 100, 101, 102, 0xe2]), { status: 206, headers: { 'content-range': 'bytes 0-6/9000000' } })) as unknown as typeof fetch
   expect((await fetchTextPreview('/x', 9_000_000)).text).toBe('abcdefâ'.slice(0, 6) + 'â'.slice(0, 0) + '')
   const screen = mount(file('m', 'README.md', 'text/markdown'), undefined, () => new Response('![pixel](https://evil.example/p.gif)', { status: 200 }))
   await waitFor(() => expect(screen.getByTestId('markdown-rendered')).toBeTruthy())
-  expect(document.querySelector('img')).toBeNull()
+  expect(document.querySelector('img')!.getAttribute('src')).toStartWith('/api/v1/')
 })
 
 test('a click on the backdrop closes the viewer, a click on the file or a selection that leaves it does not', async () => {

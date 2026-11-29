@@ -46,12 +46,14 @@ import {
   revokeInvitation as revokeInvitationRequest,
   revokeSession as revokeSessionRequest,
   saveWorkspaceBucket,
+  setTaskProperties,
   setupTotp,
   transferOwnership as transferOwnershipRequest,
   uploadAvatar,
 } from '@orbit/api/generated/sdk.gen'
 import type {
   AuthOptions,
+  OptionalTaskProperty,
   AuthProblem,
   FcmDeviceRecord,
   OwnedWorkspace,
@@ -81,6 +83,7 @@ import type { MemberRecord, OrbitClient, User, WorkspaceRecord } from './orbit'
 import type { OAuthConnection } from '@orbit/api/mcp'
 import { STORAGE_FILES_PAGE } from '@orbit/api/storage'
 import { relativeTime } from './format'
+import type { ProjectPermission } from './permissions'
 
 export type { InvitationRecord, MemberProjectGrant, NotificationPrefs, OwnedWorkspace, PasskeyRecord, PushSubscriptionRecord, RoleProjectGrant, RolesResponse, SessionRecord, TotpSetup, TwoFactorStatus, WorkspaceBucketView, WorkspaceRoleRecord, WorkspaceStorage }
 
@@ -349,6 +352,11 @@ export async function renameWorkspace(client: OrbitClient, workspace: Pick<Works
   return (await renameWorkspaceRequest({ client, path: { workspace_id: workspace.id }, body: { name, expected_version: workspace.version }, throwOnError: true })).data
 }
 
+/** Replaces the built-in task properties the workspace hides (Settings, Task fields). */
+export async function setHiddenTaskProperties(client: OrbitClient, workspaceId: string, hidden: OptionalTaskProperty[]): Promise<WorkspaceRecord> {
+  return (await setTaskProperties({ client, path: { workspace_id: workspaceId }, body: { hidden }, throwOnError: true })).data
+}
+
 /** Moves the workspace to the trash (the owner can restore it for 30 days). */
 export async function deleteWorkspace(client: OrbitClient, workspace: Pick<WorkspaceRecord, 'id' | 'version'>): Promise<void> {
   await deleteWorkspaceRequest({ client, path: { workspace_id: workspace.id }, query: { expected_version: workspace.version }, throwOnError: true })
@@ -521,7 +529,7 @@ export async function revokeMemberProjectGrant(client: OrbitClient, workspaceId:
 }
 
 /** What each permission lets a member do, in words; `help` shows behind the info icon. */
-export const PERMISSION_LABELS: Record<Permission, { label: string; help: string }> = {
+export const PERMISSION_LABELS: Record<ProjectPermission, { label: string; help: string }> = {
   'workspace.update': { label: 'Edit workspace settings', help: 'Rename the workspace and change its general, storage and integration settings.' },
   'workspace.delete': { label: 'Delete the workspace', help: 'Move the workspace to the trash.' },
   'workspace.transfer': { label: 'Transfer ownership', help: 'Make another member the owner.' },
@@ -533,6 +541,7 @@ export const PERMISSION_LABELS: Record<Permission, { label: string; help: string
   'pages.purge': { label: 'Permanently delete pages and tasks (all projects)', help: "Permanently delete teamspace docs, and the tasks of every project." },
   'views.manage_shared': { label: 'Manage shared views', help: 'Edit and delete workspace views that other members made.' },
   'comments.moderate': { label: 'Moderate comments', help: 'Delete task comments that other members wrote.' },
+  'time.manage': { label: 'Manage time entries', help: 'Log time for other members, and edit or delete the time they logged.' },
   'chat.manage': { label: 'Manage chat', help: "Manage chat categories and channel order, edit and archive other members' channels, delete their messages, and manage emoji and stickers." },
   'mail.manage': { label: 'Manage mail', help: "Manage the workspace's mail domains, mailboxes and their addresses and members, labels and failed receipts." },
   'billing.manage': { label: 'Manage billing', help: "Subscribe to and manage the workspace's Orbit Cloud plan." },

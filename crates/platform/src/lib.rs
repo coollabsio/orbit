@@ -5,6 +5,7 @@ mod backup;
 mod config;
 mod db;
 mod files;
+mod frame_origins;
 mod health;
 mod http;
 mod id;
@@ -53,6 +54,7 @@ pub use files::{
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use files::{FakeS3Stats, start_fake_s3, start_fake_s3_with_stats};
+pub use frame_origins::{CspFrameSources, FramePolicy, frame_origin, frame_origin_list};
 pub use health::{HealthCheck, HealthCheckResult, HealthRegistry, ReadinessReport};
 pub use http::{
     ClientIp, ErrorCause, HttpLimits, HttpPlatformLayer, LargeUpload, OriginPolicy, RawUpload,

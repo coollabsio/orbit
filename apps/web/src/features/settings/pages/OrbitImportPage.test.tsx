@@ -19,7 +19,7 @@ const tree: OrbitImportTree = {
   projects: [],
   teamspaces: [],
   channels: [],
-  private_page_count: 0,
+  private_page_count: 0, custom_page_count: 0,
   drives: [
     { id: 'dr1', name: 'Design', kind: 'shared', item_count: 12 },
     { id: 'dr2', name: 'My Drive', owner_name: 'Ada', kind: 'personal', item_count: 3 },

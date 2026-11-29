@@ -514,7 +514,8 @@ fn page_error(error: PageFileError) -> DriveError {
     match error {
         PageFileError::Database(error) => DriveError::Unavailable(error),
         PageFileError::Upload(error) => storage_error(&error),
-        PageFileError::NotFound => DriveError::NotFound,
+        // `Locked` refuses an upload to a page, never a read.
+        PageFileError::NotFound | PageFileError::Locked => DriveError::NotFound,
     }
 }
 

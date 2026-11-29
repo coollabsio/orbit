@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 import { QueryClient } from '@tanstack/react-query'
-import { cleanup, waitFor } from '@testing-library/react'
+import { cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { Drive } from '@orbit/api/generated/types.gen'
 import { queryKeys } from '@/api/queryKeys'
@@ -37,8 +37,9 @@ test('posts the source and the picked place, then offers to open the file', asyn
   await userEvent.click(await view.findByRole('button', { name: 'Save here' }))
   await waitFor(() => expect(bodies.length).toBe(1))
   expect(bodies[0]).toEqual({ drive_id: 'dr1', parent_id: null, source: { kind: 'task_attachment', id: 'a1' } })
-  await view.findByText('Saved to Drive')
-  expect(view.getByRole('button', { name: 'Open' })).toBeTruthy()
+  // Toasts of other test files can still be in the page: look in this one.
+  const toast = (await view.findByText('Saved to Drive')).closest('[data-sonner-toast]') as HTMLElement
+  expect(within(toast).getByRole('button', { name: 'Open' })).toBeTruthy()
 })
 
 test('a full storage quota shows "Not enough storage"', async () => {

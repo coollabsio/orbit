@@ -15,7 +15,7 @@ use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
 use tempfile::TempDir;
 use tower::ServiceExt;
 
-mod shared_postgres;
+use crate::shared_postgres;
 
 const COOKIE: &str = "orbit_session_dev";
 const ORIGIN: &str = "http://127.0.0.1:8080";
@@ -55,7 +55,7 @@ impl Server {
             config.data.database_url = Some(postgres.url.clone());
         }
         config.app_key = Some(shared_postgres::APP_KEY.parse().unwrap());
-        let app = App::build(config).await.unwrap();
+        let app = App::build(config, &crate::FRONTEND).await.unwrap();
 
         let identity = IdentityRepository::new(app.database().clone());
         let now = TimestampMillis::now();

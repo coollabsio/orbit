@@ -149,11 +149,23 @@ pub fn router(state: PublicApiState) -> Router {
         .route("/tasks/{task}/restore", post(trash::restore_task))
         .route(
             "/tasks/{task}/comments",
-            get(comments).post(create_comment).route_layer(idempotent),
+            get(comments)
+                .post(create_comment)
+                .route_layer(idempotent.clone()),
         )
         .route(
             "/tasks/{task}/comments/{comment_id}",
             patch(comments::update_comment).delete(comments::delete_comment),
+        )
+        .route(
+            "/tasks/{task}/time-entries",
+            get(time_entries::time_entries)
+                .post(time_entries::log_time)
+                .route_layer(idempotent),
+        )
+        .route(
+            "/time-entries/{entry_id}",
+            patch(time_entries::update_time_entry).delete(time_entries::delete_time_entry),
         )
         .route("/tasks/{task}/activity", get(context::task_activity))
         .route(
@@ -229,6 +241,7 @@ pub fn router(state: PublicApiState) -> Router {
         .merge(database_actions::routes())
         .merge(notifications::routes())
         .merge(views::routes())
+        .merge(fields::routes())
         .merge(files::routes(&state));
     // Exports belong to the token's only workspace, which the token already names.
     let routes = Router::new()
@@ -486,6 +499,14 @@ impl Responder {
                     &self.request_id,
                     &self.instance,
                     [(field, "The value is invalid for this workspace or project.")],
+                );
+            }
+            TaskError::Refused(detail) => {
+                return self.problem(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_request",
+                    "Invalid request",
+                    detail,
                 );
             }
             // `current` is a full task record with relations; it can name unapproved projects.
@@ -1295,6 +1316,7 @@ pub(crate) mod database_actions;
 pub(crate) mod database_views;
 pub(crate) mod databases;
 pub(crate) mod doc_actions;
+pub(crate) mod fields;
 pub(crate) mod files;
 mod idempotency;
 pub(crate) mod mail;
@@ -1303,6 +1325,7 @@ pub(crate) mod plan;
 pub(crate) mod projects;
 pub(crate) mod relations;
 pub(crate) mod setup;
+pub(crate) mod time_entries;
 pub(crate) mod trash;
 pub(crate) mod views;
 

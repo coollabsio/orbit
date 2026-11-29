@@ -6,7 +6,7 @@ import { CodeText, HIGHLIGHT_MAX, PreviewFailed, TruncatedNote, useTextPreview, 
 
 /**
  * A Markdown file, rendered or as source. `renderMarkdownBlocks` builds React elements from text (no raw HTML) and
- * only links `http(s)` URLs, with `rel="noopener noreferrer"`. Images are not loaded (a tracking pixel): they show as links.
+ * only links `http(s)` URLs, with `rel="noopener noreferrer"`. Outside images load through Orbit's image proxy.
  */
 export function MarkdownViewer({ url, name, byteSize }: { url: string; name: string; byteSize: number }) {
   const [choice, setChoice] = useState<boolean | null>(null)
@@ -22,7 +22,7 @@ export function MarkdownViewer({ url, name, byteSize }: { url: string; name: str
           {raw ? 'Rendered' : 'Raw'}
         </Button>
       </div>
-      {raw ? <CodeText text={preview.text} name={name} /> : <div data-testid="markdown-rendered" className="flex flex-col gap-2 text-sm">{renderMarkdownBlocks(preview.text, `drive-${name}`, [], { remoteImages: false })}</div>}
+      {raw ? <CodeText text={preview.text} name={name} /> : <div data-testid="markdown-rendered" className="flex flex-col gap-2 text-sm">{renderMarkdownBlocks(preview.text, `drive-${name}`)}</div>}
       {preview.truncated ? <TruncatedNote /> : null}
     </div>
   )

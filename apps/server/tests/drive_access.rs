@@ -1,7 +1,5 @@
-mod drive_fixture;
-
-use drive_fixture::Fixture;
-use drive_fixture::TestUser;
+use crate::drive_fixture::Fixture;
+use crate::drive_fixture::TestUser;
 use orbit_domain::WorkspaceRole;
 use orbit_platform::{Id, TimestampMillis};
 use orbit_server::drive::testing as access;

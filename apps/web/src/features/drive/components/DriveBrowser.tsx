@@ -90,7 +90,10 @@ function droppedSources(data: DataTransfer): (File | FileSystemEntry)[] {
 const message = (error: unknown) => (error instanceof Error && error.message ? error.message : 'Something went wrong.')
 const noun = (count: number) => (count === 1 ? '1 item' : `${count} items`)
 
-function sortRows(rows: BrowserRow[], { sort, desc }: DriveSort): BrowserRow[] {
+/** `null` keeps the order of the server. */
+function sortRows(rows: BrowserRow[], order: DriveSort | null): BrowserRow[] {
+  if (!order) return rows
+  const { sort, desc } = order
   const key = (row: BrowserRow) => (sort === 'name' ? row.item.name.toLowerCase() : sort === 'size' ? row.item.byte_size : Date.parse(row.item.updated_at))
   const sorted = [...rows].sort((a, b) => {
     if (a.item.kind !== b.item.kind) return a.item.kind === 'folder' ? -1 : 1
@@ -167,7 +170,7 @@ export function DriveBrowser({ source, onDropFiles, onShare, onSettings }: Drive
       case 'shared':
         return { rows: sortRows(paged(shared.data?.pages), sort), state: shared, sorted: false }
       case 'recent':
-        return { rows: sort ? sortRows(recent.data?.items ?? [], sort) : (recent.data?.items ?? []), state: recent, sorted: false }
+        return { rows: sortRows(recent.data?.items ?? [], sort), state: recent, sorted: false }
       case 'starred':
         return { rows: sortRows(starred.data?.items ?? [], sort), state: starred, sorted: false }
       case 'search':

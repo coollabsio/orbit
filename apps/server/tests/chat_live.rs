@@ -16,7 +16,7 @@ use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::{self, Message as Ws};
 use tokio_util::sync::CancellationToken;
 
-mod shared_postgres;
+use crate::shared_postgres;
 
 const COOKIE: &str = "orbit_session_dev";
 
@@ -71,7 +71,7 @@ impl Server {
             config.app_key = Some(shared_postgres::APP_KEY.parse().unwrap());
         }
         config.rate_limits.general_per_minute = 100_000;
-        let app = App::build(config).await.unwrap();
+        let app = App::build(config, &crate::FRONTEND).await.unwrap();
         let database = app.database().clone();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());

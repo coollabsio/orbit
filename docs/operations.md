@@ -26,6 +26,7 @@ Orbit reads its configuration only from environment variables that start with `O
 | `ORBIT_JOBS_CONCURRENCY` | `4` | |
 | `ORBIT_UPLOAD_MAX_FILE_BYTES` | `26214400` (25 MiB) | |
 | `ORBIT_UPLOAD_MAX_REQUEST_BYTES` | `104857600` (100 MiB) | |
+| `ORBIT_UPDATE_CHECK` | `true` | Once a day at most (once an hour after a failed check), while an installation admin uses Orbit, the server reads the latest release from `https://cdn.coollabs.io/orbit/version.json` and shows **Update available** in the sidebar. The request sends only the Orbit version (`User-Agent`). `false` turns it off. Orbit Cloud never checks. |
 | `ORBIT_METRICS_LISTEN` | none (metrics off) | A private listener, for example `127.0.0.1:9090`. `/metrics` has no authentication: never send it through the public site. Orbit logs a warning at startup when the address is not loopback; then only the monitoring network may reach it. |
 | `ORBIT_RATE_LIMIT_*` | see notes | Request limits and email caps. See [Request limits and email caps](#request-limits-and-email-caps). |
 | `ORBIT_MAIL_*` | mail off | The SMTP listener that receives mail. See [Mail](#mail). |
@@ -50,6 +51,39 @@ Orbit reads its configuration only from environment variables that start with `O
 | `ORBIT_FCM_SERVICE_ACCOUNT_FILE` | none | The path of a file that contains the service account key, instead of `ORBIT_FCM_SERVICE_ACCOUNT`. Do not set both. |
 
 Create the app key once with `openssl rand -base64 32` and keep a copy outside the server. Orbit does not start without it. See [Email, registration and the app key](#email-registration-and-the-app-key).
+
+## Custom pages
+
+Workspace owners and admins can add web pages (dashboards, internal tools) to the sidebar in **Settings → Custom
+pages**. A page opens at `/pages/<address>` in a sandboxed iframe, without `allow-top-navigation` and without a
+referrer. A path or query after `/pages/<address>/` is added to the page URL, so a link to one report works in chat;
+the origin never changes.
+
+1. As the root user, choose which sites pages may use in **Admin → General → Custom pages**:
+   - **Any https site** (the default, for example on a hosted Orbit): each workspace admin adds the sites they need.
+   - **Only these sites**: pages must be on one of the `https://` origins that you list, one per line. Orbit refuses
+     `http://`, paths and wildcards. The list has no size limit.
+   - **Off**: no custom pages show, and none can be added. The pages stay for later.
+
+   No mode allows Orbit's own origin. Every server uses a change at once; no restart is needed.
+   `ORBIT_FRAME_ORIGINS` sets the choice instead (`any`, `off`, or a comma-separated list of origins), and Admin then
+   shows it read-only.
+2. Make each site allow Orbit as a parent: `Content-Security-Policy: frame-ancestors https://orbit.example.com`, and
+   no `X-Frame-Options: DENY` or `SAMEORIGIN`. When the site refuses, the page stays empty; the page header has
+   **Open in new tab**.
+3. Browsers block third-party cookies, so a framed site on another domain often cannot keep its own sign-in. Put the
+   site on a subdomain of Orbit's domain (the same site, for example `grafana.orbit.example.com`), or use a page that
+   needs no sign-in.
+
+A page whose origin you later remove from the list stays in the workspace's list, but Orbit does not frame it.
+
+The app's HTML document allows in its `frame-src` only the origins of the pages that the signed-in user sees, in all
+their workspaces (at most 2 KB of origins: the oldest membership first). Thus the policy never goes into a header, a
+user does not learn the sites of other workspaces, and a workspace cannot make the header too large for a proxy. A
+workspace has at most 50 pages. A tab that was open before a page was added asks for a reload to show it.
+Backups keep the pages with the rest of the database. A full workspace export has them in `workspace.json`, and an
+Orbit import adds them (**Custom pages** in its list) unless the workspace already uses the same address.
+The mobile app opens custom pages in the in-app browser.
 
 ## Instance settings from environment variables
 
@@ -77,9 +111,11 @@ The variables of one group are set together. For example, `ORBIT_SMTP_HOST` need
 | `ORBIT_S3_BACKUPS` | saved value | `true` or `false`: backups in S3. `true` requires the `ORBIT_S3_*` bucket. |
 | `ORBIT_AUTOMATIC_BACKUPS` | saved value | `off`, `hourly` or `daily`. |
 | `ORBIT_S3_KEEP_DELETED_DAYS` | saved value (40) | 1 to 365: the days a deleted or replaced attachment file stays in S3 before Orbit deletes it. Backups do not contain S3 files, so a restore from a backup older than this can miss files. |
+| `ORBIT_IMAGE_PROXY_FETCHES` | saved value (32) | 1 to 256: the outside images (in mail, messages, pages and link cards) that one server loads at once through Orbit. More wait, up to 10 seconds; one user has at most 6 at once. Each image can use up to 5 MB of memory while it loads. Admin → Limits sets it when the variable is not set, and every server applies a change within a minute. |
 | `ORBIT_OPEN_REGISTRATION` | saved value | `true` or `false`. `true` requires `ORBIT_SMTP_*` or a provider variable below. On Orbit Cloud, it requires `ORBIT_SMTP_*`. |
 | `ORBIT_GOOGLE_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_SECRET`, `ORBIT_GOOGLE_CLIENT_SECRET_FILE` | none | The Google OAuth client. Set the ID and the secret together. See [Sign in with Google and GitHub](#sign-in-with-google-and-github). |
 | `ORBIT_GITHUB_CLIENT_ID`, `ORBIT_GITHUB_CLIENT_SECRET`, `ORBIT_GITHUB_CLIENT_SECRET_FILE` | none | The GitHub OAuth client. Set the ID and the secret together. |
+| `ORBIT_FRAME_ORIGINS` | saved value (`any`) | Which sites custom pages may use: `any` (any https site), `off`, or comma-separated `https://` origins, for example `https://grafana.example.com,https://deploys.example.com`. Replaces **Admin → General → Custom pages**. No path, wildcard or Orbit's own origin. See [Custom pages](#custom-pages). |
 | `ORBIT_OIDC_ISSUER` | saved provider | The issuer URL of an OpenID Connect provider, for example `https://auth.example.com/application/o/orbit/`. Requires `ORBIT_OIDC_CLIENT_ID` and `ORBIT_OIDC_CLIENT_SECRET`. See [Sign in with OpenID Connect](#sign-in-with-openid-connect). |
 | `ORBIT_OIDC_CLIENT_ID`, `ORBIT_OIDC_CLIENT_SECRET`, `ORBIT_OIDC_CLIENT_SECRET_FILE` | none | The client that the provider issued to Orbit. |
 | `ORBIT_OIDC_DISPLAY_NAME` | `SSO` | The name on the sign-in button ("Continue with SSO"), at most 50 characters. |
@@ -379,7 +415,7 @@ A file larger than `uploads.max_file_bytes` is skipped and counted in the report
 
 An Orbit import copies a workspace of another Orbit instance into this one. A member of the target workspace enters the other instance's address and an export API token of the source workspace (`POST /api/v1/workspaces/{workspace_id}/imports/orbit` with `{url, token}`), or uploads an export ZIP that was downloaded from the other instance (`POST …/imports/orbit/upload`, multipart field `file`). The token's scope decides the mode: `workspace:export` is a full import (the target member must be an owner or admin), `workspace:export:personal` a personal import (any member but a guest; only the exporter's private pages, private channels and DMs, into the importer's own account). An `orbit.fetch` job validates the token with `GET /api/public/v1/me`, starts the remote export (`POST /exports`, once; a retry reuses the stored export id), polls it with backoff for up to 24 hours, streams the ZIP to the server's disk and stores it like an Obsidian upload (`imports/{workspace_id}/{import_id}.zip`), deletes the token, reads `manifest.json` (only `orbit-workspace-export` version 1 is accepted) and builds the tree. After the member chooses projects, teamspaces, private pages and channels, an `orbit.import` job creates them. The token is sent only to the address that was entered, which must be `https` to a public host (no credentials, no redirects, no private, loopback or link-local address; the host name is resolved to public addresses only); `ORBIT_DEV_ORBIT_IMPORT_LOCAL=1` with `ORBIT_ENV=development` also allows `http://127.0.0.1:<port>`, for a second local server. These archive limits apply (they are not the Obsidian limits): the archive may be at most 5 GiB and hold at most 1,000,000 entries; each JSON entry may be at most 64 MiB; a file over 1 MiB may have a compression ratio of at most 100 to 1; the path checks of Obsidian imports apply. There is no limit on the total uncompressed size. A file over `uploads.max_file_bytes` is left out.
 
-Every record the import creates is remembered in `orbit_import_links` (target workspace, source workspace id from the manifest, scope, kind, source id), so importing the same source again (a URL fetch or a ZIP upload, in any order) reuses what exists and adds only what is new: teamspaces are matched by name, public channels by name, everything else by its id in the source. The scope keeps imports apart: full imports share one scope, and each member's personal imports have their own, because the archive (and so every source id in it) is under the importer's control. A personal import never writes into anything a full import created (such a channel or page is counted as existing and skipped), and a full import never reuses what a personal import created. So a private channel or DM that a member imports before the admin exists twice afterward: the member's copy and the admin's. Two members who both import a shared private channel or DM each get their own copy. In a personal import every message and comment is written by the importer with a bold name and time header, and only the importer's own reactions are kept. Members are matched by email: a task's creator and assignees, a comment's or message's author and a reaction's user. A person without an account here is listed in the report; their tasks keep a "Created by" or "Assignees" line, and their comments and messages are written by the importer with a bold name and time header. A DM whose participants (the importer among them) all exist becomes a real DM, otherwise a private channel named after the people. Imported messages are history: they fire no notification, mention, push, bot, webhook or live event, and every member's read marker ends at the last message. A full import never holds other members' private pages, private channels or DMs; the report says so (`members_must_import_private`) so the admin can ask each member to run a personal import with their own token.
+Every record the import creates is remembered in `orbit_import_links` (target workspace, source workspace id from the manifest, scope, kind, source id), so importing the same source again (a URL fetch or a ZIP upload, in any order) reuses what exists and adds only what is new: teamspaces are matched by name, public channels by name, everything else by its id in the source. A full import that selects a project also brings the task field gallery: a source field joins the field that has the same name (ignoring case) and kind here, which gains the options it lacks (matched by name), else it becomes a new field, named `Name (2)` and so on when a field of another kind has the name. A project gets the source project's fields after its own, and each task keeps its values (a value that the field does not accept is left out). At most 200 fields and 100 options per field are read. The scope keeps imports apart: full imports share one scope, and each member's personal imports have their own, because the archive (and so every source id in it) is under the importer's control. A personal import never writes into anything a full import created (such a channel or page is counted as existing and skipped), and a full import never reuses what a personal import created. So a private channel or DM that a member imports before the admin exists twice afterward: the member's copy and the admin's. Two members who both import a shared private channel or DM each get their own copy. In a personal import every message and comment is written by the importer with a bold name and time header, and only the importer's own reactions are kept. Members are matched by email: a task's creator and assignees, a comment's or message's author and a reaction's user. A person without an account here is listed in the report; their tasks keep a "Created by" or "Assignees" line, and their comments and messages are written by the importer with a bold name and time header. A DM whose participants (the importer among them) all exist becomes a real DM, otherwise a private channel named after the people. Imported messages are history: they fire no notification, mention, push, bot, webhook or live event, and every member's read marker ends at the last message. A full import never holds other members' private pages, private channels or DMs; the report says so (`members_must_import_private`) so the admin can ask each member to run a personal import with their own token.
 
  (5 minutes without a heartbeat). If a server stops suddenly, its jobs hold their slots until their leases expire.
 
@@ -467,14 +503,14 @@ A workspace owner or admin exports the whole workspace in **Settings → Export*
 
 | Path | Content |
 |---|---|
-| `workspace.json` | Name, creation time, who exported it, members (name, email, role), teamspaces, projects with their statuses and labels |
-| `tasks/<KEY>-<number>.json` | One task: title, Markdown description, status, priority, dates, creator, assignees, labels, relations, comments, attachments, activity (its audit events), `deleted` for the trash |
+| `workspace.json` | Name, creation time, who exported it, members (name, email, role), teamspaces, projects with their statuses, labels, milestones, cycles and `fields` (the task fields the project shows, in order), and `task_fields` (the task field gallery: id, name, kind, select options with id, name and color) |
+| `tasks/<KEY>-<number>.json` | One task: title, Markdown description, status, priority, dates, creator, assignees, labels, relations, comments, attachments, activity (its audit events), `field_values` (`{field_id, value}`; a select value is an option id), `deleted` for the trash |
 | `pages/<Teamspace>/<Page>.md`, `pages/Private/<Page>.md` | Each live page as Markdown (the same converter as the page export); sub-pages in `<Page>/`, page files in `<Page>/assets/` |
 | `pages/comments.json` | The comment threads of the exported pages |
 | `chat/<channel>.json`, `chat/DM - <names>.json` | One conversation: members, messages with reactions, files and thread replies |
 | `files/<file-id>/<name>` | Each file of a task, comment or chat message, once; the JSON refers to it by `path` |
 
-Not in the export: pages in the trash, page version history, notifications, saved views, API tokens, integration settings, custom emoji and stickers. Orbit has no custom task fields. A file that is missing from storage is listed at the end of `README.txt` and the export continues.
+Not in the export: pages in the trash, page version history, notifications, saved views, API tokens, integration settings, custom emoji and stickers. A file that is missing from storage is listed at the end of `README.txt` and the export continues.
 
 ## Object storage (S3), backups and a lost server
 
@@ -697,10 +733,15 @@ On the domain page, managers click **Rotate key**. Orbit makes a new key with th
 
 The container runs without capabilities, so the listener uses port 2525. The Compose file maps host port 25 to it (`ports: ['25:2525']`, commented out in [`deploy/compose.yaml`](../deploy/compose.yaml)).
 
-Orbit must see the real client address: relay mode, SPF and the connection limits use it. With the default Docker port proxy, clients can arrive from the Docker gateway address. Do one of these:
+Orbit must see the real client address: relay mode, SPF and the connection limits use it. Docker keeps the address of IPv4 clients. An IPv6 client of a container that has no IPv6 address goes through `docker-proxy`, and Orbit sees the Docker gateway address. Connections from the host itself to a published port also come from the gateway; you can ignore those.
 
-- Set `"userland-proxy": false` in `/etc/docker/daemon.json` and restart Docker.
-- Run the Orbit service with `network_mode: host`.
+If the mail hostname has an AAAA record, do one of these:
+
+- **Turn on IPv6 on Orbit's Docker network** (recommended). In Compose, give the network `enable_ipv6: true` and an IPv6 subnet (for example a ULA `/64`), then recreate the network. Docker 27 and later turn on `ip6tables` by default; on an older Docker, also set `"ip6tables": true` in `/etc/docker/daemon.json`. On Coolify, recreate the `coolify` network with IPv6: see [Applications See the Docker Gateway IP Instead of the Client IP](https://coolify.io/docs/troubleshoot/applications/wrong-client-ip). With IPv6 on, Docker opens published ports for IPv6 past UFW, as it does for IPv4.
+- **Run the Orbit service with `network_mode: host`.** Docker then ignores `ports:`, so Orbit listens on host port 2525: redirect port 25 to it on the host (an nftables or iptables `REDIRECT` for IPv4 and IPv6 keeps the client address). The HTTP port 8080 is then open on every host interface, so firewall it, and point the reverse proxy at the host (`host.docker.internal:8080`), with its address in `ORBIT_TRUSTED_PROXIES`.
+- **Remove the AAAA record** of the mail hostname. Senders then use IPv4.
+
+Do not set `"userland-proxy": false` in `/etc/docker/daemon.json`: without `docker-proxy`, IPv6 clients cannot reach a container that has no IPv6 address, for every container on the host.
 
 Orbit logs a warning and the health card shows an error when clients connect from a Docker bridge address. Behind a TCP load balancer, turn on PROXY protocol v2 on the balancer and set `ORBIT_MAIL_PROXY_CIDRS` to its addresses.
 

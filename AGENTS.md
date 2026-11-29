@@ -71,26 +71,28 @@ Every change must work on both.
   duplicate version or a missing Postgres file. Do not add migrations by hand to a list, and never rename or edit
   0001–0099.
 - **Tests:** run the tests that cover your change on both databases:
-  `cargo test -p orbit-server --test <name>`, then the same with
+  `cargo nextest run -p orbit-server --test it <file>::`, then the same with
   `ORBIT_TEST_POSTGRES_URL=postgres://orbit:orbit@127.0.0.1:15432/orbit`. Tests that only make sense on SQLite
   start with `if orbit_platform::testing_postgres() { return; }` and a one-line reason.
 - **Postgres setup:** the database must use `LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8' LOCALE 'C.UTF-8'`
   (Orbit refuses other databases), and the server needs `ORBIT_APP_KEY`. S3 for files and backups stays optional
   and is set in Admin → Storage or with `ORBIT_S3_*`. Operator details: [`docs/operations.md`](docs/operations.md).
 
-## Tests: build only the tests you need
+## Tests: one test binary, run only the tests you need
 
-Each file in `apps/server/tests/` becomes its own test program of 150–400 MB, so the full Rust suite uses about
-24 GB of `target/` and much CPU in each worktree. Many worktrees build on one disk at the same time.
+All files in `apps/server/tests/` are modules of one test binary, `it` (`tests/it.rs`, about 430 MB). Each file is
+one module: a new test file needs a `mod <file>;` line in `tests/it.rs`. Shared helpers (`shared_postgres`,
+`collab_support`, …) are declared once there; a test file imports them with `use crate::<helper>;`.
 
-- In a worktree, do not run the full Rust suite: no `just test`, `just check`, `cargo test --workspace`, or
-  `cargo test -p orbit-server` without `--test`.
-- Run only the test files that cover your change: `cargo test -p orbit-server --test <name>` (add one `--test`
-  for each file; find the files with a search in `apps/server/tests/` for the route, function or table you
-  changed). For another crate, use `cargo test -p <crate> --lib`.
-- When you change a signature that other code calls, run `cargo check -p orbit-server --tests`. It compiles all
-  test files without linking test programs, so it finds broken callers in tests for little disk and CPU.
-- Run the full suite only when the user asks for it.
+- Run the tests with `cargo nextest run`. It runs each test in its own process, so one crash does not stop the
+  others. Run one file with `cargo nextest run -p orbit-server --test it <file>::`, several files with
+  `-E 'test(/^tasks_api::/) | test(/^pages_api::/)'`, and one test with `<file>::<test_name>`. Find the files with
+  a search in `apps/server/tests/` for the route, function or table you changed. For another crate, use
+  `cargo nextest run -p <crate> --lib`.
+- A filtered run still compiles the whole `it` binary: a test-only edit takes about 6 s, a server edit about 24 s.
+- In a worktree, do not run the full Rust suite (`just test`, `just check`, `cargo test --workspace`, or a run of
+  `it` without a filter) unless the user asks for it. It takes about 3 minutes on 12 cores.
+- When you change a signature that other code calls, run `cargo check -p orbit-server --tests`.
 
 ## Development servers: one per worktree
 
@@ -132,6 +134,34 @@ The seed also adds the domain `orbit.test` (marked verified, as it has no DNS), 
 replies from these addresses land in Mailpit. Without Mailpit, sending fails. A mail server set in **Admin → System email** stays: the seed does not change it. If the
 container runs but `docker port orbit-mailpit` prints nothing, it lost its network (seen on 2026-11-04): run
 `docker network connect bridge orbit-mailpit && docker restart orbit-mailpit`.
+
+## Change files
+
+Each change that users of Orbit can see gets a file in `.changes/`, in the same commit as the change.
+`scripts/release.sh` writes the files into `CHANGELOG.md`, and the release notes come from there (see
+[`RELEASE.md`](RELEASE.md)). Write a file with `scripts/change.sh`:
+
+```bash
+scripts/change.sh --type fixed --summary 'Lost unsaved comment when a task closed' --detail 'The draft stays until the comment is sent'
+scripts/change.sh --type changed --breaking --summary 'Required `ORBIT_APP_KEY` at startup'
+scripts/change.sh --notes   # the entries of the next release
+```
+
+- Write one file for each change. When a commit changes something that an unreleased change file describes, edit that
+  file instead of adding a second one.
+- Tests, documentation, refactors, and CI, scripts or release tooling that users do not see need no file. Use
+  `maintenance` only for a change that matters to people who build, host or release Orbit.
+- Types: `added` (something new), `changed` (works differently), `deprecated`, `removed` (next release: minor);
+  `fixed` (a bug users can see), `security`, `maintenance` (next release: patch). Add `--breaking` when users must act
+  after the upgrade (next release: minor before 1.0, major after).
+- The summary reads as one sentence after the heading of its section, never in the imperative of a commit subject:
+  `Added` / `Changed` / `Deprecated` / `Removed` + what it acts on (`Update notifications for the admins of
+  self-hosted servers`); `Fixed` + the bug, not the fix (`Lost unsaved comment when a task closed`); `Security`,
+  `Maintenance` and breaking changes start with a verb in the past tense. A `--detail` says how it works now, in the
+  present tense.
+- Start with a capital letter or a code span and end without a period. Name the page, setting or API field, not the
+  file. Put UI names and settings in code spans, do not use bold, and link fixed issues at the end of the summary.
+  No exploit details in a change file.
 
 ## Release video
 

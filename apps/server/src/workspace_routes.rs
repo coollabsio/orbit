@@ -31,6 +31,7 @@ use crate::object_storage::Owner;
 use crate::repositories::api_tokens::{
     ApiTokenError, ApiTokenRecord, ApiTokenRepository, ApiTokenScope, IssuedApiToken, TokenProjects,
 };
+use crate::repositories::chat::{MESSAGE_MAX_CHARS_CEILING, MESSAGE_MAX_CHARS_FLOOR};
 use crate::repositories::environment_settings::EnvironmentSettings;
 use crate::repositories::identity::{
     AdminAccountError, AdminUser, AuthenticatedSession, IdentityRepository,
@@ -66,6 +67,8 @@ pub struct WorkspaceState {
     image_compressor: Option<ImageCompressor>,
     /// Deletes stored files for workspace admins; `None` refuses to.
     uploads: Option<UploadService>,
+    /// Asks the CDN for the latest Orbit release; `None` when the check is off.
+    update_check: Option<Arc<crate::update_check::UpdateCheck>>,
 }
 
 /// Open registration is throttled like sign-in, on every server of the database.
@@ -99,6 +102,7 @@ impl WorkspaceState {
             object_storage: None,
             image_compressor: None,
             uploads: None,
+            update_check: None,
         }
     }
 
@@ -126,6 +130,7 @@ impl WorkspaceState {
             object_storage: None,
             image_compressor: None,
             uploads: None,
+            update_check: None,
         }
     }
 
@@ -150,6 +155,12 @@ impl WorkspaceState {
     #[must_use]
     pub fn with_uploads(mut self, uploads: UploadService) -> Self {
         self.uploads = Some(uploads);
+        self
+    }
+
+    #[must_use]
+    pub fn with_update_check(mut self, check: Option<crate::update_check::UpdateCheck>) -> Self {
+        self.update_check = check.map(Arc::new);
         self
     }
 
@@ -188,6 +199,10 @@ pub fn workspace_router(state: WorkspaceState) -> Router {
             get(get_workspace)
                 .patch(rename_workspace)
                 .delete(delete_workspace),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/task-properties",
+            put(set_task_properties),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/storage",
@@ -271,6 +286,10 @@ pub fn workspace_router(state: WorkspaceState) -> Router {
             put(set_oidc_provision),
         )
         .route(
+            "/api/v1/admin/settings/custom-pages",
+            put(set_custom_page_policy),
+        )
+        .route(
             "/api/v1/admin/settings/smtp",
             put(save_smtp).delete(remove_smtp),
         )
@@ -292,6 +311,7 @@ pub fn workspace_router(state: WorkspaceState) -> Router {
         )
         .route("/api/v1/admin/users", get(list_admin_users))
         .route("/api/v1/admin/users/summary", get(get_admin_user_summary))
+        .route("/api/v1/admin/update", get(get_update_status))
         .route(
             "/api/v1/admin/users/{user_id}/suspension",
             post(set_account_suspension),
@@ -542,6 +562,40 @@ async fn rename_workspace(
             session.user.id,
             name,
             body.expected_version,
+            request_id_value(request_id.as_ref()),
+            TimestampMillis::now(),
+        )
+        .await
+        .map(Json)
+        .map_err(|error| workspace_problem(error, instance, request_id.as_ref()))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct TaskPropertiesBody {
+    /// Every built-in task property the workspace hides; the others show.
+    hidden: Vec<crate::repositories::workspaces::OptionalTaskProperty>,
+}
+
+/// Shows or hides the built-in task properties (milestone, cycle, estimate) in the workspace's
+/// task UI. Owners and admins may. Hiding keeps every task's value.
+#[utoipa::path(put, path = "/api/v1/workspaces/{workspace_id}/task-properties", params(("workspace_id" = String, Path)), request_body = TaskPropertiesBody, responses((status = 200, body = crate::repositories::workspaces::WorkspaceRecord)))]
+async fn set_task_properties(
+    State(state): State<WorkspaceState>,
+    Path(workspace_id): Path<String>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<TaskPropertiesBody>,
+) -> Result<Json<crate::repositories::workspaces::WorkspaceRecord>, ApiError> {
+    let instance = format!("/api/v1/workspaces/{workspace_id}/task-properties");
+    let session = authenticate(&state, &headers, &instance, request_id.as_ref()).await?;
+    let workspace_id = parse_id(&workspace_id, &instance, request_id.as_ref())?;
+    state
+        .workspaces
+        .set_hidden_task_properties(
+            workspace_id,
+            session.user.id,
+            body.hidden,
             request_id_value(request_id.as_ref()),
             TimestampMillis::now(),
         )
@@ -1815,6 +1869,41 @@ async fn get_admin_user_summary(
     }))
 }
 
+/// Whether a newer Orbit release is out, for installation admins.
+#[derive(Serialize, ToSchema)]
+struct UpdateStatus {
+    /// The version this server runs.
+    current_version: &'static str,
+    /// The newer release; `null` when the server runs the latest one, the check is off
+    /// (`ORBIT_UPDATE_CHECK=false`, Orbit Cloud) or the CDN did not answer.
+    latest_version: Option<String>,
+    /// The GitHub release page of `latest_version`.
+    release_url: Option<String>,
+}
+
+/// Whether a newer Orbit release is out. The server asks the coolLabs CDN at most once a day (once an hour after a failure).
+#[utoipa::path(get, path = "/api/v1/admin/update", responses((status = 200, body = UpdateStatus)))]
+async fn get_update_status(
+    State(state): State<WorkspaceState>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<UpdateStatus>, ApiError> {
+    let instance = "/api/v1/admin/update";
+    let session = authenticate(&state, &headers, instance, request_id.as_ref()).await?;
+    require_installation_admin(&state, session.user.id, instance, request_id.as_ref()).await?;
+    let latest_version = match &state.update_check {
+        Some(check) => check.newer_version().await,
+        None => None,
+    };
+    Ok(Json(UpdateStatus {
+        current_version: env!("CARGO_PKG_VERSION"),
+        release_url: latest_version
+            .as_ref()
+            .map(|version| format!("https://github.com/coollabsio/orbit/releases/tag/v{version}")),
+        latest_version,
+    }))
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 struct InstanceAdminBody {
@@ -2133,6 +2222,8 @@ struct InstanceSettingsView {
     /// The OAuth clients of the sign-in providers that are on: Google and GitHub saved here or set by the
     /// environment, and OpenID Connect from `ORBIT_OIDC_*`. A provider that is not listed is off.
     sign_in_providers: Vec<SignInProviderView>,
+    /// Which URLs workspace admins may use for custom pages: `ORBIT_FRAME_ORIGINS`, or else the saved policy.
+    custom_pages: crate::frame_origins::CustomPagePolicy,
     /// The settings that `ORBIT_*` environment variables set. They replace the saved values, and changing them
     /// here gives 409 `set_by_environment`.
     environment: EnvironmentView,
@@ -2145,6 +2236,8 @@ struct EnvironmentView {
     registration_open: bool,
     /// `ORBIT_OIDC_PROVISION`.
     oidc_provision: bool,
+    /// `ORBIT_FRAME_ORIGINS`.
+    frame_origins: bool,
     /// `ORBIT_SMTP_*`.
     smtp: bool,
     /// `ORBIT_S3_*`: the bucket.
@@ -2157,6 +2250,8 @@ struct EnvironmentView {
     backup_schedule: bool,
     /// `ORBIT_S3_KEEP_DELETED_DAYS`.
     s3_keep_deleted_days: bool,
+    /// `ORBIT_IMAGE_PROXY_FETCHES`.
+    image_proxy_fetches: bool,
     /// `ORBIT_GOOGLE_*`, `ORBIT_GITHUB_*`, `ORBIT_OIDC_*`.
     sign_in_providers: Vec<Provider>,
 }
@@ -2166,12 +2261,14 @@ impl From<&EnvironmentSettings> for EnvironmentView {
         Self {
             registration_open: environment.registration_open.is_some(),
             oidc_provision: environment.oidc_provision.is_some(),
+            frame_origins: environment.frame_policy.is_some(),
             smtp: environment.smtp.is_some(),
             s3: environment.s3.is_some(),
             attachments_in_s3: environment.attachments_in_s3.is_some(),
             backups_in_s3: environment.backups_in_s3.is_some(),
             backup_schedule: environment.backup_schedule.is_some(),
             s3_keep_deleted_days: environment.s3_keep_deleted_days.is_some(),
+            image_proxy_fetches: environment.image_proxy_fetches.is_some(),
             sign_in_providers: environment
                 .sign_in_providers
                 .iter()
@@ -2222,18 +2319,20 @@ struct SignInProviderView {
 }
 
 /// Limits for a shared installation. `null` is unlimited.
-#[derive(Deserialize, Serialize, ToSchema)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, ToSchema)]
 struct LimitsView {
     /// Workspaces (not in the trash) one account may own. Instance admins are not limited.
     max_owned_workspaces: Option<u32>,
     /// Bytes of files one workspace may store: attachments, page and chat files, emoji and stickers. A file is
     /// counted once per workspace, however often it is attached.
     workspace_storage_quota_bytes: Option<u64>,
-    /// Bytes of the largest file Drive accepts, from 1048576 (1 MiB) to 5000000000000 (5 TB). Left out or `null`
-    /// on a save keeps the current value; 0 is refused.
-    #[serde(default)]
-    drive_max_file_bytes: Option<u64>,
+    /// Bytes of the largest file Drive accepts.
+    drive_max_file_bytes: u64,
+    /// Outside images (mail, messages, pages, link cards) that one server loads at once through Orbit; more wait.
+    /// One user has at most 6 of them.
+    image_proxy_fetches: u32,
+    /// The most characters a new or edited chat message can have. Existing messages keep their text.
+    chat_message_max_chars: u32,
 }
 
 impl From<InstanceLimits> for LimitsView {
@@ -2241,9 +2340,34 @@ impl From<InstanceLimits> for LimitsView {
         Self {
             max_owned_workspaces: limits.max_owned_workspaces,
             workspace_storage_quota_bytes: limits.workspace_storage_quota_bytes,
-            drive_max_file_bytes: Some(limits.drive_max_file_bytes),
+            drive_max_file_bytes: limits.drive_max_file_bytes,
+            image_proxy_fetches: limits.image_proxy_fetches,
+            chat_message_max_chars: limits.chat_message_max_chars,
         }
     }
+}
+
+/// New limits for a shared installation. `null` or 0 is unlimited.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct LimitsBody {
+    /// Workspaces (not in the trash) one account may own. Instance admins are not limited.
+    max_owned_workspaces: Option<u32>,
+    /// Bytes of files one workspace may store.
+    workspace_storage_quota_bytes: Option<u64>,
+    /// The most characters a new or edited chat message can have: 100–40000. Omitted: unchanged.
+    /// A lower limit does not change existing messages; it applies when one is edited.
+    #[serde(default)]
+    #[schema(required = false)]
+    chat_message_max_chars: Option<u32>,
+    /// Outside images (1–256) that one server loads at once. Omitted: unchanged.
+    #[serde(default)]
+    #[schema(required = false)]
+    image_proxy_fetches: Option<u32>,
+    /// Bytes of the largest file Drive accepts, from 1048576 (1 MiB) to 5000000000000 (5 TB). Omitted: unchanged.
+    #[serde(default)]
+    #[schema(required = false)]
+    drive_max_file_bytes: Option<u64>,
 }
 
 async fn settings_view(
@@ -2322,6 +2446,12 @@ async fn settings_view(
         mail: InstanceMailView { mail_enabled },
         registration_open: settings.registration_open,
         oidc_provision: settings.oidc_provision,
+        custom_pages: match &EnvironmentSettings::of(state.identity.database()).frame_policy {
+            Some(policy) => crate::frame_origins::view(policy),
+            None => crate::frame_origins::saved(state.identity.database())
+                .await
+                .map_err(|error| internal(instance, request_id).cause(error))?,
+        },
         registration_ready,
         smtp: settings.smtp.map(|smtp| SmtpView {
             host: smtp.host,
@@ -2593,6 +2723,67 @@ async fn set_oidc_provision(
                 internal(instance, request_id.as_ref()).cause(error)
             }
         })?;
+    settings_view(&state, instance, request_id.as_ref()).await
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct CustomPagePolicyBody {
+    mode: crate::frame_origins::CustomPageMode,
+    /// https origins without a path, such as `https://grafana.example.com`, for the `listed` mode. Kept in the other
+    /// modes. Not Orbit's own origin.
+    #[serde(default)]
+    origins: Vec<String>,
+}
+
+/// Saves which URLs workspace admins may use for custom pages. Every server uses it at once. A page that the new
+/// policy does not allow stays, but the app does not frame it. 422 `invalid_frame_origin` names an entry that is not
+/// an https origin.
+#[utoipa::path(put, path = "/api/v1/admin/settings/custom-pages", request_body = CustomPagePolicyBody, responses((status = 200, body = InstanceSettingsView)))]
+async fn set_custom_page_policy(
+    State(state): State<WorkspaceState>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<CustomPagePolicyBody>,
+) -> Result<Json<InstanceSettingsView>, ApiError> {
+    let instance = "/api/v1/admin/settings/custom-pages";
+    let session = require_root(&state, &headers, instance, request_id.as_ref()).await?;
+    let database = state.identity.database();
+    if EnvironmentSettings::of(database).frame_policy.is_some() {
+        return Err(set_by_environment(
+            "ORBIT_FRAME_ORIGINS",
+            instance,
+            request_id.as_ref(),
+        ));
+    }
+    let origins = orbit_platform::frame_origin_list(
+        body.origins.iter().map(String::as_str),
+        &state.public_origin,
+    )
+    .map_err(|entry| {
+        ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_frame_origin",
+            "Invalid origin",
+            format!(
+                "{entry:?} is not allowed. Use https origins without a path, such as https://grafana.example.com, and not Orbit's own address."
+            ),
+            instance,
+            request_id.as_ref(),
+        )
+    })?;
+    InstanceSettingsRepository::new(database.clone())
+        .set_custom_page_policy(
+            session.user.id,
+            &crate::frame_origins::CustomPagePolicy {
+                mode: body.mode,
+                origins,
+            },
+            request_id_value(request_id.as_ref()),
+            TimestampMillis::now(),
+        )
+        .await
+        .map_err(|error| internal(instance, request_id.as_ref()).cause(error))?;
     settings_view(&state, instance, request_id.as_ref()).await
 }
 
@@ -3540,17 +3731,42 @@ struct StorageOptionsBody {
     s3_keep_deleted_days: Option<u32>,
 }
 
-/// Saves the limits of a shared installation; `null` or 0 is unlimited. A lower limit refuses new workspaces and
-/// uploads only: nothing that exists is removed.
-#[utoipa::path(put, path = "/api/v1/admin/settings/limits", request_body = LimitsView, responses((status = 200, body = InstanceSettingsView)))]
+/// Saves the limits of a shared installation; `null` or 0 is unlimited. A lower limit refuses new workspaces,
+/// uploads and chat messages only: nothing that exists is removed or cut.
+#[utoipa::path(put, path = "/api/v1/admin/settings/limits", request_body = LimitsBody, responses((status = 200, body = InstanceSettingsView), (status = 422, description = "invalid_limits", body = ProblemBody, content_type = "application/problem+json")))]
 async fn save_limits(
     State(state): State<WorkspaceState>,
     headers: HeaderMap,
     request_id: Option<Extension<RequestId>>,
-    ApiJson(body): ApiJson<LimitsView>,
+    ApiJson(body): ApiJson<LimitsBody>,
 ) -> Result<Json<InstanceSettingsView>, ApiError> {
     let instance = "/api/v1/admin/settings/limits";
     let session = require_root(&state, &headers, instance, request_id.as_ref()).await?;
+    let repository = InstanceSettingsRepository::new(state.identity.database().clone());
+    if let (Some(set), Some(wanted)) = (
+        EnvironmentSettings::of(state.identity.database()).image_proxy_fetches,
+        body.image_proxy_fetches,
+    ) && set != wanted
+    {
+        return Err(set_by_environment(
+            "ORBIT_IMAGE_PROXY_FETCHES",
+            instance,
+            request_id.as_ref(),
+        ));
+    }
+    if body
+        .image_proxy_fetches
+        .is_some_and(|fetches| !(1..=crate::mail_image_proxy::MAX_FETCHES_LIMIT).contains(&fetches))
+    {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_image_proxy_fetches",
+            "Invalid number of image fetches",
+            "Load 1 to 256 outside images at once.",
+            instance,
+            request_id.as_ref(),
+        ));
+    }
     let max_owned_workspaces = body.max_owned_workspaces.filter(|limit| *limit > 0);
     let workspace_storage_quota_bytes = body
         .workspace_storage_quota_bytes
@@ -3568,36 +3784,46 @@ async fn save_limits(
             request_id.as_ref(),
         ));
     }
+    const _: () = assert!(
+        MESSAGE_MAX_CHARS_FLOOR == 100 && MESSAGE_MAX_CHARS_CEILING == 40_000,
+        "the detail names the range"
+    );
+    let chat_range = MESSAGE_MAX_CHARS_FLOOR..=MESSAGE_MAX_CHARS_CEILING;
     if max_owned_workspaces.is_some_and(|limit| limit > 1_000_000)
         || workspace_storage_quota_bytes.is_some_and(|limit| i64::try_from(limit).is_err())
+        || body.chat_message_max_chars.is_some_and(|limit| {
+            !chat_range.contains(&usize::try_from(limit).unwrap_or(usize::MAX))
+        })
     {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "invalid_limits",
             "Invalid limits",
-            "Use at most 1000000 workspaces and a storage quota that fits in 63 bits.",
+            "Use at most 1000000 workspaces, a storage quota that fits in 63 bits and a chat message limit of \
+             100–40000 characters.",
             instance,
             request_id.as_ref(),
         ));
     }
-    let repository = InstanceSettingsRepository::new(state.identity.database().clone());
-    let drive_max_file_bytes = match body.drive_max_file_bytes {
-        Some(bytes) => bytes,
-        None => {
-            repository
-                .limits()
-                .await
-                .map_err(|error| internal(instance, request_id.as_ref()).cause(error))?
-                .drive_max_file_bytes
-        }
-    };
+    let saved = repository
+        .limits()
+        .await
+        .map_err(|error| internal(instance, request_id.as_ref()).cause(error))?;
     repository
         .save_limits(
             session.user.id,
             InstanceLimits {
                 max_owned_workspaces,
                 workspace_storage_quota_bytes,
-                drive_max_file_bytes,
+                drive_max_file_bytes: body
+                    .drive_max_file_bytes
+                    .unwrap_or(saved.drive_max_file_bytes),
+                image_proxy_fetches: body
+                    .image_proxy_fetches
+                    .unwrap_or(saved.image_proxy_fetches),
+                chat_message_max_chars: body
+                    .chat_message_max_chars
+                    .unwrap_or(saved.chat_message_max_chars),
             },
             request_id_value(request_id.as_ref()),
             TimestampMillis::now(),

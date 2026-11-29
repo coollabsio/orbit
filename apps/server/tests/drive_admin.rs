@@ -1,7 +1,5 @@
-mod drive_fixture;
-
+use crate::drive_fixture::{Fixture, TestUser};
 use axum::http::StatusCode;
-use drive_fixture::{Fixture, TestUser};
 use orbit_domain::WorkspaceRole;
 use orbit_platform::{Id, TimestampMillis};
 use orbit_server::repositories::workspaces::WorkspaceRepository;

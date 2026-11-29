@@ -1,13 +1,11 @@
 //! Downloads with `Range` and `If-Range`, the inline rules, and the folder ZIP.
 
-mod drive_fixture;
-
 use std::io::Read;
 
+use crate::drive_fixture::{Fixture, TestUser};
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use base64::Engine;
-use drive_fixture::{Fixture, TestUser};
 use orbit_domain::WorkspaceRole;
 use orbit_platform::{Id, ObjectStorageState, S3Bucket, start_fake_s3_with_stats};
 use orbit_server::drive::finalize::finalize_upload;
