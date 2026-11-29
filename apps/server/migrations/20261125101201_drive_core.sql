@@ -61,6 +61,8 @@ CREATE TABLE drive_items (
 CREATE UNIQUE INDEX drive_items_sibling_name ON drive_items (drive_id, COALESCE(parent_id, ''), name_key)
     WHERE trashed_at IS NULL;
 CREATE INDEX drive_items_parent ON drive_items (drive_id, parent_id);
+-- The cascade and the walks down a tree look up children by their parent alone.
+CREATE INDEX drive_items_child ON drive_items (parent_id);
 CREATE INDEX drive_items_name ON drive_items (workspace_id, name_key);
 CREATE INDEX drive_items_blob ON drive_items (blob_id) WHERE blob_id IS NOT NULL;
 CREATE INDEX drive_items_trashed_root ON drive_items (trashed_root_id) WHERE trashed_root_id IS NOT NULL;
@@ -122,6 +124,9 @@ CREATE TABLE drive_uploads (
 CREATE INDEX drive_uploads_user ON drive_uploads (user_id);
 CREATE INDEX drive_uploads_expiry ON drive_uploads (expires_at);
 CREATE INDEX drive_uploads_drive ON drive_uploads (drive_id);
+CREATE INDEX drive_uploads_parent ON drive_uploads (parent_id);
+CREATE INDEX drive_uploads_item ON drive_uploads (item_id);
+CREATE INDEX drive_uploads_workspace ON drive_uploads (workspace_id);
 
 ALTER TABLE notification_prefs ADD COLUMN drive INTEGER NOT NULL DEFAULT 1 CHECK (drive IN (0, 1));
 -- The largest file a member can upload to a drive (5 GB).
