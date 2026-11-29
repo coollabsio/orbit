@@ -35,14 +35,23 @@ export interface DocSpace {
 }
 
 const byPosition = (a: PageSummary, b: PageSummary) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
-const spaceOf = (page: PageSummary) => (page.private || !page.teamspace_id ? 'private' : `teamspace:${page.teamspace_id}`)
+/** The space key of a page: `private`, or `teamspace:<id>`. */
+export const spaceOf = (page: Pick<PageSummary, 'private' | 'teamspace_id'>) => (page.private || !page.teamspace_id ? 'private' : `teamspace:${page.teamspace_id}`)
 
 /**
  * Teamspaces by position, then Private: each with its pages depth first in the server's order. The children of a page
  * in `collapsed` are left out.
  */
 export function docSpaces(pages: readonly PageSummary[], teamspaces: readonly Teamspace[], collapsed: ReadonlySet<string>): { teamspaces: DocSpace[]; private: DocSpace } {
-  const children = (parentId: string) => pages.filter((page) => page.parent_id === parentId).sort(byPosition)
+  // the children of each page, found once: a search per page would make a big tree slow (n²)
+  const byParent = new Map<string, PageSummary[]>()
+  for (const page of pages) {
+    if (page.parent_id === null) continue
+    const siblings = byParent.get(page.parent_id)
+    if (siblings) siblings.push(page)
+    else byParent.set(page.parent_id, [page])
+  }
+  const children = (parentId: string) => [...(byParent.get(parentId) ?? [])].sort(byPosition)
   const rowsOf = (roots: PageSummary[], depth: number): TreeRow[] =>
     roots.flatMap((page) => {
       const below = children(page.id)

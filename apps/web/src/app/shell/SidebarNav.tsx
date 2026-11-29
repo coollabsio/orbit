@@ -4,12 +4,12 @@ import { useBindings } from '@/shortcuts/useCommand'
 import { createContext, Fragment, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, useLocation, useMatch, useNavigate, useResolvedPath, type LinkProps } from 'react-router'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { Calendar, ChevronDown, CalendarTick, Danger, SecurityUser, Home2 as Home, Layer, Message as MessageSquare, DocumentText as FileText, Search4 as Search, Setting2 as Settings, Sms as Mail, Star, TaskSquare as SquareCheck, Timer, Folder, Add as Plus, Trash } from 'reicon-react'
+import { Calendar, ChevronDown, CalendarTick, Danger, SecurityUser, Home2 as Home, Layer, Message as MessageSquare, DocumentText as FileText, Search4 as Search, Setting2 as Settings, Sms as Mail, Star, TaskSquare as SquareCheck, Timer, Folder, Add as Plus, Trash, Monitor, Download } from 'reicon-react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Tip } from '@/components/common/Tip'
-import { ColorDot } from '@/components/common/ColorDot'
+import { ProjectMark } from '@/components/common/ProjectMark'
 import { useQuery } from '@tanstack/react-query'
 import { useProjectOrder, useProjects, useSetProjectOrder } from '@/features/tasks/api/projects'
 import { moveProject, orderProjects } from '@orbit/api/projectOrder'
@@ -20,26 +20,28 @@ import { ProviderMark } from '@/components/common/icons/ProviderMark'
 import { NewProjectModal } from '@/features/tasks/components/NewProjectModal'
 import { savedViewsQueryOptions } from '@/features/views/api/views'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
+import { useCustomPages } from '@/features/pages/api'
 import { useIsGuest } from '@/features/workspaces/permissions'
-import { phonePath, settingsAreaOf, useSettingsArea, type SettingsAreaName } from '@/features/settings/settingsNav'
+import { useUpdateStatus } from '@/features/admin/api'
+import { useAuthOptions } from '@/features/auth/api'
+import { isAdminLimitsPath, phonePath, settingsAreaOf, useAdminLimitsItems, useSettingsArea, type SettingsAreaName } from '@/features/settings/settingsNav'
 import { LiveWave } from '@/features/calls/components/LiveWave'
 import { useIsPhone } from '@/features/chat/pages/useChatViewport'
 import { chatEnabled, docsHidden } from './productNavigation'
 import { hostsPageList } from './sidebarSlot'
-import { PROJECT_SETTINGS_GROUPS, projectSettingsPath, projectSettingsProjectOf } from '@/features/tasks/projectSettingsNav'
+import { projectSettingsGroups, projectSettingsPath, projectSettingsProjectOf } from '@/features/tasks/projectSettingsNav'
 
 const WORKSPACE_LINKS = [
   { to: '/', label: 'Home', icon: Home, enabled: true },
   { to: '/tasks', label: 'Tasks', icon: SquareCheck, enabled: true },
   { to: '/docs', label: 'Docs', icon: FileText, enabled: true },
   { to: '/chat', label: 'Chat', icon: MessageSquare, enabled: false },
-  // slice 1 receives and reads mail; sending comes later
-  { to: '/mail', label: 'Mail', icon: Mail, enabled: true, tag: 'Beta' },
+  { to: '/mail', label: 'Mail', icon: Mail, enabled: true },
 ].filter((link) => !(docsHidden && link.to === '/docs'))
 
 // Coolify tile navigation: the row never fills; the icon sits in a 3D tile and the current row shows a pink tile.
 // The Flat style (Account settings → Appearance) drops the tile: plain rows, and a filled row for the current page.
-const sidebarNavItemClass =
+export const sidebarNavItemClass =
   'group/nav-item relative flex h-9 w-full min-w-0 shrink-0 items-center justify-start gap-2.5 overflow-hidden pr-2.5 pl-1 text-left text-[0.8125rem] font-medium whitespace-nowrap text-sidebar-nav transition-colors duration-120 outline-none hover:text-sidebar-nav-active focus-visible:text-sidebar-nav-active data-[active=true]:text-sidebar-nav-active group-data-[collapsed=true]/sidebar-nav:justify-center group-data-[collapsed=true]/sidebar-nav:px-0 '
     + 'flat:h-8 flat:rounded-md flat:pl-2.5 flat:hover:not-disabled:bg-black/4 flat:data-[active=true]:bg-black/5 dark:flat:hover:not-disabled:bg-white/5 dark:flat:data-[active=true]:bg-white/6'
 
@@ -62,16 +64,46 @@ const sidebarNavTileVariants = cva(
   },
 )
 
-/** The 3D icon tile: it lifts on hover, sinks on press, and turns pink on the current row. */
-function SidebarNavTile({ icon: Icon, tone }: { icon: SidebarNavIcon } & VariantProps<typeof sidebarNavTileVariants>) {
+/** The 3D icon tile: it lifts on hover, sinks on press, and turns pink on the current row. `children` replaces the icon. */
+export function SidebarNavTile({ icon: Icon, tone, children }: { icon?: SidebarNavIcon; children?: ReactNode } & VariantProps<typeof sidebarNavTileVariants>) {
   return (
     <span data-slot="sidebar-nav-tile" className={sidebarNavTileVariants({ tone })}>
-      <Icon />
+      {Icon ? <Icon /> : children}
     </span>
   )
 }
 
 const SidebarNavCollapsed = createContext(false)
+
+/** Installation admins of a self-hosted server only: a newer Orbit release is out. Opens its GitHub release page. */
+function UpdateAvailableItem() {
+  const collapsed = useContext(SidebarNavCollapsed)
+  // Orbit Cloud does not check for updates: ask only a self-hosted server
+  const options = useAuthOptions().data
+  const update = useUpdateStatus(options !== undefined && !options.billing_enabled).data
+  if (!update?.latest_version || !update.release_url) return null
+  const label = `Update to v${update.latest_version}`
+  return (
+    <Tip label={collapsed ? label : undefined} side="right">
+      {/* pink like the current page's tile, on a pink row, so an admin notices it */}
+      <a
+        data-slot="sidebar-nav-item"
+        data-active="true"
+        className={cn(sidebarNavItemClass, 'mt-1 rounded-md bg-primary/10! pl-1 text-primary! inset-ring inset-ring-primary/30 hover:bg-primary/16! flat:pl-1 group-data-[collapsed=true]/sidebar-nav:bg-transparent! group-data-[collapsed=true]/sidebar-nav:inset-ring-0')}
+        href={update.release_url}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <SidebarNavTile icon={Download} />
+        <SidebarNavLabel>{label}</SidebarNavLabel>
+        <span aria-hidden="true" className="relative flex size-2 shrink-0 group-data-[collapsed=true]/sidebar-nav:absolute group-data-[collapsed=true]/sidebar-nav:top-0.5 group-data-[collapsed=true]/sidebar-nav:right-0.5 group-data-[collapsed=true]/sidebar-nav:size-2.5">
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75 motion-reduce:hidden" />
+          <span className="relative inline-flex size-full rounded-full bg-primary group-data-[collapsed=true]/sidebar-nav:ring-2 group-data-[collapsed=true]/sidebar-nav:ring-sidebar" />
+        </span>
+      </a>
+    </Tip>
+  )
+}
 
 type SidebarNavIcon = ComponentType<{ className?: string }>
 
@@ -90,7 +122,6 @@ function SidebarNavItem({
   badge = 0,
   unread = false,
   live,
-  tag,
   tone,
   className,
   trailing,
@@ -107,8 +138,6 @@ function SidebarNavItem({
   unread?: boolean
   /** What is live there now (a call), for the name and the tooltip: a green wave shows. */
   live?: string
-  /** A short note after the label, e.g. "Beta". Hidden while collapsed. */
-  tag?: string
   /** A mark right after the label, hidden with the label when the sidebar is collapsed. */
   trailing?: ReactNode
 }) {
@@ -130,11 +159,6 @@ function SidebarNavItem({
       >
         <SidebarNavTile icon={Icon} tone={tone} />
         <SidebarNavLabel>{label}</SidebarNavLabel>
-        {tag ? (
-          <span data-slot="sidebar-nav-tag" aria-hidden="true" className="shrink-0 text-[0.625rem] text-muted-foreground/70 group-data-[collapsed=true]/sidebar-nav:hidden">
-            {tag}
-          </span>
-        ) : null}
         {trailing ? <span aria-hidden="true" className="flex shrink-0 group-data-[collapsed=true]/sidebar-nav:hidden">{trailing}</span> : null}
         {live ? (
           <span data-slot="sidebar-nav-live" aria-hidden="true" className="flex shrink-0 group-data-[collapsed=true]/sidebar-nav:absolute group-data-[collapsed=true]/sidebar-nav:right-0.5 group-data-[collapsed=true]/sidebar-nav:bottom-0.5">
@@ -202,10 +226,10 @@ const isTasksPath = (pathname: string) => /^\/(tasks|tasks-trash|tasks-import|vi
 
 /** The area whose links or list replace the app links: a settings area, Tasks, or a page with its own list. */
 function areaOf(pathname: string): string | null {
-  return settingsAreaOf(pathname) ?? linkArea(pathname) ?? (hostsPageList(pathname) ? pathname.split('/')[1] : null)
+  return (isAdminLimitsPath(pathname) ? 'admin-limits' : null) ?? settingsAreaOf(pathname) ?? linkArea(pathname) ?? (hostsPageList(pathname) ? pathname.split('/')[1] : null)
 }
 
-type SidebarArea = SettingsAreaName | 'tasks' | 'project-settings'
+type SidebarArea = SettingsAreaName | 'tasks' | 'project-settings' | 'admin-limits'
 
 /** A project's settings sit inside Tasks but have their own links, so Back from them returns to Tasks. */
 const linkArea = (pathname: string): 'tasks' | 'project-settings' | null =>
@@ -220,15 +244,46 @@ const TASK_PRESETS = [
   { view: 'due_soon', label: 'Due soon', icon: Timer },
 ] as const
 
-// One icon component per colour, so a project's tile keeps its identity between renders.
-const dotIcons = new Map<string, SidebarNavIcon>()
-function dotIcon(color: string): SidebarNavIcon {
-  let icon = dotIcons.get(color)
+// One icon component per colour and image, so a project's tile keeps its identity between renders.
+const projectIcons = new Map<string, SidebarNavIcon>()
+function projectIcon({ color, icon_url }: Pick<ProjectRecord, 'color' | 'icon_url'>): SidebarNavIcon {
+  const key = icon_url ?? color
+  let icon = projectIcons.get(key)
   if (!icon) {
-    icon = ({ className }) => <ColorDot color={color} className={cn('size-2.5 rounded-[3px]', className)} />
-    dotIcons.set(color, icon)
+    icon = ({ className }) => <ProjectMark project={{ color, icon_url }} className={cn('size-2.5 rounded-[3px]', className)} />
+    projectIcons.set(key, icon)
   }
   return icon
+}
+
+// One icon component per emoji, so a custom page's tile keeps its identity between renders.
+const emojiIcons = new Map<string, SidebarNavIcon>()
+function emojiIcon(emoji: string | null): SidebarNavIcon {
+  if (!emoji) return Monitor
+  let icon = emojiIcons.get(emoji)
+  if (!icon) {
+    icon = ({ className }) => <span aria-hidden="true" className={cn('text-sm leading-none', className)}>{emoji}</span>
+    emojiIcons.set(emoji, icon)
+  }
+  return icon
+}
+
+/** The workspace's custom pages (#94), below the built-in apps. Nothing shows while there are none. */
+function CustomPageLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const workspaceId = useContext(WorkspaceContext)?.workspace.id
+  return workspaceId ? <CustomPageList workspaceId={workspaceId} onNavigate={onNavigate} /> : null
+}
+
+function CustomPageList({ workspaceId, onNavigate }: { workspaceId: string; onNavigate?: () => void }) {
+  const collapsed = useContext(SidebarNavCollapsed)
+  const pages = useCustomPages(workspaceId).data?.items ?? []
+  if (pages.length === 0) return null
+  return (
+    <>
+      <SidebarSection label="Pages" collapsed={collapsed} />
+      {pages.map((page) => <SidebarNavItem key={page.id} to={`/pages/${page.slug}`} icon={emojiIcon(page.icon)} label={page.name} onClick={onNavigate} />)}
+    </>
+  )
 }
 
 /**
@@ -365,7 +420,7 @@ function ProjectLinks({ workspaceId, projects, selected, pathOf, onNavigate }: {
         <SidebarNavItem
           to={pathOf(item.id)}
           active={selected === item.id}
-          icon={dotIcon(item.color)}
+          icon={projectIcon(item)}
           label={item.name}
           aria-label={item.private ? `${item.name}, private` : item.name}
           trailing={item.private ? <ProjectLock project={item} className="text-sidebar-nav" /> : undefined}
@@ -456,18 +511,32 @@ function BackToApp({ label, fallback = '/', onNavigate, onBack }: { label: strin
 function ProjectSettingsAreaNav({ onNavigate, onBack }: { onNavigate?: () => void; onBack?: () => void }) {
   const collapsed = useContext(SidebarNavCollapsed)
   const projectId = projectSettingsProjectOf(useLocation().pathname) ?? ''
-  const workspaceId = useContext(WorkspaceContext)?.workspace.id ?? ''
+  const workspace = useContext(WorkspaceContext)?.workspace
+  const workspaceId = workspace?.id ?? ''
   const project = useProjects(workspaceId, workspaceId !== '').data?.find((item) => item.id === projectId)
   return (
     <>
       <BackToApp label={project?.name ?? 'Project settings'} fallback={`/tasks?project=${projectId}`} onNavigate={onNavigate} onBack={onBack} />
-      {PROJECT_SETTINGS_GROUPS.map((group) => (
+      {projectSettingsGroups(workspace).map((group) => (
         <Fragment key={group.label}>
           <SidebarSection label={group.label} collapsed={collapsed} />
           {group.items.map((item) => (
             <SidebarNavItem key={item.section} to={projectSettingsPath(projectId, item.section)} icon={item.icon} label={item.label} onClick={onNavigate} />
           ))}
         </Fragment>
+      ))}
+    </>
+  )
+}
+
+/** Admin → Limits: Back to Admin, then a page for each kind of limit. */
+function AdminLimitsAreaNav({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <>
+      {/* Back always opens Admin, also in the drawer: Admin is the menu above this one */}
+      <BackToApp label="Limits" fallback="/admin" onNavigate={onNavigate} />
+      {useAdminLimitsItems().map((item) => (
+        <SidebarNavItem key={item.to} to={item.to} icon={item.icon} label={item.label} onClick={onNavigate} />
       ))}
     </>
   )
@@ -530,18 +599,19 @@ export function SidebarNav({
   isRoot?: boolean
   /** The mobile drawer: Back shows the main menu without leaving the page. Closing the drawer forgets it. */
   backShowsMenu?: boolean
-  /** Set while the open page's own list (docs, chat) shows here instead of the app links: the element it renders in. */
+  /** Set while the open page's own list (docs, chat, mail; in the drawer only mail) shows here instead of the app links: the element it renders in. */
   pageListRef?: (element: HTMLDivElement | null) => void
 }) {
   const location = useLocation()
   // inside Tasks, Settings, Account settings or Admin the area's links and Back replace the app links;
   // a guest has Chat and its account settings only (`GuestWorkspaceGate`)
   const guest = useIsGuest()
-  const pageArea: SidebarArea | null = settingsAreaOf(location.pathname) ?? (guest ? null : linkArea(location.pathname))
+  const pageArea: SidebarArea | null = (isAdminLimitsPath(location.pathname) ? 'admin-limits' : null) ?? settingsAreaOf(location.pathname) ?? (guest ? null : linkArea(location.pathname))
   // the area whose Back was pressed in the drawer: the main menu shows until the page moves to another area
-  const [mainMenuFor, setMainMenuFor] = useState<SidebarArea | null>(null)
+  const [mainMenuFor, setMainMenuFor] = useState<string | null>(null)
   const area = pageArea && pageArea === mainMenuFor ? null : pageArea
-  const pageList = pageListRef !== undefined && hostsPageList(location.pathname)
+  const listArea = hostsPageList(location.pathname) ? location.pathname.split('/')[1] : null
+  const pageList = pageListRef !== undefined && listArea !== null && listArea !== mainMenuFor
   // What the sidebar shows below Search. Only a change animates, so the first load and moves inside an area stay still.
   const content = pageList ? `list:${areaOf(location.pathname)}` : (area ?? 'app')
   const [shown, setShown] = useState(content)
@@ -612,19 +682,20 @@ export function SidebarNav({
           {pageList ? (
             <>
               {/* a guest has Chat alone: there is no main menu to go back to */}
-              {guest ? null : <BackToApp label={PAGE_LIST_TITLES[areaOf(location.pathname) ?? ''] ?? ''} onNavigate={onNavigate} />}
+              {guest ? null : <BackToApp label={PAGE_LIST_TITLES[listArea ?? ''] ?? ''} onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(listArea) : undefined} />}
               {/* the page renders its list here (`InAppSidebar`); it scrolls on its own */}
               <div ref={pageListRef} data-slot="sidebar-page-list" className="-mx-3 mt-2 flex min-h-0 flex-1 flex-col" />
             </>
           ) : (
             <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-1 pb-2">
-              {area === 'tasks' ? <TasksAreaNav onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : area === 'project-settings' ? <ProjectSettingsAreaNav onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : area ? <SettingsAreaNav area={area} onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : guest ? (
+              {area === 'tasks' ? <TasksAreaNav onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : area === 'project-settings' ? <ProjectSettingsAreaNav onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : area === 'admin-limits' ? <AdminLimitsAreaNav onNavigate={onNavigate} /> : area ? <SettingsAreaNav area={area} onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : guest ? (
                 <>
                   <SidebarNavItem to="/chat" icon={MessageSquare} label="Chat" badge={chatBadge} unread={chatUnread} live={chatLive} onClick={onNavigate} />
                   {isRoot ? (
                     <>
                       <div className="flex-1" aria-hidden="true" />
                       <SidebarNavItem to="/admin" icon={SecurityUser} tone="neutral" label="Admin" onClick={onNavigate} />
+                      <UpdateAvailableItem />
                     </>
                   ) : null}
                 </>
@@ -638,7 +709,6 @@ export function SidebarNav({
                       end={link.to === '/'}
                       icon={link.icon}
                       label={link.label}
-                      tag={link.tag}
                       badge={link.to === '/chat' ? chatBadge : link.to === '/mail' ? mailBadge : undefined}
                       unread={link.to === '/chat' ? chatUnread : undefined}
                       live={link.to === '/chat' ? chatLive : undefined}
@@ -647,6 +717,7 @@ export function SidebarNav({
                   ) : (
                     <SidebarNavComingSoon key={link.to} icon={link.icon} label={link.label} />
                   ))}
+                  <CustomPageLinks onNavigate={onNavigate} />
                   <SidebarSection label="Manage" collapsed={collapsed} />
                   <SidebarNavItem to="/settings" icon={Settings} label="Settings" onClick={onNavigate} />
                   {isRoot ? (
@@ -654,6 +725,7 @@ export function SidebarNav({
                       {/* the installation, not the workspace: it sits apart at the bottom */}
                       <div className="flex-1" aria-hidden="true" />
                       <SidebarNavItem to="/admin" icon={SecurityUser} tone="neutral" label="Admin" onClick={onNavigate} />
+                      <UpdateAvailableItem />
                     </>
                   ) : null}
                 </>

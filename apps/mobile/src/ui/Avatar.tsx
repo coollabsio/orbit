@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Image, View } from 'react-native'
 
 import { avatarColors, userColor } from '../data/color'
 import { absoluteUrl } from '../data/docs'
 import { keys } from '../data/keys'
-import { members } from '../data/orbit'
+import { type MemberRecord, members } from '../data/orbit'
 import { useOrbitIfSignedIn } from '../orbit-context'
-import { presenceColors, useTheme } from '../theme'
+import { presenceColors, useTheme, useUiScale } from '../theme'
 import { Text } from './Text'
 
 export type Presence = 'online' | 'idle' | 'dnd' | 'offline' | 'invisible'
@@ -28,6 +28,8 @@ export interface AvatarProps {
   presence?: Presence
   /** The color behind the avatar: the badge's ring and cut-outs take it. */
   surface?: string
+  /** The colour, when it does not come from a user id (a mail sender's comes from the address). */
+  color?: string
   /** The picture's URL, when the caller knows it. Else the signed-in user's own, or the workspace member's. */
   url?: string | null
 }
@@ -38,34 +40,40 @@ export interface AvatarProps {
  */
 function usePictureUrl(id: string, url: string | null | undefined): { uri: string; headers: { Authorization: string } } | null {
   const orbit = useOrbitIfSignedIn()
-  const list = useQuery({
+  // `select` and an unconditional `data` read: the avatar renders again only when its own picture changes, not on
+  // every fetch of the member list (an observer that reads no field is told of every change)
+  const { data: memberPath } = useQuery({
     queryKey: keys.members(orbit?.workspaceId ?? ''),
     queryFn: () => members(orbit!.client, orbit!.workspaceId),
     enabled: !!orbit && url === undefined && id !== orbit.user.id,
+    select: useCallback((list: MemberRecord[]) => list.find((member) => member.user_id === id)?.avatar_url ?? null, [id]),
   })
   if (!orbit) return null
-  const path = url !== undefined ? url : id === orbit.user.id ? orbit.user.avatar_url : list.data?.find((member) => member.user_id === id)?.avatar_url
+  const path = url !== undefined ? url : id === orbit.user.id ? orbit.user.avatar_url : memberPath
   // the endpoint needs the session: native Image sends no cookie, so the bearer token goes in a header (never the URL)
   return path ? { uri: absoluteUrl(orbit.session.server, path), headers: { Authorization: `Bearer ${orbit.session.token}` } } : null
 }
 
 /** The web `UserAvatar`: the person's picture, over the fallback of initials on a tint of their color on the muted surface. */
-export function Avatar({ id, name, size = 24, presence, surface, url }: AvatarProps) {
+export function Avatar({ id, name, size: baseSize = 24, presence, surface, url, color }: AvatarProps) {
   const { colors } = useTheme()
-  const look = avatarColors(userColor(id), colors.muted, colors.foreground)
+  // Text size scales the avatar; the initials are sized from the base size, as `Text` scales them itself
+  const scale = useUiScale()
+  const size = baseSize * scale
+  const look = avatarColors(color ?? userColor(id), colors.muted, colors.foreground)
   const picture = usePictureUrl(id, url)
   const [failed, setFailed] = useState<string | null>(null)
   return (
     <View accessibilityLabel={name} style={{ width: size, height: size }}>
       <View className="items-center justify-center overflow-hidden rounded-full" style={{ width: size, height: size, backgroundColor: look.background }}>
-        <Text className="font-noto-semibold" style={{ color: look.text, fontSize: Math.max(9, Math.round(size * 0.38)), lineHeight: size }}>
+        <Text className="font-noto-semibold" style={{ color: look.text, fontSize: Math.max(9, Math.round(baseSize * 0.38)), lineHeight: baseSize }}>
           {initialsOf(name)}
         </Text>
         {picture && failed !== picture.uri ? (
           <Image source={picture} onError={() => setFailed(picture.uri)} className="absolute inset-0" style={{ width: size, height: size }} />
         ) : null}
       </View>
-      {presence ? <PresenceBadge presence={presence} size={size <= 24 ? 8 : size <= 40 ? 10 : size < 64 ? 12 : 14} surface={surface ?? colors.background} /> : null}
+      {presence ? <PresenceBadge presence={presence} size={(baseSize <= 24 ? 8 : baseSize <= 40 ? 10 : baseSize < 64 ? 12 : 14) * scale} surface={surface ?? colors.background} /> : null}
     </View>
   )
 }

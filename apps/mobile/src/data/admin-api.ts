@@ -9,6 +9,7 @@ import {
   createRecoveryLink,
   deleteBackup as deleteBackupRequest,
   getAdminUserSummary,
+  getUpdateStatus,
   getInstanceSettings,
   getJobLimits,
   listAdminUsers,
@@ -30,12 +31,15 @@ import {
   sendTestEmail as sendTestEmailRequest,
   setAccountSuspension,
   setInstanceAdmin,
+  setOidcProvision as setOidcProvisionRequest,
+  setCustomPagePolicy as setCustomPagePolicyRequest,
   setRegistration as setRegistrationRequest,
   startImageCompression as startImageCompressionRequest,
 } from '@orbit/api/generated/sdk.gen'
 import type {
   AdminUser,
   AdminUserSummary,
+  UpdateStatus,
   AuthOptions,
   BackupCreated,
   BackupItem,
@@ -45,9 +49,11 @@ import type {
   BackupSummary,
   CompressionStatus,
   EnvironmentView,
+  CustomPagePolicyBody,
   InstanceSettingsView,
   JobLimitsBody,
   JobLimitView,
+  LimitsBody,
   LimitsView,
   PageAuditEvent,
   Provider,
@@ -79,6 +85,7 @@ export interface Page<T> {
 export const adminKeys = {
   users: (search: string) => ['admin', 'users', search] as const,
   userSummary: ['admin', 'users-summary'] as const,
+  update: ['admin', 'update'] as const,
   audit: ['admin', 'audit'] as const,
   backups: ['admin', 'backups'] as const,
   backupWorkspaces: (backupId: string) => ['admin', 'backups', backupId, 'workspaces'] as const,
@@ -98,6 +105,11 @@ export async function adminUsers(client: OrbitClient, search: string, cursor?: s
 /** The number of accounts and, on Orbit Cloud, of ongoing and expired trials (the web's Overview card). */
 export async function adminUserSummary(client: OrbitClient): Promise<AdminUserSummary> {
   return (await getAdminUserSummary({ client, throwOnError: true })).data
+}
+
+/** A newer Orbit release (`latest_version`, `release_url`), when the server found one. */
+export async function updateStatus(client: OrbitClient): Promise<UpdateStatus> {
+  return (await getUpdateStatus({ client, throwOnError: true })).data
 }
 
 export async function auditEvents(client: OrbitClient, cursor?: string): Promise<Page<AuditEvent>> {
@@ -187,6 +199,15 @@ export async function setRegistration(client: OrbitClient, open: boolean): Promi
   return (await setRegistrationRequest({ client, body: { open }, throwOnError: true })).data
 }
 
+/** Which sites workspaces may show as custom pages (Admin → General): any https site, listed origins, or none. */
+export async function setCustomPagePolicy(client: OrbitClient, body: CustomPagePolicyBody): Promise<InstanceSettingsView> {
+  return (await setCustomPagePolicyRequest({ client, body, throwOnError: true })).data
+}
+
+export async function setOidcProvision(client: OrbitClient, on: boolean): Promise<InstanceSettingsView> {
+  return (await setOidcProvisionRequest({ client, body: { on }, throwOnError: true })).data
+}
+
 export async function saveSmtp(client: OrbitClient, body: SmtpBody): Promise<InstanceSettingsView> {
   return (await saveSmtpRequest({ client, body, throwOnError: true })).data
 }
@@ -196,11 +217,11 @@ export async function removeSmtp(client: OrbitClient): Promise<InstanceSettingsV
 }
 
 /** Google or GitHub; OpenID Connect is set by environment variables only. */
-export async function saveSignInProvider(client: OrbitClient, { provider, body }: { provider: Exclude<Provider, 'oidc'>; body: SignInProviderBody }): Promise<InstanceSettingsView> {
+export async function saveSignInProvider(client: OrbitClient, { provider, body }: { provider: Provider; body: SignInProviderBody }): Promise<InstanceSettingsView> {
   return (await saveSignInProviderRequest({ client, path: { provider }, body, throwOnError: true })).data
 }
 
-export async function removeSignInProvider(client: OrbitClient, provider: Exclude<Provider, 'oidc'>): Promise<InstanceSettingsView> {
+export async function removeSignInProvider(client: OrbitClient, provider: Provider): Promise<InstanceSettingsView> {
   return (await removeSignInProviderRequest({ client, path: { provider }, throwOnError: true })).data
 }
 
@@ -208,7 +229,7 @@ export async function sendTestEmail(client: OrbitClient): Promise<void> {
   await sendTestEmailRequest({ client, throwOnError: true })
 }
 
-export async function saveLimits(client: OrbitClient, body: LimitsView): Promise<InstanceSettingsView> {
+export async function saveLimits(client: OrbitClient, body: LimitsBody): Promise<InstanceSettingsView> {
   return (await saveLimitsRequest({ client, body, throwOnError: true })).data
 }
 
@@ -361,20 +382,42 @@ export function parseLimit(value: string, scale = 1): number | null | undefined 
   return number === 0 ? null : Math.round(number * scale)
 }
 
-/** The Limits form's fields: workspaces per account, and storage per workspace in GB. */
-export function limitsDraft(limits: LimitsView): { workspaces: string; storageGb: string } {
+export const CHAT_CHARS_MIN = 100
+export const CHAT_CHARS_MAX = 40_000
+
+export interface LimitsDraft {
+  workspaces: string
+  storageGb: string
+  chatChars: string
+}
+
+/** The Limits form's fields: workspaces per account, storage per workspace in GB, and chat message length. */
+export function limitsDraft(limits: LimitsView): LimitsDraft {
   return {
     workspaces: limits.max_owned_workspaces ? String(limits.max_owned_workspaces) : '',
     storageGb: limits.workspace_storage_quota_bytes ? String(limits.workspace_storage_quota_bytes / BYTES_PER_GB) : '',
+    chatChars: String(limits.chat_message_max_chars),
   }
 }
 
-/** What the Limits form saves, or `null` when a field is not a number. */
-export function limitsBody(draft: { workspaces: string; storageGb: string }): LimitsView | null {
+/** What the Limits form saves, or `null` when a field is not a number (the chat length always has a limit). */
+export function limitsBody(draft: LimitsDraft): LimitsBody | null {
   const workspaces = parseLimit(draft.workspaces)
   const storage = parseLimit(draft.storageGb, BYTES_PER_GB)
-  if (workspaces === undefined || storage === undefined) return null
-  return { max_owned_workspaces: workspaces, workspace_storage_quota_bytes: storage }
+  const chat = Number(draft.chatChars)
+  const chatValid = draft.chatChars.trim() !== '' && Number.isInteger(chat) && chat >= CHAT_CHARS_MIN && chat <= CHAT_CHARS_MAX
+  if (workspaces === undefined || storage === undefined || !chatValid) return null
+  return { max_owned_workspaces: workspaces, workspace_storage_quota_bytes: storage, chat_message_max_chars: chat }
+}
+
+/**
+ * What the outside image card saves: `fetches` (a whole number from 1 to 256) with the other limits unchanged, as a
+ * save sets all of them. `null` when the field is not such a number.
+ */
+export function imageFetchesBody(limits: LimitsView, fetches: string): LimitsBody | null {
+  const value = Number(fetches.trim())
+  if (!fetches.trim() || !Number.isInteger(value) || value < 1 || value > 256) return null
+  return { max_owned_workspaces: limits.max_owned_workspaces, workspace_storage_quota_bytes: limits.workspace_storage_quota_bytes, image_proxy_fetches: value }
 }
 
 export interface S3Draft {

@@ -3,13 +3,13 @@ use std::sync::Arc;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
 use orbit_platform::{
-    AuthenticatedUser, HttpPlatformLayer, Id, JobStoreError, LocalBlobStore, OriginPolicy,
-    PasswordService, TestDatabase, TimestampMillis, WorkerConfig, WorkerError,
+    AuthenticatedUser, HttpPlatformLayer, Id, LocalBlobStore, OriginPolicy, PasswordService,
+    TestDatabase, TimestampMillis, WorkerConfig,
 };
 use orbit_server::auth_routes::CookieMode;
 use orbit_server::repositories::api_tokens::{ApiTokenError, ApiTokenRepository, ApiTokenScope};
 use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
-use orbit_server::repositories::workspaces::{RetentionServiceError, WorkspaceRepository};
+use orbit_server::repositories::workspaces::WorkspaceRepository;
 use orbit_server::workspace_routes::{WorkspaceState, workspace_router};
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -2194,7 +2194,7 @@ async fn workspace_api_tokens_are_admin_only_and_revealed_once() {
 }
 
 #[tokio::test]
-async fn retention_service_surfaces_worker_claim_failures() {
+async fn retention_service_buries_an_unreadable_job_and_keeps_running() {
     let database = TestDatabase::new().await.unwrap();
     sqlx::query(
         "INSERT INTO jobs (id, kind, payload_json, state, priority, attempt_count, max_attempts, \
@@ -2209,25 +2209,58 @@ async fn retention_service_surfaces_worker_claim_failures() {
     .unwrap();
 
     let shutdown = tokio_util::sync::CancellationToken::new();
-    let result = tokio::time::timeout(
-        std::time::Duration::from_secs(1),
-        WorkspaceRepository::new((*database).clone()).run_retention_service(
-            shutdown.clone(),
-            std::time::Duration::from_secs(60),
-            WorkerConfig::new(1)
-                .unwrap()
-                .with_poll_interval(std::time::Duration::from_millis(1)),
-        ),
-    )
-    .await
-    .expect("the retention service must stop when its worker fails")
-    .unwrap_err();
+    let repository = WorkspaceRepository::new((*database).clone());
+    let service = tokio::spawn({
+        let shutdown = shutdown.clone();
+        async move {
+            repository
+                .run_retention_service(
+                    shutdown,
+                    std::time::Duration::from_secs(60),
+                    WorkerConfig::new(1)
+                        .unwrap()
+                        .with_poll_interval(std::time::Duration::from_millis(1)),
+                )
+                .await
+        }
+    });
 
-    assert!(matches!(
-        result,
-        RetentionServiceError::Worker(WorkerError::Store(JobStoreError::Id(_)))
-    ));
-    assert!(shutdown.is_cancelled());
+    // A job row the worker cannot read becomes a dead job instead of stopping the server.
+    let buried = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let row: Option<(String, Option<String>)> =
+                sqlx::query_as("SELECT state, last_error FROM jobs WHERE id = 'invalid-job-id'")
+                    .fetch_optional(database.pool())
+                    .await
+                    .unwrap();
+            if let Some((state, last_error)) = row
+                && state == "dead"
+            {
+                break last_error;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the invalid job must be marked dead");
+    assert!(
+        buried
+            .as_deref()
+            .is_some_and(|error| error.starts_with("invalid job data")),
+        "{buried:?}"
+    );
+    assert!(
+        !service.is_finished(),
+        "the retention service keeps running"
+    );
+    assert!(!shutdown.is_cancelled());
+
+    shutdown.cancel();
+    tokio::time::timeout(std::time::Duration::from_secs(5), service)
+        .await
+        .expect("the retention service stops on shutdown")
+        .unwrap()
+        .unwrap();
 }
 
 #[tokio::test]
@@ -2598,9 +2631,27 @@ async fn an_account_owns_at_most_the_instance_limit_of_workspaces() {
     )
     .await;
     assert_eq!(saved.status(), StatusCode::OK);
+    // An omitted chat limit stays as it was (20000 by default).
     assert_eq!(
         response_json(saved).await["limits"],
-        json!({"max_owned_workspaces": 3, "workspace_storage_quota_bytes": null})
+        json!({"max_owned_workspaces": 3, "workspace_storage_quota_bytes": null, "image_proxy_fetches": 32, "chat_message_max_chars": 20000})
+    );
+    for outside in [99, 40_001] {
+        let invalid = save_limits(
+            root_cookie.clone(),
+            json!({"max_owned_workspaces": 3, "chat_message_max_chars": outside}),
+        )
+        .await;
+        assert_eq!(invalid.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let saved = save_limits(
+        root_cookie.clone(),
+        json!({"max_owned_workspaces": 3, "chat_message_max_chars": 100}),
+    )
+    .await;
+    assert_eq!(
+        response_json(saved).await["limits"]["chat_message_max_chars"],
+        100
     );
     let (user_id, cookie) = create_user(&database, &identity, "tenant@example.com", "Tenant").await;
     let refused = save_limits(cookie.clone(), json!({"max_owned_workspaces": null})).await;
@@ -3406,4 +3457,76 @@ async fn a_token_without_a_task_scope_needs_no_project_and_gets_no_task_access()
             "{name}"
         );
     }
+}
+
+#[tokio::test]
+async fn the_image_proxy_limit_is_saved_in_admin_unless_the_environment_sets_it() {
+    let database = TestDatabase::new().await.unwrap();
+    let identity = Arc::new(IdentityRepository::new((*database).clone()));
+    let (_, root_token) = setup_owner(&identity).await;
+    let cookie = format!("__Host-orbit_session={root_token}");
+    let app = workspace_router(WorkspaceState::new(
+        Arc::clone(&identity),
+        "https://orbit.test".to_owned(),
+        CookieMode::secure(),
+    ))
+    .layer(HttpPlatformLayer::new(OriginPolicy::new(
+        "https://orbit.test",
+    )));
+    let save = |limits: Value| {
+        let (app, cookie) = (app.clone(), cookie.clone());
+        async move {
+            let response = app
+                .oneshot(json_request(
+                    "PUT",
+                    "/api/v1/admin/settings/limits",
+                    &cookie,
+                    limits,
+                ))
+                .await
+                .unwrap();
+            let status = response.status();
+            (status, response_json(response).await)
+        }
+    };
+
+    let (status, view) = save(json!({"max_owned_workspaces": null, "workspace_storage_quota_bytes": null, "image_proxy_fetches": 8})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(view["limits"]["image_proxy_fetches"], 8);
+    assert_eq!(view["environment"]["image_proxy_fetches"], false);
+    // Left out, it stays.
+    let (_, view) =
+        save(json!({"max_owned_workspaces": 2, "workspace_storage_quota_bytes": null})).await;
+    assert_eq!(view["limits"]["image_proxy_fetches"], 8);
+    for fetches in [0, 257] {
+        let (status, view) = save(json!({"max_owned_workspaces": null, "workspace_storage_quota_bytes": null, "image_proxy_fetches": fetches})).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{fetches}");
+        assert_eq!(view["code"], "invalid_image_proxy_fetches");
+    }
+
+    // `ORBIT_IMAGE_PROXY_FETCHES` replaces the saved value, and Admin cannot change it.
+    orbit_server::repositories::environment_settings::EnvironmentSettings::from_config(
+        &orbit_platform::InstanceConfig {
+            image_proxy_fetches: Some(12),
+            ..orbit_platform::InstanceConfig::default()
+        },
+        &[7; 32],
+    )
+    .unwrap()
+    .install(&database);
+    let (status, view) = save(json!({"max_owned_workspaces": null, "workspace_storage_quota_bytes": null, "image_proxy_fetches": 12})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(view["limits"]["image_proxy_fetches"], 12);
+    assert_eq!(view["environment"]["image_proxy_fetches"], true);
+    let (status, view) = save(json!({"max_owned_workspaces": null, "workspace_storage_quota_bytes": null, "image_proxy_fetches": 20})).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(view["code"], "set_by_environment");
+    // The saved value is kept for when the variable goes.
+    assert_eq!(
+        database
+            .scalar::<i64>("SELECT image_proxy_fetches FROM instance_settings WHERE id = 1")
+            .await
+            .unwrap(),
+        8
+    );
 }

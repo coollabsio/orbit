@@ -325,10 +325,10 @@ async fn load_sender(
     membership_id: Id,
 ) -> Result<Sender, MailError> {
     let row = sqlx::query(
-        "SELECT a.local_part, d.id AS domain_id, d.name AS domain, mb.kind, mb.name AS mailbox_name, \
-         u.display_name FROM mail_addresses a JOIN mail_domains d ON d.id = a.domain_id \
+        "SELECT a.local_part, d.id AS domain_id, d.name AS domain, COALESCE(a.sender_name, mb.name) AS sender_name \
+         FROM mail_addresses a JOIN mail_domains d ON d.id = a.domain_id \
          JOIN mailboxes mb ON mb.id = a.mailbox_id JOIN memberships ms ON ms.id = $2 \
-         JOIN users u ON u.id = ms.user_id WHERE a.id = $1",
+         WHERE a.id = $1",
     )
     .bind(address_id.to_string())
     .bind(membership_id.to_string())
@@ -337,13 +337,8 @@ async fn load_sender(
     .ok_or(MailError::Unprocessable("send_as_denied"))?;
     let local: String = row.try_get("local_part")?;
     let domain: String = row.try_get("domain")?;
-    let kind: String = row.try_get("kind")?;
-    // A shared mailbox sends with its name, a personal one with its member's.
-    let name: String = if kind == "shared" {
-        row.try_get("mailbox_name")?
-    } else {
-        row.try_get("display_name")?
-    };
+    // The address's own sender name, else the mailbox name.
+    let name: String = row.try_get("sender_name")?;
     let name = plain(&name);
     Ok(Sender {
         address: format!("{local}@{domain}"),
@@ -1124,24 +1119,26 @@ impl MailRepository {
     /// a provider deferred 5 days ago give up ([`Self::give_up_provider_deferred`]), then
     /// `mail.send` is queued again for released messages with a due recipient (queued, or
     /// deferred and due) and no queued or running job (the job store gave up on a crash). The
-    /// messages of a paused workspace (`mail_send_policies.paused_at`) wait for the resume.
+    /// messages of a paused workspace (`mail_send_policies.paused_at`) through a shared route
+    /// wait for the resume.
     /// Returns how many were queued.
     pub async fn sweep_deliveries(&self, now: TimestampMillis) -> Result<u64, MailError> {
         self.requeue_stale_sending(super::SENDING_LEASE_MS, now)
             .await?;
         self.give_up_provider_deferred(now).await?;
         let mut transaction = self.database.immediate_transaction().await?;
-        let rows = sqlx::query(
+        let shared = super::limits::shared_route("o.route_id");
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT o.id, o.workspace_id FROM mail_outbound o WHERE o.status = 'released' \
-             AND NOT EXISTS (SELECT 1 FROM mail_send_policies p \
-             WHERE p.workspace_id = o.workspace_id AND p.paused_at IS NOT NULL) \
+             AND NOT ({shared} AND EXISTS (SELECT 1 FROM mail_send_policies p \
+             WHERE p.workspace_id = o.workspace_id AND p.paused_at IS NOT NULL)) \
              AND EXISTS (SELECT 1 FROM mail_outbound_recipients r WHERE r.outbound_id = o.id \
              AND (r.status = 'queued' OR (r.status = 'deferred' AND r.next_attempt_at <= $1))) \
              AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind = 'mail.send' \
              AND j.state IN ('queued', 'running') \
-             AND j.payload_json = '{\"outbound_id\":\"' || o.id || '\"}') \
-             ORDER BY o.release_at, o.id LIMIT $2",
-        )
+             AND j.payload_json = '{{\"outbound_id\":\"' || o.id || '\"}}') \
+             ORDER BY o.release_at, o.id LIMIT $2"
+        )))
         .bind(now.as_millis())
         .bind(SWEEP_BATCH)
         .fetch_all(&mut *transaction)

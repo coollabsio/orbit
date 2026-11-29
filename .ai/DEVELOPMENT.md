@@ -38,6 +38,9 @@ The `justfile` sets a public development `ORBIT_APP_KEY` when none is set. To de
 
 ## Verification commands
 
+These commands run the full suite: run them only when the user asks for it. In a worktree, build only the tests
+you need ([`AGENTS.md`](../AGENTS.md#tests-build-only-the-tests-you-need)).
+
 ```bash
 just test
 just check
@@ -83,7 +86,7 @@ On a fresh database, the server prints one `Initial setup URL` to stderr. Open i
 ## OCI image
 
 ```bash
-docker build --build-arg ORBIT_BUILD_REVISION="$(git rev-parse HEAD)" -t orbit:milestone-1 .
+docker build -t orbit:milestone-1 .
 docker run --rm orbit:milestone-1 --help
 docker run --name orbit --restart unless-stopped \
   -p 127.0.0.1:8080:8080 \

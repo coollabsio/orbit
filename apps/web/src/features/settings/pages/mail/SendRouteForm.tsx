@@ -13,12 +13,16 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useCreateProviderSendRoute, useCreateSendRoute, useUpdateSendRoute } from '@/features/mail/api/mutations'
 import type { ProviderScope } from '@/features/mail/api/queries'
+import { useBillingEnabled } from '@/features/workspaces/billing'
 import { RequiredMark } from '@/features/settings/components/SettingsParts'
 import { CopyButton } from './MailDomainRecords'
+import { ProviderLinks } from './ProviderLinks'
 import {
   CLOUDFLARE_EVENTS_WORKER,
   defaultMaxBytes,
+  eventsUrlInForm,
   eventsUrlWithLogin,
+  missingEventSecret,
   generatedSecrets,
   initialSettingValues,
   isSendRouteKind,
@@ -37,13 +41,14 @@ import {
   type FieldSpec,
   type FormValues,
   type SendRouteKind,
+  uuidV7,
 } from './mailSettingsLib'
 
 /** The help of the Kind field for the chosen kind. */
 function kindHelp(kind: SendRouteKind): string | null {
   switch (kind) {
     case 'direct':
-      return 'Orbit delivers to each recipient’s mail server on port 25. This server must be allowed to send on port 25, with a PTR record for its address.'
+      return 'Orbit delivers to each recipient’s mail server on port 25. This server must be allowed to send on port 25, and the PTR record of its address must name the mail hostname, or receivers mark the mail as spam. The Health button on Admin → Mail checks it.'
     default: {
       const made = generatedSecrets(kind).map((name) => (SECRET_LABELS[name] ?? name).toLowerCase())
       if (made.length === 0) return null
@@ -54,6 +59,7 @@ function kindHelp(kind: SendRouteKind): string | null {
 
 /** The inputs of `fields`; secret inputs stay empty, and a set secret says so. */
 function RouteFields({
+  kind,
   ids,
   fields,
   settings,
@@ -62,6 +68,7 @@ function RouteFields({
   onSetting,
   onSecret,
 }: {
+  kind: SendRouteKind
   ids: string
   fields: FieldSpec[]
   settings: FormValues
@@ -94,6 +101,7 @@ function RouteFields({
                   {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
                 </SelectContent>
               </Select>
+              <ProviderLinks kind={kind} purpose="send" field={field.name} />
             </Field>
           )
         }
@@ -109,6 +117,7 @@ function RouteFields({
               value={values[field.name] ?? ''}
               onChange={(event) => set(field.name, event.target.value)}
             />
+            <ProviderLinks kind={kind} purpose="send" field={field.name} />
           </Field>
         )
       })}
@@ -143,12 +152,15 @@ export function SendRouteForm({
   scope,
   route,
   directAvailable,
+  eventsBaseUrl,
   onClose,
   onCreated,
 }: {
   scope: ProviderScope
   route?: MailSendRouteView
   directAvailable: boolean
+  /** The list's `events_base_url`: with it, a new route of a kind that needs a webhook secret shows its events URL. */
+  eventsBaseUrl?: string
   onClose: () => void
   /** The new route, with the secrets the server made (`generated`, shown once). */
   onCreated?: (created: MailSendRouteView) => void
@@ -159,7 +171,10 @@ export function SendRouteForm({
   const firstKind: SendRouteKind = route && isSendRouteKind(route.kind) ? route.kind : directAvailable ? 'direct' : 'smtp'
   const [kind, setKind] = useState<SendRouteKind>(firstKind)
   const fields = routeFormFields(kind, scope)
-  const [name, setName] = useState(route?.name ?? '')
+  // the new route's id, made here so the events URL can be shown before the route exists
+  const [newId] = useState(uuidV7)
+  const eventsUrl = !route && eventsBaseUrl && eventsUrlInForm(fields) ? `${eventsBaseUrl}/${kind}/${newId}` : null
+  const [name, setName] = useState(route?.name ?? ROUTE_LABELS[firstKind])
   const [settings, setSettings] = useState<FormValues>(() => initialSettingValues(fields, route?.settings))
   const [secrets, setSecrets] = useState<FormValues>({})
   const [maxBytes, setMaxBytes] = useState(() => {
@@ -171,13 +186,17 @@ export function SendRouteForm({
   const ready = routeFormReady(fields, { settings, secrets, maxBytes, editing: Boolean(route) })
   const hasLogin = kind === 'smtp' && (route?.secrets_set.some((name) => name === 'username' || name === 'password') ?? false)
   const help = kindHelp(kind)
-  const kindOptions = SEND_ROUTE_KINDS.map((value) => ({
+  // Orbit Cloud never sends from its own servers, so it has no Direct route.
+  const cloud = useBillingEnabled()
+  const kindOptions = SEND_ROUTE_KINDS.filter((value) => value !== 'direct' || !cloud || route?.kind === 'direct').map((value) => ({
     value,
     label: value === 'direct' && !directAvailable ? `${ROUTE_LABELS[value]} (needs ORBIT_MAIL_HOSTNAME)` : ROUTE_LABELS[value],
   }))
 
   function chooseKind(next: SendRouteKind) {
     setKind(next)
+    // keep a name the user typed; replace the previous kind's prefilled one
+    setName((current) => (current.trim() === '' || current === ROUTE_LABELS[kind] ? ROUTE_LABELS[next] : current))
     setSecrets({})
     setSettings(initialSettingValues(routeFormFields(next, scope), null))
     setMaxBytes('')
@@ -193,7 +212,7 @@ export function SendRouteForm({
       return
     }
     // the server makes the webhook secrets it checks (Postmark, Cloudflare) and answers with them once
-    create.mutate({ kind, ...body, secrets: given }, { onSuccess: (created) => { onCreated?.(created); onClose() } })
+    create.mutate({ id: newId, kind, ...body, secrets: given }, { onSuccess: (created) => { onCreated?.(created); onClose() } })
   }
 
   async function removeLogin() {
@@ -213,8 +232,8 @@ export function SendRouteForm({
 
   return (
     <Modal
-      title={route ? `Change ${route.name}` : 'Add a send route'}
-      description="How Orbit sends the mail of the domains that use this route."
+      title={route ? `Change ${route.name}` : 'Add an outgoing provider'}
+      description="Outgoing mail: how Orbit sends the mail of the domains that use it."
       onClose={onClose}
       dismissible={!saving}
     >
@@ -239,7 +258,10 @@ export function SendRouteForm({
             <Input id={`${ids}-name`} autoComplete="off" maxLength={80} placeholder={ROUTE_LABELS[kind]} value={name} onChange={(event) => setName(event.target.value)} />
           </Field>
         </div>
+        <ProviderLinks kind={kind} purpose="send" />
+        {eventsUrl ? <CopyRow label="Events URL" value={eventsUrl} /> : null}
         <RouteFields
+          kind={kind}
           ids={ids}
           fields={fields}
           settings={settings}
@@ -257,7 +279,7 @@ export function SendRouteForm({
         {error ? <p role="alert" className="text-sm text-destructive">{mailProblem(error, 'The route was not saved.')}</p> : null}
         <DialogFooter>
           <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-          <Button type="submit" disabled={saving || !ready}>{saving ? 'Saving…' : route ? 'Save' : 'Add route'}</Button>
+          <Button type="submit" disabled={saving || !ready}>{saving ? 'Saving…' : route ? 'Save' : 'Add provider'}</Button>
         </DialogFooter>
       </form>
     </Modal>
@@ -303,6 +325,7 @@ export function ProviderSendRouteForm({
     >
       <form className="grid gap-4" onSubmit={submit}>
         <RouteFields
+          kind={kind}
           ids={ids}
           fields={fields}
           settings={settings}
@@ -356,6 +379,13 @@ export function RouteSetup({ route }: { route: MailSendRouteView }) {
         </Alert>
       ) : null}
       {route.events_url ? <CopyRow label="Events URL" value={eventsUrlWithLogin(route.events_url, login)} /> : null}
+      {route.events_url && missingEventSecret(route) ? (
+        <Alert>
+          <Danger />
+          <AlertTitle>Orbit refuses this route’s events until it has the webhook’s signing secret.</AlertTitle>
+          <AlertDescription>Add the webhook with this URL, then Edit the route and paste its signing secret.</AlertDescription>
+        </Alert>
+      ) : null}
       {kind === 'postmark' && !login ? (
         <p className="m-0 text-xs text-muted-foreground">
           {route.provider_id

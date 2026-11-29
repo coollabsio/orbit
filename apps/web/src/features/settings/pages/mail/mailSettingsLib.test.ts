@@ -19,6 +19,7 @@ import {
   type SendRouteKind,
   settingsBody,
   spfHint,
+  uuidV7,
 } from './mailSettingsLib'
 
 const record = (kind: MailDnsRecordKind, status: 'ok' | 'missing' | 'unknown'): MailDnsRecord =>
@@ -64,7 +65,9 @@ test('route_fields_per_kind: each kind asks for its own secrets and settings', (
   // what is required to create the route; an SMTP login is optional (both or neither)
   const required = (kind: SendRouteKind) => routeFields(kind).filter((field) => field.required).map((field) => field.name)
   expect(required('smtp')).toEqual(['host'])
-  expect(required('postshiba')).toEqual(['host', 'smtp_username', 'smtp_password', 'webhook_secret'])
+  // the webhook secret comes after the route exists (its events URL holds the route id)
+  expect(required('postshiba')).toEqual(['host', 'smtp_username', 'smtp_password'])
+  expect(required('resend')).toEqual(['api_key'])
   expect(required('ses')).toEqual(['region', 'access_key_id', 'secret_access_key'])
   expect(required('cloudflare')).toEqual(['account_id', 'api_token'])
   // secrets are never shown: password inputs
@@ -202,8 +205,15 @@ test('tier limits and rates read plainly', () => {
     { label: 'Recipients of one message', value: '50' },
   ])
   expect(limitRows({ per_user_hour: 500, per_user_day: 2000, per_ws_hour: 2000, per_ws_day: 10_000, max_recipients: 100 })[1]!.value).toBe('2,000 an hour, 10,000 a day')
+  expect(limitRows(null)).toEqual([{ label: 'Limits', value: 'None' }])
   expect(percent(0)).toBe('0 %')
   expect(percent(5.25)).toBe('5.3 %')
   expect(percent(0.25)).toBe('0.25 %')
   expect(percent(0.1)).toBe('0.1 %')
+})
+
+test('uuidV7 makes the canonical UUIDv7 the server takes as a route id', () => {
+  // 2026-11-23T00:00:00.000Z, random bytes all ones: version 7 and variant 10 replace their bits
+  expect(uuidV7(Date.UTC(2026, 10, 23), new Uint8Array(10).fill(0xff))).toBe('01a205b3-d000-7fff-bfff-ffffffffffff')
+  expect(uuidV7(0, new Uint8Array(10))).toBe('00000000-0000-7000-8000-000000000000')
 })

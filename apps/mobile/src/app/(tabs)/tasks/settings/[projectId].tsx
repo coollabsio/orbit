@@ -1,11 +1,14 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Alert, Pressable, ScrollView, View } from 'react-native'
+import { showsTaskProperty } from '@orbit/api/taskProperties'
 
 import { ActionSheet, ConfirmDialog, type ConfirmRequest, Dialog, type SheetAction } from '../../../../components/settings/Dialog'
 import { Badge, Note, RowText, SettingsCard, SettingsRow, SmallOutlineButton } from '../../../../components/settings/Shell'
 import { DayPicker } from '../../../../components/tasks/DayPicker'
 import { ProjectDocsCard } from '../../../../components/tasks/ProjectDocsCard'
+import { ProjectFieldsCard } from '../../../../components/tasks/ProjectFieldsCard'
 import type { TaskCycle, TaskMilestone } from '../../../../data/task-api'
 import {
   cycleDates,
@@ -24,10 +27,16 @@ import {
   targetDay,
   targetValue,
 } from '../../../../data/tasks'
-import { useCycleWrites, useMilestoneWrites } from '../../../../hooks/tasks'
+import { pickImage } from '../../../../hooks/account'
+import { fieldKeys } from '../../../../hooks/task-fields'
+import { useCycleWrites, useMilestoneWrites, useSetProjectIcon } from '../../../../hooks/tasks'
+import { useOrbit } from '../../../../orbit-context'
+import type { ProjectRecord } from '../../../../data/orbit'
+import { errorMessage } from '../../../../session-context'
 import { useCycles, useMilestones, useProjects } from '../../../../queries'
 import { alpha, useTheme } from '../../../../theme'
 import { Button, Icon, IconButton, Input, KeyboardSpace, PaneHeader, PullRefresh, SafeAreaView, Text } from '../../../../ui'
+import { ProjectMark } from '../../../../ui/ProjectMark'
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`
 const longDate = (date: Date) => date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
@@ -38,12 +47,14 @@ type Form = { kind: 'milestone'; milestone: TaskMilestone | null } | { kind: 'cy
 
 /**
  * A project's settings on the phone: its milestones (progress, target date, order) and its cycles (dates, the current
- * one, moving unfinished tasks on) and its docs teamspace. Opened from the project's task list. Statuses and labels stay
- * on the web.
+ * one, moving unfinished tasks on), its custom fields and its docs teamspace. Opened from the project's task list.
+ * Statuses and labels stay on the web. Milestones and cycles go when the workspace hides them (Settings, Task fields).
  */
 export default function ProjectSettingsScreen() {
   const { projectId } = useLocalSearchParams<{ projectId: string }>()
   const { colors } = useTheme()
+  const { workspace, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
   const projects = useProjects()
   const milestones = useMilestones(projectId)
   const cycles = useCycles(projectId)
@@ -137,7 +148,7 @@ export default function ProjectSettingsScreen() {
       <PaneHeader className="min-h-12 px-3">
         <IconButton icon="back" label="Back to tasks" color={alpha(colors.mutedForeground, 0.7)} onPress={back} />
         <View className="flex-1 flex-row items-center gap-1.5 min-w-0">
-          {project ? <View className="size-1.5 rounded-full" style={{ backgroundColor: project.color }} /> : null}
+          {project ? <ProjectMark project={project} className="size-1.5 rounded-full" iconSize={14} /> : null}
           <Text numberOfLines={1} className="font-noto-medium text-[13px] shrink text-muted-foreground">
             {project?.name ?? 'Project'}
           </Text>
@@ -151,54 +162,72 @@ export default function ProjectSettingsScreen() {
         <ScrollView
           contentContainerClassName="px-5 pt-5 pb-8 gap-6"
           keyboardShouldPersistTaps="handled"
-          refreshControl={<PullRefresh onRefresh={() => Promise.all([milestones.refetch(), cycles.refetch()])} />}
+          refreshControl={
+            <PullRefresh
+              onRefresh={() =>
+                Promise.all([
+                  milestones.refetch(),
+                  cycles.refetch(),
+                  queryClient.refetchQueries({ queryKey: fieldKeys.project(workspaceId, projectId) }),
+                  queryClient.refetchQueries({ queryKey: fieldKeys.gallery(workspaceId) }),
+                ])
+              }
+            />
+          }
         >
-          <SettingsCard
-            title="Milestones"
-            description="Steps toward the project's goal, in order. Progress counts the done tasks of each."
-            flush={orderedMilestones.length > 0}
-            actions={<SmallOutlineButton label="New milestone" icon="plus" onPress={() => setForm({ kind: 'milestone', milestone: null })} />}
-          >
-            {milestones.isPending ? <Note loading>Loading milestones…</Note> : null}
-            {milestones.isError ? <Note error>Could not load the milestones. Pull to retry.</Note> : null}
-            {milestones.isSuccess && orderedMilestones.length === 0 ? <Note>No milestones yet.</Note> : null}
-            {orderedMilestones.map((milestone, index) => (
-              <SettingsRow key={milestone.id} first={index === 0} label={`${milestone.name}, ${progressLabel(milestone)} done${isMilestoneLate(milestone, now) ? ', late' : ''}`} onPress={() => setMenu({ kind: 'milestone', milestone })}>
-                <Icon name="target" size={16} color={colors.mutedForeground} />
-                <RowText
-                  title={milestone.name}
-                  badges={isMilestoneLate(milestone, now) ? <Text className="text-[12px] text-destructive">Late</Text> : null}
-                  subtitle={[milestone.target_at ? `Target ${longDate(targetDay(milestone.target_at))}` : null, milestone.description].filter(Boolean).join(' · ') || undefined}
-                />
-                <Text className="font-noto-medium text-[12px] text-muted-foreground">{progressLabel(milestone)}</Text>
-              </SettingsRow>
-            ))}
-          </SettingsCard>
-
-          <SettingsCard
-            title="Cycles"
-            description="Time boxes for the project's work. Tasks that are not done can move on to the next cycle."
-            flush={orderedCycles.length > 0}
-            actions={<SmallOutlineButton label="New cycle" icon="plus" onPress={() => setForm({ kind: 'cycle', cycle: null })} />}
-          >
-            {cycles.isPending ? <Note loading>Loading cycles…</Note> : null}
-            {cycles.isError ? <Note error>Could not load the cycles. Pull to retry.</Note> : null}
-            {cycles.isSuccess && orderedCycles.length === 0 ? <Note>No cycles yet.</Note> : null}
-            {orderedCycles.map((cycle, index) => {
-              const timing = cycleTiming(cycle, now)
-              return (
-                <SettingsRow key={cycle.id} first={index === 0} label={`${cycleLabel(cycle)}, ${cycleDates(cycle)}${timing === 'current' ? ', current' : ''}`} onPress={() => setMenu({ kind: 'cycle', cycle })}>
-                  <Icon name="refresh" size={16} color={timing === 'current' ? colors.primary : colors.mutedForeground} />
+          {project ? <ProjectIconCard project={project} /> : null}
+          {showsTaskProperty(workspace, 'milestone') ? (
+            <SettingsCard
+              title="Milestones"
+              description="Steps toward the project's goal, in order. Progress counts the done tasks of each."
+              flush={orderedMilestones.length > 0}
+              actions={<SmallOutlineButton label="New milestone" icon="plus" onPress={() => setForm({ kind: 'milestone', milestone: null })} />}
+            >
+              {milestones.isPending ? <Note loading>Loading milestones…</Note> : null}
+              {milestones.isError ? <Note error>Could not load the milestones. Pull to retry.</Note> : null}
+              {milestones.isSuccess && orderedMilestones.length === 0 ? <Note>No milestones yet.</Note> : null}
+              {orderedMilestones.map((milestone, index) => (
+                <SettingsRow key={milestone.id} first={index === 0} label={`${milestone.name}, ${progressLabel(milestone)} done${isMilestoneLate(milestone, now) ? ', late' : ''}`} onPress={() => setMenu({ kind: 'milestone', milestone })}>
+                  <Icon name="target" size={16} color={colors.mutedForeground} />
                   <RowText
-                    title={cycleLabel(cycle)}
-                    subtitle={cycleDates(cycle)}
-                    badges={timing === 'current' ? <Badge label="Current" /> : timing === 'past' ? <Badge label="Ended" tone="outline" /> : null}
+                    title={milestone.name}
+                    badges={isMilestoneLate(milestone, now) ? <Text className="text-[12px] text-destructive">Late</Text> : null}
+                    subtitle={[milestone.target_at ? `Target ${longDate(targetDay(milestone.target_at))}` : null, milestone.description].filter(Boolean).join(' · ') || undefined}
                   />
-                  <Text className="font-noto-medium text-[12px] text-muted-foreground">{progressLabel(cycle)}</Text>
+                  <Text className="font-noto-medium text-[12px] text-muted-foreground">{progressLabel(milestone)}</Text>
                 </SettingsRow>
-              )
-            })}
-          </SettingsCard>
+              ))}
+            </SettingsCard>
+          ) : null}
+
+          {showsTaskProperty(workspace, 'cycle') ? (
+            <SettingsCard
+              title="Cycles"
+              description="Time boxes for the project's work. Tasks that are not done can move on to the next cycle."
+              flush={orderedCycles.length > 0}
+              actions={<SmallOutlineButton label="New cycle" icon="plus" onPress={() => setForm({ kind: 'cycle', cycle: null })} />}
+            >
+              {cycles.isPending ? <Note loading>Loading cycles…</Note> : null}
+              {cycles.isError ? <Note error>Could not load the cycles. Pull to retry.</Note> : null}
+              {cycles.isSuccess && orderedCycles.length === 0 ? <Note>No cycles yet.</Note> : null}
+              {orderedCycles.map((cycle, index) => {
+                const timing = cycleTiming(cycle, now)
+                return (
+                  <SettingsRow key={cycle.id} first={index === 0} label={`${cycleLabel(cycle)}, ${cycleDates(cycle)}${timing === 'current' ? ', current' : ''}`} onPress={() => setMenu({ kind: 'cycle', cycle })}>
+                    <Icon name="refresh" size={16} color={timing === 'current' ? colors.primary : colors.mutedForeground} />
+                    <RowText
+                      title={cycleLabel(cycle)}
+                      subtitle={cycleDates(cycle)}
+                      badges={timing === 'current' ? <Badge label="Current" /> : timing === 'past' ? <Badge label="Ended" tone="outline" /> : null}
+                    />
+                    <Text className="font-noto-medium text-[12px] text-muted-foreground">{progressLabel(cycle)}</Text>
+                  </SettingsRow>
+                )
+              })}
+            </SettingsCard>
+          ) : null}
+
+          <ProjectFieldsCard projectId={projectId} />
 
           {project ? <ProjectDocsCard project={project} /> : null}
         </ScrollView>
@@ -236,6 +265,33 @@ export default function ProjectSettingsScreen() {
 }
 
 /** Shows a write's error under the form and keeps it open; closes it once the write is done. */
+/** The web's project Icon field: shown in place of the colour, cropped to a square, saved at once (like the profile picture). */
+function ProjectIconCard({ project }: { project: ProjectRecord }) {
+  const setIcon = useSetProjectIcon(project.id)
+  const [pickError, setPickError] = useState<string | null>(null)
+  const choose = () => {
+    setPickError(null)
+    setIcon.reset()
+    pickImage({ square: true, maxBytes: 512 * 1024 }).then(
+      (file) => file && setIcon.mutate(file),
+      (error: unknown) => setPickError(errorMessage(error)),
+    )
+  }
+  const error = pickError ?? (setIcon.isError ? errorMessage(setIcon.error) : null)
+  return (
+    <SettingsCard title="Icon" description="Shown in place of the color in the sidebar and on tasks. Cropped to a square.">
+      <View className="flex-row flex-wrap items-center gap-3">
+        <View className="size-9 items-center justify-center rounded-md border border-border">
+          <ProjectMark project={project} className="size-3 rounded-[3px]" iconSize={34} />
+        </View>
+        <Button label={setIcon.isPending ? 'Saving…' : project.icon_url ? 'Change icon' : 'Upload icon'} variant="outline" disabled={setIcon.isPending} onPress={choose} />
+        {project.icon_url ? <Button label="Remove" variant="ghost" disabled={setIcon.isPending} onPress={() => setIcon.mutate(null)} /> : null}
+      </View>
+      {error ? <Text className="mt-2 text-[12px] leading-[16px] text-destructive">{error}</Text> : null}
+    </SettingsCard>
+  )
+}
+
 function useSubmit(save: () => Promise<unknown>, onClose: () => void, message: (error: unknown) => string) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

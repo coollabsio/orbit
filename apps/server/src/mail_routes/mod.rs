@@ -3,6 +3,7 @@
 //! is for instance admins only.
 
 pub(crate) mod admin;
+pub(crate) mod certificate;
 pub(crate) mod compose;
 pub(crate) mod content;
 pub(crate) mod domains;
@@ -28,6 +29,7 @@ use orbit_platform::{Id, MailMode, RequestId};
 pub use content::{ViewGrant, ViewKey, ViewPurpose};
 
 use crate::auth_routes::CookieMode;
+use crate::mail_certificate::MailCertificates;
 use crate::mail_delivery::ProviderIntake;
 use crate::mail_dns::{DnsLookup, HickoryDns};
 use crate::mail_image_proxy::ImageProxy;
@@ -66,6 +68,8 @@ pub struct MailState {
     pub(crate) dns: Arc<dyn DnsLookup>,
     /// Mail from providers' webhooks; `None`: the route answers 503.
     pub(crate) inbound: Option<Arc<ProviderIntake>>,
+    /// The listener's certificate from Admin → Mail; `None`: its routes answer 404.
+    pub(crate) certificates: Option<Arc<MailCertificates>>,
 }
 
 impl MailState {
@@ -88,7 +92,14 @@ impl MailState {
             listener: Arc::default(),
             dns: Arc::new(HickoryDns::new(None)),
             inbound: None,
+            certificates: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_certificates(mut self, certificates: Arc<MailCertificates>) -> Self {
+        self.certificates = Some(certificates);
+        self
     }
 
     /// Receives mail from providers' webhooks.
@@ -317,7 +328,7 @@ pub fn mail_router(state: MailState) -> Router {
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/mail/mailboxes/{mailbox_id}/addresses/{address_id}",
-            delete(mailboxes::remove_mailbox_address),
+            patch(mailboxes::update_mailbox_address).delete(mailboxes::remove_mailbox_address),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/mail/drafts",
@@ -360,7 +371,8 @@ pub fn mail_router(state: MailState) -> Router {
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/mail/suppressions",
-            get(suppressions::list_mail_suppressions),
+            get(suppressions::list_mail_suppressions)
+                .post(suppressions::add_mail_suppression),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/mail/suppressions/{address}",
@@ -466,6 +478,22 @@ pub fn mail_router(state: MailState) -> Router {
         .route(
             "/api/v1/admin/mail",
             get(admin::get_mail_admin).put(admin::set_mail_admin),
+        )
+        .route(
+            "/api/v1/admin/mail/certificate",
+            get(certificate::get_mail_certificate).post(certificate::start_mail_certificate),
+        )
+        .route(
+            "/api/v1/admin/mail/certificate/verify",
+            post(certificate::verify_mail_certificate),
+        )
+        .route(
+            "/api/v1/admin/mail/certificate/order",
+            delete(certificate::cancel_mail_certificate_order),
+        )
+        .route(
+            "/.well-known/acme-challenge/{token}",
+            get(certificate::acme_http_challenge),
         )
         .route(
             "/api/v1/admin/mail/send-tiers",
@@ -576,7 +604,7 @@ impl<'a> Call<'a> {
 }
 
 /// The text of a stable error code.
-fn detail(code: &'static str) -> &'static str {
+pub(crate) fn detail(code: &'static str) -> &'static str {
     match code {
         "mail_forbidden" => "Only workspace owners and admins can manage mail.",
         "mail_disabled" => "Mail is off on this Orbit server. An instance admin can turn it on.",
@@ -605,6 +633,9 @@ fn detail(code: &'static str) -> &'static str {
         }
         "route_is_default" => "Choose another default route, or clear it, first.",
         "route_in_use" => "Use another route on the domains that use this one first.",
+        "direct_not_available" => {
+            "Orbit Cloud does not send mail directly. Use an SMTP relay or an email API route."
+        }
         "hostname_required" => {
             "Sending directly needs the mail server's host name (ORBIT_MAIL_HOSTNAME)."
         }
@@ -616,6 +647,8 @@ fn detail(code: &'static str) -> &'static str {
         }
         "draft_conflict" => "The draft changed after it was read. Refresh and try again.",
         "draft_files_limit" => "A draft can have up to 50 files.",
+        "suppression_exists" => "This address is on the suppression list already.",
+        "suppression_invalid_address" => "This is not a valid email address.",
         "sending_paused" => {
             "Sending is paused for this workspace because of bounces or complaints. The root user can resume it."
         }
@@ -646,7 +679,7 @@ fn detail(code: &'static str) -> &'static str {
 }
 
 /// The snake_case name of a reason, as in the `not_ready_reason` of a From address.
-fn not_ready_code(reason: NotReadyReason) -> &'static str {
+pub(crate) fn not_ready_code(reason: NotReadyReason) -> &'static str {
     match reason {
         NotReadyReason::DomainUnverified => "domain_unverified",
         NotReadyReason::InboundNotLive => "inbound_not_live",
@@ -656,7 +689,7 @@ fn not_ready_code(reason: NotReadyReason) -> &'static str {
     }
 }
 
-fn not_ready_detail(reason: NotReadyReason) -> &'static str {
+pub(crate) fn not_ready_detail(reason: NotReadyReason) -> &'static str {
     match reason {
         NotReadyReason::DomainUnverified => "The domain is not verified yet.",
         NotReadyReason::InboundNotLive => {

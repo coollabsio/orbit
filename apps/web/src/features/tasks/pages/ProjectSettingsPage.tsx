@@ -18,12 +18,13 @@ import { ProjectLabelsCard } from '@/features/tasks/components/ProjectLabelsCard
 import { ProjectCyclesCard } from '@/features/tasks/components/ProjectCyclesCard'
 import { ProjectDocsCard } from '@/features/tasks/components/ProjectDocsCard'
 import { ProjectMilestonesCard } from '@/features/tasks/components/ProjectMilestonesCard'
+import { ProjectFieldsCard } from '@/features/tasks/components/ProjectFieldsCard'
 import { TaskStatusIcon } from '@/features/tasks/components/TaskStatusIcon'
 import { CATEGORY_LABEL, CATEGORY_ORDER, PROJECT_COLORS, STATUS_COLORS, defaultStatusOf, projectStatuses } from '@/features/tasks/taskMeta'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { canIn } from '@/features/workspaces/permissions'
 import type { Project, StatusCategory, TaskStatusDef } from '@/features/tasks/api/models'
-import { useAddProjectMembers, useCreateStatus, useDeleteProject, useDeleteStatus, useProjectMembers, useProjectStatuses, useProjects, useRemoveProjectMember, useReorderStatuses, useUpdateProject, useUpdateStatus } from '@/features/tasks/api/projects'
+import { useAddProjectMembers, useCreateStatus, useDeleteProject, useDeleteStatus, useProjectMembers, useProjectStatuses, useProjects, useRemoveProjectMember, useReorderStatuses, useSetProjectIcon, useUpdateProject, useUpdateStatus } from '@/features/tasks/api/projects'
 import { ProjectVisibilityChoice } from '@/features/tasks/components/ProjectVisibilityChoice'
 import { useCurrentUser } from '@/features/auth/api'
 import { useTeamMembers } from '@/features/workspaces/api'
@@ -35,14 +36,17 @@ import { useTasks } from '@/features/tasks/api/tasks'
 import { ConfirmDeleteModal } from '@/components/common/ConfirmDeleteModal'
 import { SettingsCard } from '@/components/common/SettingsCard'
 import { ColorSwatch, CustomColorSwatch } from '@/components/common/ColorSwatch'
+import { ProjectMark } from '@/components/common/ProjectMark'
+import { avatarImage } from '@/features/profile/avatarImage'
+import { ApiProblem } from '@orbit/api/problem'
 import { ProjectGithubCard, type PendingProjectSave } from '@/features/tasks/components/ProjectGithubCard'
 import { useSlowPending } from '@/lib/useDebouncedValue'
 import { loadFailed } from '@/lib/connection'
 import { useIsPhone } from '@/features/chat/pages/useChatViewport'
-import { PROJECT_SETTINGS_GROUPS, projectSettingsItem, projectSettingsPath, type ProjectSettingsSection } from '@/features/tasks/projectSettingsNav'
+import { projectSettingsGroups, projectSettingsItem, projectSettingsPath, type ProjectSettingsSection } from '@/features/tasks/projectSettingsNav'
 
 /** The sections the server changes only for holders of `projects.manage`; milestones, cycles, docs and GitHub stay open. */
-const MANAGED_SECTIONS: ReadonlySet<ProjectSettingsSection> = new Set(['general', 'access', 'statuses', 'labels', 'sub-issues', 'danger-zone'])
+const MANAGED_SECTIONS: ReadonlySet<ProjectSettingsSection> = new Set(['general', 'access', 'statuses', 'labels', 'fields', 'sub-issues', 'danger-zone'])
 
 
 type Editor = { mode: 'new'; category: StatusCategory } | { mode: 'edit'; statusId: string }
@@ -55,8 +59,8 @@ export function ProjectSettingsPage() {
   const { projectId, section } = useParams()
   const navigate = useNavigate()
   const phone = useIsPhone()
-  const page = section ? projectSettingsItem(section) : null
   const { workspace } = useWorkspace()
+  const page = section ? projectSettingsItem(section, workspace) : null
   const projectsQuery = useProjects(workspace.id)
   const statusQuery = useProjectStatuses(workspace.id, projectId)
   const tasksQuery = useTasks(workspace.id, { project_id: projectId, limit: 100 })
@@ -295,6 +299,7 @@ export function ProjectSettingsPage() {
 
               {section === 'labels' ? <ProjectLabelsCard projectId={project.id} readOnly={!canManage} /> : null}
 
+              {section === 'fields' ? <ProjectFieldsCard projectId={project.id} readOnly={!canManage} /> : null}
               {section === 'milestones' ? <ProjectMilestonesCard projectId={project.id} /> : null}
 
               {section === 'cycles' ? <ProjectCyclesCard projectId={project.id} /> : null}
@@ -358,7 +363,8 @@ export function ProjectSettingsPage() {
 
 /** A phone's project settings menu: the section groups as cards of links, like the workspace settings menu. */
 function ProjectSettingsMenu({ projectId }: { projectId: string }) {
-  return PROJECT_SETTINGS_GROUPS.map((group) => (
+  const { workspace } = useWorkspace()
+  return projectSettingsGroups(workspace).map((group) => (
     <nav key={group.label} aria-label={group.label} className="flex flex-col gap-2">
       <h2 className="px-1 text-xs font-medium text-muted-foreground">{group.label}</h2>
       <ul className="overflow-hidden rounded-lg bg-card shadow-[0_0_0_1px_var(--border)]">
@@ -440,10 +446,70 @@ function ProjectGeneralCard({ project, readOnly, onPendingChange }: { project: P
               <CustomColorSwatch value={draft.color} onChange={(color) => setDraft((d) => ({ ...d, color }))} />
             </fieldset>
           </div>
+          <div className="col-span-2 w-full min-w-0 max-[899px]:col-span-1">
+            <span className="mb-1.5 flex items-center gap-1 text-[0.8125rem] leading-none font-medium text-muted-foreground">
+              Icon
+              <InfoTip text="Shown in place of the color in the sidebar and on tasks. Cropped to a square." />
+            </span>
+            <ProjectIconField project={project} readOnly={readOnly} />
+          </div>
         </div>
       </SettingsCard>
       {updateProject.isError ? <p role="alert" className="text-destructive">Project update failed. <Button variant="ghost" onClick={() => updateProject.variables && updateProject.mutate(updateProject.variables)}>Retry</Button></p> : null}
     </>
+  )
+}
+
+/** The project's icon with upload and remove, saved at once (like the profile picture). The image is cropped and scaled in the browser first. */
+function ProjectIconField({ project, readOnly }: { project: Project; readOnly: boolean }) {
+  const { workspace } = useWorkspace()
+  const setIcon = useSetProjectIcon(workspace.id, project.id)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [readError, setReadError] = useState<string | null>(null)
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return
+    setReadError(null)
+    setIcon.reset()
+    let image: Blob
+    try {
+      image = await avatarImage(file)
+    } catch {
+      setReadError('This image could not be read. Use a PNG, JPEG or WebP file.')
+      return
+    }
+    setIcon.mutate(image)
+  }
+
+  const error = readError ?? (setIcon.isError ? (setIcon.error instanceof ApiProblem ? setIcon.error.detail : 'The icon could not be saved.') : null)
+  return (
+    <div className="flex flex-col gap-2 pt-1.5">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-md border">
+          <ProjectMark project={project} className="size-3 rounded-[3px]" iconClassName="size-full rounded-md" />
+        </span>
+        <Button type="button" variant="outline" disabled={readOnly || setIcon.isPending} onClick={() => inputRef.current?.click()}>
+          {setIcon.isPending ? 'Saving…' : project.icon_url ? 'Change icon' : 'Upload icon'}
+        </Button>
+        {project.icon_url ? (
+          <Button type="button" variant="ghost" disabled={readOnly || setIcon.isPending} onClick={() => setIcon.mutate(null)}>
+            Remove
+          </Button>
+        ) : null}
+      </div>
+      {error ? <p className="text-xs text-destructive" role="alert">{error}</p> : null}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        className="hidden"
+        aria-label="Project icon"
+        onChange={(event) => {
+          void pick(event.target.files?.[0])
+          event.target.value = ''
+        }}
+      />
+    </div>
   )
 }
 

@@ -22,14 +22,52 @@ export const keys = {
   conversations: (workspaceId: string) => ['conversations', workspaceId] as const,
   chatCategories: (workspaceId: string) => ['chat-categories', workspaceId] as const,
   chatStates: (workspaceId: string) => ['chat-states', workspaceId] as const,
+  linkPreview: (workspaceId: string, url: string) => ['chat-link-preview', workspaceId, url] as const,
   messages: (workspaceId: string, conversationId: string) => ['messages', workspaceId, conversationId] as const,
   notifications: (workspaceId: string) => ['notifications', workspaceId] as const,
   unreadNotifications: (workspaceId: string) => ['notifications', workspaceId, 'unread'] as const,
   pages: (workspaceId: string) => ['pages', workspaceId] as const,
   page: (workspaceId: string, pageId: string) => ['page', workspaceId, pageId] as const,
   teamspaces: (workspaceId: string) => ['teamspaces', workspaceId] as const,
+  customPages: (workspaceId: string) => ['custom-pages', workspaceId] as const,
   /** A linked view's detail sits under the database's own key, so refreshing the database refreshes it too. */
   database: (workspaceId: string, databaseId: string, linkId = '') => (linkId ? ['database', workspaceId, databaseId, linkId] : ['database', workspaceId, databaseId]),
+}
+
+/**
+ * Which threads a list shows (the web's `ThreadFilter`): without `folder`, the inbox; `starred` or `labelId` the inbox
+ * and archive; `sent` every folder but the trash. `mailboxId` keeps one mailbox's threads.
+ */
+export interface ThreadFilter {
+  mailboxId?: string
+  labelId?: string
+  folder?: 'inbox' | 'archive' | 'spam' | 'trash'
+  starred?: boolean
+  sent?: boolean
+  unread?: boolean
+}
+
+/**
+ * Mail's keys, as on the web: outside the `[resource, workspaceId]` prefixes the workspace events socket refreshes,
+ * because mail has its own live topic. Every list (folders and searches) sits under `lists`.
+ */
+export const mailKeys = {
+  all: (workspaceId: string) => ['mail', workspaceId] as const,
+  me: (workspaceId: string) => ['mail', workspaceId, 'me'] as const,
+  counts: (workspaceId: string) => ['mail', workspaceId, 'counts'] as const,
+  lists: (workspaceId: string) => ['mail', workspaceId, 'list'] as const,
+  threads: (workspaceId: string, filter: ThreadFilter) => ['mail', workspaceId, 'list', 'threads', filter] as const,
+  search: (workspaceId: string, query: string) => ['mail', workspaceId, 'list', 'search', query] as const,
+  thread: (workspaceId: string, threadId: string) => ['mail', workspaceId, 'thread', threadId] as const,
+  drafts: (workspaceId: string) => ['mail', workspaceId, 'drafts'] as const,
+  draft: (workspaceId: string, draftId: string) => ['mail', workspaceId, 'draft', draftId] as const,
+  outbound: (workspaceId: string, view: 'scheduled' | 'outbox') => ['mail', workspaceId, 'outbound', view] as const,
+  outboundAll: (workspaceId: string) => ['mail', workspaceId, 'outbound'] as const,
+  fromAddresses: (workspaceId: string, threadId?: string) => ['mail', workspaceId, 'from-addresses', threadId ?? null] as const,
+  contacts: (workspaceId: string, query: string) => ['mail', workspaceId, 'contacts', query] as const,
+  sendPolicy: (workspaceId: string) => ['mail', workspaceId, 'send-policy'] as const,
+  /** Outside `all`: a resync must not fetch a new document for a message on screen. */
+  view: (workspaceId: string, messageId: string, loadImages: boolean) => ['mail-view', workspaceId, messageId, loadImages ? 'images' : 'blocked'] as const,
 }
 
 export type QueryKey = readonly string[]

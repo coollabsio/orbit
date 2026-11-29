@@ -31,6 +31,7 @@ const S3_PATH_STYLE: &str = "ORBIT_S3_PATH_STYLE";
 const S3_ATTACHMENTS: &str = "ORBIT_S3_ATTACHMENTS";
 const S3_BACKUPS: &str = "ORBIT_S3_BACKUPS";
 const S3_KEEP_DELETED_DAYS: &str = "ORBIT_S3_KEEP_DELETED_DAYS";
+const IMAGE_PROXY_FETCHES: &str = "ORBIT_IMAGE_PROXY_FETCHES";
 const GOOGLE_CLIENT_ID: &str = "ORBIT_GOOGLE_CLIENT_ID";
 const GOOGLE_CLIENT_SECRET: &str = "ORBIT_GOOGLE_CLIENT_SECRET";
 const GITHUB_CLIENT_ID: &str = "ORBIT_GITHUB_CLIENT_ID";
@@ -52,6 +53,8 @@ const CALLS_ROUTE: &str = "ORBIT_CALLS_ROUTE";
 const CALLS_MAX_PEOPLE: &str = "ORBIT_CALLS_MAX_PEOPLE";
 const CALLS_SFU_PORT: &str = "ORBIT_CALLS_SFU_PORT";
 const CALLS_SFU: &str = "ORBIT_CALLS_SFU";
+const OIDC_PROVISION: &str = "ORBIT_OIDC_PROVISION";
+const FRAME_ORIGINS: &str = "ORBIT_FRAME_ORIGINS";
 
 const SECRETS: [&str; 6] = [
     SMTP_PASSWORD,
@@ -79,7 +82,7 @@ const S3_KEYS: [&str; 7] = [
     S3_SECRET_ACCESS_KEY,
     S3_PATH_STYLE,
 ];
-const OTHER_KEYS: [&str; 26] = [
+const OTHER_KEYS: [&str; 29] = [
     CALLS_ENABLED,
     CALLS_SFU,
     CALLS_ROUTE,
@@ -98,6 +101,7 @@ const OTHER_KEYS: [&str; 26] = [
     S3_ATTACHMENTS,
     S3_BACKUPS,
     S3_KEEP_DELETED_DAYS,
+    IMAGE_PROXY_FETCHES,
     GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET,
     GITHUB_CLIENT_ID,
@@ -106,6 +110,8 @@ const OTHER_KEYS: [&str; 26] = [
     OIDC_CLIENT_ID,
     OIDC_CLIENT_SECRET,
     OIDC_DISPLAY_NAME,
+    OIDC_PROVISION,
+    FRAME_ORIGINS,
 ];
 
 /// The variable is read by [`InstanceConfig::from_environment`].
@@ -227,9 +233,16 @@ pub struct InstanceConfig {
     pub backups_in_s3: Option<bool>,
     /// Days (1–365) a deleted or replaced attachment file stays in S3.
     pub s3_keep_deleted_days: Option<u32>,
+    /// Outside images (1–256) that one server loads at once for the image proxy.
+    pub image_proxy_fetches: Option<u32>,
     pub google: Option<OAuthClientConfig>,
     pub github: Option<OAuthClientConfig>,
     pub oidc: Option<OidcConfig>,
+    /// A first OpenID Connect sign-in creates an account, also when registration is closed.
+    pub oidc_provision: Option<bool>,
+    /// The custom page policy (`ORBIT_FRAME_ORIGINS`: `any`, `off` or comma-separated origins), in place of the
+    /// one saved in Admin.
+    pub frame_policy: Option<crate::FramePolicy>,
     pub calls: CallsConfig,
 }
 
@@ -377,10 +390,36 @@ impl InstanceConfig {
                         })
                 })
                 .transpose()?,
+            image_proxy_fetches: values
+                .policy(IMAGE_PROXY_FETCHES)
+                .map(|value| {
+                    value
+                        .parse::<u32>()
+                        .ok()
+                        .filter(|fetches| (1..=256).contains(fetches))
+                        .ok_or_else(|| {
+                            invalid(IMAGE_PROXY_FETCHES, "must be a number from 1 to 256")
+                        })
+                })
+                .transpose()?,
             google: oauth_client(&values, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)?,
             github: oauth_client(&values, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET)?,
             oidc: oidc(&values)?,
             calls: calls(&values)?,
+            oidc_provision: values.flag(OIDC_PROVISION)?,
+            frame_policy: values
+                .text(FRAME_ORIGINS)
+                .map(|value| {
+                    crate::FramePolicy::from_env(&value, "").map_err(|entry| {
+                        invalid(
+                            FRAME_ORIGINS,
+                            &format!(
+                                "{entry:?} must be `any`, `off`, or an https origin without a path, query or wildcard"
+                            ),
+                        )
+                    })
+                })
+                .transpose()?,
         };
         if config.registration_open == Some(true)
             && config.smtp.is_none()
@@ -440,6 +479,9 @@ impl InstanceConfig {
         if let Some(days) = self.s3_keep_deleted_days {
             push(S3_KEEP_DELETED_DAYS, &days.to_string());
         }
+        if let Some(fetches) = self.image_proxy_fetches {
+            push(IMAGE_PROXY_FETCHES, &fetches.to_string());
+        }
         for (client, id_key, secret_key) in [
             (&self.google, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET),
             (&self.github, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET),
@@ -454,6 +496,15 @@ impl InstanceConfig {
             push(OIDC_CLIENT_ID, &oidc.client.client_id);
             push(OIDC_CLIENT_SECRET, "[REDACTED]");
             push(OIDC_DISPLAY_NAME, &oidc.display_name);
+        }
+        if let Some(provision) = self.oidc_provision {
+            push(OIDC_PROVISION, &provision.to_string());
+        }
+        if let Some(policy) = &self.frame_policy {
+            match policy {
+                crate::FramePolicy::Listed(origins) => push(FRAME_ORIGINS, &origins.join(",")),
+                policy => push(FRAME_ORIGINS, policy.mode()),
+            }
         }
         let calls = &self.calls;
         if let Some(on) = calls.enabled {
@@ -829,8 +880,31 @@ fn oauth_client(
     }))
 }
 
-/// `ORBIT_OIDC_ISSUER` is an `http(s)` URL without query or fragment (OpenID Connect Discovery 1.0, section 2),
-/// at most 255 characters: the identity key is the issuer and `sub` together.
+/// The issuer of an OpenID Connect provider without a trailing `/`, or `None` when it is not an `http(s)` URL without
+/// query or fragment (OpenID Connect Discovery 1.0, section 2) of at most 255 characters: the identity key is the
+/// issuer and `sub` together.
+#[must_use]
+pub fn oidc_issuer(value: &str) -> Option<String> {
+    let issuer = value.trim().trim_end_matches('/');
+    let valid = url::Url::parse(issuer).is_ok_and(|url| {
+        matches!(url.scheme(), "https" | "http")
+            && url.host().is_some()
+            && url.query().is_none()
+            && url.fragment().is_none()
+    });
+    (valid && issuer.len() <= 255).then(|| issuer.to_owned())
+}
+
+/// The name on the OpenID Connect sign-in button: "SSO" when empty, `None` when longer than 50 characters.
+#[must_use]
+pub fn oidc_display_name(value: Option<&str>) -> Option<String> {
+    let name = value
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or("SSO");
+    (name.chars().count() <= 50).then(|| name.to_owned())
+}
+
 fn oidc(values: &Values<'_>) -> Result<Option<OidcConfig>, ConfigError> {
     let keys = [
         OIDC_ISSUER,
@@ -841,29 +915,16 @@ fn oidc(values: &Values<'_>) -> Result<Option<OidcConfig>, ConfigError> {
     if !values.any(&keys) {
         return Ok(None);
     }
-    let issuer = required(values, OIDC_ISSUER, "ORBIT_OIDC_*")?
-        .trim_end_matches('/')
-        .to_owned();
-    let valid = url::Url::parse(&issuer).is_ok_and(|url| {
-        matches!(url.scheme(), "https" | "http")
-            && url.host().is_some()
-            && url.query().is_none()
-            && url.fragment().is_none()
-    });
-    if !valid || issuer.len() > 255 {
-        return Err(invalid(
+    let issuer = oidc_issuer(&required(values, OIDC_ISSUER, "ORBIT_OIDC_*")?).ok_or_else(|| {
+        invalid(
             OIDC_ISSUER,
             "must be an http(s) issuer URL without query or fragment, at most 255 characters",
-        ));
-    }
+        )
+    })?;
     let client = oauth_client(values, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET)?
         .ok_or_else(|| invalid(OIDC_CLIENT_ID, "is required with ORBIT_OIDC_ISSUER"))?;
-    let display_name = values
-        .text(OIDC_DISPLAY_NAME)
-        .unwrap_or_else(|| "SSO".to_owned());
-    if display_name.chars().count() > 50 {
-        return Err(invalid(OIDC_DISPLAY_NAME, "must be at most 50 characters"));
-    }
+    let display_name = oidc_display_name(values.text(OIDC_DISPLAY_NAME).as_deref())
+        .ok_or_else(|| invalid(OIDC_DISPLAY_NAME, "must be at most 50 characters"))?;
     Ok(Some(OidcConfig {
         issuer,
         client,
@@ -1066,6 +1127,16 @@ mod tests {
     }
 
     #[test]
+    fn image_proxy_fetches_is_1_to_256() {
+        let fetches = |value| parse(&[(IMAGE_PROXY_FETCHES, value)]);
+        assert_eq!(fetches(" 8 ").unwrap().image_proxy_fetches, Some(8));
+        assert_eq!(fetches("256").unwrap().image_proxy_fetches, Some(256));
+        for value in ["0", "257", "-1", "ten", " "] {
+            assert_eq!(invalid_key(fetches(value)), IMAGE_PROXY_FETCHES);
+        }
+    }
+
+    #[test]
     fn an_empty_flag_or_schedule_is_an_error() {
         for key in [
             OPEN_REGISTRATION,
@@ -1166,6 +1237,35 @@ mod tests {
                 (OIDC_DISPLAY_NAME, "Keycloak"),
             ])
             .is_ok()
+        );
+    }
+
+    #[test]
+    fn oidc_provision_is_a_flag_also_without_oidc_variables() {
+        assert_eq!(
+            invalid_key(parse(&[(OIDC_PROVISION, "yes")])),
+            OIDC_PROVISION
+        );
+        assert_eq!(
+            parse(&[(OIDC_PROVISION, "true")]).unwrap().oidc_provision,
+            Some(true)
+        );
+        assert_eq!(
+            parse(&[(OIDC_PROVISION, "false")]).unwrap().oidc_provision,
+            Some(false)
+        );
+        let config = parse(&[
+            (OIDC_PROVISION, "true"),
+            (OIDC_ISSUER, "https://idp.example"),
+            (OIDC_CLIENT_ID, "orbit"),
+            (OIDC_CLIENT_SECRET, "secret"),
+        ])
+        .unwrap();
+        assert_eq!(config.oidc_provision, Some(true));
+        assert!(
+            config
+                .redacted_lines()
+                .contains(&"ORBIT_OIDC_PROVISION=true".to_owned())
         );
     }
 }

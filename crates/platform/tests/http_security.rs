@@ -11,10 +11,11 @@ use axum::extract::ConnectInfo;
 use axum::http::header::{CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderValue, Request, StatusCode};
 use axum::routing::{get, post};
+use axum::response::IntoResponse;
 use axum::{Extension, Json, Router};
 use ipnet::IpNet;
 use orbit_platform::{
-    ClientIp, HealthCheck, HealthRegistry, HttpLimits, HttpPlatformLayer, Id, OriginPolicy,
+    ClientIp, CspFrameSources, HealthCheck, HealthRegistry, HttpLimits, HttpPlatformLayer, Id, OriginPolicy,
     RateLimitConfig, RequestId, RequestTransport,
 };
 use serde_json::Value;
@@ -841,8 +842,66 @@ async fn csp_allows_only_the_verified_bootstrap_hash_and_local_image_variants() 
     assert!(!csp.contains("http:"));
     assert_eq!(
         csp,
-        "default-src 'self'; script-src 'self' 'sha256-YWJj'; style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https:; frame-src blob: https://www.youtube-nocookie.com https://player.vimeo.com; media-src 'self' https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://github.com"
+        "default-src 'self'; script-src 'self' 'sha256-YWJj'; style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; style-src-attr 'unsafe-inline'; img-src 'self' data: blob: https:; frame-src 'self' blob: https://www.youtube-nocookie.com https://player.vimeo.com; media-src 'self' https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://github.com"
     );
+}
+
+/// The app frames the sandboxed mail view document (from its own origin, or from `ORBIT_MAIL_CONTENT_ORIGIN`), and a
+/// document also frames the custom page origins that its handler sets: only valid origins, and at most 2 KB of them.
+#[tokio::test]
+async fn csp_frames_the_mail_content_origin_and_the_document_custom_page_origins() {
+    let many: Vec<String> = (0..200).map(|n| format!("https://page-{n:03}.example.com")).collect();
+    let app = Router::new()
+        .route("/", get(|| async { StatusCode::OK }))
+        .route(
+            "/document",
+            get(|| async {
+                let mut response = StatusCode::OK.into_response();
+                response.extensions_mut().insert(CspFrameSources(vec![
+                    "https://grafana.example.com".to_owned(),
+                    "https://bad.example.com; script-src *".to_owned(),
+                ]));
+                response
+            }),
+        )
+        .route(
+            "/many",
+            get(move || {
+                let many = many.clone();
+                async move {
+                    let mut response = StatusCode::OK.into_response();
+                    response.extensions_mut().insert(CspFrameSources(many));
+                    response
+                }
+            }),
+        )
+        .layer(
+            HttpPlatformLayer::new(OriginPolicy::new("https://orbit.test"))
+                .with_csp_frame_source("https://mail.orbit-content.test"),
+        );
+    let frame_src = |path: &'static str| {
+        let app = app.clone();
+        async move {
+            let response = app
+                .oneshot(Request::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            let csp = response.headers()[CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
+            csp.split("; ").find(|part| part.starts_with("frame-src")).unwrap().to_owned()
+        }
+    };
+    assert_eq!(
+        frame_src("/").await,
+        "frame-src 'self' https://mail.orbit-content.test blob: https://www.youtube-nocookie.com https://player.vimeo.com"
+    );
+    assert_eq!(
+        frame_src("/document").await,
+        "frame-src 'self' https://mail.orbit-content.test https://grafana.example.com blob: https://www.youtube-nocookie.com https://player.vimeo.com"
+    );
+    // Each origin is 28 bytes and a space: 70 fit in 2048 bytes.
+    let many = frame_src("/many").await;
+    assert!(many.contains("https://page-069.example.com blob:"), "{many}");
+    assert!(!many.contains("page-070"), "{many}");
 }
 
 #[tokio::test]
@@ -871,6 +930,45 @@ async fn production_boundary_rejects_requests_without_verified_https_transport()
     let problem: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
     assert_eq!(problem["code"], "https_required");
+}
+
+#[tokio::test]
+async fn production_boundary_serves_only_acme_challenges_over_plain_http() {
+    let app = Router::new()
+        .route(
+            "/.well-known/acme-challenge/{token}",
+            get(|| async { "key-authorization" }),
+        )
+        .route("/.well-known/other", get(|| async { StatusCode::OK }))
+        .layer(
+            HttpPlatformLayer::new(
+                OriginPolicy::new("https://orbit.test")
+                    .trust_proxy(IpNet::from_str("127.0.0.1/32").unwrap()),
+            )
+            .require_secure_transport(),
+        );
+    let plain = |path: &str| {
+        Request::get(path)
+            .header("host", "mx.orbit.test")
+            .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 4567))))
+            .body(Body::empty())
+            .unwrap()
+    };
+
+    let response = app
+        .clone()
+        .oneshot(plain("/.well-known/acme-challenge/abc"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        to_bytes(response.into_body(), usize::MAX).await.unwrap(),
+        "key-authorization"
+    );
+
+    let response = app.oneshot(plain("/.well-known/other")).await.unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(body_json(response).await["code"], "https_required");
 }
 
 #[tokio::test]

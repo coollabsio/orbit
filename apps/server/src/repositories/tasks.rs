@@ -27,9 +27,21 @@ use crate::collab::{CollabError, CollabHub, CollabWrite, DocKey, DocKind, LinkPo
 use crate::export::markdown::{KeepLinks, blocks_to_markdown};
 
 mod cycles;
+mod fields;
+mod github_links;
 mod milestones;
+mod project_icons;
+
+pub use project_icons::{ProjectIconError, project_icon_url};
 
 pub use cycles::{CycleChanges, CycleMoveOutcome, CycleRecord};
+pub use fields::{
+    ImportedOption, MAX_FIELDS, MAX_OPTIONS, TIME_TRACKING_EXISTS, TIME_TRACKING_OFF,
+    TIME_TRACKING_VALUE, TaskFieldKind, TaskFieldOption, TaskFieldOptionInput, TaskFieldRecord,
+    TaskFieldValue, checked_value, live_value,
+};
+pub(super) use fields::time_tracking_on;
+pub use github_links::GithubLink;
 pub use milestones::{MilestoneChanges, MilestoneRecord};
 
 /// The largest task estimate, in points.
@@ -90,6 +102,9 @@ pub struct ProjectRecord {
     /// Only the project's members, and workspace owners and admins, see a private project and
     /// what is in it. Everyone else gets the answers of a missing project.
     pub private: bool,
+    /// The project's own icon image (`GET`), when it has one; apps show the colour otherwise. The URL changes
+    /// with every new image.
+    pub icon_url: Option<String>,
     pub version: u64,
     #[schema(value_type = Option<String>, format = DateTime)]
     pub deleted_at: Option<TimestampMillis>,
@@ -206,6 +221,9 @@ pub struct TaskRecord {
     pub sub_issue_count: i64,
     /// Direct live children in a completed, cancelled or duplicate status.
     pub sub_issue_closed_count: i64,
+    /// The task's custom field values (by field id), also of fields its project does not show;
+    /// options removed from a field are left out.
+    pub field_values: Vec<TaskFieldValue>,
     /// `GET /tasks/{id}` only: visible ancestors, root first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ancestors: Option<Vec<TaskRef>>,
@@ -507,6 +525,9 @@ pub enum TaskSort {
     DueDate,
     /// Unestimated tasks sort last in both directions.
     Estimate,
+    /// A task field's value (`task_filter::push_custom_sort_key`); tasks without one sort last
+    /// in both directions.
+    CustomField(Id),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -541,6 +562,10 @@ pub enum TaskError {
     NotFound,
     #[error("task input is invalid: {field}")]
     Invalid { field: &'static str },
+    /// A well-formed request that the workspace's setup refuses; the message tells the caller
+    /// what to do instead.
+    #[error("{0}")]
+    Refused(&'static str),
     #[error("task operation conflicts with current state")]
     Conflict,
     #[error("GitHub controls this task's title and description")]
@@ -719,7 +744,7 @@ impl TaskRepository {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn record_write(
+    pub(super) async fn record_write(
         &self,
         tx: &mut Transaction<'_, Any>,
         workspace_id: Id,
@@ -874,7 +899,7 @@ impl TaskRepository {
             return Ok(Vec::new());
         }
         let mut query = SqlBuilder::new(
-            "SELECT id, workspace_id, name, project_key, color, auto_close_parent, auto_close_sub_issues, private, version, deleted_at, created_at, updated_at FROM projects WHERE deleted_at IS NULL AND workspace_id = ",
+            "SELECT id, workspace_id, name, project_key, color, auto_close_parent, auto_close_sub_issues, private, version, deleted_at, created_at, updated_at, (SELECT updated_at FROM project_icons WHERE project_icons.project_id = projects.id) AS icon_updated_at FROM projects WHERE deleted_at IS NULL AND workspace_id = ",
         );
         query
             .push_bind(workspace_id.to_string())
@@ -908,7 +933,7 @@ impl TaskRepository {
         let fingerprint = format!("projects:{workspace_id}");
         let after = cursor_pair(cursor, &fingerprint)?;
         let mut query = SqlBuilder::new(
-            "SELECT id, workspace_id, name, project_key, color, auto_close_parent, auto_close_sub_issues, private, version, deleted_at, created_at, updated_at \
+            "SELECT id, workspace_id, name, project_key, color, auto_close_parent, auto_close_sub_issues, private, version, deleted_at, created_at, updated_at, (SELECT updated_at FROM project_icons WHERE project_icons.project_id = projects.id) AS icon_updated_at \
              FROM projects WHERE workspace_id = ",
         );
         query
@@ -1037,6 +1062,7 @@ impl TaskRepository {
             auto_close_parent: true,
             auto_close_sub_issues: true,
             private,
+            icon_url: None,
             version: 0,
             deleted_at: None,
             created_at: now,
@@ -1263,7 +1289,7 @@ impl TaskRepository {
         let fingerprint = format!("project-trash:{workspace_id}");
         let after = cursor_i64_pair(cursor, &fingerprint)?;
         let mut query = SqlBuilder::new(
-            "SELECT id, workspace_id, name, COALESCE(restore_project_key, project_key) AS project_key, color, auto_close_parent, auto_close_sub_issues, private, version, deleted_at, created_at, updated_at \
+            "SELECT id, workspace_id, name, COALESCE(restore_project_key, project_key) AS project_key, color, auto_close_parent, auto_close_sub_issues, private, version, deleted_at, created_at, updated_at, (SELECT updated_at FROM project_icons WHERE project_icons.project_id = projects.id) AS icon_updated_at \
              FROM projects WHERE workspace_id = ",
         );
         query
@@ -1970,12 +1996,35 @@ impl TaskRepository {
         let scope =
             ProjectScope::of(&require_access(self.database.pool(), workspace_id, actor_id).await?);
         task_filter::validate_filter(&filter.tree)?;
+        let custom_sort = match filter.sort {
+            TaskSort::CustomField(field_id) => Some(field_id),
+            _ => None,
+        };
+        let mut field_ids = task_filter::custom_field_ids(&filter.tree);
+        field_ids.extend(custom_sort);
+        let custom_fields =
+            fields::custom_field_specs(self.database.pool(), workspace_id, &field_ids).await?;
+        task_filter::validate_custom_fields(&filter.tree, &custom_fields)?;
+        let backend = self.database.backend();
         let fingerprint = task_fingerprint(workspace_id, filter);
-        let after = cursor_pair(cursor, &fingerprint)?;
-        let mut query = SqlBuilder::new(format!(
-            "SELECT {} FROM tasks JOIN projects ON projects.id = tasks.project_id WHERE tasks.workspace_id = ",
-            task_columns(self.database.backend(), false, scope)
-        ));
+        // A custom field sorts by (has value, value, id); every other sort by (value, id).
+        let sort_key = custom_sort.map(|field_id| {
+            let spec = custom_fields.get(&field_id);
+            let key_type = task_filter::custom_sort_key_type(spec);
+            let push_key = move |query: &mut SqlBuilder| {
+                task_filter::push_custom_sort_key(query, field_id, spec, backend);
+            };
+            (key_type, push_key)
+        });
+        let mut query = SqlBuilder::new(format!("SELECT {}", task_columns(backend, false, scope)));
+        if let Some((_, push_key)) = &sort_key {
+            query.push(", ");
+            push_key(&mut query);
+            query.push(" AS custom_sort_key");
+        }
+        query.push(
+            " FROM tasks JOIN projects ON projects.id = tasks.project_id WHERE tasks.workspace_id = ",
+        );
         query.push_bind(workspace_id.to_string());
         query
             .push(" AND tasks.deleted_at IS NULL AND projects.deleted_at IS NULL AND ")
@@ -1987,6 +2036,8 @@ impl TaskRepository {
                 scope,
                 actor_id,
                 now,
+                backend,
+                custom_fields: &custom_fields,
             },
         );
         task_filter::push_show_completed(&mut query, filter.show_completed, now);
@@ -2004,44 +2055,103 @@ impl TaskRepository {
                     "tasks.parent_task_id",
                 ));
         }
-        let column = task_sort_column(&filter.sort, &filter.order);
         let (operator, direction) = if filter.order == SortOrder::Asc {
             (">", " ASC")
         } else {
             ("<", " DESC")
         };
-        if let Some((raw_value, id)) = after {
+        if let Some((key_type, push_key)) = &sort_key {
+            match custom_cursor(cursor, &fingerprint)? {
+                Some((Some(raw_value), id)) => {
+                    // after a task with a value: a later value, the same value and a later id,
+                    // or no value (those come last)
+                    query.push(" AND ((");
+                    push_key(&mut query);
+                    query.push(" IS NOT NULL AND (");
+                    push_key(&mut query);
+                    query.push(" ").push(operator).push(" ");
+                    push_sort_key_value(&mut query, *key_type, &raw_value)?;
+                    query.push(" OR (");
+                    push_key(&mut query);
+                    query.push(" = ");
+                    push_sort_key_value(&mut query, *key_type, &raw_value)?;
+                    query
+                        .push(" AND tasks.id ")
+                        .push(operator)
+                        .push(" ")
+                        .push_bind(id.to_string())
+                        .push("))) OR ");
+                    push_key(&mut query);
+                    query.push(" IS NULL)");
+                }
+                Some((None, id)) => {
+                    query.push(" AND ");
+                    push_key(&mut query);
+                    query
+                        .push(" IS NULL AND tasks.id ")
+                        .push(operator)
+                        .push(" ")
+                        .push_bind(id.to_string());
+                }
+                None => {}
+            }
             query
-                .push(" AND (")
+                .push(" ORDER BY custom_sort_key")
+                .push(direction)
+                .push(" NULLS LAST, tasks.id")
+                .push(direction);
+        } else {
+            let column = task_sort_column(&filter.sort, &filter.order);
+            if let Some((raw_value, id)) = cursor_pair(cursor, &fingerprint)? {
+                query
+                    .push(" AND (")
+                    .push(column)
+                    .push(" ")
+                    .push(operator)
+                    .push(" ");
+                push_cursor_value(&mut query, &filter.sort, &raw_value)?;
+                query.push(" OR (").push(column).push(" = ");
+                push_cursor_value(&mut query, &filter.sort, &raw_value)?;
+                query
+                    .push(" AND tasks.id ")
+                    .push(operator)
+                    .push(" ")
+                    .push_bind(id.to_string())
+                    .push("))");
+            }
+            query
+                .push(" ORDER BY ")
                 .push(column)
-                .push(" ")
-                .push(operator)
-                .push(" ");
-            push_cursor_value(&mut query, &filter.sort, &raw_value)?;
-            query.push(" OR (").push(column).push(" = ");
-            push_cursor_value(&mut query, &filter.sort, &raw_value)?;
-            query
-                .push(" AND tasks.id ")
-                .push(operator)
-                .push(" ")
-                .push_bind(id.to_string())
-                .push("))");
+                .push(direction)
+                .push(", tasks.id")
+                .push(direction);
         }
-        query
-            .push(" ORDER BY ")
-            .push(column)
-            .push(direction)
-            .push(", tasks.id")
-            .push(direction);
         let limit = limit.clamp(1, 100);
         query.push(" LIMIT ").push_bind((limit + 1) as i64);
         let rows = query.build().fetch_all(self.database.pool()).await?;
-        let mut tasks = Vec::new();
+        let mut tasks = Vec::with_capacity(rows.len());
         for row in rows {
-            tasks.push(task_from_row(self.database.pool(), row).await?);
+            let key = sort_key
+                .as_ref()
+                .map(|(key_type, _)| custom_sort_key_text(&row, *key_type));
+            tasks.push((
+                task_from_row_without_fields(self.database.pool(), row).await?,
+                key,
+            ));
         }
-        finish_page(tasks, limit, &fingerprint, |task| {
-            task_cursor_key(task, filter)
+        let ids: Vec<Id> = tasks.iter().map(|(task, _)| task.id).collect();
+        let mut values = fields::values_by_task(self.database.pool(), &ids).await?;
+        for (task, _) in &mut tasks {
+            task.field_values = values.remove(&task.id).unwrap_or_default();
+        }
+        let page = finish_page(tasks, limit, &fingerprint, |(task, key)| match key {
+            Some(Some(value)) => vec!["1".to_owned(), value.clone(), task.id.to_string()],
+            Some(None) => vec!["0".to_owned(), String::new(), task.id.to_string()],
+            None => task_cursor_key(task, filter),
+        })?;
+        Ok(Page {
+            items: page.items.into_iter().map(|(task, _)| task).collect(),
+            next_cursor: page.next_cursor,
         })
     }
 
@@ -2948,8 +3058,19 @@ impl TaskRepository {
         // every write, so its result never depends on the order of the items.
         let mut snapshots = Vec::with_capacity(updates.len());
         for update in updates {
+            // As in `update_task`: an API token writes only trees of its projects.
+            self.check_project_grant(&mut tx, workspace_id, update.id)
+                .await?;
+            if let Some(Some(parent_id)) = update.changes.parent_task_id {
+                self.check_project_grant(&mut tx, workspace_id, parent_id)
+                    .await?;
+            }
             let before = sub_issues::snapshot_in_tx(&mut tx, update.id).await?;
             let task_before = task_in_tx(&mut tx, scope, workspace_id, update.id, false).await?;
+            let update = &TaskUpdate {
+                expected_version: self.expected_version(update.expected_version, &task_before)?,
+                ..update.clone()
+            };
             let blocks = update_task_in_tx(
                 &mut tx,
                 scope,
@@ -2999,13 +3120,14 @@ impl TaskRepository {
         let actor = sub_issues::AutomationActor {
             workspace_id,
             actor_id,
-            service_account: None,
+            service_account: self.service_account(),
             request_id,
             now,
         };
         let mut auto_closed = Vec::new();
         for (update, snapshot) in updates.iter().zip(&snapshots) {
-            if let Some((before, after)) = snapshot {
+            // An import write runs no automation, as in `update_task`.
+            if let (Some((before, after)), false) = (snapshot, self.importing) {
                 sub_issues::run_automation_in_tx(
                     &mut tx,
                     actor,
@@ -3534,7 +3656,7 @@ impl TaskRepository {
             ProjectScope::of(&require_access(self.database.pool(), workspace_id, actor_id).await?);
         self.require_granted_project(project_id)?;
         let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-            "SELECT id, workspace_id, name, COALESCE(restore_project_key, project_key) AS project_key, color, auto_close_parent, auto_close_sub_issues, private, version, deleted_at, created_at, updated_at \
+            "SELECT id, workspace_id, name, COALESCE(restore_project_key, project_key) AS project_key, color, auto_close_parent, auto_close_sub_issues, private, version, deleted_at, created_at, updated_at, (SELECT updated_at FROM project_icons WHERE project_icons.project_id = projects.id) AS icon_updated_at \
              FROM projects WHERE id = $1 AND workspace_id = $2 AND deleted_at > $3 AND {}",
             scope.project("projects.id")
         )))
@@ -3547,8 +3669,13 @@ impl TaskRepository {
         project_from_row(row)
     }
 
+    /// The projects an API token was granted; `None` without a token grant.
+    pub(super) fn granted_projects(&self) -> Option<&[Id]> {
+        self.project_grant.as_deref()
+    }
+
     /// An API token reads only the projects it was granted.
-    fn require_granted_project(&self, project_id: Id) -> Result<(), TaskError> {
+    pub(super) fn require_granted_project(&self, project_id: Id) -> Result<(), TaskError> {
         if self
             .project_grant
             .as_ref()
@@ -3662,23 +3789,54 @@ impl TaskRepository {
         request_id: &str,
         now: TimestampMillis,
     ) -> Result<CommentRecord, TaskError> {
-        let id = Id::new_v7();
         let mut tx = self.database.workspace_transaction(workspace_id).await?;
-        let actor = require_task_tx(&mut tx, workspace_id, task_id, actor_id).await?;
+        let record = self
+            .insert_comment_in_tx(
+                &mut tx,
+                workspace_id,
+                task_id,
+                actor_id,
+                parent_id,
+                content,
+                source,
+                request_id,
+                now,
+            )
+            .await?;
+        tx.commit().await?;
+        Ok(record)
+    }
+
+    /// [`Self::import_comment`] inside the caller's write transaction.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn insert_comment_in_tx(
+        &self,
+        tx: &mut Transaction<'_, Any>,
+        workspace_id: Id,
+        task_id: Id,
+        actor_id: Id,
+        parent_id: Option<Id>,
+        content: CommentContent,
+        source: ImportedComment,
+        request_id: &str,
+        now: TimestampMillis,
+    ) -> Result<CommentRecord, TaskError> {
+        let id = Id::new_v7();
+        let actor = require_task_tx(tx, workspace_id, task_id, actor_id).await?;
         if let Some(grant) = &self.project_grant {
             let project: String = sqlx::query_scalar(
                 "SELECT project_id FROM tasks WHERE id = $1 AND workspace_id = $2",
             )
             .bind(task_id.to_string())
             .bind(workspace_id.to_string())
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut **tx)
             .await?;
             if !grant.iter().any(|id| id.to_string() == project) {
                 return Err(TaskError::NotFound);
             }
         }
         if let Some(parent_id) = parent_id {
-            let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM task_comments WHERE id = $1 AND workspace_id = $2 AND task_id = $3").bind(parent_id.to_string()).bind(workspace_id.to_string()).bind(task_id.to_string()).fetch_one(&mut *tx).await?;
+            let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM task_comments WHERE id = $1 AND workspace_id = $2 AND task_id = $3").bind(parent_id.to_string()).bind(workspace_id.to_string()).bind(task_id.to_string()).fetch_one(&mut **tx).await?;
             if exists != 1 {
                 return Err(TaskError::NotFound);
             }
@@ -3689,21 +3847,21 @@ impl TaskRepository {
             )
             .bind(task_id.to_string())
             .bind(workspace_id.to_string())
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut **tx)
             .await?,
         )?;
-        let (body, blocks) = comment_content(&mut tx, workspace_id, task_id, &content).await?;
+        let (body, blocks) = comment_content(tx, workspace_id, task_id, &content).await?;
         let mentioned_user_ids = match content {
             CommentContent::Blocks(_) => {
                 let mentioned = mentioned_users(&blocks).into_keys().collect::<Vec<_>>();
-                mentionable(&mut tx, workspace_id, mentioned, actor_id).await?
+                mentionable(tx, workspace_id, mentioned, actor_id).await?
             }
             CommentContent::Markdown {
                 mentioned_user_ids, ..
             } => mentioned_user_ids,
         };
         if let Some(author_id) = source.author_id {
-            validate_member(&mut tx, workspace_id, author_id, "author_id").await?;
+            validate_member(tx, workspace_id, author_id, "author_id").await?;
         }
         // A member named as the author replaces the token's service account.
         let author_id = source.author_id.unwrap_or(actor_id);
@@ -3713,7 +3871,7 @@ impl TaskRepository {
         let created_at = source.created_at.unwrap_or(now);
         let updated_at = source.updated_at.unwrap_or(created_at);
         let inserted = sqlx::query("INSERT INTO task_comments (id, workspace_id, task_id, author_id, parent_id, body, body_json, version, created_at, updated_at, author_service_account_id, external_id) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, $10, $11)")
-            .bind(id.to_string()).bind(workspace_id.to_string()).bind(task_id.to_string()).bind(author_id.to_string()).bind(parent_id.map(|id| id.to_string())).bind(&body).bind(Value::Array(blocks.clone()).to_string()).bind(created_at.as_millis()).bind(updated_at.as_millis()).bind(service_account.map(|(id, _)| id.to_string())).bind(source.external_id.as_deref()).execute(&mut *tx).await;
+            .bind(id.to_string()).bind(workspace_id.to_string()).bind(task_id.to_string()).bind(author_id.to_string()).bind(parent_id.map(|id| id.to_string())).bind(&body).bind(Value::Array(blocks.clone()).to_string()).bind(created_at.as_millis()).bind(updated_at.as_millis()).bind(service_account.map(|(id, _)| id.to_string())).bind(source.external_id.as_deref()).execute(&mut **tx).await;
         // Another request wrote the same `external_id` first.
         if is_unique_violation(&inserted) {
             return Err(TaskError::Conflict);
@@ -3721,7 +3879,7 @@ impl TaskRepository {
         inserted?;
         if self.notifies() {
             notify_users(
-                &mut tx,
+                tx,
                 workspace_id,
                 actor_id,
                 NotificationRequest {
@@ -3735,7 +3893,7 @@ impl TaskRepository {
             .await?;
         }
         self.record_write(
-            &mut tx,
+            tx,
             workspace_id,
             actor_id,
             ("comment.created", "comment"),
@@ -3745,7 +3903,6 @@ impl TaskRepository {
             now,
         )
         .await?;
-        tx.commit().await?;
         Ok(CommentRecord {
             id,
             workspace_id,
@@ -4499,6 +4656,65 @@ fn cursor_i64_pair(value: Option<&str>, fingerprint: &str) -> Result<Option<(i64
         .transpose()
 }
 
+/// A custom-field sort cursor: the sort key (`None`: the task had no value) and the task id.
+fn custom_cursor(
+    value: Option<&str>,
+    fingerprint: &str,
+) -> Result<Option<(Option<String>, Id)>, TaskError> {
+    let Some(key) = validated_cursor(value, fingerprint)? else {
+        return Ok(None);
+    };
+    let [flag, value, raw_id] = key.as_slice() else {
+        return Err(TaskError::InvalidCursor);
+    };
+    let id = raw_id.parse().map_err(|_| TaskError::InvalidCursor)?;
+    match flag.as_str() {
+        "1" => Ok(Some((Some(value.clone()), id))),
+        "0" => Ok(Some((None, id))),
+        _ => Err(TaskError::InvalidCursor),
+    }
+}
+
+/// The row's `custom_sort_key` as the database computed it, so the cursor compares exactly.
+fn custom_sort_key_text(
+    row: &sqlx::any::AnyRow,
+    key_type: task_filter::SortKeyType,
+) -> Option<String> {
+    match key_type {
+        task_filter::SortKeyType::Real => row
+            .get::<Option<f64>, _>("custom_sort_key")
+            .map(|value| value.to_string()),
+        task_filter::SortKeyType::Integer => row
+            .get::<Option<i64>, _>("custom_sort_key")
+            .map(|value| value.to_string()),
+        task_filter::SortKeyType::Text => row.get::<Option<String>, _>("custom_sort_key"),
+    }
+}
+
+fn push_sort_key_value(
+    query: &mut SqlBuilder,
+    key_type: task_filter::SortKeyType,
+    value: &str,
+) -> Result<(), TaskError> {
+    match key_type {
+        task_filter::SortKeyType::Real => {
+            let number = value
+                .parse::<f64>()
+                .ok()
+                .filter(|number| number.is_finite())
+                .ok_or(TaskError::InvalidCursor)?;
+            query.push_bind(number);
+        }
+        task_filter::SortKeyType::Integer => {
+            query.push_bind(value.parse::<i64>().map_err(|_| TaskError::InvalidCursor)?);
+        }
+        task_filter::SortKeyType::Text => {
+            query.push_bind(value.to_owned());
+        }
+    }
+    Ok(())
+}
+
 fn task_fingerprint(workspace_id: Id, filter: &TaskFilter) -> String {
     // Hash the tree: a 50-condition filter would not fit the 8 KiB cursor limit.
     let tree = serde_json::to_vec(&filter.tree).unwrap_or_default();
@@ -4542,6 +4758,8 @@ fn task_cursor_key(task: &TaskRecord, filter: &TaskFilter) -> Vec<String> {
             .estimate
             .unwrap_or(nulls_last_sentinel(&filter.order))
             .to_string(),
+        // `tasks()` keys these pages by the database's sort key instead.
+        TaskSort::CustomField(_) => String::new(),
     };
     vec![primary, task.id.to_string()]
 }
@@ -4562,6 +4780,8 @@ fn task_sort_column(sort: &TaskSort, order: &SortOrder) -> &'static str {
         (TaskSort::DueDate, SortOrder::Desc) => "COALESCE(tasks.due_at, -9223372036854775807)",
         (TaskSort::Estimate, SortOrder::Asc) => "COALESCE(tasks.estimate, 9223372036854775807)",
         (TaskSort::Estimate, SortOrder::Desc) => "COALESCE(tasks.estimate, -9223372036854775807)",
+        // `tasks()` sorts these by `task_filter::push_custom_sort_key`.
+        (TaskSort::CustomField(_), _) => "tasks.position",
     }
 }
 
@@ -4579,7 +4799,8 @@ fn push_cursor_value(
         | TaskSort::CreatedAt
         | TaskSort::UpdatedAt
         | TaskSort::DueDate
-        | TaskSort::Estimate => {
+        | TaskSort::Estimate
+        | TaskSort::CustomField(_) => {
             query.push_bind(value.parse::<i64>().map_err(|_| TaskError::InvalidCursor)?);
         }
     }
@@ -4684,7 +4905,7 @@ pub(super) async fn require_project_tx(
     }
 }
 
-async fn require_task_tx(
+pub(super) async fn require_task_tx(
     tx: &mut Transaction<'_, Any>,
     workspace_id: Id,
     task_id: Id,
@@ -4793,7 +5014,7 @@ async fn validate_project_status(
 }
 
 /// `user_id` is an active member of the workspace who is not a guest.
-async fn validate_member(
+pub(super) async fn validate_member(
     tx: &mut Transaction<'_, Any>,
     workspace_id: Id,
     user_id: Id,
@@ -5498,7 +5719,11 @@ fn is_unique_violation(result: &Result<sqlx::any::AnyQueryResult, sqlx::Error>) 
     matches!(result, Err(sqlx::Error::Database(error)) if error.is_unique_violation())
 }
 
-fn check_version<T: Serialize>(expected: u64, current: u64, record: &T) -> Result<(), TaskError> {
+pub(super) fn check_version<T: Serialize>(
+    expected: u64,
+    current: u64,
+    record: &T,
+) -> Result<(), TaskError> {
     if expected == current {
         Ok(())
     } else {
@@ -5516,7 +5741,7 @@ pub(super) async fn project_in_tx(
     deleted: bool,
 ) -> Result<ProjectRecord, TaskError> {
     let row = sqlx::query(sqlx::AssertSqlSafe(format!(
-        "SELECT id, workspace_id, name, COALESCE(restore_project_key, project_key) AS project_key, color, auto_close_parent, auto_close_sub_issues, private, version, deleted_at, created_at, updated_at \
+        "SELECT id, workspace_id, name, COALESCE(restore_project_key, project_key) AS project_key, color, auto_close_parent, auto_close_sub_issues, private, version, deleted_at, created_at, updated_at, (SELECT updated_at FROM project_icons WHERE project_icons.project_id = projects.id) AS icon_updated_at \
          FROM projects WHERE id = $1 AND workspace_id = $2 AND (($3 = 1 AND deleted_at IS NOT NULL) OR ($4 = 0 AND deleted_at IS NULL)) AND {}",
         scope.project("projects.id")
     )))
@@ -5674,6 +5899,11 @@ fn project_from_row(row: sqlx::any::AnyRow) -> Result<ProjectRecord, TaskError> 
         auto_close_parent: row.get("auto_close_parent"),
         auto_close_sub_issues: row.get("auto_close_sub_issues"),
         private: row.get("private"),
+        icon_url: project_icon_url(
+            parse_id(row.get("workspace_id"))?,
+            parse_id(row.get("id"))?,
+            row.get("icon_updated_at"),
+        ),
         version: parse_version(row.get("version"))?,
         deleted_at: row
             .get::<Option<i64>, _>("deleted_at")
@@ -5709,6 +5939,19 @@ fn label_from_row(row: sqlx::any::AnyRow) -> Result<LabelRecord, TaskError> {
 }
 
 async fn task_from_row(
+    pool: &sqlx::AnyPool,
+    row: sqlx::any::AnyRow,
+) -> Result<TaskRecord, TaskError> {
+    let mut task = task_from_row_without_fields(pool, row).await?;
+    task.field_values = fields::values_by_task(pool, &[task.id])
+        .await?
+        .remove(&task.id)
+        .unwrap_or_default();
+    Ok(task)
+}
+
+/// [`task_from_row`] with empty `field_values`, for lists that load them in one query.
+async fn task_from_row_without_fields(
     pool: &sqlx::AnyPool,
     row: sqlx::any::AnyRow,
 ) -> Result<TaskRecord, TaskError> {
@@ -5769,7 +6012,12 @@ async fn task_from_row_tx(
     .into_iter()
     .map(parse_id)
     .collect::<Result<_, _>>()?;
-    task_record_from_row(row, id, assignee_ids, label_ids)
+    let mut task = task_record_from_row(row, id, assignee_ids, label_ids)?;
+    task.field_values = fields::values_by_task(&mut **tx, &[id])
+        .await?
+        .remove(&id)
+        .unwrap_or_default();
+    Ok(task)
 }
 
 /// Correlated subquery rendering the live duplicate target of `task_id_sql` as a JSON object,
@@ -5969,6 +6217,7 @@ fn task_record_from_row(
         parent: parse_task_ref(row.get("parent_json"))?,
         sub_issue_count: row.get("sub_issue_count"),
         sub_issue_closed_count: row.get("sub_issue_closed_count"),
+        field_values: Vec::new(),
         ancestors: None,
         trashed_descendant_count: None,
     })

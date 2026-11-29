@@ -24,7 +24,7 @@ import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage'
 import { AdminBackupsPage } from '@/features/admin/pages/AdminBackupsPage'
 import { AdminEmailPage } from '@/features/admin/pages/AdminEmailPage'
 import { AdminJobsPage } from '@/features/admin/pages/AdminJobsPage'
-import { AdminLimitsPage } from '@/features/admin/pages/AdminLimitsPage'
+import { AdminEmailLimitsPage, AdminLimitsPage } from '@/features/admin/pages/AdminLimitsPage'
 import { AdminStoragePage } from '@/features/admin/pages/AdminStoragePage'
 import { AdminCallsPage } from '@/features/admin/pages/AdminCallsPage'
 import { VoiceVideoPage } from '@/features/calls/pages/VoiceVideoPage'
@@ -42,6 +42,7 @@ import { OrbitImportPage } from '@/features/settings/pages/OrbitImportPage'
 import { BillingPage } from '@/features/settings/pages/BillingPage'
 import { MembersPage } from '@/features/settings/pages/MembersPage'
 import { RolesPage } from '@/features/settings/pages/RolesPage'
+import { TaskFieldsPage } from '@/features/settings/pages/TaskFieldsPage'
 import { SecurityPage } from '@/features/settings/pages/SecurityPage'
 import { GithubAccountPage } from '@/features/settings/pages/GithubAccountPage'
 import { SessionsPage } from '@/features/settings/pages/SessionsPage'
@@ -63,6 +64,8 @@ import { MailSuppressionsPage } from '@/features/settings/pages/mail/MailSuppres
 import { MyMailPage } from '@/features/settings/pages/mail/MyMailPage'
 import { MailPage } from '@/features/mail/pages/MailPage'
 import { WebhooksPage } from '@/features/settings/pages/WebhooksPage'
+import { CustomPagesPage } from '@/features/settings/pages/CustomPagesPage'
+import { CustomPageView } from '@/features/pages/CustomPageView'
 import { MailGate } from '@/features/mail/MailGate'
 import { FileStoragePage } from '@/features/settings/pages/FileStoragePage'
 import { ProfilePage } from '@/features/profile/pages/ProfilePage'
@@ -160,6 +163,7 @@ export default function App() {
                   <Route path="chat/*" element={<Navigate to="/tasks" replace />} />
                 )}
                 <Route path="dm/*" element={<Navigate to={chatEnabled ? '/chat' : '/tasks'} replace />} />
+                <Route path="pages/:slug/*" element={<CustomPageView />} />
                 <Route path="activity" element={<InboxPage />} />
                 <Route path="inbox" element={<MovedTo path="/activity" />} />
                 <Route path="profile" element={<AccountLayout />}>
@@ -182,7 +186,11 @@ export default function App() {
                   <Route path="users" element={<AdminUsersPage />} />
                   <Route path="email" element={<AdminEmailPage />} />
                   <Route path="sign-in-providers" element={<AdminSignInProvidersPage />} />
-                  <Route path="limits" element={<AdminLimitsPage />} />
+                  <Route path="limits">
+                    <Route index element={<Navigate to="workspaces" replace />} />
+                    <Route path="workspaces" element={<AdminLimitsPage />} />
+                    <Route path="email" element={<AdminEmailLimitsPage />} />
+                  </Route>
                   <Route path="audit" element={<AdminAuditPage />} />
                   <Route path="storage" element={<AdminStoragePage />} />
                   <Route path="calls" element={<AdminCallsPage />} />
@@ -207,6 +215,7 @@ export default function App() {
                   <Route path="danger-zone" element={<DangerZonePage />} />
                   <Route path="members" element={<MembersPage />} />
                   <Route path="roles" element={<RolesPage />} />
+                  <Route path="task-fields" element={<TaskFieldsPage />} />
                   <Route path="invitations" element={<Navigate to="/settings/members" replace />} />
                   {/* these moved to the account settings; old links and bookmarks still work */}
                   <Route path="sessions" element={<MovedTo path="/profile/sessions" />} />
@@ -225,6 +234,7 @@ export default function App() {
                     <Route path="mail/me" element={<MyMailPage />} />
                   </Route>
                   <Route path="webhooks" element={<WebhooksPage />} />
+                  <Route path="custom-pages" element={<CustomPagesPage />} />
                   <Route path="file-storage" element={<FileStoragePage />} />
                 </Route>
                 <Route path="*" element={<Navigate to="/tasks" replace />} />

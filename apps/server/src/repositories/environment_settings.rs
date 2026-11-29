@@ -11,7 +11,7 @@ use sqlx::{Any, Transaction};
 use super::instance_settings::{
     BackupSchedule, BucketLocation, InstanceSettingsRepository, S3Settings, SmtpSettings,
 };
-use super::sign_in_providers::SavedSignInProvider;
+use super::sign_in_providers::{OidcSettings, SavedSignInProvider};
 use super::workspace_storage::WorkspaceStorageRepository;
 use crate::object_storage::Owner;
 use crate::secret_box::encrypt_secret;
@@ -28,20 +28,17 @@ pub struct EnvironmentSettings {
     pub backups_in_s3: Option<bool>,
     pub backup_schedule: Option<BackupSchedule>,
     pub s3_keep_deleted_days: Option<u32>,
+    /// `ORBIT_IMAGE_PROXY_FETCHES`.
+    pub image_proxy_fetches: Option<u32>,
+    /// `ORBIT_GOOGLE_*`, `ORBIT_GITHUB_*` and `ORBIT_OIDC_*`.
     pub sign_in_providers: Vec<SavedSignInProvider>,
-    /// `ORBIT_OIDC_*`; its client is in `sign_in_providers`.
-    pub oidc: Option<OidcSettings>,
+    /// `ORBIT_OIDC_PROVISION`.
+    pub oidc_provision: Option<bool>,
+    /// `ORBIT_FRAME_ORIGINS`.
+    pub frame_policy: Option<orbit_platform::FramePolicy>,
     /// `ORBIT_CALLS_*`, without the TURN secret: that one is in `calls_turn_secret`.
     pub calls: CallsConfig,
     pub calls_turn_secret: Option<Vec<u8>>,
-}
-
-/// The OpenID Connect provider's settings besides its client.
-#[derive(Debug)]
-pub struct OidcSettings {
-    pub issuer: url::Url,
-    /// "Continue with {display_name}".
-    pub display_name: String,
 }
 
 impl EnvironmentSettings {
@@ -101,25 +98,22 @@ impl EnvironmentSettings {
                     provider,
                     client_id: client.client_id.clone(),
                     client_secret: seal(client.client_secret.expose())?,
+                    oidc: None,
                 });
             }
         }
-        let oidc = config
-            .oidc
-            .as_ref()
-            .map(|oidc| -> Result<OidcSettings, String> {
-                sign_in_providers.push(SavedSignInProvider {
-                    provider: Provider::Oidc,
-                    client_id: oidc.client.client_id.clone(),
-                    client_secret: seal(oidc.client.client_secret.expose())?,
-                });
-                Ok(OidcSettings {
+        if let Some(oidc) = &config.oidc {
+            sign_in_providers.push(SavedSignInProvider {
+                provider: Provider::Oidc,
+                client_id: oidc.client.client_id.clone(),
+                client_secret: seal(oidc.client.client_secret.expose())?,
+                oidc: Some(OidcSettings {
                     issuer: url::Url::parse(&oidc.issuer)
                         .map_err(|_| "ORBIT_OIDC_ISSUER must be a URL".to_owned())?,
                     display_name: oidc.display_name.clone(),
-                })
-            })
-            .transpose()?;
+                }),
+            });
+        }
         let calls_turn_secret = config
             .calls
             .turn_secret
@@ -139,8 +133,10 @@ impl EnvironmentSettings {
             backups_in_s3: config.backups_in_s3,
             backup_schedule: config.backup_schedule,
             s3_keep_deleted_days: config.s3_keep_deleted_days,
+            image_proxy_fetches: config.image_proxy_fetches,
             sign_in_providers,
-            oidc,
+            oidc_provision: config.oidc_provision,
+            frame_policy: config.frame_policy.clone(),
         })
     }
 
@@ -247,4 +243,19 @@ pub(crate) async fn registration_open(
         .fetch_one(&mut **transaction)
         .await?;
     Ok(row.get::<i64, _>("registration_open") == 1)
+}
+
+/// Whether a first OpenID Connect sign-in creates an account, read in the caller's transaction unless
+/// `ORBIT_OIDC_PROVISION` sets it.
+pub(crate) async fn oidc_provision(
+    database: &Database,
+    transaction: &mut Transaction<'_, Any>,
+) -> Result<bool, sqlx::Error> {
+    if let Some(provision) = EnvironmentSettings::of(database).oidc_provision {
+        return Ok(provision);
+    }
+    let row = sqlx::query("SELECT oidc_provision FROM instance_settings WHERE id = 1")
+        .fetch_one(&mut **transaction)
+        .await?;
+    Ok(row.get::<i64, _>("oidc_provision") == 1)
 }

@@ -10,6 +10,8 @@ use thiserror::Error;
 
 use super::environment_settings::EnvironmentSettings;
 use crate::audit::{self, AuditOutcome};
+use crate::mail_image_proxy as image_proxy;
+use crate::sign_in_providers::Provider;
 
 /// The saved mail server. `password` is encrypted under the app key.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -26,6 +28,9 @@ pub struct SmtpSettings {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InstanceSettings {
     pub registration_open: bool,
+    /// A first OpenID Connect sign-in creates an account, also when registration is closed. It has no effect while
+    /// no OpenID Connect provider is set up.
+    pub oidc_provision: bool,
     pub smtp: Option<SmtpSettings>,
 }
 
@@ -95,6 +100,11 @@ pub struct InstanceLimits {
     pub max_owned_workspaces: Option<u32>,
     /// Bytes of files one workspace may store.
     pub workspace_storage_quota_bytes: Option<u64>,
+    /// Outside images (1–256) that one server loads at once for the image proxy. `ORBIT_IMAGE_PROXY_FETCHES`
+    /// replaces the saved value.
+    pub image_proxy_fetches: u32,
+    /// The most characters a new or edited chat message can have. Never unlimited.
+    pub chat_message_max_chars: u32,
 }
 
 /// What a save does with the stored SMTP password.
@@ -111,6 +121,8 @@ pub enum InstanceSettingsError {
     EmailNotConfigured,
     #[error("Orbit Cloud needs a mail server")]
     SmtpRequired,
+    #[error("OpenID Connect is not set up")]
+    OidcNotConfigured,
     #[error("instance settings are unavailable")]
     Unavailable(#[from] sqlx::Error),
 }
@@ -161,7 +173,7 @@ impl InstanceSettingsRepository {
 
     pub async fn get(&self) -> Result<InstanceSettings, sqlx::Error> {
         let row = sqlx::query(
-            "SELECT registration_open, smtp_host, smtp_port, smtp_security, smtp_username, smtp_password, \
+            "SELECT registration_open, oidc_provision, smtp_host, smtp_port, smtp_security, smtp_username, smtp_password, \
              smtp_from_address, smtp_from_name FROM instance_settings WHERE id = 1",
         )
         .fetch_one(self.database.pool())
@@ -190,6 +202,9 @@ impl InstanceSettingsRepository {
             registration_open: environment
                 .registration_open
                 .unwrap_or(row.get::<i64, _>("registration_open") == 1),
+            oidc_provision: environment
+                .oidc_provision
+                .unwrap_or(row.get::<i64, _>("oidc_provision") == 1),
             smtp: environment.smtp.clone().or(smtp),
         })
     }
@@ -245,6 +260,89 @@ impl InstanceSettingsRepository {
             None,
             request_id,
             serde_json::json!({}),
+            now,
+        )
+        .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Turns on or off that a first OpenID Connect sign-in creates an account. Turning it on needs the provider, saved
+    /// in Admin or set with `ORBIT_OIDC_*`.
+    pub async fn set_oidc_provision(
+        &self,
+        actor_id: Id,
+        on: bool,
+        request_id: &str,
+        now: TimestampMillis,
+    ) -> Result<(), InstanceSettingsError> {
+        let mut transaction = self.database.immediate_transaction().await?;
+        if on
+            && EnvironmentSettings::of(&self.database)
+                .sign_in_provider(Provider::Oidc)
+                .is_none()
+            && sqlx::query_scalar::<_, i64>(
+                "SELECT COUNT(*) FROM sign_in_providers WHERE provider = 'oidc'",
+            )
+            .fetch_one(&mut *transaction)
+            .await?
+                == 0
+        {
+            return Err(InstanceSettingsError::OidcNotConfigured);
+        }
+        sqlx::query(
+            "UPDATE instance_settings SET oidc_provision = $1, updated_at = $2 WHERE id = 1",
+        )
+        .bind(i64::from(on))
+        .bind(now.as_millis())
+        .execute(&mut *transaction)
+        .await?;
+        audit::record_global(
+            &mut transaction,
+            Some(actor_id),
+            if on {
+                "instance.oidc_provision_enabled"
+            } else {
+                "instance.oidc_provision_disabled"
+            },
+            AuditOutcome::Success,
+            "installation",
+            None,
+            request_id,
+            serde_json::json!({}),
+            now,
+        )
+        .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Saves the custom page policy (origins already checked, one per line). Every server reads it from here.
+    pub async fn set_custom_page_policy(
+        &self,
+        actor_id: Id,
+        policy: &crate::frame_origins::CustomPagePolicy,
+        request_id: &str,
+        now: TimestampMillis,
+    ) -> Result<(), sqlx::Error> {
+        let mut transaction = self.database.immediate_transaction().await?;
+        sqlx::query(
+            "UPDATE instance_settings SET custom_page_mode = $1, frame_origins = $2, updated_at = $3 WHERE id = 1",
+        )
+        .bind(policy.mode.as_str())
+        .bind(policy.origins.join("\n"))
+        .bind(now.as_millis())
+        .execute(&mut *transaction)
+        .await?;
+        audit::record_global(
+            &mut transaction,
+            Some(actor_id),
+            "instance.custom_page_policy_changed",
+            AuditOutcome::Success,
+            "installation",
+            None,
+            request_id,
+            serde_json::json!({ "mode": policy.mode, "origins": policy.origins }),
             now,
         )
         .await?;
@@ -429,7 +527,9 @@ impl InstanceSettingsRepository {
 
     pub async fn limits(&self) -> Result<InstanceLimits, sqlx::Error> {
         let row = sqlx::query(
-            "SELECT max_owned_workspaces, workspace_storage_quota_bytes FROM instance_settings WHERE id = 1",
+            "SELECT max_owned_workspaces, workspace_storage_quota_bytes, image_proxy_fetches, \
+             chat_message_max_chars \
+             FROM instance_settings WHERE id = 1",
         )
         .fetch_one(self.database.pool())
         .await?;
@@ -442,7 +542,25 @@ impl InstanceSettingsRepository {
             )
             .ok()
             .filter(|limit| *limit > 0),
+            image_proxy_fetches: EnvironmentSettings::of(&self.database)
+                .image_proxy_fetches
+                .unwrap_or_else(|| {
+                    u32::try_from(row.get::<i64, _>("image_proxy_fetches"))
+                        .ok()
+                        .filter(|fetches| (1..=image_proxy::MAX_FETCHES_LIMIT).contains(fetches))
+                        .unwrap_or(image_proxy::DEFAULT_FETCHES)
+                }),
+            chat_message_max_chars: u32::try_from(row.get::<i64, _>("chat_message_max_chars"))
+                .unwrap_or(u32::MAX),
         })
+    }
+
+    /// The most characters a new or edited chat message can have (Admin → Limits).
+    pub async fn chat_message_max_chars(&self) -> Result<usize, sqlx::Error> {
+        let row = sqlx::query("SELECT chat_message_max_chars FROM instance_settings WHERE id = 1")
+            .fetch_one(self.database.pool())
+            .await?;
+        Ok(usize::try_from(row.get::<i64, _>("chat_message_max_chars")).unwrap_or(0))
     }
 
     pub async fn save_limits(
@@ -456,13 +574,21 @@ impl InstanceSettingsRepository {
         let storage_quota = limits
             .workspace_storage_quota_bytes
             .map_or(0, |bytes| i64::try_from(bytes).unwrap_or(i64::MAX));
+        // A value that `ORBIT_IMAGE_PROXY_FETCHES` sets is not saved: the saved one comes back when it goes.
+        let image_proxy_fetches = EnvironmentSettings::of(&self.database)
+            .image_proxy_fetches
+            .is_none()
+            .then_some(i64::from(limits.image_proxy_fetches));
         let mut transaction = self.database.immediate_transaction().await?;
         sqlx::query(
             "UPDATE instance_settings SET max_owned_workspaces = $1, workspace_storage_quota_bytes = $2, \
-             updated_at = $3 WHERE id = 1",
+             image_proxy_fetches = COALESCE($3, image_proxy_fetches), chat_message_max_chars = $4, \
+             updated_at = $5 WHERE id = 1",
         )
         .bind(max_owned_workspaces)
         .bind(storage_quota)
+        .bind(image_proxy_fetches)
+        .bind(i64::from(limits.chat_message_max_chars))
         .bind(now.as_millis())
         .execute(&mut *transaction)
         .await?;
@@ -477,6 +603,8 @@ impl InstanceSettingsRepository {
             serde_json::json!({
                 "max_owned_workspaces": max_owned_workspaces,
                 "workspace_storage_quota_bytes": storage_quota,
+                "image_proxy_fetches": image_proxy_fetches,
+                "chat_message_max_chars": limits.chat_message_max_chars,
             }),
             now,
         )

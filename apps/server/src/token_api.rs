@@ -44,13 +44,38 @@ use orbit_domain::Permission;
 
 mod comments;
 mod context;
+mod database_actions;
 mod databases;
+mod doc_actions;
+mod fields;
+mod files;
+mod mail;
+mod notifications;
 mod plan;
+mod projects;
 mod relations;
 mod setup;
+mod time_entries;
 mod trash;
+mod views;
+pub use comments::{DocComment, DocThread, Person};
+pub use context::{TaskActivity, TeamspaceView};
+pub use files::{
+    FileDownload, MAX_INLINE_DOWNLOAD_BYTES, TokenFile, TokenPageFile, too_large, upload_error,
+};
+pub use notifications::NotificationView;
 pub use databases::{DatabaseRowPatch, LinkedDatabase, NewDatabase, NewDatabaseRow};
+pub use doc_actions::TeamspacePatch;
+pub use mail::{
+    MailAttachment, MailAttachmentInfo, MailContactView, MailDraftCheck, MailDraftFileView,
+    MailDraftView, MailFromAddressView, MailLabelView, MailOutboundItemView, MailOutboundView,
+    MailSent, MailSettingsView, MailSignatureView, MailSnippetView, MailSuppressedView,
+    MailVacationView, MailboxView, mail_refusal,
+};
+pub use plan::{NOON_MS, parse_plan_time};
+pub use projects::{BulkTaskUpdate, BulkTasks, CycleMove, ReorderItem};
 pub use setup::StatusPatch;
+pub use trash::{RestoredDocView, TrashedTaskPreview, TrashedTaskView};
 
 const PRIORITIES: [&str; 5] = ["none", "low", "medium", "high", "urgent"];
 /// The web app's second project color, indigo.
@@ -79,10 +104,22 @@ pub enum TokenApiError {
     AllProjectsRequired,
     /// A `tasks:import` credential whose creator is no longer a workspace owner or admin.
     ImportForbidden,
+    /// The request conflicts with the current state (409), with what to change first.
+    Conflict(&'static str),
+    /// The token's creator lacks the role or permission for this action (403), and why.
+    Forbidden(&'static str),
+    /// An upload over a size limit or the workspace's storage quota (413): a problem `code` and
+    /// what to do.
+    TooLarge {
+        code: &'static str,
+        detail: &'static str,
+    },
     Task(TaskError),
     Page(PageError),
     /// A database refusal other than not found (see `databases`).
     Database(crate::repositories::databases::DatabaseError),
+    /// A mail refusal with its stable code (see `mail`); never `NotFound` or a database failure.
+    Mail(crate::repositories::mail::MailError),
     /// Why it failed, for the server log; clients do not see it.
     Internal(String),
 }
@@ -99,7 +136,10 @@ impl From<PageError> for TokenApiError {
 
 impl From<TaskError> for TokenApiError {
     fn from(error: TaskError) -> Self {
-        Self::Task(error)
+        match error {
+            TaskError::Refused(detail) => Self::Invalid(detail),
+            error => Self::Task(error),
+        }
     }
 }
 
@@ -336,7 +376,10 @@ pub struct TaskQuery {
     pub has_due_date: Option<bool>,
     /// Only the direct sub-issues of this task, which must be in an approved project.
     pub parent_task_id: Option<Id>,
-    /// Newest first when unset.
+    /// Only tasks that match this saved view's filter, with its "show completed" and sub-issue
+    /// options. Personal tokens only, as [`Authorized::saved_view`].
+    pub view_id: Option<Id>,
+    /// The view's order when unset and `view_id` is set, else newest first.
     pub sort: Option<(TaskSort, SortOrder)>,
     pub cursor: Option<String>,
     pub limit: Option<usize>,
@@ -525,8 +568,9 @@ pub struct DocView {
 pub struct MovedDocView {
     #[serde(flatten)]
     pub doc: DocView,
-    /// Property values that the move deleted: the doc left its database, or the new database has
-    /// no property of the same name and type (or no such option) for them.
+    /// Property values that the move deleted (with `dry_run`: would delete): the doc left its
+    /// database, or the new database has no property of the same name and type (or no such
+    /// option) for them.
     pub dropped_values: u64,
 }
 
@@ -596,7 +640,8 @@ pub struct DocMove {
     /// Root moves only: `true` moves the doc to the token creator's private space.
     pub private: Option<bool>,
     /// Index among the new siblings; `None` puts the doc last.
-    pub position: Option<u64>,
+    pub position: Option<u64>,    /// Checks the move and counts `dropped_values`, then changes nothing.
+    pub dry_run: bool,
 }
 
 #[derive(Debug, Default)]
@@ -637,6 +682,9 @@ pub struct TokenApi {
     tasks: Arc<TaskRepository>,
     pages: Option<Arc<PageRepository>>,
     chat: Option<Arc<ChatRepository>>,
+    mail: Option<Arc<crate::repositories::mail::MailRepository>>,
+    /// Task attachments and doc files (see `files`).
+    uploads: Option<orbit_platform::UploadService>,
     web_origin: String,
 }
 
@@ -647,6 +695,8 @@ impl TokenApi {
             tasks,
             pages: None,
             chat: None,
+            mail: None,
+            uploads: None,
             web_origin: String::new(),
         }
     }
@@ -667,6 +717,13 @@ impl TokenApi {
     #[must_use]
     pub fn with_chat(mut self, chat: Arc<ChatRepository>) -> Self {
         self.chat = Some(chat);
+        self
+    }
+
+    /// The upload service for task attachments and doc files.
+    #[must_use]
+    pub fn with_uploads(mut self, uploads: orbit_platform::UploadService) -> Self {
+        self.uploads = Some(uploads);
         self
     }
 
@@ -959,7 +1016,7 @@ impl Authorized<'_> {
             .await
             .map_err(|error| match error {
                 TaskError::Conflict => {
-                    TokenApiError::Invalid("A project with this key already exists")
+                    TokenApiError::Conflict("A project with this key already exists")
                 }
                 error => error.into(),
             })
@@ -1012,9 +1069,28 @@ impl Authorized<'_> {
 
     pub async fn list_tasks(&self, query: TaskQuery) -> Result<Page<TaskView>> {
         self.need(ApiTokenScope::TasksRead)?;
+        let view = match query.view_id {
+            Some(view_id) => Some(self.saved_view(view_id).await?.state.ok_or(
+                TokenApiError::Invalid(
+                    "The view's saved state no longer parses; open the view in Orbit and save it again",
+                ),
+            )?),
+            None => None,
+        };
         let (sort, order) = query
             .sort
             .clone()
+            .or_else(|| {
+                view.as_ref().map(|view| {
+                    crate::task_routes::task_order_by_field(
+                        view.display.order_by,
+                        view.display.order_direction,
+                        view.display.order_field_id,
+                    )
+                    // a view parses only with its field id when it sorts by a field
+                    .unwrap_or((TaskSort::Position, SortOrder::Asc))
+                })
+            })
             .unwrap_or((TaskSort::CreatedAt, SortOrder::Desc));
         let limit = query.limit.unwrap_or(50);
         if !(1..=100).contains(&limit)
@@ -1046,6 +1122,7 @@ impl Authorized<'_> {
         let condition = |field, operator, value| {
             FilterNode::Condition(Condition {
                 field,
+                field_id: None,
                 operator,
                 value,
             })
@@ -1159,16 +1236,28 @@ impl Authorized<'_> {
                 json!({ "instant": after.as_millis() }),
             ));
         }
+        let mut groups = vec![FilterGroup {
+            op: GroupOp::And,
+            children,
+        }];
+        let (show_completed, sub_issues) = match view {
+            Some(view) => {
+                groups.push(view.filter);
+                let sub_issues = match view.display.sub_issues {
+                    SubIssuesDisplay::Hidden => SubIssuesDisplay::Hidden,
+                    SubIssuesDisplay::Nested | SubIssuesDisplay::Flat => SubIssuesDisplay::Flat,
+                };
+                (view.display.show_completed, sub_issues)
+            }
+            None => (ShowCompleted::All, SubIssuesDisplay::Flat),
+        };
         let filter = TaskFilter {
-            tree: FilterGroup {
-                op: GroupOp::And,
-                children,
-            },
-            show_completed: ShowCompleted::All,
+            tree: crate::repositories::task_filter::and_groups(groups),
+            show_completed,
             sort: sort.clone(),
             order: order.clone(),
             parent_task_id: query.parent_task_id,
-            sub_issues: SubIssuesDisplay::Flat,
+            sub_issues,
         };
         let p = self.principal;
         let page = self
@@ -1794,6 +1883,7 @@ impl Authorized<'_> {
                 target.position.map_or(i64::MAX, |position| {
                     i64::try_from(position).unwrap_or(i64::MAX)
                 }),
+                target.dry_run,
                 self.request_id,
                 TimestampMillis::now(),
             )

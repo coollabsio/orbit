@@ -25,10 +25,13 @@ export const queryKeys = {
   backups: ['admin', 'backups'] as const,
   adminUsers: ['admin', 'users'] as const,
   adminUserSummary: ['admin', 'user-summary'] as const,
+  adminUpdate: ['admin', 'update'] as const,
   adminSettings: ['admin', 'settings'] as const,
   adminJobLimits: ['admin', 'job-limits'] as const,
   /** The Admin mail page (switch and health card). Workspace mail keys are `mailKeys` in `features/mail/api/keys`. */
   adminMail: ['admin', 'mail'] as const,
+  /** The SMTP listener's certificate (ACME). */
+  adminMailCertificate: ['admin', 'mail', 'certificate'] as const,
   adminMailProviders: ['admin', 'mail', 'providers'] as const,
   adminMailSendRoutes: ['admin', 'mail', 'send-routes'] as const,
   adminMailSendPolicies: ['admin', 'mail', 'send-policies'] as const,
@@ -75,6 +78,9 @@ export const queryKeys = {
     [...workspace(workspaceId), 'projects', projectId, 'cycles'] as const,
   comments: (workspaceId: string, taskId: string) =>
     [...workspace(workspaceId), 'tasks', 'detail', taskId, 'comments'] as const,
+  /** Under the workspace prefix, so the realtime refresh reaches it like comments. */
+  timeEntries: (workspaceId: string, taskId: string) =>
+    [...workspace(workspaceId), 'tasks', 'detail', taskId, 'time-entries'] as const,
   taskActivity: (workspaceId: string, taskId: string) =>
     [...workspace(workspaceId), 'tasks', 'detail', taskId, 'activity'] as const,
   attachments: (workspaceId: string, taskId: string) =>
@@ -82,6 +88,12 @@ export const queryKeys = {
   taskRelations: (workspaceId: string, taskId: string) =>
     [...workspace(workspaceId), 'tasks', 'detail', taskId, 'relations'] as const,
   labels: (workspaceId: string) => [...workspace(workspaceId), 'labels'] as const,
+  /** The workspace's custom task field gallery. */
+  taskFields: (workspaceId: string) => [...workspace(workspaceId), 'task-fields'] as const,
+  projectTaskFields: (workspaceId: string, projectId: string) =>
+    [...workspace(workspaceId), 'projects', projectId, 'fields'] as const,
+  taskFieldValues: (workspaceId: string, taskId: string) =>
+    [...workspace(workspaceId), 'tasks', 'detail', taskId, 'fields'] as const,
   commentAttachments: (workspaceId: string, taskId: string, commentId: string) =>
     [...workspace(workspaceId), 'tasks', 'detail', taskId, 'comments', commentId, 'attachments'] as const,
   taskTrash: (workspaceId: string) => [...workspace(workspaceId), 'tasks', 'trash'] as const,
@@ -98,6 +110,7 @@ export const queryKeys = {
   /** Under `tasks.all`, so every task mutation's existing invalidation and optimistic patch reaches it. */
   taskQuery: (workspaceId: string, body: object) => [...workspace(workspaceId), 'tasks', 'query', body] as const,
   teamspaces: (workspaceId: string) => [...workspace(workspaceId), 'teamspaces'] as const,
+  customPages: (workspaceId: string) => [...workspace(workspaceId), 'custom-pages'] as const,
   pages: {
     all: (workspaceId: string) => [...workspace(workspaceId), 'pages'] as const,
     tree: (workspaceId: string) => [...workspace(workspaceId), 'pages', 'tree'] as const,

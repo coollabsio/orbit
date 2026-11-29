@@ -18,7 +18,7 @@ Orbit reads its configuration only from environment variables that start with `O
 | `ORBIT_TRUSTED_PROXIES` | none | Comma-separated CIDRs of the reverse proxies, for example `127.0.0.1/32,::1/128`. Production requires at least one, also in the image. Orbit reads the client IP and `https` from forwarding headers only on connections from these networks. In the image, add `127.0.0.1/32`: the container healthcheck connects from loopback. Do not trust `0.0.0.0/0` or `::/0`: anyone who reaches the port could then fake their IP address (and get around rate limits) and HTTPS. Orbit logs a warning at startup for such a network. |
 | `ORBIT_SHUTDOWN_DELAY_SECONDS` | `0` | 0 to 300. Use it behind a load balancer: after SIGTERM, `/health/ready` reports 503 and the server continues to serve for this time. See [Orbit Cloud](#deployment). |
 | `ORBIT_DATABASE_PATH` | `data/orbit.sqlite` | The SQLite database file. Keep the database, attachment directory and backup directory separate. |
-| `ORBIT_DATABASE_URL` | none | Postgres instead of SQLite, for example `postgres://orbit:password@db.internal:5432/orbit`. See [Postgres](#postgres). |
+| `ORBIT_DATABASE_URL` | none | Postgres instead of SQLite, for example `postgres://orbit:password@db.internal:5432/orbit`. For TLS, add `?sslmode=require` or `verify-full`. See [Postgres](#postgres). |
 | `ORBIT_DATABASE_MAX_CONNECTIONS` | `5` (SQLite), `20` (Postgres) | 1 to 500. The size of each database pool. On Postgres, a server opens two pools of this size. See [Orbit Cloud](#deployment). |
 | `ORBIT_WRITE_LOCK` | `workspace` | Postgres only. `workspace`: writes in different workspaces can run at the same time. `global`: all writes run one at a time. See [Orbit Cloud](#deployment). |
 | `ORBIT_ATTACHMENTS_PATH` | `data/attachments` | |
@@ -26,6 +26,7 @@ Orbit reads its configuration only from environment variables that start with `O
 | `ORBIT_JOBS_CONCURRENCY` | `4` | |
 | `ORBIT_UPLOAD_MAX_FILE_BYTES` | `26214400` (25 MiB) | |
 | `ORBIT_UPLOAD_MAX_REQUEST_BYTES` | `104857600` (100 MiB) | |
+| `ORBIT_UPDATE_CHECK` | `true` | Once a day at most (once an hour after a failed check), while an installation admin uses Orbit, the server reads the latest release from `https://cdn.coollabs.io/orbit/version.json` and shows **Update available** in the sidebar. The request sends only the Orbit version (`User-Agent`). `false` turns it off. Orbit Cloud never checks. |
 | `ORBIT_METRICS_LISTEN` | none (metrics off) | A private listener, for example `127.0.0.1:9090`. `/metrics` has no authentication: never send it through the public site. Orbit logs a warning at startup when the address is not loopback; then only the monitoring network may reach it. |
 | `ORBIT_RATE_LIMIT_*` | see notes | Request limits and email caps. See [Request limits and email caps](#request-limits-and-email-caps). |
 | `ORBIT_MAIL_*` | mail off | The SMTP listener that receives mail. See [Mail](#mail). |
@@ -51,6 +52,39 @@ Orbit reads its configuration only from environment variables that start with `O
 
 Create the app key once with `openssl rand -base64 32` and keep a copy outside the server. Orbit does not start without it. See [Email, registration and the app key](#email-registration-and-the-app-key).
 
+## Custom pages
+
+Workspace owners and admins can add web pages (dashboards, internal tools) to the sidebar in **Settings → Custom
+pages**. A page opens at `/pages/<address>` in a sandboxed iframe, without `allow-top-navigation` and without a
+referrer. A path or query after `/pages/<address>/` is added to the page URL, so a link to one report works in chat;
+the origin never changes.
+
+1. As the root user, choose which sites pages may use in **Admin → General → Custom pages**:
+   - **Any https site** (the default, for example on a hosted Orbit): each workspace admin adds the sites they need.
+   - **Only these sites**: pages must be on one of the `https://` origins that you list, one per line. Orbit refuses
+     `http://`, paths and wildcards. The list has no size limit.
+   - **Off**: no custom pages show, and none can be added. The pages stay for later.
+
+   No mode allows Orbit's own origin. Every server uses a change at once; no restart is needed.
+   `ORBIT_FRAME_ORIGINS` sets the choice instead (`any`, `off`, or a comma-separated list of origins), and Admin then
+   shows it read-only.
+2. Make each site allow Orbit as a parent: `Content-Security-Policy: frame-ancestors https://orbit.example.com`, and
+   no `X-Frame-Options: DENY` or `SAMEORIGIN`. When the site refuses, the page stays empty; the page header has
+   **Open in new tab**.
+3. Browsers block third-party cookies, so a framed site on another domain often cannot keep its own sign-in. Put the
+   site on a subdomain of Orbit's domain (the same site, for example `grafana.orbit.example.com`), or use a page that
+   needs no sign-in.
+
+A page whose origin you later remove from the list stays in the workspace's list, but Orbit does not frame it.
+
+The app's HTML document allows in its `frame-src` only the origins of the pages that the signed-in user sees, in all
+their workspaces (at most 2 KB of origins: the oldest membership first). Thus the policy never goes into a header, a
+user does not learn the sites of other workspaces, and a workspace cannot make the header too large for a proxy. A
+workspace has at most 50 pages. A tab that was open before a page was added asks for a reload to show it.
+Backups keep the pages with the rest of the database. A full workspace export has them in `workspace.json`, and an
+Orbit import adds them (**Custom pages** in its list) unless the workspace already uses the same address.
+The mobile app opens custom pages in the in-app browser.
+
 ## Instance settings from environment variables
 
 The root user saves outgoing email, S3 storage, sign-in providers, open registration and automatic backups in Admin. A declarative deployment (Kubernetes, GitOps, Docker Compose) can set them with the variables below instead. When a variable is set, it replaces the saved value, and Admin shows the setting read-only with the name of the variable. Admin answers a change of it with `409 set_by_environment`. Orbit does not write these values to the database: when you remove a variable, Orbit uses the saved value again after a restart. A setting without a variable keeps the value saved in Admin.
@@ -59,7 +93,7 @@ The variables of one group are set together. For example, `ORBIT_SMTP_HOST` need
 
 | Variable | Default | Notes |
 |---|---|---|
-| `ORBIT_SMTP_HOST` | none | The mail server. Sets all of **Admin → Email**. Requires `ORBIT_SMTP_FROM`. |
+| `ORBIT_SMTP_HOST` | none | The mail server. Sets all of **Admin → System email**. Requires `ORBIT_SMTP_FROM`. |
 | `ORBIT_SMTP_SECURITY` | `starttls` | `tls`, `starttls` or `none`. Use `none` only for a relay on the same host or private network. |
 | `ORBIT_SMTP_PORT` | `465` for `tls`, `587` for `starttls`, `25` for `none` | |
 | `ORBIT_SMTP_USERNAME` | none | |
@@ -77,12 +111,15 @@ The variables of one group are set together. For example, `ORBIT_SMTP_HOST` need
 | `ORBIT_S3_BACKUPS` | saved value | `true` or `false`: backups in S3. `true` requires the `ORBIT_S3_*` bucket. |
 | `ORBIT_AUTOMATIC_BACKUPS` | saved value | `off`, `hourly` or `daily`. |
 | `ORBIT_S3_KEEP_DELETED_DAYS` | saved value (40) | 1 to 365: the days a deleted or replaced attachment file stays in S3 before Orbit deletes it. Backups do not contain S3 files, so a restore from a backup older than this can miss files. |
+| `ORBIT_IMAGE_PROXY_FETCHES` | saved value (32) | 1 to 256: the outside images (in mail, messages, pages and link cards) that one server loads at once through Orbit. More wait, up to 10 seconds; one user has at most 6 at once. Each image can use up to 5 MB of memory while it loads. Admin → Limits sets it when the variable is not set, and every server applies a change within a minute. |
 | `ORBIT_OPEN_REGISTRATION` | saved value | `true` or `false`. `true` requires `ORBIT_SMTP_*` or a provider variable below. On Orbit Cloud, it requires `ORBIT_SMTP_*`. |
 | `ORBIT_GOOGLE_CLIENT_ID`, `ORBIT_GOOGLE_CLIENT_SECRET`, `ORBIT_GOOGLE_CLIENT_SECRET_FILE` | none | The Google OAuth client. Set the ID and the secret together. See [Sign in with Google and GitHub](#sign-in-with-google-and-github). |
 | `ORBIT_GITHUB_CLIENT_ID`, `ORBIT_GITHUB_CLIENT_SECRET`, `ORBIT_GITHUB_CLIENT_SECRET_FILE` | none | The GitHub OAuth client. Set the ID and the secret together. |
-| `ORBIT_OIDC_ISSUER` | none | The issuer URL of an OpenID Connect provider, for example `https://auth.example.com/application/o/orbit/`. Requires `ORBIT_OIDC_CLIENT_ID` and `ORBIT_OIDC_CLIENT_SECRET`. See [Sign in with OpenID Connect](#sign-in-with-openid-connect). |
+| `ORBIT_FRAME_ORIGINS` | saved value (`any`) | Which sites custom pages may use: `any` (any https site), `off`, or comma-separated `https://` origins, for example `https://grafana.example.com,https://deploys.example.com`. Replaces **Admin → General → Custom pages**. No path, wildcard or Orbit's own origin. See [Custom pages](#custom-pages). |
+| `ORBIT_OIDC_ISSUER` | saved provider | The issuer URL of an OpenID Connect provider, for example `https://auth.example.com/application/o/orbit/`. Requires `ORBIT_OIDC_CLIENT_ID` and `ORBIT_OIDC_CLIENT_SECRET`. See [Sign in with OpenID Connect](#sign-in-with-openid-connect). |
 | `ORBIT_OIDC_CLIENT_ID`, `ORBIT_OIDC_CLIENT_SECRET`, `ORBIT_OIDC_CLIENT_SECRET_FILE` | none | The client that the provider issued to Orbit. |
 | `ORBIT_OIDC_DISPLAY_NAME` | `SSO` | The name on the sign-in button ("Continue with SSO"), at most 50 characters. |
+| `ORBIT_OIDC_PROVISION` | saved value (`false`) | `true` or `false`. `true`: a first OpenID Connect sign-in creates an account, also when open registration is off. It has no effect without an OpenID Connect provider. See [Create accounts at the first sign-in](#create-accounts-at-the-first-sign-in). |
 | `ORBIT_CALLS_ENABLED` | saved value (`true`) | `true` or `false`: voice and video calls. See [Calls](#calls). |
 | `ORBIT_CALLS_P2P_LIMIT` | saved value (4) | 2 to 6: the devices in one peer-to-peer call. |
 | `ORBIT_CALLS_TURN` | saved value (`builtin`) | `builtin`, `external` or `off`. `external` requires `ORBIT_CALLS_TURN_URLS` and `ORBIT_CALLS_TURN_SECRET`. |
@@ -274,20 +311,28 @@ Orbit uses these rules:
 
 ## Sign in with OpenID Connect
 
-People can sign in with your own identity provider, for example Authentik, Keycloak, Authelia, Zitadel or Pocket ID. Orbit supports one OpenID Connect provider. Only the `ORBIT_OIDC_*` variables configure it, so **Admin → Sign-in providers** shows it read-only.
+People can sign in with your own identity provider, for example Authentik, Keycloak, Authelia, Zitadel or Pocket ID. Orbit supports one OpenID Connect provider. Save it in **Admin → Sign-in providers → OpenID Connect**, or set it with the `ORBIT_OIDC_*` variables. When the variables are set, they replace the saved provider, and Admin shows it read-only.
 
 1. At the identity provider, create a confidential client (an OAuth2/OpenID Connect application with a client secret) that uses the authorization code flow.
 2. Add this redirect URI: `{ORBIT_PUBLIC_ORIGIN}/api/v1/auth/providers/oidc/callback`.
 3. Allow the scopes `openid`, `email` and `profile`.
-4. Set `ORBIT_OIDC_ISSUER`, `ORBIT_OIDC_CLIENT_ID` and `ORBIT_OIDC_CLIENT_SECRET` (or `ORBIT_OIDC_CLIENT_SECRET_FILE`). Optionally, set `ORBIT_OIDC_DISPLAY_NAME`. Restart Orbit.
+4. In **Admin → Sign-in providers → OpenID Connect**, enter the issuer, the client ID and the client secret, and optionally a display name. Then click **Save OpenID Connect**. Or set `ORBIT_OIDC_ISSUER`, `ORBIT_OIDC_CLIENT_ID` and `ORBIT_OIDC_CLIENT_SECRET` (or `ORBIT_OIDC_CLIENT_SECRET_FILE`), optionally `ORBIT_OIDC_DISPLAY_NAME`, and restart Orbit.
 
-`ORBIT_OIDC_ISSUER` must be the `issuer` value of the provider's `{issuer}/.well-known/openid-configuration` document; Orbit refuses a document that names another issuer. Orbit reads this document at each sign-in, so it gets the endpoints of the provider, and a provider that is not available at startup does not stop Orbit. The provider must have a userinfo endpoint. Orbit sends the client secret with HTTP Basic authentication (`client_secret_basic`). It uses `client_secret_post` only when the provider does not support Basic.
+The issuer must be the `issuer` value of the provider's `{issuer}/.well-known/openid-configuration` document; Orbit refuses a document that names another issuer. Orbit reads this document at each sign-in, so it gets the endpoints of the provider, and a provider that is not available at startup does not stop Orbit. The provider must have a userinfo endpoint. Orbit sends the client secret with HTTP Basic authentication (`client_secret_basic`). It uses `client_secret_post` only when the provider does not support Basic.
 
 The rules of [Sign in with Google and GitHub](#sign-in-with-google-and-github) apply, with these details:
 
-- Orbit identifies an account by the issuer and the `sub` claim together. If you change `ORBIT_OIDC_ISSUER`, the existing connections do not apply. At the next sign-in, people connect again with a verified email.
+- Orbit identifies an account by the issuer and the `sub` claim together. If you change the issuer, the existing connections do not apply. At the next sign-in, people connect again with a verified email.
 - A first sign-in connects to an existing account only when the provider sends `email_verified` as `true`. Some providers send `false` until you configure email verification. Then Orbit refuses the first sign-in because the email is not verified.
 - A security confirmation asks the provider for a new sign-in (`prompt=login`, `max_age=0`). A normal sign-in uses the provider's session, so people who are signed in to the provider continue without a new sign-in.
+
+### Create accounts at the first sign-in
+
+By default, a first sign-in creates an account only when open registration is on, and open registration also lets people sign up with an emailed link. To let only your identity provider create accounts, turn on **Create accounts at first sign-in** in **Admin → Sign-in providers → OpenID Connect**, or set `ORBIT_OIDC_PROVISION=true`. When the variable is set, Admin shows the setting read-only.
+
+- A first OpenID Connect sign-in with a verified email then creates an account, also when open registration is off.
+- Email sign-up, Google and GitHub do not change: they still need open registration.
+- Anyone who can sign in at the identity provider gets an account. If the provider lets people sign up themselves, this is the same as open registration. Limit who can use the Orbit client at the provider.
 
 ### Native app redirects
 
@@ -302,6 +347,20 @@ With `ORBIT_DATABASE_URL`, the database is on another host. `ORBIT_APP_KEY` encr
 Files and backups still go to `ORBIT_ATTACHMENTS_PATH` and `ORBIT_BACKUPS_PATH` on this server until the root user saves a bucket in **Admin → Storage** and turns on attachments and backups in S3. Do that to make the server replaceable; pre-migration backups always stay local.
 
 Several servers can share one Postgres database; see [Orbit Cloud](#orbit-cloud-one-postgres-several-orbit-servers).
+
+**TLS.** Set `sslmode` in `ORBIT_DATABASE_URL`, for example `postgres://orbit:password@db.internal:5432/orbit?sslmode=verify-full&sslrootcert=/etc/orbit/postgres-ca.crt`:
+
+| `sslmode` | Result |
+| --- | --- |
+| `disable` | No TLS. |
+| `prefer` (default) | TLS when the server offers it, else no TLS. Orbit does not check the certificate. |
+| `require` | TLS, else Orbit does not connect. Orbit does not check the certificate. |
+| `verify-ca` | TLS, and the certificate must come from a trusted CA. |
+| `verify-full` | As `verify-ca`, and the certificate must also match the host name in the URL. Use this on a network that you do not control. |
+
+For `verify-ca` and `verify-full`, Orbit trusts the public web CAs (Mozilla's list, built into the binary), not the CA store of the system. If your server uses a private CA (for example CloudNativePG, or Amazon RDS), set `sslrootcert` to its PEM file and mount the file read-only. UID 65532 must be able to read it. Orbit then trusts this CA and also the public web CAs. Orbit does not support `sslrootcert=system`. For a client certificate, set `sslcert` and `sslkey`. The key must not be encrypted: Orbit does not support `sslpassword`.
+
+`orbit db` gives the same URL to `psql`, but `psql` does not trust the public web CAs. Thus, with `verify-ca` or `verify-full` and no `sslrootcert`, Orbit connects but `orbit db` does not.
 
 ## Orbit Cloud: one Postgres, several Orbit servers
 
@@ -373,7 +432,7 @@ A file larger than `uploads.max_file_bytes` is skipped and counted in the report
 
 An Orbit import copies a workspace of another Orbit instance into this one. A member of the target workspace enters the other instance's address and an export API token of the source workspace (`POST /api/v1/workspaces/{workspace_id}/imports/orbit` with `{url, token}`), or uploads an export ZIP that was downloaded from the other instance (`POST …/imports/orbit/upload`, multipart field `file`). The token's scope decides the mode: `workspace:export` is a full import (the target member must be an owner or admin), `workspace:export:personal` a personal import (any member but a guest; only the exporter's private pages, private channels and DMs, into the importer's own account). An `orbit.fetch` job validates the token with `GET /api/public/v1/me`, starts the remote export (`POST /exports`, once; a retry reuses the stored export id), polls it with backoff for up to 24 hours, streams the ZIP to the server's disk and stores it like an Obsidian upload (`imports/{workspace_id}/{import_id}.zip`), deletes the token, reads `manifest.json` (only `orbit-workspace-export` version 1 is accepted) and builds the tree. After the member chooses projects, teamspaces, private pages and channels, an `orbit.import` job creates them. The token is sent only to the address that was entered, which must be `https` to a public host (no credentials, no redirects, no private, loopback or link-local address; the host name is resolved to public addresses only); `ORBIT_DEV_ORBIT_IMPORT_LOCAL=1` with `ORBIT_ENV=development` also allows `http://127.0.0.1:<port>`, for a second local server. These archive limits apply (they are not the Obsidian limits): the archive may be at most 5 GiB and hold at most 1,000,000 entries; each JSON entry may be at most 64 MiB; a file over 1 MiB may have a compression ratio of at most 100 to 1; the path checks of Obsidian imports apply. There is no limit on the total uncompressed size. A file over `uploads.max_file_bytes` is left out.
 
-Every record the import creates is remembered in `orbit_import_links` (target workspace, source workspace id from the manifest, scope, kind, source id), so importing the same source again (a URL fetch or a ZIP upload, in any order) reuses what exists and adds only what is new: teamspaces are matched by name, public channels by name, everything else by its id in the source. The scope keeps imports apart: full imports share one scope, and each member's personal imports have their own, because the archive (and so every source id in it) is under the importer's control. A personal import never writes into anything a full import created (such a channel or page is counted as existing and skipped), and a full import never reuses what a personal import created. So a private channel or DM that a member imports before the admin exists twice afterward: the member's copy and the admin's. Two members who both import a shared private channel or DM each get their own copy. In a personal import every message and comment is written by the importer with a bold name and time header, and only the importer's own reactions are kept. Members are matched by email: a task's creator and assignees, a comment's or message's author and a reaction's user. A person without an account here is listed in the report; their tasks keep a "Created by" or "Assignees" line, and their comments and messages are written by the importer with a bold name and time header. A DM whose participants (the importer among them) all exist becomes a real DM, otherwise a private channel named after the people. Imported messages are history: they fire no notification, mention, push, bot, webhook or live event, and every member's read marker ends at the last message. A full import never holds other members' private pages, private channels or DMs; the report says so (`members_must_import_private`) so the admin can ask each member to run a personal import with their own token.
+Every record the import creates is remembered in `orbit_import_links` (target workspace, source workspace id from the manifest, scope, kind, source id), so importing the same source again (a URL fetch or a ZIP upload, in any order) reuses what exists and adds only what is new: teamspaces are matched by name, public channels by name, everything else by its id in the source. A full import that selects a project also brings the task field gallery: a source field joins the field that has the same name (ignoring case) and kind here, which gains the options it lacks (matched by name), else it becomes a new field, named `Name (2)` and so on when a field of another kind has the name. A project gets the source project's fields after its own, and each task keeps its values (a value that the field does not accept is left out). At most 200 fields and 100 options per field are read. The scope keeps imports apart: full imports share one scope, and each member's personal imports have their own, because the archive (and so every source id in it) is under the importer's control. A personal import never writes into anything a full import created (such a channel or page is counted as existing and skipped), and a full import never reuses what a personal import created. So a private channel or DM that a member imports before the admin exists twice afterward: the member's copy and the admin's. Two members who both import a shared private channel or DM each get their own copy. In a personal import every message and comment is written by the importer with a bold name and time header, and only the importer's own reactions are kept. Members are matched by email: a task's creator and assignees, a comment's or message's author and a reaction's user. A person without an account here is listed in the report; their tasks keep a "Created by" or "Assignees" line, and their comments and messages are written by the importer with a bold name and time header. A DM whose participants (the importer among them) all exist becomes a real DM, otherwise a private channel named after the people. Imported messages are history: they fire no notification, mention, push, bot, webhook or live event, and every member's read marker ends at the last message. A full import never holds other members' private pages, private channels or DMs; the report says so (`members_must_import_private`) so the admin can ask each member to run a personal import with their own token.
 
  (5 minutes without a heartbeat). If a server stops suddenly, its jobs hold their slots until their leases expire.
 
@@ -386,7 +445,7 @@ Every record the import creates is remembered in `orbit_import_links` (target wo
 
 ### Limits per account and workspace
 
-The root user and the instance admins set two limits in **Admin → Settings → Limits**. Workspace owners and workspace admins cannot change them (403 `installation_admin_required`). They apply to every installation, also SQLite. Empty or 0 is unlimited. A lower limit refuses only new work: nothing that exists is removed.
+The root user and the instance admins set two limits in **Admin → Limits → Workspaces**. Workspace owners and workspace admins cannot change them (403 `installation_admin_required`). They apply to every installation, also SQLite. Empty or 0 is unlimited. A lower limit refuses only new work: nothing that exists is removed.
 
 - **Workspaces per account** (default 10): how many workspaces one account may own, not counting workspaces in the trash. Creating a workspace, restoring one from the trash and transferring ownership to an account at the limit fail with 409 `workspace_limit_reached`. The root user and the instance admins are not limited.
 - **Storage per workspace** (default 1 GB): the bytes of files one workspace stores. This includes task and comment attachments, page and chat files, custom emoji and stickers. A file is counted once per workspace, however often it is attached. Profile pictures belong to the account and do not count. An upload that would go over the quota fails with 413 `storage_quota_exceeded` before Orbit stores the file. Members see the use and the quota in **Settings → General**.
@@ -403,7 +462,7 @@ With `ORBIT_CLOUD=true`, every workspace needs a Stripe subscription to stay wri
 - **Subscribing.** The workspace owner chooses a plan in **Settings → Billing**. Orbit creates a Stripe customer for the workspace and sends the owner to Stripe Checkout. Afterwards the owner opens the Stripe Billing Portal from the same page to change the card, the plan, or cancel. Other members see the status only.
 - **Duplicate checkouts.** Before it opens a new Checkout for a workspace that already has a Stripe customer, Orbit asks Stripe for the customer's subscriptions. If one is `active`, `trialing` or `past_due`, the checkout fails with 409 `subscription_active` and Orbit queues a `billing.stripe_sync` job for that subscription, so a missed or late webhook cannot lead to a second subscription. Otherwise Orbit expires the customer's open Checkout Sessions first, so an older Checkout tab cannot subscribe the workspace again.
 - **Deleting a workspace.** When the owner moves a workspace with a subscription to the trash, Orbit cancels the subscription at Stripe at once, with no proration credit and no final invoice. The delete queues a `billing.stripe_cancel` job in the same transaction, with the subscription id in its payload, so the cancel still runs after a Stripe outage (it retries with backoff for about two days) and after the workspace is purged. A subscription that Stripe has already cancelled, or no longer knows, counts as done. After the cancel, the job queues `billing.stripe_sync`, which stores the `canceled` status. The workspace stays in the trash for 30 days. Restoring it does not resume billing: after its trial, the restored workspace is read-only until the owner subscribes again.
-- **Orbit Cloud needs a mail server.** Save one in **Admin → Settings → Email** right after setup. The mail settings live in the database, so the server starts without them, but until one is saved email change, invitations by email, password reset and sign-up do not work. Meanwhile the server logs a warning at startup, and installation admins see a red banner in the web and mobile apps that links to Admin → Email. Customers see nothing. Removing the mail server fails with 409 `smtp_required` (save a different one instead), and **Open registration** needs it even when a sign-in provider is configured (409 `email_not_configured`).
+- **Orbit Cloud needs a mail server.** Save one in **Admin → Settings → Email** right after setup. The mail settings live in the database, so the server starts without them, but until one is saved email change, invitations by email, password reset and sign-up do not work. Meanwhile the server logs a warning at startup, and installation admins see a red banner in the web and mobile apps that links to Admin → System email. Customers see nothing. Removing the mail server fails with 409 `smtp_required` (save a different one instead), and **Open registration** needs it even when a sign-in provider is configured (409 `email_not_configured`).
 - **Admin actions on customer accounts are never silent.** In **Admin → Users**, Change email, the password reset and Reset two-factor need the mail server (`409 smtp_required`, and the apps turn the actions off with the reason) and email the person: both addresses for an email change, the reset link to the account's address, and a notice for a two-factor reset. The admin never sees a password reset link: the action is **Send password reset email** and answers `202` with `sent_to` instead of `url`. A failed send does not undo the action; the server logs a warning.
 - **Ownership transfer.** Orbit Cloud does not support ownership transfer yet: the request fails with 409 `transfer_unavailable`, and the clients hide the action. A self-hosted server keeps it.
 - **Webhook.** In the Stripe Dashboard (Workbench → Webhooks), add a destination with the **Snapshot** payload for `https://<public origin>/api/v1/billing/stripe/webhook` and these events: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`. Put its signing secret in `ORBIT_STRIPE_WEBHOOK_SECRET`. Orbit checks the signature (at most 5 minutes old), records each event once, and queues a `billing.stripe_sync` job that reads the subscription again from Stripe. Events that arrive late, twice or out of order therefore all end in Stripe's current state. A failed job retries with backoff for several hours; see **Admin → Background jobs**.
@@ -425,14 +484,14 @@ A workspace owner or admin exports the whole workspace in **Settings → Export*
 
 | Path | Content |
 |---|---|
-| `workspace.json` | Name, creation time, who exported it, members (name, email, role), teamspaces, projects with their statuses and labels |
-| `tasks/<KEY>-<number>.json` | One task: title, Markdown description, status, priority, dates, creator, assignees, labels, relations, comments, attachments, activity (its audit events), `deleted` for the trash |
+| `workspace.json` | Name, creation time, who exported it, members (name, email, role), teamspaces, projects with their statuses, labels, milestones, cycles and `fields` (the task fields the project shows, in order), and `task_fields` (the task field gallery: id, name, kind, select options with id, name and color) |
+| `tasks/<KEY>-<number>.json` | One task: title, Markdown description, status, priority, dates, creator, assignees, labels, relations, comments, attachments, activity (its audit events), `field_values` (`{field_id, value}`; a select value is an option id), `deleted` for the trash |
 | `pages/<Teamspace>/<Page>.md`, `pages/Private/<Page>.md` | Each live page as Markdown (the same converter as the page export); sub-pages in `<Page>/`, page files in `<Page>/assets/` |
 | `pages/comments.json` | The comment threads of the exported pages |
 | `chat/<channel>.json`, `chat/DM - <names>.json` | One conversation: members, messages with reactions, files and thread replies |
 | `files/<file-id>/<name>` | Each file of a task, comment or chat message, once; the JSON refers to it by `path` |
 
-Not in the export: pages in the trash, page version history, notifications, saved views, API tokens, integration settings, custom emoji and stickers. Orbit has no custom task fields. A file that is missing from storage is listed at the end of `README.txt` and the export continues.
+Not in the export: pages in the trash, page version history, notifications, saved views, API tokens, integration settings, custom emoji and stickers. A file that is missing from storage is listed at the end of `README.txt` and the export continues.
 
 ## Object storage (S3), backups and a lost server
 
@@ -538,7 +597,9 @@ Orbit is its own mail server: it receives mail for the verified domains of the w
 | `ORBIT_MAIL_RELAY_CIDRS` | none | Relay mode: required. The relay's addresses. Orbit refuses `/0` and any range that contains the Docker gateway `172.17.0.1`. |
 | `ORBIT_MAIL_RELAY_AUTHSERV_ID` | none | Relay mode: required. The `authserv-id` of the relay's `Authentication-Results` header. |
 | `ORBIT_MAIL_PROXY_CIDRS` | none | Sources (a TCP load balancer) that can send a PROXY protocol v2 header. Orbit then uses the client address from the header. |
-| `ORBIT_MAIL_TLS_CERT` / `ORBIT_MAIL_TLS_KEY` | none | PEM files. Direct mode: required. Relay mode: optional; with them, Orbit offers STARTTLS. |
+| `ORBIT_MAIL_TLS_CERT` / `ORBIT_MAIL_TLS_KEY` | none | PEM files, set both or neither. When set, they win over the certificate from **Admin → Mail**. See [Certificate](#certificate). |
+| `ORBIT_MAIL_ACME_DIRECTORY` | Let's Encrypt | The ACME directory for the certificate from **Admin → Mail**. The default is `https://acme-v02.api.letsencrypt.org/directory`. Must be `https`. |
+| `ORBIT_MAIL_ACME_ROOT_CA` | none | A PEM file with an extra trusted root for the ACME directory, for a private CA. |
 | `ORBIT_MAIL_MAX_MESSAGE_BYTES` | `52428800` (50 MB) | The raw size limit, at least 1 MiB. 50 MB holds about 37 MB of attachments. |
 | `ORBIT_MAIL_DNS_RESOLVER` | system | A resolver address (`ip:port`) for the SPF, DKIM, DMARC and domain checks. |
 | `ORBIT_MAIL_CONTENT_ORIGIN` | public origin | An optional separate origin for mail HTML and its images. When set, only this host serves them; the public origin answers 404. Point it at the same server and keep the original `Host` header in the proxy. |
@@ -558,7 +619,7 @@ Many cloud providers block port 25 (inbound, outbound or both), or open it only 
 
 The domain's MX points to a mail provider, and the provider sends each message to `https://<public origin>/api/v1/mail/inbound/<kind>/<id>`. This server needs no listener, no port 25, no certificate and no PTR record for it. The public origin must be reachable from the internet.
 
-- **Instance providers:** the root user adds them in **Admin → Mail → Mail providers**. Every workspace can route a domain to them.
+- **Instance providers:** the root user adds them in **Admin → Mail → Providers** (**Add provider → Incoming**). Every workspace can route a domain to them.
 - **Workspace providers:** owners and admins add their own in **Settings → Mail → Providers**, with their own provider account. The root user can turn this off (**Workspaces can add their own providers**). Off stops new ones; existing ones keep receiving. Orbit Cloud keeps it off and receives all mail at its own MX.
 - In **Settings → Mail → Domains**, pick where each domain's mail arrives. The MX record on the page then shows the provider's hosts, and the domain check expects them. The verification TXT record stays required.
 - Add the domain at the provider yourself; Orbit shows the steps for each provider after you add it. Orbit makes the secrets of Cloudflare and Postmark and shows them once. **New secret** on the provider makes new ones: the old ones stop working at once, so set the new ones on the Worker or in Postmark right away.
@@ -577,7 +638,7 @@ The domain's MX points to a mail provider, and the provider sends each message t
 
 ### Sending
 
-Members send, reply and forward from **Mail**. The message leaves from an address of a mailbox they belong to, on a verified domain. Orbit signs it with the DKIM key of the domain and sends it through a **send route**. Managers set routes in **Settings → Mail → Sending**. The root user sets routes for the whole instance, and the default route, in **Admin → Mail**.
+Members send, reply and forward from **Mail**. The message leaves from an address of a mailbox they belong to, on a verified domain. Orbit signs it with the DKIM key of the domain and sends it through a **send route**. Managers add routes in **Settings → Mail → Providers** (**Add provider → Outgoing**). The root user adds routes for the whole instance in **Admin → Mail → Providers**, and makes one the default with **Set as default** on its row.
 
 A domain uses its own route when it has one, else the instance default. A workspace can add its own routes only while the root user leaves **Workspaces can add their own providers** on (the same switch as for receiving). Off stops new ones; existing ones keep sending. Orbit Cloud keeps it off.
 
@@ -652,9 +713,9 @@ Orbit counts each recipient (Bcc too) when the message is released, in a sliding
 | `standard` | 500 per hour, 2,000 per day | 2,000 per hour, 10,000 per day | 100 |
 | `custom` | set by the root user | set by the root user | set by the root user |
 
-- **Orbit Cloud** starts every workspace at `new`. **Self-hosted** starts at `standard`. The root user changes the numbers of `new` and `standard` in **Admin → Mail → Tier limits**.
+- **Orbit Cloud** starts every workspace at `new`. **Self-hosted** starts at `standard`. The root user changes the numbers of `new` and `standard` in **Admin → Limits → Email** (**Tier limits**).
 - A daily job moves a `new` workspace to `standard` when its first release was at least 14 days ago, it was never paused, its hard bounce rate is under 2 % and its complaint rate is under 0.1 %.
-- **Pause:** after each bounce or complaint, Orbit looks at the last 7 days. With at least 100 recipients and a hard bounce rate over 5 % or a complaint rate over 0.3 %, Orbit pauses the sending of the workspace. A new Send answers `409 sending_paused`, and messages already released wait in **Outbox** as **Paused**. Owners and admins see a banner. Only the root user resumes sending, in **Admin → Mail** (**Workspaces**, **Resume**). After a resume, the rates count only recipients released after it, so the bounces that paused the workspace do not pause it again at once. A resumed workspace is not promoted. Vacation replies never count toward the rates, and their bounces do not move the thread to the Inbox.
+- **Pause:** after each bounce or complaint, Orbit looks at the last 7 days. With at least 100 recipients and a hard bounce rate over 5 % or a complaint rate over 0.3 %, Orbit pauses the sending of the workspace. A new Send answers `409 sending_paused`, and messages already released wait in **Outbox** as **Paused**. Owners and admins see a banner. Only the root user resumes sending, in **Admin → Limits → Email** (**Sending by workspace**, **Resume**). After a resume, the rates count only recipients released after it, so the bounces that paused the workspace do not pause it again at once. A resumed workspace is not promoted. Vacation replies never count toward the rates, and their bounces do not move the thread to the Inbox.
 - A message has a size limit that depends on the route (encoded size): Postmark 10 MB, Mailgun 25 MB, Cloudflare 25 MiB, SES 40 MB, direct, smtp and PostShiba 25 MB. A route page can set a lower number.
 
 #### Large files as links
@@ -663,7 +724,7 @@ When the files make a message too large, the composer offers **Send as a link** 
 
 #### Vacation reply
 
-A mailbox can have a vacation reply (**Settings → Mail → My mail**: dates, subject, text, and optionally only for contacts). Orbit replies only when all are true: the message is in the Inbox (not Spam), DMARC did not fail, the envelope sender is authenticated (SPF passed for its domain, or DMARC passed with that same domain as the From domain, or it was sent from a mailbox of this Orbit), the sender is not empty (`<>`), the message has no `Auto-Submitted` header other than `no`, no `Precedence: bulk`, `list` or `junk`, and no `List-Id` or `List-Unsubscribe`, the mailbox address is in To or Cc, the sender is not a mailbox of the same workspace, and the mailbox did not reply to this sender in the last 7 days. The reply has `Auto-Submitted: auto-replied` and goes through the normal send path, so it is signed and counted in the limits.
+A mailbox can have a vacation reply (**Settings → Mail → Mail preferences**: dates, subject, text, and optionally only for contacts). Orbit replies only when all are true: the message is in the Inbox (not Spam), DMARC did not fail, the envelope sender is authenticated (SPF passed for its domain, or DMARC passed with that same domain as the From domain, or it was sent from a mailbox of this Orbit), the sender is not empty (`<>`), the message has no `Auto-Submitted` header other than `no`, no `Precedence: bulk`, `list` or `junk`, and no `List-Id` or `List-Unsubscribe`, the mailbox address is in To or Cc, the sender is not a mailbox of the same workspace, and the mailbox did not reply to this sender in the last 7 days. The reply has `Auto-Submitted: auto-replied` and goes through the normal send path, so it is signed and counted in the limits.
 
 #### Purge
 
@@ -690,16 +751,37 @@ On the domain page, managers click **Rotate key**. Orbit makes a new key with th
 
 The container runs without capabilities, so the listener uses port 2525. The Compose file maps host port 25 to it (`ports: ['25:2525']`, commented out in [`deploy/compose.yaml`](../deploy/compose.yaml)).
 
-Orbit must see the real client address: relay mode, SPF and the connection limits use it. With the default Docker port proxy, clients can arrive from the Docker gateway address. Do one of these:
+Orbit must see the real client address: relay mode, SPF and the connection limits use it. Docker keeps the address of IPv4 clients. An IPv6 client of a container that has no IPv6 address goes through `docker-proxy`, and Orbit sees the Docker gateway address. Connections from the host itself to a published port also come from the gateway; you can ignore those.
 
-- Set `"userland-proxy": false` in `/etc/docker/daemon.json` and restart Docker.
-- Run the Orbit service with `network_mode: host`.
+If the mail hostname has an AAAA record, do one of these:
+
+- **Turn on IPv6 on Orbit's Docker network** (recommended). In Compose, give the network `enable_ipv6: true` and an IPv6 subnet (for example a ULA `/64`), then recreate the network. Docker 27 and later turn on `ip6tables` by default; on an older Docker, also set `"ip6tables": true` in `/etc/docker/daemon.json`. On Coolify, recreate the `coolify` network with IPv6: see [Applications See the Docker Gateway IP Instead of the Client IP](https://coolify.io/docs/troubleshoot/applications/wrong-client-ip). With IPv6 on, Docker opens published ports for IPv6 past UFW, as it does for IPv4.
+- **Run the Orbit service with `network_mode: host`.** Docker then ignores `ports:`, so Orbit listens on host port 2525: redirect port 25 to it on the host (an nftables or iptables `REDIRECT` for IPv4 and IPv6 keeps the client address). The HTTP port 8080 is then open on every host interface, so firewall it, and point the reverse proxy at the host (`host.docker.internal:8080`), with its address in `ORBIT_TRUSTED_PROXIES`.
+- **Remove the AAAA record** of the mail hostname. Senders then use IPv4.
+
+Do not set `"userland-proxy": false` in `/etc/docker/daemon.json`: without `docker-proxy`, IPv6 clients cannot reach a container that has no IPv6 address, for every container on the host.
 
 Orbit logs a warning and the health card shows an error when clients connect from a Docker bridge address. Behind a TCP load balancer, turn on PROXY protocol v2 on the balancer and set `ORBIT_MAIL_PROXY_CIDRS` to its addresses.
 
 ### Certificate
 
-Get a certificate for `ORBIT_MAIL_HOSTNAME` (for example with certbot) and mount it read-only. UID 65532 must be able to read both files. Orbit checks the files every 60 seconds and loads them again when they change, without a restart. If a new file cannot be read, Orbit keeps the last good certificate. Orbit logs a warning 7 days before the certificate expires.
+The listener offers STARTTLS only when it has a certificate for `ORBIT_MAIL_HOSTNAME`. Direct mode needs one. You can get it in **Admin → Mail**, or give Orbit certificate files.
+
+**From Admin → Mail (Let's Encrypt).** In the **Certificate** card, click **Get certificate**. Orbit asks Let's Encrypt for a certificate with the HTTP check (HTTP-01):
+
+1. Point an A (and AAAA) record of `ORBIT_MAIL_HOSTNAME` to the server.
+2. Let port 80 of `ORBIT_MAIL_HOSTNAME` reach the reverse proxy.
+3. Send `http://<ORBIT_MAIL_HOSTNAME>/.well-known/acme-challenge/*` to Orbit, and keep the `Host` header. `deploy/Caddyfile` does this when the proxy service gets `ORBIT_MAIL_HOSTNAME` (see the comments in `deploy/compose.yaml`).
+
+Orbit answers this one path over plain HTTP, also in production. The check takes up to one minute. If it fails, the card shows the error.
+
+When port 80 cannot reach Orbit, click **Use a DNS record** (DNS-01). The card shows a TXT record at `_acme-challenge.<ORBIT_MAIL_HOSTNAME>`. Add it at your DNS provider, then click **Verify**. Orbit looks up the record first and asks Let's Encrypt only when the record is there. You must add a new TXT record for each renewal with DNS.
+
+Orbit stores the certificate in the database and seals its key with `ORBIT_APP_KEY`. The listener loads it without a restart. Each server checks for a new certificate every 60 seconds, so every server of a cluster loads it within a minute. A daily job renews the certificate with the HTTP check after 2/3 of its lifetime, or 30 days before it expires, whichever comes first, but not before half of its lifetime. If the renewal fails, the card shows the error and you can use a DNS record.
+
+**From files.** Set `ORBIT_MAIL_TLS_CERT` and `ORBIT_MAIL_TLS_KEY` to a certificate for `ORBIT_MAIL_HOSTNAME` (for example from certbot) and mount it read-only. The files win: the **Certificate** card is then read only. UID 65532 must be able to read both files. Orbit checks the files every 60 seconds and loads them again when they change, without a restart.
+
+In both cases, if a new certificate cannot be loaded, Orbit keeps the last good certificate. Orbit logs a warning 7 days before the certificate expires.
 
 ### DNS records
 
@@ -713,7 +795,7 @@ Get a certificate for `ORBIT_MAIL_HOSTNAME` (for example with certbot) and mount
 | TXT | `<domain>` | `v=spf1 a:<ORBIT_MAIL_HOSTNAME> mx ~all` for a direct route; a provider route adds its `include:` | Recommended. The value follows the send route of the domain. Routes of a provider also need its return path and DKIM records; the page shows them. |
 | TXT | `_dmarc.<domain>` | `v=DMARC1; p=none` | Recommended. |
 
-The domain check runs every 10 minutes for a pending domain (for 72 hours) and once a day for a verified domain. **Check now** runs it at once.
+The domain check runs every 10 minutes for a pending domain (for 72 hours) and once a day for a verified domain. **Check now** runs it at once. The check asks the domain's own name servers and the resolver (`ORBIT_MAIL_DNS_RESOLVER` or the system's) at the same time. When the name servers have the record, Orbit uses their answer, so an old negative answer in the resolver's cache does not hide a new record. Otherwise Orbit uses the resolver's answer (for example, for a CNAME to another zone, or when a firewall blocks port 53).
 
 - **Pending → verified:** the verify record has the token.
 - **Verified → suspended:** the verify record is gone. A suspended domain receives mail for 7 days, then refuses it. When the record is back, the domain is verified again.

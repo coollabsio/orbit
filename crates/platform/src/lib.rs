@@ -5,6 +5,7 @@ mod backup;
 mod config;
 mod db;
 mod files;
+mod frame_origins;
 mod health;
 mod http;
 mod id;
@@ -31,8 +32,8 @@ pub use config::{
     ApnsConfig, AppKey, BackupSchedule, BillingConfig, CallRoute, CallsConfig, Config, ConfigError,
     DataConfig, EnvironmentMode, FcmConfig, HttpConfig, InstanceConfig, JobsConfig, MailConfig,
     MailMode, MetricsConfig, OAuthClientConfig, OidcConfig, Plan, RateLimitConfig, Secret,
-    SmtpConfig, SmtpSecurity, TrialConfig, TurnMode, UploadConfig, redact_database_url,
-    valid_ice_url,
+    SmtpConfig, SmtpSecurity, TrialConfig, TurnMode, UploadConfig, oidc_display_name, oidc_issuer,
+    redact_database_url, valid_ice_url,
 };
 pub use db::{
     Access, Backend, Column, Database, DatabaseConfig, DatabaseError, Flag, GuardedMigrationError,
@@ -53,6 +54,7 @@ pub use files::{
     UploadFinalization, UploadLimitError, UploadLimits, UploadService, WORKSPACE_STORAGE_USED,
     WorkspaceBucket, shrink_image, sigv4_authorization,
 };
+pub use frame_origins::{CspFrameSources, FramePolicy, frame_origin, frame_origin_list};
 pub use health::{HealthCheck, HealthCheckResult, HealthRegistry, ReadinessReport};
 pub use http::{
     ClientIp, ErrorCause, HttpLimits, HttpPlatformLayer, LargeUpload, OriginPolicy, RequestId,

@@ -44,6 +44,24 @@ export const PROVIDER_LABELS: Record<MailProviderKind, string> = {
 }
 
 /** The route value for this server's own SMTP listener. */
+/** The MX hosts the server uses when the list is empty (mirrors `ProviderKind::default_mx_hosts`). */
+export function defaultMxHosts(kind: MailProviderKind, region?: string | null): string[] {
+  switch (kind) {
+    case 'postshiba':
+      return ['inbound.postshiba.com']
+    case 'cloudflare':
+      return ['route1', 'route2', 'route3'].map((host) => `${host}.mx.cloudflare.net`)
+    case 'postmark':
+      return ['inbound.postmarkapp.com']
+    case 'mailgun':
+      return region === 'eu' ? ['mxa.eu.mailgun.org', 'mxb.eu.mailgun.org'] : ['mxa.mailgun.org', 'mxb.mailgun.org']
+    case 'ses':
+      return [`inbound-smtp.${region || 'us-east-1'}.amazonaws.com`]
+    case 'resend':
+      return []
+  }
+}
+
 export const DIRECT = 'direct'
 
 /** "Directly (MX to this server)", then each provider the workspace may use. */
@@ -140,7 +158,7 @@ export interface FieldSpec {
   /** Help text for the label's info tip. */
   help?: string
   options?: { value: string; label: string }[]
-  /** A select's value when the route sets none: what the server uses then. */
+  /** The starting value when the route sets none: the provider's documented value, which the user can change. */
   defaultValue?: string
   /** Only on a route of the root user (Admin → Mail). */
   instanceOnly?: boolean
@@ -153,6 +171,7 @@ const SPF_FIELD = setting('spf', 'SPF entry', {
   placeholder: 'include:spf.example.com',
   help: 'What the domain’s SPF record must allow for this route: an include, IP addresses (ip4:…), or a whole v=spf1 record.',
 })
+const LATER_SECRET = 'Add the webhook with the Events URL above, then paste its signing secret here. You can also leave it empty and paste it later with Edit: until then, Orbit does not track bounces and complaints.'
 const SMTP_PORT = setting('port', 'Port', { input: 'number', placeholder: '587', help: 'Empty: 465 with TLS, 587 with STARTTLS, 25 without TLS.' })
 
 /** The inputs each kind needs (the server's `RouteSecrets` and `RouteSettings`); `direct` needs none. */
@@ -180,22 +199,23 @@ export function routeFields(kind: SendRouteKind): FieldSpec[] {
       ]
     case 'postshiba':
       return [
-        setting('host', 'SMTP host', { required: true, help: 'The SMTP host of your PostShiba cluster.' }),
-        SMTP_PORT,
+        // https://www.postshiba.com/docs/send-with-smtp: STARTTLS on 587 only
+        setting('host', 'SMTP host', { required: true, placeholder: 'smtp.postshiba.com', defaultValue: 'smtp.postshiba.com' }),
+        { ...SMTP_PORT, defaultValue: '587', help: 'PostShiba takes STARTTLS on port 587 only.' },
         secret('smtp_username', 'SMTP user name'),
         secret('smtp_password', 'SMTP password'),
-        secret('webhook_secret', 'Events webhook secret', 'The signing secret of the events webhook you add for Orbit (not the inbox one).'),
+        secret('webhook_secret', 'Events webhook secret', `${LATER_SECRET} The signing secret of the events webhook you add for Orbit (not the inbox one).`, false),
         SPF_FIELD,
       ]
     case 'postmark':
       return [
         secret('server_token', 'Server API token', 'Postmark → Servers → your server → API Tokens.'),
-        setting('stream', 'Message stream', { placeholder: 'outbound', help: 'Empty: outbound, the default transactional stream.' }),
+        setting('stream', 'Message stream', { placeholder: 'outbound', defaultValue: 'outbound', help: 'Empty: outbound, the default transactional stream.' }),
       ]
     case 'resend':
       return [
-        secret('api_key', 'API key', 'A key with sending access.'),
-        secret('webhook_secret', 'Webhook signing secret', 'whsec_…, shown on the webhook you add for Orbit.'),
+        secret('api_key', 'API key', 'Resend → API keys → Create. Sending access is enough; Full access also works.'),
+        secret('webhook_secret', 'Webhook signing secret', `${LATER_SECRET} Resend → Webhooks → add a webhook for email.delivered, email.bounced, email.complained and email.delivery_delayed with that URL. Its signing secret starts with whsec_.`, false),
       ]
     case 'mailgun':
       return [
@@ -209,13 +229,13 @@ export function routeFields(kind: SendRouteKind): FieldSpec[] {
           defaultValue: 'us',
         }),
         secret('api_key', 'API key', 'A sending key of the domain, or an account API key.'),
-        secret('webhook_signing_key', 'HTTP webhook signing key'),
+        secret('webhook_signing_key', 'HTTP webhook signing key', 'Mailgun → Settings → API Security → HTTP webhook signing key. One key for the whole account; it is not the API key.'),
         setting('base_url', 'API base URL', { instanceOnly: true, placeholder: 'https://api.mailgun.net', help: 'Empty: the region’s URL. HTTPS only.' }),
       ]
     case 'ses':
       return [
         setting('region', 'AWS region', { required: true, placeholder: 'us-east-1' }),
-        secret('access_key_id', 'Access key ID', 'An IAM user with ses:SendEmail.'),
+        secret('access_key_id', 'Access key ID', 'An access key of an IAM user whose policy allows ses:SendEmail and ses:SendRawEmail (AWS advises both).'),
         secret('secret_access_key', 'Secret access key'),
         setting('topic_arn', 'SNS topic ARN', {
           placeholder: 'arn:aws:sns:…',
@@ -225,7 +245,7 @@ export function routeFields(kind: SendRouteKind): FieldSpec[] {
     case 'cloudflare':
       return [
         setting('account_id', 'Account ID', { required: true, help: 'The 32-character ID in the Cloudflare dashboard URL.' }),
-        secret('api_token', 'API token', 'A token with Email Sending: Edit.'),
+        secret('api_token', 'API token', 'My Profile → API Tokens → Create token, with the account permission Email Sending: Edit.'),
         SPF_FIELD,
       ]
   }
@@ -329,6 +349,27 @@ export function routeFormReady(fields: FieldSpec[], form: { settings: FormValues
   return maxBytesValid(form.maxBytes)
 }
 
+/** A route whose events Orbit refuses until the user pastes the provider's webhook signing secret. */
+/** Whether the new route form shows the events URL: the kinds whose webhook secret the provider makes. */
+export const eventsUrlInForm = (fields: FieldSpec[]) => fields.some((field) => field.name === 'webhook_secret')
+
+/**
+ * A new UUIDv7 (RFC 9562): 48 bits of Unix milliseconds, then random bits with the version and variant. The new route
+ * form sends it as the route id, so it can show the events URL before the route exists.
+ */
+export function uuidV7(now = Date.now(), random: Uint8Array = crypto.getRandomValues(new Uint8Array(10))): string {
+  const bytes = new Uint8Array(16)
+  for (let index = 0; index < 6; index += 1) bytes[index] = Math.floor(now / 2 ** (8 * (5 - index))) % 256
+  bytes.set(random, 6)
+  bytes[6] = 0x70 | (bytes[6]! & 0x0f)
+  bytes[8] = 0x80 | (bytes[8]! & 0x3f)
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+export const missingEventSecret = (route: { kind: string; secrets_set: string[] }) =>
+  (route.kind === 'postshiba' || route.kind === 'resend') && !route.secrets_set.includes('webhook_secret')
+
 /** Secrets the server makes for a new route when none are given (it checks them on the events it receives), shown once. */
 export function generatedSecrets(kind: SendRouteKind): string[] {
   if (kind === 'postmark') return ['webhook_user', 'webhook_password']
@@ -384,7 +425,7 @@ export function megabytes(bytes: number): string {
   return `${Number.isInteger(value) ? value : value.toFixed(1)} MB`
 }
 
-export const TIER_LABELS: Record<SendTier, string> = { new: 'New', standard: 'Standard', custom: 'Custom' }
+export const TIER_LABELS: Record<SendTier, string> = { new: 'New', standard: 'Standard', custom: 'Custom', unlimited: 'Unlimited' }
 
 /** The choices of the undo send delay, in seconds. */
 export const UNDO_SECONDS = [0, 5, 10, 20, 30] as const
@@ -408,8 +449,8 @@ export function routeSetupSteps(kind: SendRouteKind, eventSecretFromProvider = f
       ]
     case 'postshiba':
       return [
-        'In PostShiba, add an events webhook with the URL above, for bounce, complaint and delivery events.',
-        'Paste its signing secret into the route (it is not the inbox webhook’s secret).',
+        'In PostShiba → Webhooks, add an endpoint with the URL above, for the event types delivered, deferred, bounce, dropped and spamreport.',
+        'Edit the route and paste its signing secret (it is not the inbox webhook’s secret).',
         'Publish the records PostShiba shows for each domain: the return path CNAME (rp.<domain>) and its DKIM.',
       ]
     case 'postmark':
@@ -421,7 +462,7 @@ export function routeSetupSteps(kind: SendRouteKind, eventSecretFromProvider = f
     case 'resend':
       return [
         'In Resend → Webhooks, add an endpoint with the URL above, for email.bounced, email.complained and email.delivered.',
-        'Paste its signing secret (whsec_…) into the route.',
+        'Edit the route and paste its signing secret (whsec_…).',
         'Verify each domain at Resend: publish its DKIM and send.<domain> records.',
       ]
     case 'mailgun':
@@ -526,7 +567,8 @@ export function localInputValue(iso: string | null | undefined, timeZone: string
 }
 
 /** The limits of a tier as rows: what a member and the workspace may send. */
-export function limitRows(limits: Limits): { label: string; value: string }[] {
+export function limitRows(limits: Limits | null): { label: string; value: string }[] {
+  if (!limits) return [{ label: 'Limits', value: 'None' }]
   const number = (value: number) => value.toLocaleString('en-US')
   return [
     { label: 'Each member', value: `${number(limits.per_user_hour)} an hour, ${number(limits.per_user_day)} a day` },

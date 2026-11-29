@@ -1,5 +1,5 @@
 /** The workspace's GitHub App, API tokens and exports (the web's GitHub, API tokens and Export pages). No React. */
-import { createApiToken, createWorkspaceExport, githubWorkspaceSettings, listApiTokens, listWorkspaceExports, revokeApiToken, startGithubManifest } from '@orbit/api/generated/sdk.gen'
+import { createApiToken, createWorkspaceExport, githubWorkspaceSettings, listApiTokens, listWorkspaceExports, revokeApiToken, saveGithubAppClient, startGithubManifest } from '@orbit/api/generated/sdk.gen'
 import type { ApiTokenRecord, ApiTokenScope, GithubManifestStart, GithubWorkspaceSettings, IssuedApiToken, WorkspaceExport } from '@orbit/api/generated/types.gen'
 
 import type { OrbitClient } from './orbit'
@@ -17,6 +17,11 @@ export async function githubSettings(client: OrbitClient, workspaceId: string): 
 /** The GitHub form to post for a new App; a blank `organization` registers a personal App. */
 export async function githubManifest(client: OrbitClient, workspaceId: string, organization: string): Promise<GithubManifestStart> {
   return (await startGithubManifest({ client, path: { workspace_id: workspaceId }, body: { organization: organization || null }, throwOnError: true })).data
+}
+
+/** Upgrades an app from before PR review in place with the OAuth client from its settings on GitHub. */
+export async function githubAppClient(client: OrbitClient, workspaceId: string, body: { client_id: string; client_secret: string }): Promise<void> {
+  await saveGithubAppClient({ client, path: { workspace_id: workspaceId }, body, throwOnError: true })
 }
 
 export async function apiTokens(client: OrbitClient, workspaceId: string): Promise<ApiTokenRecord[]> {
@@ -53,7 +58,7 @@ export type ExpirationValue = (typeof EXPIRATION_OPTIONS)[number]['value']
 
 /** An export scope stands alone on a personal token, so it is a kind of token, not an access level. */
 export const TOKEN_KINDS = [
-  { value: 'access', label: 'Tasks, docs and chat', description: 'For scripts, bots and AI clients.' },
+  { value: 'access', label: 'Tasks, docs, chat and mail', description: 'For scripts, bots and AI clients.' },
   { value: 'workspace:export', label: 'Workspace export', description: 'Lets another Orbit instance import this workspace as you see it: tasks, docs, chat and files.' },
   { value: 'workspace:export:personal', label: 'Personal export', description: 'Lets another Orbit instance import only your private docs, your private channels and your DMs.' },
 ] as const
@@ -78,7 +83,8 @@ export function tokenResources(serviceAccount: boolean): ScopeResource[] {
   return [
     { name: 'Tasks', hint: 'In the selected projects. Write includes delete.', read: 'tasks:read', write: 'tasks:write' },
     { name: 'Docs', hint: 'Including your private docs', read: 'docs:read', write: 'docs:write', disabled: serviceAccount },
-    { name: 'Chat', hint: 'Including your private channels and DMs. MCP only.', read: 'chat:read', disabled: serviceAccount },
+    { name: 'Chat', hint: 'Including your private channels and DMs. Read only.', read: 'chat:read', disabled: serviceAccount },
+    { name: 'Mail', hint: 'Your mailboxes, drafts and mail settings. Write includes sending mail.', read: 'mail:read', write: 'mail:write', disabled: serviceAccount },
   ]
 }
 

@@ -14,7 +14,7 @@ mod instance;
 
 pub use instance::{
     BackupSchedule, CallRoute, CallsConfig, InstanceConfig, OAuthClientConfig, OidcConfig,
-    SmtpConfig, SmtpSecurity, TurnMode, valid_ice_url,
+    SmtpConfig, SmtpSecurity, TurnMode, oidc_display_name, oidc_issuer, valid_ice_url,
 };
 
 const MAX_SECRET_FILE_BYTES: u64 = 64 * 1024;
@@ -35,6 +35,7 @@ const JOBS_CONCURRENCY_ENV: &str = "ORBIT_JOBS_CONCURRENCY";
 const UPLOADS_MAX_FILE_BYTES_ENV: &str = "ORBIT_UPLOAD_MAX_FILE_BYTES";
 const UPLOADS_MAX_REQUEST_BYTES_ENV: &str = "ORBIT_UPLOAD_MAX_REQUEST_BYTES";
 const METRICS_LISTEN_ENV: &str = "ORBIT_METRICS_LISTEN";
+const UPDATE_CHECK_ENV: &str = "ORBIT_UPDATE_CHECK";
 const RATE_LIMITS_ENV_PREFIX: &str = "ORBIT_RATE_LIMIT_";
 const APP_KEY_ENV: &str = "ORBIT_APP_KEY";
 const APP_KEY_FILE_ENV: &str = "ORBIT_APP_KEY_FILE";
@@ -51,6 +52,10 @@ const MAIL_TLS_KEY_ENV: &str = "ORBIT_MAIL_TLS_KEY";
 const MAIL_MAX_MESSAGE_BYTES_ENV: &str = "ORBIT_MAIL_MAX_MESSAGE_BYTES";
 const MAIL_DNS_RESOLVER_ENV: &str = "ORBIT_MAIL_DNS_RESOLVER";
 const MAIL_CONTENT_ORIGIN_ENV: &str = "ORBIT_MAIL_CONTENT_ORIGIN";
+const MAIL_ACME_DIRECTORY_ENV: &str = "ORBIT_MAIL_ACME_DIRECTORY";
+const MAIL_ACME_ROOT_CA_ENV: &str = "ORBIT_MAIL_ACME_ROOT_CA";
+/// Let's Encrypt production.
+const DEFAULT_ACME_DIRECTORY: &str = "https://acme-v02.api.letsencrypt.org/directory";
 /// The default Docker bridge gateway: every container on the bridge seems to connect from it.
 const DOCKER_GATEWAY: IpAddr = IpAddr::V4(Ipv4Addr::new(172, 17, 0, 1));
 const CLOUD_ENV: &str = "ORBIT_CLOUD";
@@ -100,6 +105,8 @@ pub struct Config {
     /// Instance settings from the environment (`ORBIT_SMTP_*`, `ORBIT_S3_*`, …): each one replaces the value
     /// saved in Admin.
     pub instance: InstanceConfig,
+    /// `ORBIT_UPDATE_CHECK=false`: the server does not ask the coolLabs CDN for the latest Orbit version.
+    pub no_update_check: bool,
 }
 
 /// The server's identity towards APNs: a token signing key (`.p8`) of the Apple developer team.
@@ -330,8 +337,13 @@ pub struct MailConfig {
     pub relay_authserv_id: Option<String>,
     /// Sources that can send a PROXY protocol v2 header.
     pub proxy_cidrs: Vec<IpNet>,
+    /// The listener's certificate files. Without them, the certificate comes from Admin → Mail (ACME).
     pub tls_cert: Option<PathBuf>,
     pub tls_key: Option<PathBuf>,
+    /// The ACME directory for the listener's certificate.
+    pub acme_directory: String,
+    /// An extra trusted root (PEM file) for the ACME directory: a private CA, or Pebble in tests.
+    pub acme_root_ca: Option<PathBuf>,
     /// The raw message size limit.
     pub max_message_bytes: u64,
     /// The DNS resolver for the checks; the system resolver when not set.
@@ -353,6 +365,8 @@ impl Default for MailConfig {
             proxy_cidrs: Vec::new(),
             tls_cert: None,
             tls_key: None,
+            acme_directory: DEFAULT_ACME_DIRECTORY.to_owned(),
+            acme_root_ca: None,
             max_message_bytes: 50 * 1024 * 1024,
             dns_resolver: None,
             content_origin: None,
@@ -392,6 +406,18 @@ impl MailConfig {
                 "cannot contain the Docker gateway 172.17.0.1: every container would count as the relay",
             );
         }
+        match (&self.tls_cert, &self.tls_key) {
+            (Some(_), None) => {
+                return invalid(MAIL_TLS_KEY_ENV, "is required with ORBIT_MAIL_TLS_CERT");
+            }
+            (None, Some(_)) => {
+                return invalid(MAIL_TLS_CERT_ENV, "is required with ORBIT_MAIL_TLS_KEY");
+            }
+            _ => {}
+        }
+        if !self.acme_directory.starts_with("https://") {
+            return invalid(MAIL_ACME_DIRECTORY_ENV, "must be an https URL");
+        }
         if !self.enabled {
             return Ok(());
         }
@@ -407,12 +433,6 @@ impl MailConfig {
             }
             MailMode::Relay if self.relay_authserv_id.as_deref().is_none_or(str::is_empty) => {
                 invalid(MAIL_RELAY_AUTHSERV_ID_ENV, "is required in relay mode")
-            }
-            MailMode::Direct if self.tls_cert.is_none() => {
-                invalid(MAIL_TLS_CERT_ENV, "is required in direct mode")
-            }
-            MailMode::Direct if self.tls_key.is_none() => {
-                invalid(MAIL_TLS_KEY_ENV, "is required in direct mode")
             }
             _ => Ok(()),
         }
@@ -1036,6 +1056,14 @@ impl Config {
                 detail: "the delay cannot exceed 300 seconds".to_owned(),
             });
         }
+        if let Some(policy) = &self.instance.frame_policy
+            && crate::frame_origin(&self.http.public_origin).is_some_and(|own| policy.origins().contains(&own))
+        {
+            return Err(ConfigError::InvalidSetting {
+                key: "ORBIT_FRAME_ORIGINS",
+                detail: "cannot contain Orbit's own origin (ORBIT_PUBLIC_ORIGIN)".to_owned(),
+            });
+        }
         self.rate_limits.validate()?;
         self.mail.validate()?;
         match &self.billing {
@@ -1117,6 +1145,8 @@ fn apply_environment(
             config.uploads.max_request_bytes = parse_environment(key, value)?;
         } else if key == METRICS_LISTEN_ENV {
             config.metrics.listen = Some(parse_environment(key, value)?);
+        } else if key == UPDATE_CHECK_ENV {
+            config.no_update_check = !parse_environment::<bool>(key, value)?;
         } else if let Some(setting) = key
             .strip_prefix(RATE_LIMITS_ENV_PREFIX)
             .and_then(|name| config.rate_limits.setting_mut(&name.to_ascii_lowercase()))
@@ -1148,6 +1178,11 @@ fn apply_environment(
             config.mail.dns_resolver = Some(parse_environment(key, value)?);
         } else if key == MAIL_CONTENT_ORIGIN_ENV {
             config.mail.content_origin = Some(value.clone());
+        } else if key == MAIL_ACME_DIRECTORY_ENV {
+            config.mail.acme_directory = value.trim().to_owned();
+        } else if key == MAIL_ACME_ROOT_CA_ENV {
+            config.mail.acme_root_ca =
+                Some(PathBuf::from(value)).filter(|path| !path.as_os_str().is_empty());
         } else if key == APP_KEY_ENV {
             config.app_key = Some(parse_app_key(value)?);
         } else if key == APP_KEY_FILE_ENV {
