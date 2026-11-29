@@ -281,6 +281,8 @@ impl ChatRepository {
                 &mut signals,
             )
             .await?;
+        } else if !own_device(&mut tx, call.id, participant_id, actor_id).await? {
+            return Err(ChatError::NotFound);
         }
         finish(tx, events, signals).await
     }
@@ -660,6 +662,24 @@ pub(super) async fn own_open_device(
 ) -> Result<bool, ChatError> {
     let found: Option<String> = sqlx::query_scalar(
         "SELECT id FROM call_participants WHERE id = $1 AND call_id = $2 AND user_id = $3 AND left_at IS NULL",
+    )
+    .bind(participant_id.to_string())
+    .bind(call_id.to_string())
+    .bind(user_id.to_string())
+    .fetch_optional(&mut *conn)
+    .await?;
+    Ok(found.is_some())
+}
+
+/// A device of the caller in this call, also one that left.
+async fn own_device(
+    conn: &mut AnyConnection,
+    call_id: Id,
+    participant_id: Id,
+    user_id: Id,
+) -> Result<bool, ChatError> {
+    let found: Option<String> = sqlx::query_scalar(
+        "SELECT id FROM call_participants WHERE id = $1 AND call_id = $2 AND user_id = $3",
     )
     .bind(participant_id.to_string())
     .bind(call_id.to_string())

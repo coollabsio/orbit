@@ -58,7 +58,7 @@ impl Server {
         // No SFU unless a test asks for one: the default port is shared by every test server.
         config.instance.calls.sfu = Some(false);
         change(&mut config);
-        let app = App::build(config).await.unwrap();
+        let app = App::build(config, &crate::FRONTEND).await.unwrap();
         let database = app.database().clone();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
@@ -601,6 +601,23 @@ async fn call_full_at_p2p_limit() {
     server.join(&bea, &general, "b").await;
     let (status, body) = server.try_join(&cleo, &general, "c").await;
     assert_eq!(status, 409, "{body}");
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn only_the_owner_of_a_device_makes_it_leave() {
+    let (server, owner) = Server::start().await;
+    let bea = server.user("bea", true).await;
+    let general = server.general(&owner).await;
+    let joined = server.join(&owner, &general, "a").await;
+    let path = format!("/calls/{}/leave", joined["call"]["id"].as_str().unwrap());
+    let body = json!({ "participant_id": joined["participant_id"] });
+    let (status, _) = server.request(&bea, "POST", &path, Some(body)).await;
+    assert_eq!(status, 404);
+    assert_eq!(server.calls(&owner).await.len(), 1);
+    // Leaving twice changes nothing.
+    server.leave(&owner, &joined).await;
+    server.leave(&owner, &joined).await;
     server.stop().await;
 }
 
