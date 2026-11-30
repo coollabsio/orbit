@@ -5743,6 +5743,11 @@ export type MailSendPolicy = {
      * Recipients released in the last 7 days.
      */
     recipients_7d: number;
+    /**
+     * The workspace's domains that send through a shared route (the server's default route or
+     * Direct). The limits and the pause cover only these.
+     */
+    shared_domains: number;
     tier: SendTier;
     use_day: number;
     /**

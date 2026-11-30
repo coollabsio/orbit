@@ -522,6 +522,9 @@ pub(crate) struct MailSendPolicy {
     pause_reason: Option<String>,
     #[schema(value_type = Option<String>, format = DateTime)]
     first_release_at: Option<TimestampMillis>,
+    /// The workspace's domains that send through a shared route (the server's default route or
+    /// Direct). The limits and the pause cover only these.
+    shared_domains: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -551,6 +554,7 @@ fn policy_view(policy: SendPolicyView) -> MailSendPolicy {
         paused_at: policy.paused_at,
         pause_reason: policy.pause_reason,
         first_release_at: policy.first_release_at,
+        shared_domains: policy.shared_domains,
     }
 }
 

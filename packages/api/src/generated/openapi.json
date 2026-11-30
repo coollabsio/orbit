@@ -118887,7 +118887,8 @@
           "use_day",
           "recipients_7d",
           "hard_bounce_rate_7d",
-          "complaint_rate_7d"
+          "complaint_rate_7d",
+          "shared_domains"
         ],
         "properties": {
           "complaint_rate_7d": {
@@ -118936,6 +118937,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Recipients released in the last 7 days."
+          },
+          "shared_domains": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The workspace's domains that send through a shared route (the server's default route or\nDirect). The limits and the pause cover only these."
           },
           "tier": {
             "$ref": "#/components/schemas/SendTier"

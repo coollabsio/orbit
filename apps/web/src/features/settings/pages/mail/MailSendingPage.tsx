@@ -60,7 +60,10 @@ function SendLimitsCard() {
     >
       {policy.isPending ? <p role="status" className="m-0 p-4 text-sm text-muted-foreground">Loading limits…</p> : null}
       {policy.isError ? <p role="alert" className="m-0 p-4 text-sm text-destructive">{mailProblem(policy.error, 'The limits could not be loaded.')}</p> : null}
-      {policy.data ? <PolicyRows policy={policy.data} /> : null}
+      {policy.data && policy.data.shared_domains === 0 ? (
+        <p className="m-0 p-4 text-sm text-muted-foreground">No limits: all your domains send through your own relay or email API.</p>
+      ) : null}
+      {policy.data && policy.data.shared_domains > 0 ? <PolicyRows policy={policy.data} /> : null}
     </SettingsCard>
   )
 }
