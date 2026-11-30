@@ -113,16 +113,19 @@ object CallCenter {
           onSetActive = { send("hold", mapOf("callId" to callId, "held" to false)) },
           onSetInactive = { send("hold", mapOf("callId" to callId, "held" to true)) },
         ) {
-          for (action in known.actions) {
-            when (action) {
-              is Action.Answer -> {
-                val type = if (action.video) CallAttributesCompat.CALL_TYPE_VIDEO_CALL else CallAttributesCompat.CALL_TYPE_AUDIO_CALL
-                if (answer(type) !is CallControlResult.Success) Log.w(TAG, "the telecom service refused the answer")
-              }
-              is Action.SetActive -> setActive()
-              is Action.Disconnect -> {
-                disconnect(DisconnectCause(action.cause))
-                break
+          // The block itself does not suspend; its scope lasts as long as the call.
+          launch {
+            for (action in known.actions) {
+              when (action) {
+                is Action.Answer -> {
+                  val type = if (action.video) CallAttributesCompat.CALL_TYPE_VIDEO_CALL else CallAttributesCompat.CALL_TYPE_AUDIO_CALL
+                  if (answer(type) !is CallControlResult.Success) Log.w(TAG, "the telecom service refused the answer")
+                }
+                is Action.SetActive -> setActive()
+                is Action.Disconnect -> {
+                  disconnect(DisconnectCause(action.cause))
+                  break
+                }
               }
             }
           }
@@ -169,7 +172,10 @@ object CallCenter {
     })
   }
 
-  /** Answered on this phone (the notification, its screen, a headset): the app opens over the lock screen and joins. */
+  /**
+   * Answered on this phone (the notification, its screen, a headset): the app opens and joins. It never shows over the
+   * lock screen.
+   */
   fun answer(context: Context, callId: String) = main.post {
     val known = calls[callId] ?: return@post
     if (known.state != State.RINGING) return@post
@@ -187,7 +193,6 @@ object CallCenter {
     send("answer", mapOf("callId" to callId, "payload" to json(known.payload)))
     context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { launch ->
       launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-      launch.putExtra(EXTRA_CALL_ID, callId)
       context.startActivity(launch)
     }
   }

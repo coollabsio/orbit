@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react'
-import { Alert, Platform } from 'react-native'
+import { Alert, AppRegistry, Platform } from 'react-native'
 import InCallManager from 'react-native-incall-manager'
 import { errorText } from '@orbit/calls/errors'
 import { createCallStore, type CallStoreState } from '@orbit/calls/store'
 import { callKit } from '../../modules/orbit-callkit'
 import { nativePlatform } from './adapter'
 import { createCallKit, type CallKitControl } from './callkit'
+import { keepRunning } from './keepRunning'
 import { beforeSignOut } from '../sign-out'
 
 /** One id for this run of the app: the server treats it as one device, and a new run takes over its call. */
@@ -38,6 +39,13 @@ beforeSignOut(() => callStore.leaveCall())
 
 /** CallKit and VoIP pushes, on an iPhone build that has them. */
 export const callKitControl: CallKitControl | null = callKit ? createCallKit(callKit, callStore) : null
+
+// Android: a call goes on while the phone is locked or another app is open.
+if (callKit && Platform.OS === 'android') {
+  const task = 'OrbitCall'
+  const untilCallEnds = keepRunning(callStore, () => callKit?.keepRunning(task))
+  AppRegistry.registerHeadlessTask(task, () => untilCallEnds)
+}
 
 // Before sign-out the server forgets this phone's VoIP token.
 if (callKitControl) beforeSignOut(() => callKitControl.signOut())

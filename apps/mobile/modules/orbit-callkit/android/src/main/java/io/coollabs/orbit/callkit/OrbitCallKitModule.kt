@@ -1,9 +1,12 @@
 package io.coollabs.orbit.callkit
 
-import android.app.Activity
-import android.os.Build
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.jstasks.HeadlessJsTaskConfig
+import com.facebook.react.jstasks.HeadlessJsTaskContext
 import com.google.firebase.messaging.FirebaseMessaging
 import expo.modules.kotlin.Promise
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
@@ -23,15 +26,6 @@ class OrbitCallKitModule : Module() {
 
     OnStopObserving { CallCenter.listen(null) }
 
-    // The app opened for an answered call: it shows over the lock screen while the call lasts.
-    OnActivityEntersForeground { appContext.currentActivity?.let { it.runOnUiThread { showOverLockScreen(it) } } }
-
-    OnNewIntent { intent ->
-      if (intent.hasExtra(CallCenter.EXTRA_CALL_ID)) {
-        appContext.currentActivity?.let { activity -> activity.runOnUiThread { lockScreen(activity, true) } }
-      }
-    }
-
     AsyncFunction("voipToken") { promise: Promise ->
       FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
         promise.resolve(if (task.isSuccessful) task.result else null)
@@ -47,23 +41,15 @@ class OrbitCallKitModule : Module() {
     // Android has no system mute button for an app's own calls: the app's mute stays the one.
     AsyncFunction("setMuted") { _: String, _: Boolean -> }
 
-    AsyncFunction("endCall") { callId: String ->
-      CallCenter.endCall(context, callId)
-      appContext.currentActivity?.let { activity -> activity.runOnUiThread { lockScreen(activity, false) } }
-    }
-  }
+    AsyncFunction("endCall") { callId: String -> CallCenter.endCall(context, callId) }
 
-  private fun showOverLockScreen(activity: Activity) {
-    if (activity.intent?.hasExtra(CallCenter.EXTRA_CALL_ID) == true) {
-      lockScreen(activity, true)
-      activity.intent?.removeExtra(CallCenter.EXTRA_CALL_ID)
-    }
-  }
-
-  private fun lockScreen(activity: Activity, show: Boolean) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-      activity.setShowWhenLocked(show)
-      activity.setTurnScreenOn(show)
-    }
+    // React Native stops JavaScript's timers while no activity is resumed (the screen is locked, another app is open),
+    // unless a headless task runs: without one a call loses its heartbeat and the server drops this phone.
+    AsyncFunction("keepRunning") { task: String ->
+      (appContext.reactContext as? ReactContext)?.let { react ->
+        HeadlessJsTaskContext.getInstance(react).startTask(HeadlessJsTaskConfig(task, Arguments.createMap(), 0, true))
+      }
+      Unit
+    }.runOnQueue(Queues.MAIN)
   }
 }

@@ -23,7 +23,8 @@ export type CallKitEvent =
 /**
  * The system call screen and call pushes: CallKit and VoIP pushes on iOS, Core-Telecom and FCM data messages on
  * Android. `null` where the module does not exist (Expo Go, the web preview). `voipToken` gives the FCM token on
- * Android; `mute` and `audio` events and `setMuted` are iOS only.
+ * Android; `mute` and `audio` events and `setMuted` are iOS only; `keepRunning` (starts the headless task of that name)
+ * is Android only.
  */
 export interface CallKitNative {
   listen(listener: (event: CallKitEvent) => void): () => void
@@ -32,6 +33,7 @@ export interface CallKitNative {
   reportConnected(callId: string): void
   setMuted(callId: string, muted: boolean): void
   endCall(callId: string): void
+  keepRunning(task: string): void
 }
 
 type Subscription = { remove(): void }
@@ -42,6 +44,7 @@ type Native = {
   reportConnected(callId: string): Promise<void>
   setMuted(callId: string, muted: boolean): Promise<void>
   endCall(callId: string): Promise<void>
+  keepRunning?(task: string): Promise<void>
 }
 
 const NAMES = ['token', 'ring', 'answer', 'end', 'mute', 'hold', 'audio', 'reset'] as const
@@ -58,6 +61,9 @@ function wrap(native: Native): CallKitNative {
     reportConnected: (callId) => quiet(native.reportConnected(callId)),
     setMuted: (callId, muted) => quiet(native.setMuted(callId, muted)),
     endCall: (callId) => quiet(native.endCall(callId)),
+    keepRunning: (task) => {
+      if (native.keepRunning) quiet(native.keepRunning(task))
+    },
   }
 }
 

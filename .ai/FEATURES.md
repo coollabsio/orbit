@@ -908,7 +908,9 @@ session, negotiation, quality, store, API), server `repositories/chat/calls.rs`,
   Android rings the same way through FCM data messages to ring-capable devices (`fcm_devices.rings`) and the Kotlin
   side of the same module (`CallCenter.kt`: Core-Telecom call, CallStyle notification with a full-screen
   `IncomingCallActivity`, foreground `OrbitCallService`); a decline while the app does not run posts the ring's HMAC
-  token to `POST /api/v1/call-rings/{call_id}/decline`.
+  token to `POST /api/v1/call-rings/{call_id}/decline`. Only `IncomingCallActivity` shows over the lock screen, never the
+  app itself: Answer on a locked Android phone asks for the unlock first. A headless task (`src/calls/keepRunning.ts`)
+  runs for the length of a call: without it React Native stops the timers, and the heartbeat, of a paused app.
 
 ## Notifications, profile, and settings
 
