@@ -1,5 +1,5 @@
 import { useContext, type ComponentType } from 'react'
-import { ArchiveBox, Flag, UserBlock, Brush, Card, Chart, ClipboardText, CloudConnection, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, Send2, ShieldCross, UserTag, TaskSquare, Monitor } from 'reicon-react'
+import { ArchiveBox, Flag, UserBlock, Brush, Card, Chart, ClipboardText, CloudConnection, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, Send2, ShieldCross, UserTag, TaskSquare, Monitor, Call, Microphone2 } from 'reicon-react'
 import type { Permission } from '@orbit/api/generated/types.gen'
 import { RobotIcon } from '@/components/common/icons/RobotIcon'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
@@ -116,6 +116,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         items: [
           { to: '/profile/appearance', label: 'Appearance', icon: Brush },
           { to: '/profile/notifications', label: 'Notifications', icon: Bell },
+          { to: '/profile/voice-video', label: 'Voice & video', icon: Microphone2 },
           { to: '/profile/shortcuts', label: 'Keyboard shortcuts', icon: Keyboard },
         ],
       },
@@ -155,6 +156,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         label: 'Data',
         items: [
           { to: '/admin/storage', label: 'Storage', icon: CloudConnection },
+          { to: '/admin/calls', label: 'Calls', icon: Call },
           { to: '/admin/backups', label: 'Backups', icon: ArchiveBox },
         ],
       },

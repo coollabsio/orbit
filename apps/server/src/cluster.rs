@@ -86,6 +86,24 @@ impl Cluster {
             .count()
     }
 
+    /// This server's id among the servers of the database.
+    #[must_use]
+    pub fn server(&self) -> &str {
+        &self.server
+    }
+
+    /// `server` is this one, or another one heard from lately.
+    #[must_use]
+    pub fn alive(&self, server: &str) -> bool {
+        server == self.server
+            || self
+                .heard
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(server)
+                .is_some_and(|heard| heard.elapsed() <= SERVER_TIMEOUT)
+    }
+
     /// Whether other servers can hear this one ([`Member::run`] runs).
     pub(crate) fn running(&self) -> bool {
         self.outgoing().is_some()

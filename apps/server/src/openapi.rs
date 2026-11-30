@@ -42,6 +42,8 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::auth_routes::push::list_apns_devices,
         crate::auth_routes::push::create_apns_device,
         crate::auth_routes::push::delete_apns_device,
+        crate::auth_routes::push::create_voip_device,
+        crate::auth_routes::push::delete_voip_device,
         crate::auth_routes::push::list_fcm_devices,
         crate::auth_routes::push::create_fcm_device,
         crate::auth_routes::push::delete_fcm_device,
@@ -574,6 +576,19 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::chat_routes::conversations::update_chat_channel,
         crate::chat_routes::conversations::archive_chat_channel,
         crate::chat_routes::conversations::join_chat_channel,
+        crate::chat_routes::calls::join_chat_call,
+        crate::chat_routes::call_admin::get_call_settings,
+        crate::chat_routes::call_admin::save_call_settings,
+        crate::chat_routes::call_admin::call_ice_test,
+        crate::chat_routes::calls::list_chat_calls,
+        crate::chat_routes::calls::leave_chat_call,
+        crate::chat_routes::calls::decline_chat_call,
+        crate::chat_routes::calls::decline_call_ring,
+        crate::chat_routes::calls::send_chat_call_signal,
+        crate::chat_routes::calls::list_chat_call_signals,
+        crate::chat_routes::calls::send_chat_call_sfu_signal,
+        crate::chat_routes::calls::update_chat_call_participant,
+        crate::chat_routes::calls::chat_call_heartbeat,
         crate::chat_routes::conversations::leave_chat_channel,
         crate::chat_routes::conversations::add_chat_members,
         crate::chat_routes::conversations::remove_chat_member,
@@ -1513,7 +1528,7 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
         }
         "put_status" => add_code(&mut responses, "422", "invalid_status"),
         "create_push_subscription" => add_code(&mut responses, "422", "invalid_subscription"),
-        "create_apns_device" | "create_fcm_device" => {
+        "create_apns_device" | "create_voip_device" | "create_fcm_device" => {
             add_code(&mut responses, "422", "invalid_token");
             add_code(&mut responses, "503", "push_not_configured");
         }
@@ -1704,7 +1719,9 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
             add_code(&mut responses, "429", "github_rate_limited");
             add_code(&mut responses, "502", "github_unavailable");
             match operation_id {
-                "create_github_review_comment" | "reply_github_review_thread" | "update_github_review_comment" => {
+                "create_github_review_comment"
+                | "reply_github_review_thread"
+                | "update_github_review_comment" => {
                     add_code(&mut responses, "422", "invalid_review_comment");
                     if operation_id == "create_github_review_comment" {
                         add_code(&mut responses, "409", "pull_head_changed");
@@ -1721,7 +1738,9 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
                     add_code(&mut responses, "422", "invalid_merge");
                     add_code(&mut responses, "422", "merge_blocked");
                 }
-                "delete_github_pull_branch" => add_code(&mut responses, "422", "branch_not_deletable"),
+                "delete_github_pull_branch" => {
+                    add_code(&mut responses, "422", "branch_not_deletable")
+                }
                 _ => {}
             }
         }
@@ -2093,6 +2112,7 @@ fn invalid_request_operation(operation_id: &str) -> bool {
             | "put_status"
             | "create_push_subscription"
             | "create_apns_device"
+            | "create_voip_device"
             | "create_fcm_device"
             | "put_notification_preferences"
             | "put_shortcuts"

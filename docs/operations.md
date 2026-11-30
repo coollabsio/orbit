@@ -120,6 +120,19 @@ The variables of one group are set together. For example, `ORBIT_SMTP_HOST` need
 | `ORBIT_OIDC_CLIENT_ID`, `ORBIT_OIDC_CLIENT_SECRET`, `ORBIT_OIDC_CLIENT_SECRET_FILE` | none | The client that the provider issued to Orbit. |
 | `ORBIT_OIDC_DISPLAY_NAME` | `SSO` | The name on the sign-in button ("Continue with SSO"), at most 50 characters. |
 | `ORBIT_OIDC_PROVISION` | saved value (`false`) | `true` or `false`. `true`: a first OpenID Connect sign-in creates an account, also when open registration is off. It has no effect without an OpenID Connect provider. See [Create accounts at the first sign-in](#create-accounts-at-the-first-sign-in). |
+| `ORBIT_CALLS_ENABLED` | saved value (`true`) | `true` or `false`: voice and video calls. See [Calls](#calls). |
+| `ORBIT_CALLS_P2P_LIMIT` | saved value (4) | 2 to 6: the devices in one peer-to-peer call. |
+| `ORBIT_CALLS_TURN` | saved value (`builtin`) | `builtin`, `external` or `off`. `external` requires `ORBIT_CALLS_TURN_URLS` and `ORBIT_CALLS_TURN_SECRET`. |
+| `ORBIT_CALLS_TURN_URLS` | none | An external TURN server, for example `turn:turn.example.com:3478,turns:turn.example.com:443`. |
+| `ORBIT_CALLS_TURN_SECRET`, `ORBIT_CALLS_TURN_SECRET_FILE` | none | The external TURN server's shared secret (coturn `static-auth-secret`). |
+| `ORBIT_CALLS_PUBLIC_IP` | the address of the default route | The address devices reach the built-in TURN server at. Set it behind NAT and on each server of a cluster. |
+| `ORBIT_CALLS_TURN_PORT` | `3478` | The UDP port of the built-in TURN server. |
+| `ORBIT_CALLS_TURN_RELAY_PORTS` | `49160-49359` | The UDP ports of TURN relays. |
+| `ORBIT_CALLS_TURN_ALLOW_PRIVATE` | `false` | `true` lets TURN relay to private, loopback and link-local addresses: only for an instance on a LAN. |
+| `ORBIT_CALLS_ROUTE` | saved value (`p2p`) | `p2p` or `relay`: every call through Orbit's SFU. See [Calls](#calls). |
+| `ORBIT_CALLS_MAX_PEOPLE` | saved value (25) | 2 to 100: the devices in a call through the SFU. |
+| `ORBIT_CALLS_SFU` | `true` | `false` runs no SFU: calls stay peer to peer, up to `ORBIT_CALLS_P2P_LIMIT`. |
+| `ORBIT_CALLS_SFU_PORT` | `3479` | The UDP port of the SFU. |
 
 Orbit does not test the `ORBIT_S3_*` bucket at startup, as Admin does when it saves one. An unreachable bucket shows up as a move error on **Admin → Storage** and as failed backups. Orbit refuses to start when a workspace's own bucket overlaps the `ORBIT_S3_*` bucket.
 
@@ -242,6 +255,8 @@ The Orbit app in the App Store accepts pushes only from coollabs' APNs key, so f
 
 One key sends to both APNs hosts: the app tells the server whether its device token is for `production` (App Store and TestFlight) or `sandbox` (development builds). Without a key, the app's registration (`POST /api/v1/push/apns`) answers `503 push_not_configured`, and Web Push works as before.
 
+**Calls ring the iPhone** with the same key: the app registers a second token for VoIP pushes (`POST /api/v1/push/voip`, no notification permission needed), and a DM call sends it a VoIP push (topic `<ORBIT_APNS_TOPIC>.voip`), which shows the system call screen also when the app is closed or the phone is locked. The ring's end goes the same way. The App ID needs the Push Notifications capability (as for alerts); VoIP pushes need nothing else with a token-based `.p8` key. People turn ringing off with the **Calls** switch in their notification settings; Do not disturb stops it too. Apple does not allow CallKit in China: leave mainland China out of the app's App Store regions.
+
 A phone gets pushes like a browser: only while the session that registered it is valid, and not while the person is active in an open tab or in the app (its live connection). Revoking or deleting the session stops them. APNs answers for a token that is no longer valid (`410`, `BadDeviceToken`, `DeviceTokenNotForTopic`) remove the phone; the app registers it again when it starts. Other refusals (for example `403 InvalidProviderToken` for a wrong key ID or team ID) are logged as `APNs push not sent` and keep the phone.
 
 ## Android push notifications (FCM)
@@ -249,6 +264,8 @@ A phone gets pushes like a browser: only while the session that registered it is
 The Android app gets notifications through Firebase Cloud Messaging (FCM HTTP v1) only when the server has a service account key of the Firebase project. The server sends to FCM directly. It does not use the Expo push service.
 
 The app and the server must use the same Firebase project: the app gets its token from the project in its `google-services.json` (see "Android push (FCM)" in `apps/mobile/README.md`). On a self-hosted server with the Orbit app from Google Play, native push does not work for the same reason as on iOS. Android users can still turn on notifications in Orbit in Chrome (Web Push).
+
+**Calls ring Android phones** with the same service account: a DM call sends the phone a high-priority FCM data message, and the app shows the system call screen (Jetpack Core-Telecom) also when it is closed or the phone is locked. Only app builds that ring register for it (`rings` on `POST /api/v1/push/fcm`), and only when notifications are allowed. Declining on a phone whose app does not run posts a one-call token to `POST /api/v1/call-rings/{call_id}/decline` (no session; the token is an HMAC under `ORBIT_APP_KEY`), so `ORBIT_PUBLIC_ORIGIN` must be the address phones reach. The **Calls** switch and Do not disturb stop these rings as on iOS.
 
 1. In the [Firebase console](https://console.firebase.google.com/), open the project, then **Project settings → Service accounts**. Click **Generate new private key** and download the JSON file. Keep it secret: it gives access to the project.
 2. Set `ORBIT_FCM_SERVICE_ACCOUNT_FILE` to the path of that file (or `ORBIT_FCM_SERVICE_ACCOUNT` to its text). The server reads the project ID from the file.
@@ -528,6 +545,43 @@ Workspace owners and admins can connect their own bucket in **Settings → File 
 - As with the installation's bucket, Orbit keeps an unused file in the workspace's bucket for 40 days. If the bucket fails (for example, revoked keys), other workspaces are not affected: reads try the other tiers, and cleanup skips that bucket until it works again.
 - Files in a workspace's bucket still count toward the workspace's storage quota.
 - When a workspace is deleted for good, its files in its own bucket stay there.
+## Calls
+
+Orbit has voice and video calls with screen sharing in DMs, group DMs and channels. In P2P mode (the default) the devices of a call send their media to each other, up to `ORBIT_CALLS_P2P_LIMIT` devices; a larger call moves to Orbit's SFU. In Relay mode every call goes through the SFU. When a device cannot reach the others or the SFU directly (a strict NAT or firewall), the media goes through a TURN server. The root user sets calls in **Admin → Calls**; the variables in [Instance settings from environment variables](#instance-settings-from-environment-variables) replace those settings.
+
+### The built-in TURN server
+
+Orbit runs its own TURN server when calls are on and TURN is `builtin`. It needs these ports open to the internet:
+
+| Port | Use |
+|---|---|
+| UDP 3478 (`ORBIT_CALLS_TURN_PORT`) | STUN and TURN requests |
+| UDP 49160–49359 (`ORBIT_CALLS_TURN_RELAY_PORTS`) | Relayed media; each relayed device uses one port |
+
+- **Address:** devices reach the server at `ORBIT_CALLS_PUBLIC_IP`. Without it, Orbit uses the address of its default route, which is a private address behind NAT or in Docker. Set it to the public address.
+- **Docker:** a large UDP port range through Docker's port mapping is slow. Run the Orbit service with `network_mode: host`, or map the ports in `deploy/compose.yaml` (see the comments there).
+- **Credentials:** each device gets a TURN username and password that expire after a day (the coturn REST format), so a long call keeps its relay. The secret comes from the app key, so every server of a cluster accepts them.
+- **Safety:** the built-in server does not relay to loopback, private or link-local addresses, or to its own public address, so a caller cannot reach the server's own network or services. `ORBIT_CALLS_TURN_ALLOW_PRIVATE=true` turns this off for an instance that only runs on a LAN.
+- **Settings change:** the TURN server reads its settings at startup. Restart Orbit after a change in **Admin → Calls**.
+- **Port in use:** when the port cannot be bound, Orbit logs a warning and starts without TURN. Calls then work only between devices that reach each other directly.
+
+### An external TURN server
+
+Networks that block UDP need TURN over TCP or TLS on port 443, which the built-in server does not offer. Run coturn (or another TURN server with a shared secret) and set **Admin → Calls → TURN** to External, or set `ORBIT_CALLS_TURN=external`, `ORBIT_CALLS_TURN_URLS` and `ORBIT_CALLS_TURN_SECRET`. In coturn, use `use-auth-secret` and `static-auth-secret` with the same secret.
+
+### The SFU (Relay mode and large calls)
+
+The SFU runs inside Orbit on one UDP port (`ORBIT_CALLS_SFU_PORT`, 3479). Each device sends its audio and video to it once, and it forwards them to the others. Cameras send three layers; the SFU sends each person the layer that their connection and the size of the tile carry, and no video for a tile that is not shown.
+
+- **Port and address:** open UDP 3479 to the internet. Devices reach the SFU at `ORBIT_CALLS_PUBLIC_IP` (as for TURN). Orbit binds that address when the host has it, so replies leave from it on a host with several addresses; behind NAT or in Docker it binds every address. Without an address, or when the port is in use, Orbit logs a warning, Admin → Calls shows that the SFU does not run, and calls stay peer to peer. `ORBIT_CALLS_SFU=false` turns it off on purpose.
+- **Strict networks:** a device that cannot reach UDP 3479 goes through TURN, which may relay to the SFU port of its own address (and to no other port of it).
+- **Cluster:** a call runs on the SFU of one server. Other servers keep its devices' signals for that server. When that server stops, the next device that joins moves the call to its own server, and the devices reconnect.
+- **Encryption:** media is encrypted between each device and the SFU (DTLS-SRTP, in pure Rust). The SFU itself can read the media; end-to-end encryption is planned.
+
+### Privacy
+
+In a peer-to-peer call, each device sees the IP addresses of the other devices. In Relay mode, devices only see the address of the Orbit server.
+
 ## Mail
 
 Orbit is its own mail server: it receives mail for the verified domains of the workspaces and sends mail from them. Mail for the verified domains of the workspaces arrives in one of two ways: at Orbit's own SMTP listener, or through a mail provider that sends each message to Orbit over HTTPS (no port 25 on this server; see [Receive through a provider](#receive-through-a-provider)). Members read it in **Mail**, and write, reply and forward there (see [Sending](#sending)).

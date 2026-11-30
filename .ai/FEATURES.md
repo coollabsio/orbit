@@ -862,6 +862,56 @@ turns its routes, navigation and shortcuts off.
   the app (`app/ConnectionScreen.tsx`, the animated logo and Retry) until the connection is back. A page
   shows its error state only with no data or on an answer that is not a connection failure.
 
+## Calls
+
+Core files: `features/calls/*` (web), `src/calls/*` and `src/app/call.tsx` (mobile), `packages/calls` (shared
+session, negotiation, quality, store, API), server `repositories/chat/calls.rs`, `chat_routes/calls.rs`,
+`chat_routes/call_admin.rs`, `calls/settings.rs`, `calls/turn.rs`. Design: `docs/superpowers/specs/2026-11-13-calls-design.md`
+(local file). Operators: `docs/operations.md#calls`.
+
+- Voice, video and screen share in DMs, group DMs and channels. DMs ring for 30 seconds (decline or no answer ends a
+  1:1 call as "Missed call"); channels are drop-in with a live mark on their row and a green
+  wave on the Chat link (sidebar, phone dock and drawer; `useLiveCallLabel`) while a conversation of the user has a
+  call. One call per conversation, one device per user: a new device takes over.
+- Peer-to-peer mesh (up to the admin's limit, 2–6), with Orbit's built-in TURN server (UDP) or an external one. A
+  larger call moves to Orbit's own SFU (`calls/sfu`, str0m with the pure-RustCrypto `crates/rtc-crypto`); Relay mode
+  sends every call there. Cameras send three simulcast layers; the SFU picks one per receiver from its bandwidth
+  estimate and the tile size (`packages/calls/src/wishes.ts`).
+- The web call lives in a panel at the bottom of the sidebar; it grows to show a screen share or the speaker's camera,
+  with Pop out (Document Picture-in-Picture) and Expand (full-window view). The chat row of a call shows "started a
+  call · Join", then "Call · n min · n people" or "Missed call".
+- Quality adapts to the network: a ladder lowers resolution, then frame rate, then pauses video (audio stays), from
+  `getStats` every 2 seconds. Opus with FEC and DTX (32 kb/s voice, 96 kb/s stereo screen audio), RED where supported.
+- A device the server dropped (30 s without a heartbeat) comes back by itself as a new participant, with its microphone,
+  camera and share (`CallSession.rejoin`, `call_id` in the join body): only while that call is open, not while the user
+  is in a call on another device, and not after five minutes away. The panel shows "Reconnecting…". A call that ended by
+  itself says why in a toast. Sign-out, an expired session and leaving the page leave the call (`lib/signOut.ts`). A
+  call goes on in another workspace, polled there (`setPolling`).
+- Negotiation: signals of one connection go out in order and are tried again; an offer without an answer is sent again;
+  a connection that does not connect starts again. Camera and screen keep one transceiver each (never `addTrack`: it
+  takes a transceiver that receives from the SFU), and descriptions name the screen share by mid (`screens`) and the SFU
+  connection (`connection`). After a change of a slot call `link.negotiate()`: `negotiationneeded` stays quiet for a
+  transceiver the SFU offered as `inactive`. The SFU reads directions itself (`follow_directions`), as str0m can drop
+  `MediaChanged`, and reserves for a screen share what it sends, so cameras keep their room.
+- Noise suppression on web: RNNoise (default), the browser's filter, or off (Account → Voice & video). Mobile uses
+  the OS voice processing. Mobile watches screen shares but does not share, and needs a development build.
+- Admin → Calls: on/off, people in a call, TURN mode, address and ports, a TURN test from the browser, video limits,
+  and the open calls. `ORBIT_CALLS_*` variables lock the matching settings.
+- System ringing: a DM ring is also a VoIP push to every iPhone of the invitee (table `apns_voip_devices`, same APNs
+  key, topic `<topic>.voip`) and a Web Push with Answer/Decline to browsers of a user not active in the call's
+  workspace (`sw.js`, `?call=<id>&answer=1`); its stop ends them (`call_invites.web_rang` keeps browser ends to
+  browsers that rang). Do not disturb and the "Calls" notification switch (`notification_prefs.calls`) stop these;
+  the app still rings. On iOS the local Expo module `apps/mobile/modules/orbit-callkit` (Swift: PushKit, CallKit,
+  WebRTC audio hand-off) reports every VoIP push to CallKit, and every call the app is in is a CallKit call;
+  `src/calls/callkit.ts` maps CallKit actions to the store. `call.ring.system` hides the in-app ring on a phone
+  CallKit rings. Keychain items are "after first unlock, this device only" so a lock-screen answer reads the session.
+  Android rings the same way through FCM data messages to ring-capable devices (`fcm_devices.rings`) and the Kotlin
+  side of the same module (`CallCenter.kt`: Core-Telecom call, CallStyle notification with a full-screen
+  `IncomingCallActivity`, foreground `OrbitCallService`); a decline while the app does not run posts the ring's HMAC
+  token to `POST /api/v1/call-rings/{call_id}/decline`. Only `IncomingCallActivity` shows over the lock screen, never the
+  app itself: Answer on a locked Android phone asks for the unlock first. A headless task (`src/calls/keepRunning.ts`)
+  runs for the length of a call: without it React Native stops the timers, and the heartbeat, of a paused app.
+
 ## Notifications, profile, and settings
 
 - Inbox can mark individual/all notifications read and links to resources (tasks; docs comment mentions open the page

@@ -138,7 +138,7 @@ function estimateSize(item: ListItem): number {
       return 96
     case 'message':
       return (
-        (item.message.kind !== 'message' ? 24 : item.groupStart ? 56 : 26) +
+        (item.message.call ? 48 : item.message.kind !== 'message' ? 24 : item.groupStart ? 56 : 26) +
         (item.message.replyToId ? 20 : 0) +
         (item.message.forwarded ? 40 : 0) +
         // a sticker is a 160px square in place of the line of text, or under it
@@ -534,7 +534,7 @@ export function MessageList({
     if (!row.matches('[data-message-row]') || event.altKey || event.ctrlKey || event.metaKey) return
     const index = rowIds.indexOf(row.dataset.messageId ?? '')
     const message = allMessages.find((candidate) => candidate.id === row.dataset.messageId)
-    const editable = message && !message.sendState && !message.deleted && message.kind === 'message'
+    const editable = message && !message.sendState && !message.deleted && message.kind === 'message' && !message.call
 
     if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
       event.preventDefault()
@@ -666,7 +666,7 @@ export function MessageList({
                       <>
                         {item.day === undefined ? null : <DayChip at={item.day} />}
                         {item.isNew ? <NewLine /> : null}
-                        {item.message.kind !== 'message' ? (
+                        {item.message.kind !== 'message' || item.message.call ? (
                           <SystemRow message={item.message} />
                         ) : hidden(item.message) ? (
                           <BlockedMessageRow message={item.message} active={activeRowId === item.message.id} onShow={() => show(item.message)} />

@@ -26,6 +26,8 @@ import { AdminEmailPage } from '@/features/admin/pages/AdminEmailPage'
 import { AdminJobsPage } from '@/features/admin/pages/AdminJobsPage'
 import { AdminEmailLimitsPage, AdminLimitsPage } from '@/features/admin/pages/AdminLimitsPage'
 import { AdminStoragePage } from '@/features/admin/pages/AdminStoragePage'
+import { AdminCallsPage } from '@/features/admin/pages/AdminCallsPage'
+import { VoiceVideoPage } from '@/features/calls/pages/VoiceVideoPage'
 import { AdminSettingsPage } from '@/features/admin/pages/AdminSettingsPage'
 import { AdminSignInProvidersPage } from '@/features/admin/pages/AdminSignInProvidersPage'
 import { AdminUsersPage } from '@/features/admin/pages/AdminUsersPage'
@@ -169,6 +171,7 @@ export default function App() {
                   <Route path="general" element={<ProfilePage />} />
                   <Route path="appearance" element={<AppearancePage />} />
                   <Route path="notifications" element={<NotificationsPage />} />
+                  <Route path="voice-video" element={<VoiceVideoPage />} />
                   <Route path="security" element={<SecurityPage />} />
                   <Route path="github" element={<GithubAccountPage />} />
                   <Route path="sessions" element={<SessionsPage />} />
@@ -190,6 +193,7 @@ export default function App() {
                   </Route>
                   <Route path="audit" element={<AdminAuditPage />} />
                   <Route path="storage" element={<AdminStoragePage />} />
+                  <Route path="calls" element={<AdminCallsPage />} />
                   <Route path="backups" element={<AdminBackupsPage />} />
                   <Route path="jobs" element={<AdminJobsPage />} />
                   <Route path="mail" element={<AdminMailPage />} />

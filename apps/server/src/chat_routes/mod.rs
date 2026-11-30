@@ -1,6 +1,8 @@
 //! Chat (`/chat`). Session-authenticated. Every write answers with the changed record and the
 //! chat events it caused for the caller, so the web client updates its cache without a refetch.
 
+pub(crate) mod call_admin;
+pub(crate) mod calls;
 pub(crate) mod conversations;
 pub(crate) mod emoji;
 pub(crate) mod events;
@@ -205,6 +207,47 @@ fn json_router(state: ChatState) -> Router {
         .route(
             "/api/v1/workspaces/{workspace_id}/chat/conversations/{conversation_id}/archive",
             post(conversations::archive_chat_channel),
+        )
+        .route(
+            "/api/v1/admin/settings/calls",
+            get(call_admin::get_call_settings).put(call_admin::save_call_settings),
+        )
+        .route("/api/v1/admin/calls/ice-test", get(call_admin::call_ice_test))
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chat/conversations/{conversation_id}/call",
+            post(calls::join_chat_call),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chat/calls",
+            get(calls::list_chat_calls),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/sfu",
+            post(calls::send_chat_call_sfu_signal),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/signals",
+            get(calls::list_chat_call_signals).post(calls::send_chat_call_signal),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/decline",
+            post(calls::decline_chat_call),
+        )
+        .route(
+            "/api/v1/call-rings/{call_id}/decline",
+            post(calls::decline_call_ring),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/leave",
+            post(calls::leave_chat_call),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/participants/{participant_id}",
+            patch(calls::update_chat_call_participant),
+        )
+        .route(
+            "/api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/participants/{participant_id}/heartbeat",
+            post(calls::chat_call_heartbeat),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/chat/conversations/{conversation_id}/join",
@@ -468,6 +511,8 @@ type RequestIdExtension = Option<Extension<RequestId>>;
 struct Call<'a> {
     workspace_id: Id,
     actor_id: Id,
+    /// The caller's session (a decline does not ring back the phone it came from).
+    session_id: Id,
     instance: String,
     request_id: Option<&'a Extension<RequestId>>,
 }
@@ -496,6 +541,7 @@ impl<'a> Call<'a> {
         Ok(Self {
             workspace_id,
             actor_id: session.user.id,
+            session_id: session.id,
             instance,
             request_id,
         })

@@ -1,6 +1,6 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 
-import { chatActions, githubPullKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './live'
+import { callWire, chatActions, githubPullKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './live'
 import type { MessageRecord } from './orbit'
 
 test('socket urls swap the scheme and encode the query', () => {
@@ -59,6 +59,22 @@ test('the live cursor resumes after the last event of the same epoch', () => {
   // a restored database starts a new epoch: the old number means nothing there
   cursor.read({ type: 'hello', epoch: 'e2', seq: 3 })
   expect(cursor.query()).toEqual({})
+})
+
+describe('callWire', () => {
+  test('call events of the chat topic and every frame of the call topic are call frames', () => {
+    const updated = { type: 'call.updated', call: { id: 'k1' } }
+    expect(callWire({ type: 'event', seq: 4, topic: 'chat', event: updated })).toEqual(updated)
+    const ring = { type: 'call.ring', workspace_id: 'w1', call: { id: 'k1' }, from: 'u2' }
+    expect(callWire({ type: 'event', seq: null, topic: 'call', event: ring })).toEqual(ring)
+  })
+
+  test('other chat events and other topics are not', () => {
+    expect(callWire({ type: 'event', seq: 5, topic: 'chat', event: { type: 'message.created' } })).toBeNull()
+    expect(callWire({ type: 'event', seq: null, topic: 'presence', event: { type: 'call.updated' } })).toBeNull()
+    expect(callWire({ type: 'resync' })).toBeNull()
+    expect(callWire({ type: 'event', seq: null, topic: 'call', event: 'garbage' })).toBeNull()
+  })
 })
 
 test('a GitHub-only event refreshes just the open pull requests, not the workspace data', () => {

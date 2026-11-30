@@ -9,7 +9,8 @@ use orbit_server::live::LiveHub;
 use orbit_server::push::apns::{ApnsDevice, ApnsMessage, ApnsSender};
 use orbit_server::push::fcm::{FcmDevice, FcmMessage, FcmSender};
 use orbit_server::push::{
-    Notice, PushKind, PushSender, PushService, SendError, Subscription, Vapid,
+    CallPush, CallPushKind, Delivery, Notice, PushKind, PushSender, PushService, SendError,
+    Subscription, Vapid,
 };
 use orbit_server::repositories::identity::{
     IdentityRepository, Presence, SetupRequest, UserStatus,
@@ -33,6 +34,7 @@ impl PushSender for FakeSender {
         _vapid: Vapid,
         subscription: Subscription,
         payload: Vec<u8>,
+        _delivery: Delivery,
     ) -> BoxFuture<'static, Result<(), SendError>> {
         let endpoint = subscription.endpoint;
         let earlier = {
@@ -432,9 +434,10 @@ async fn a_notice_goes_to_the_active_tab_or_else_to_every_browser_and_respects_t
             None,
         )
         .await;
-    // an app from before GitHub notices sends no `github`: it stays on
+    // an app from before GitHub notices and calls sends neither: both stay as stored (on)
     let mut expected = prefs.clone();
     expected["github"] = json!(true);
+    expected["calls"] = json!(true);
     assert_eq!(stored, expected);
     push.notify(owner, PushKind::DirectMessages, &notice())
         .await
@@ -805,7 +808,12 @@ async fn phones_register_with_apns_get_pushes_and_go_with_their_token_or_session
     assert_eq!(left, 0);
 }
 
-async fn github_notice(fixture: &Fixture, recipient: orbit_platform::Id, kind: &str, state: Option<&str>) {
+async fn github_notice(
+    fixture: &Fixture,
+    recipient: orbit_platform::Id,
+    kind: &str,
+    state: Option<&str>,
+) {
     sqlx::query("INSERT INTO notifications (id, workspace_id, recipient_user_id, actor_user_id, kind, dedupe_key, created_at, github_repository, github_pull_number, github_actor_login, github_review_state) VALUES ($1, $2, $3, $4, $5, $6, 1, 'acme/repo', 12, 'octo', $7)")
         .bind(orbit_platform::Id::new_v7().to_string())
         .bind(fixture.workspace_id.to_string())
@@ -823,7 +831,9 @@ async fn github_notice(fixture: &Fixture, recipient: orbit_platform::Id, kind: &
 async fn github_notices_are_pushed_with_a_link_to_the_pull_request() {
     let fixture = Fixture::new().await;
     let (ada, ada_cookie) = fixture.member("ada").await;
-    fixture.subscribe(&ada_cookie, "https://web.push.apple.com/ada").await;
+    fixture
+        .subscribe(&ada_cookie, "https://web.push.apple.com/ada")
+        .await;
     github_notice(&fixture, ada, "github_review", Some("approved")).await;
     fixture.push.push_inbox().await.unwrap();
     let sent = fixture.sent();
@@ -837,10 +847,19 @@ async fn github_notices_are_pushed_with_a_link_to_the_pull_request() {
 async fn github_push_can_be_turned_off() {
     let fixture = Fixture::new().await;
     let (ada, ada_cookie) = fixture.member("ada").await;
-    fixture.subscribe(&ada_cookie, "https://web.push.apple.com/ada").await;
+    fixture
+        .subscribe(&ada_cookie, "https://web.push.apple.com/ada")
+        .await;
     let prefs = json!({ "direct_messages": true, "chat_mentions": true, "thread_replies": true,
         "channel_messages": true, "task_assigned": true, "mentions": true, "github": false });
-    let (status, _) = fixture.send("PUT", "/api/v1/notification-preferences", &ada_cookie, Some(prefs)).await;
+    let (status, _) = fixture
+        .send(
+            "PUT",
+            "/api/v1/notification-preferences",
+            &ada_cookie,
+            Some(prefs),
+        )
+        .await;
     assert_eq!(status, StatusCode::OK);
     github_notice(&fixture, ada, "github_merged", None).await;
     fixture.push.push_inbox().await.unwrap();
@@ -971,4 +990,294 @@ async fn android_phones_register_with_fcm_get_pushes_and_go_with_their_token_or_
         .await
         .unwrap();
     assert_eq!(left, 0);
+}
+
+#[tokio::test]
+async fn voip_tokens_register_move_to_the_last_user_and_are_removed_by_their_owner_only() {
+    let fixture = Fixture::new().await;
+    let (ada, ada_cookie) = fixture.member("ada").await;
+    let owner = &fixture.owner_cookie;
+    let token = "cd".repeat(32);
+    let body = json!({ "token": token, "environment": "sandbox", "label": "iPhone · iOS 26.1" });
+    // A server without an APNs key says so.
+    let (status, problem) = fixture
+        .send("POST", "/api/v1/push/voip", owner, Some(body.clone()))
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(problem["code"], "push_not_configured");
+    fixture.push.set_apns_sender(Arc::new(FakeApns::default()));
+    let bad = json!({ "token": "nope", "environment": "sandbox", "label": "x" });
+    let (status, problem) = fixture
+        .send("POST", "/api/v1/push/voip", owner, Some(bad))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(problem["code"], "invalid_token");
+    let (status, record) = fixture
+        .send("POST", "/api/v1/push/voip", owner, Some(body.clone()))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let owners = || async {
+        sqlx::query_scalar::<_, String>("SELECT user_id FROM apns_voip_devices")
+            .fetch_all(fixture.database.pool())
+            .await
+            .unwrap()
+    };
+    assert_eq!(owners().await, vec![fixture.owner_id.to_string()]);
+    // The VoIP token is not an alert token: the phone list stays empty.
+    let (_, list) = fixture.send("GET", "/api/v1/push/apns", owner, None).await;
+    assert!(list.as_array().unwrap().is_empty());
+    // Somebody else cannot remove it.
+    let uri = format!("/api/v1/push/voip/{}", record["id"].as_str().unwrap());
+    let (status, _) = fixture.send("DELETE", &uri, &ada_cookie, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(owners().await.len(), 1);
+    // The phone signs in to Ada: the token moves to her.
+    fixture
+        .send("POST", "/api/v1/push/voip", &ada_cookie, Some(body))
+        .await;
+    assert_eq!(owners().await, vec![ada.to_string()]);
+    // Her session ends: the token goes with it.
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+        .bind(ada.to_string())
+        .execute(fixture.database.pool())
+        .await
+        .unwrap();
+    assert!(owners().await.is_empty());
+    // Its owner removes it.
+    let (_, record) = fixture
+        .send(
+            "POST",
+            "/api/v1/push/voip",
+            owner,
+            Some(json!({ "token": token, "environment": "production", "label": "x" })),
+        )
+        .await;
+    let uri = format!("/api/v1/push/voip/{}", record["id"].as_str().unwrap());
+    let (status, _) = fixture.send("DELETE", &uri, owner, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(owners().await.is_empty());
+}
+
+#[tokio::test]
+async fn the_calls_preference_is_on_until_turned_off_and_old_clients_do_not_change_it() {
+    let fixture = Fixture::new().await;
+    let owner = &fixture.owner_cookie;
+    let (_, prefs) = fixture
+        .send("GET", "/api/v1/notification-preferences", owner, None)
+        .await;
+    assert_eq!(prefs["calls"], true);
+    let mut off = prefs.clone();
+    off["calls"] = json!(false);
+    fixture
+        .send("PUT", "/api/v1/notification-preferences", owner, Some(off))
+        .await;
+    let (_, stored) = fixture
+        .send("GET", "/api/v1/notification-preferences", owner, None)
+        .await;
+    assert_eq!(stored["calls"], false);
+    // A client that does not know the field yet.
+    let old = json!({ "direct_messages": true, "chat_mentions": true, "thread_replies": true,
+        "channel_messages": true, "task_assigned": true, "mentions": true });
+    let (status, _) = fixture
+        .send("PUT", "/api/v1/notification-preferences", owner, Some(old))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, stored) = fixture
+        .send("GET", "/api/v1/notification-preferences", owner, None)
+        .await;
+    assert_eq!(
+        stored["calls"], false,
+        "a change without `calls` keeps the stored value"
+    );
+}
+
+/// Waits for the pushes that `call_ring` sends after it returns.
+async fn settle() {
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+}
+
+#[tokio::test]
+async fn a_ring_reaches_the_iphones_always_and_the_browsers_when_not_active_in_its_workspace() {
+    let fixture = Fixture::new().await;
+    let (ada, ada_cookie) = fixture.member("ada").await;
+    let apns = Arc::new(FakeApns::default());
+    fixture.push.set_apns_sender(apns.clone());
+    fixture
+        .subscribe(&ada_cookie, "https://fcm.googleapis.com/fcm/send/ada")
+        .await;
+    let ring = CallPush {
+        kind: CallPushKind::Ring,
+        call_id: Id::new_v7(),
+        workspace_id: fixture.workspace_id,
+        conversation_id: Id::new_v7(),
+        caller: "Owner".to_owned(),
+        title: "Owner".to_owned(),
+        video: false,
+        ring_until: TimestampMillis::now().as_millis() + 30_000,
+        reason: None,
+        decline_url: None,
+        decline_token: None,
+        decline_user: None,
+    };
+    // No iPhone yet: only the browser rings.
+    assert!(!fixture.push.call_ring(ada, &ring).await.unwrap());
+    settle().await;
+    let sent = fixture.sent();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].1["kind"], "call");
+    assert_eq!(sent[0].1["title"], "Owner is calling");
+    assert_eq!(sent[0].1["tag"], format!("call:{}", ring.call_id));
+    assert_eq!(
+        sent[0].1["url"],
+        format!(
+            "/chat/{}?call={}&workspace={}",
+            ring.conversation_id, ring.call_id, ring.workspace_id
+        )
+    );
+    assert_eq!(sent[0].1["ring_until"], ring.ring_until);
+    // An alert token does not ring; a VoIP token does.
+    fixture
+        .send(
+            "POST",
+            "/api/v1/push/voip",
+            &ada_cookie,
+            Some(json!({ "token": "ef".repeat(32), "environment": "sandbox", "label": "x" })),
+        )
+        .await;
+    assert!(fixture.push.call_ring(ada, &ring).await.unwrap());
+    settle().await;
+    let phones = apns.sent();
+    assert_eq!(phones.len(), 1);
+    assert_eq!(
+        phones[0].1.push_type,
+        orbit_server::push::apns::PushType::Voip
+    );
+    assert_eq!(fixture.sent().len(), 1);
+    // Active in the call's workspace: the phone rings, the browser does not (the open tab rings).
+    let hub = LiveHub::of(&fixture.database);
+    let tab = hub.connect(fixture.workspace_id, ada, false, UserStatus::default());
+    assert!(fixture.push.call_ring(ada, &ring).await.unwrap());
+    settle().await;
+    assert_eq!(apns.sent().len(), 1);
+    assert!(fixture.sent().is_empty());
+    hub.disconnect(fixture.workspace_id, tab.id, ada);
+    // Active in another workspace only: the browser rings too (that tab shows only its own workspace's rings).
+    let other = Id::new_v7();
+    let tab = hub.connect(other, ada, false, UserStatus::default());
+    fixture.push.call_ring(ada, &ring).await.unwrap();
+    settle().await;
+    assert_eq!(fixture.sent().len(), 1);
+    apns.sent();
+    hub.disconnect(other, tab.id, ada);
+}
+
+#[tokio::test]
+async fn do_not_disturb_and_the_calls_switch_stop_the_ring_pushes() {
+    let fixture = Fixture::new().await;
+    let (ada, ada_cookie) = fixture.member("ada").await;
+    let apns = Arc::new(FakeApns::default());
+    fixture.push.set_apns_sender(apns.clone());
+    fixture
+        .subscribe(&ada_cookie, "https://fcm.googleapis.com/fcm/send/ada")
+        .await;
+    fixture
+        .send(
+            "POST",
+            "/api/v1/push/voip",
+            &ada_cookie,
+            Some(json!({ "token": "ef".repeat(32), "environment": "sandbox", "label": "x" })),
+        )
+        .await;
+    let ring = CallPush {
+        kind: CallPushKind::Ring,
+        call_id: Id::new_v7(),
+        workspace_id: fixture.workspace_id,
+        conversation_id: Id::new_v7(),
+        caller: "Owner".to_owned(),
+        title: "Owner".to_owned(),
+        video: false,
+        ring_until: TimestampMillis::now().as_millis() + 30_000,
+        reason: None,
+        decline_url: None,
+        decline_token: None,
+        decline_user: None,
+    };
+    let dnd = UserStatus {
+        presence: Presence::Dnd,
+        ..UserStatus::default()
+    };
+    fixture
+        .identity
+        .set_status(ada, &dnd, TimestampMillis::now())
+        .await
+        .unwrap();
+    assert!(!fixture.push.call_ring(ada, &ring).await.unwrap());
+    fixture
+        .identity
+        .set_status(ada, &UserStatus::default(), TimestampMillis::now())
+        .await
+        .unwrap();
+    let (_, mut prefs) = fixture
+        .send("GET", "/api/v1/notification-preferences", &ada_cookie, None)
+        .await;
+    prefs["calls"] = json!(false);
+    fixture
+        .send(
+            "PUT",
+            "/api/v1/notification-preferences",
+            &ada_cookie,
+            Some(prefs),
+        )
+        .await;
+    assert!(!fixture.push.call_ring(ada, &ring).await.unwrap());
+    settle().await;
+    assert!(apns.sent().is_empty());
+    assert!(fixture.sent().is_empty());
+}
+
+#[tokio::test]
+async fn a_voip_token_apns_no_longer_takes_goes_and_a_revoked_session_does_not_ring() {
+    let fixture = Fixture::new().await;
+    let (ada, ada_cookie) = fixture.member("ada").await;
+    let apns = Arc::new(FakeApns::default());
+    fixture.push.set_apns_sender(apns.clone());
+    let dead = format!("dead{}", "00".repeat(30));
+    for token in [dead.clone(), "ef".repeat(32)] {
+        let body = json!({ "token": token, "environment": "sandbox", "label": "x" });
+        fixture
+            .send("POST", "/api/v1/push/voip", &ada_cookie, Some(body))
+            .await;
+    }
+    let ring = CallPush {
+        kind: CallPushKind::Ring,
+        call_id: Id::new_v7(),
+        workspace_id: fixture.workspace_id,
+        conversation_id: Id::new_v7(),
+        caller: "Owner".to_owned(),
+        title: "Owner".to_owned(),
+        video: false,
+        ring_until: TimestampMillis::now().as_millis() + 30_000,
+        reason: None,
+        decline_url: None,
+        decline_token: None,
+        decline_user: None,
+    };
+    assert!(fixture.push.call_ring(ada, &ring).await.unwrap());
+    assert_eq!(apns.sent().len(), 1);
+    let tokens: Vec<String> = sqlx::query_scalar("SELECT token FROM apns_voip_devices")
+        .fetch_all(fixture.database.pool())
+        .await
+        .unwrap();
+    assert_eq!(
+        tokens,
+        vec!["ef".repeat(32)],
+        "the gone token left the VoIP table"
+    );
+    sqlx::query("UPDATE sessions SET revoked_at = 1 WHERE user_id = $1")
+        .bind(ada.to_string())
+        .execute(fixture.database.pool())
+        .await
+        .unwrap();
+    assert!(!fixture.push.call_ring(ada, &ring).await.unwrap());
+    assert!(apns.sent().is_empty());
 }

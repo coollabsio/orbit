@@ -331,26 +331,17 @@ impl ChatRepository {
             return Ok(Events::default().written(record));
         }
         access.require_open()?;
-        add_members(
-            &mut tx,
-            conversation_id,
-            &[actor_id],
-            NotifyLevel::Mentions,
-            now,
-        )
-        .await?;
-        let row =
-            add_system_row(&mut tx, conversation_id, MessageKind::Join, actor_id, now).await?;
-        let (mut events, record) = changed(&mut tx, workspace_id, conversation_id).await?;
-        events.conversation(conversation_id, ChatEvent::MessageCreated { message: row });
-        emit_state(
+        let mut events = Events::default();
+        join_public(
             &mut tx,
             workspace_id,
-            conversation_id,
             actor_id,
+            conversation_id,
+            now,
             &mut events,
         )
         .await?;
+        let record = current_conversation_record(&mut tx, workspace_id, conversation_id).await?;
         finish(tx, events, record).await
     }
 
@@ -1069,6 +1060,31 @@ async fn changed(
     Ok((events, record))
 }
 
+/// The caller joins a public channel it can read and is not in (the caller checked both), with its join row.
+pub(super) async fn join_public(
+    conn: &mut AnyConnection,
+    workspace_id: Id,
+    actor_id: Id,
+    conversation_id: Id,
+    now: TimestampMillis,
+    events: &mut Events,
+) -> Result<(), ChatError> {
+    add_members(
+        conn,
+        conversation_id,
+        &[actor_id],
+        NotifyLevel::Mentions,
+        now,
+    )
+    .await?;
+    let row = add_system_row(conn, conversation_id, MessageKind::Join, actor_id, now).await?;
+    let (changes, _) = changed(conn, workspace_id, conversation_id).await?;
+    events.events.extend(changes.events);
+    events.conversation(conversation_id, ChatEvent::MessageCreated { message: row });
+    emit_state(conn, workspace_id, conversation_id, actor_id, events).await?;
+    Ok(())
+}
+
 /// Takes `user_id` out of a channel, with a `leave` row. A private channel is gone for that
 /// member, so its thread states go too.
 async fn remove_from(
@@ -1091,6 +1107,14 @@ async fn remove_from(
         .execute(&mut *conn)
         .await?;
     let (mut events, _) = changed(conn, conversation.workspace_id, conversation.id).await?;
+    super::calls::drop_member(
+        conn,
+        conversation.id,
+        user_id,
+        TimestampMillis::now(),
+        &mut events,
+    )
+    .await?;
     events.conversation(conversation.id, ChatEvent::MessageCreated { message: row });
     if conversation.kind != ConversationKind::Public {
         sqlx::query("DELETE FROM chat_thread_members WHERE conversation_id = $1 AND user_id = $2")

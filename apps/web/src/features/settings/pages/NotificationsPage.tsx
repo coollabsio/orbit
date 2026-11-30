@@ -26,8 +26,11 @@ import { MIN_VOLUME, playSound, SOUND_SETS, type SoundSet, useSoundSettings } fr
 import { LoadingText } from '@/components/ui/spinner'
 import { useIsGuest } from '@/features/workspaces/permissions'
 
+const CALLS_HELP = 'Rings your browsers when Orbit is not open, and your iPhones with the system call screen. Do not disturb stops these rings; an open Orbit still rings.'
+
 /** `chat`: also shown to a guest, who has only chat. */
-const PREFERENCES: { field: keyof NotificationPrefs; label: string; chat?: true }[] = [
+const PREFERENCES: { field: keyof NotificationPrefs; label: string; chat?: true; help?: string }[] = [
+  { field: 'calls', label: 'Calls', chat: true, help: CALLS_HELP },
   { field: 'direct_messages', label: 'Direct messages', chat: true },
   { field: 'chat_mentions', label: 'Mentions in chat', chat: true },
   { field: 'thread_replies', label: 'Replies in threads I follow', chat: true },
@@ -140,9 +143,12 @@ function Preferences() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col divide-y divide-border">
-        {PREFERENCES.filter((preference) => !guest || preference.chat).map(({ field, label }) => (
+        {PREFERENCES.filter((preference) => !guest || preference.chat).map(({ field, label, help }) => (
           <div key={field} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
-            <span className="text-sm font-medium text-foreground">{label}</span>
+            <span className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
+              {label}
+              {help ? <InfoTip text={help} /> : null}
+            </span>
             <Switch
               aria-label={label}
               checked={current[field] ?? true}

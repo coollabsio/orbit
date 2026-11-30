@@ -192,7 +192,7 @@ async fn production_csp_hashes_the_exact_embedded_bootstrap_text() {
         base64::engine::general_purpose::STANDARD.encode(Sha256::digest(script.as_bytes()))
     );
 
-    assert!(csp.contains(&format!("script-src 'self' '{exact_hash}'")));
+    assert!(csp.contains(&format!("script-src 'self' 'wasm-unsafe-eval' '{exact_hash}'")));
     assert!(csp.contains("style-src 'self' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; style-src-attr 'unsafe-inline'"));
 }
 

@@ -12,6 +12,7 @@ import { useOrbit } from '../../orbit-context'
 import { cssColors, useTheme } from '../../theme'
 import { Avatar, Icon, IconButton, Spinner, Text } from '../../ui'
 import { Emoji } from './EmojiPicker'
+import { CallRow } from '../../calls/CallRow'
 import { LinkCards } from './LinkCards'
 
 /** What a message row needs from the screen: names, the shown text of a body, and what a tap does. */
@@ -45,6 +46,10 @@ export function MessageItem({ message, groupStart, highlighted = false, handlers
   const author = handlers.nameOf(message.author_id)
   // the web's `data-mentioned` row: it mentions you, `@channel` or `@here`
   const mentioned = message.mentions.user_ids.includes(user.id) || message.mentions.channel || message.mentions.here
+
+  if (message.call) {
+    return <CallRow conversationId={message.conversation_id} summary={message.call} author={author} time={timeOfDay(message.created_at)} />
+  }
 
   if (message.kind !== 'message') {
     const what = message.kind === 'join' ? 'joined' : message.kind === 'leave' ? 'left' : 'pinned a message'

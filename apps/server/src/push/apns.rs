@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use utoipa::ToSchema;
 
-use super::{Notice, SendError, webpush};
+use super::{CallPush, CallPushKind, Notice, SendError, webpush};
 
 /// The largest payload APNs takes for an alert.
 pub const MAX_PAYLOAD_BYTES: usize = 4096;
@@ -79,7 +79,20 @@ pub struct ApnsDevice {
 pub struct ApnsMessage {
     pub payload: Vec<u8>,
     pub collapse_id: String,
+    pub push_type: PushType,
+    /// When APNs drops the push for a phone it cannot reach (seconds since the epoch); `None`: in a day.
+    pub expires_at: Option<i64>,
 }
+
+/// An alert (a notification) or a VoIP push (a call that rings through CallKit, topic `<topic>.voip`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PushType {
+    Alert,
+    Voip,
+}
+
+/// How long APNs keeps the `end` of a ring for a phone it cannot reach.
+const END_SECONDS: i64 = 30;
 
 pub trait ApnsSender: Send + Sync {
     fn send(
@@ -115,6 +128,25 @@ pub fn message(notice: &Notice) -> ApnsMessage {
     ApnsMessage {
         payload: serde_json::to_vec(&payload).unwrap_or_default(),
         collapse_id: truncate(&notice.tag, COLLAPSE_ID_BYTES).to_owned(),
+        push_type: PushType::Alert,
+        expires_at: None,
+    }
+}
+
+/// The VoIP push of a ring or of its end. The phone reports each one to CallKit before anything else, so a ring
+/// expires with the ring, and an end soon after.
+#[must_use]
+pub fn call_message(push: &CallPush) -> ApnsMessage {
+    let payload = json!({ "aps": {}, "orbit": push });
+    let expires_at = match push.kind {
+        CallPushKind::Ring => push.ring_until / 1000,
+        CallPushKind::End => TimestampMillis::now().as_millis() / 1000 + END_SECONDS,
+    };
+    ApnsMessage {
+        payload: serde_json::to_vec(&payload).unwrap_or_default(),
+        collapse_id: String::new(),
+        push_type: PushType::Voip,
+        expires_at: Some(expires_at),
     }
 }
 
@@ -209,7 +241,13 @@ impl ApnsSender for ApnsClient {
         let (client, credentials) = (self.client.clone(), Arc::clone(&self.credentials));
         Box::pin(async move {
             let token = credentials.token();
-            let expiration = TimestampMillis::now().as_millis() / 1000 + EXPIRATION_SECONDS;
+            let expiration = message
+                .expires_at
+                .unwrap_or_else(|| TimestampMillis::now().as_millis() / 1000 + EXPIRATION_SECONDS);
+            let (topic, push_type) = match message.push_type {
+                PushType::Alert => (credentials.topic.clone(), "alert"),
+                PushType::Voip => (format!("{}.voip", credentials.topic), "voip"),
+            };
             let mut request = client
                 .post(format!(
                     "{}/3/device/{}",
@@ -217,8 +255,8 @@ impl ApnsSender for ApnsClient {
                     device.token
                 ))
                 .header("authorization", format!("bearer {token}"))
-                .header("apns-topic", &credentials.topic)
-                .header("apns-push-type", "alert")
+                .header("apns-topic", topic)
+                .header("apns-push-type", push_type)
                 .header("apns-priority", "10")
                 .header("apns-expiration", expiration.to_string())
                 .header("content-type", "application/json")
@@ -352,6 +390,42 @@ mod tests {
         // Cut at 64 bytes, without splitting a character.
         assert_eq!(message.collapse_id, format!("chat:{}", "x".repeat(59)));
         assert!(message.collapse_id.len() <= 64);
+    }
+
+    #[test]
+    fn a_ring_is_a_voip_push_with_no_alert_that_expires_with_the_ring() {
+        let push = CallPush {
+            kind: CallPushKind::Ring,
+            call_id: Id::new_v7(),
+            workspace_id: Id::new_v7(),
+            conversation_id: Id::new_v7(),
+            caller: "Dana".to_owned(),
+            title: "Dana, Ali and 2 more".to_owned(),
+            video: true,
+            ring_until: 1_763_380_000_123,
+            reason: None,
+            decline_url: None,
+            decline_token: None,
+            decline_user: None,
+        };
+        let message = call_message(&push);
+        assert_eq!(message.push_type, PushType::Voip);
+        assert_eq!(message.expires_at, Some(1_763_380_000));
+        assert!(message.collapse_id.is_empty());
+        assert!(message.payload.len() < MAX_PAYLOAD_BYTES);
+        let payload: serde_json::Value = serde_json::from_slice(&message.payload).unwrap();
+        assert_eq!(payload["aps"], json!({}));
+        assert_eq!(payload["orbit"]["kind"], "ring");
+        assert_eq!(payload["orbit"]["call_id"], push.call_id.to_string());
+        assert_eq!(payload["orbit"]["title"], "Dana, Ali and 2 more");
+        assert_eq!(payload["orbit"]["video"], true);
+        let end = call_message(&CallPush {
+            kind: CallPushKind::End,
+            ..push
+        });
+        let payload: serde_json::Value = serde_json::from_slice(&end.payload).unwrap();
+        assert_eq!(payload["orbit"]["kind"], "end");
+        assert!(end.expires_at.unwrap() <= TimestampMillis::now().as_millis() / 1000 + 30);
     }
 
     #[test]

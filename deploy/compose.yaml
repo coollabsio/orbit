@@ -30,6 +30,10 @@ services:
     # record, turn on IPv6 on the backend network (enable_ipv6: true and an IPv6 subnet; recreate the
     # network). Do not set "userland-proxy": false: it breaks IPv6 for every container on the host.
     # ports: ['25:2525']
+    # Calls (see docs/operations.md#calls): the built-in TURN server. Set ORBIT_CALLS_PUBLIC_IP to the public address
+    # of this host. A large UDP range through Docker's port mapping is slow: network_mode: host is the better choice.
+    # ORBIT_CALLS_PUBLIC_IP: 203.0.113.7
+    # ports: ['3478:3478/udp', '3479:3479/udp', '49160-49359:49160-49359/udp']
     volumes:
       - orbit-data:/var/lib/orbit
       - orbit-backups:/var/backups/orbit

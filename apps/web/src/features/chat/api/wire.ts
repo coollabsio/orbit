@@ -161,6 +161,7 @@ export function toMessage(record: MessageRecord): Message {
     },
     bot: record.bot && { webhookId: record.bot.webhook_id, name: record.bot.name, iconUrl: record.bot.icon_url, iconEmoji: record.bot.icon_emoji, interactive: record.bot.interactive },
     blocks: record.blocks,
+    call: record.call,
   }
 }
 
@@ -203,7 +204,8 @@ export function toThreadPage(page: WireThreadPage): ThreadPage {
   return { ...toMessagePage(page), root: toMessage(page.root), state: page.state && toThreadState(page.state) }
 }
 
-export function toEvent(event: WireEvent, currentUserId: string): ChatEvent {
+/** A chat event of the live socket or a write. Call events are not chat's: `features/calls` keeps them, so they give `null`. */
+export function toEvent(event: WireEvent, currentUserId: string): ChatEvent | null {
   switch (event.type) {
     case 'message.created':
     case 'message.updated':
@@ -224,6 +226,9 @@ export function toEvent(event: WireEvent, currentUserId: string): ChatEvent {
     case 'emoji.changed':
     case 'stickers.changed':
       return { type: event.type }
+    case 'call.updated':
+    case 'call.ended':
+      return null
   }
 }
 

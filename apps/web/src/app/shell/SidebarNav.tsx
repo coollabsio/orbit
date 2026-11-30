@@ -25,6 +25,7 @@ import { useIsGuest } from '@/features/workspaces/permissions'
 import { useUpdateStatus } from '@/features/admin/api'
 import { useAuthOptions } from '@/features/auth/api'
 import { isAdminLimitsPath, phonePath, settingsAreaOf, useAdminLimitsItems, useSettingsArea, type SettingsAreaName } from '@/features/settings/settingsNav'
+import { LiveWave } from '@/features/calls/components/LiveWave'
 import { useIsPhone } from '@/features/chat/pages/useChatViewport'
 import { chatEnabled, docsHidden } from './productNavigation'
 import { hostsPageList } from './sidebarSlot'
@@ -120,6 +121,7 @@ function SidebarNavItem({
   active,
   badge = 0,
   unread = false,
+  live,
   tone,
   className,
   trailing,
@@ -134,15 +136,18 @@ function SidebarNavItem({
   badge?: number
   /** Something waits for the user, but there is no count: a dot shows. */
   unread?: boolean
+  /** What is live there now (a call), for the name and the tooltip: a green wave shows. */
+  live?: string
   /** A mark right after the label, hidden with the label when the sidebar is collapsed. */
   trailing?: ReactNode
 }) {
   const collapsed = useContext(SidebarNavCollapsed)
   const match = useMatch({ path: useResolvedPath(to).pathname, end })
   const isActive = active ?? match !== null
-  const name = badge > 0 ? `${ariaLabel}, ${badge} unread` : unread ? `${ariaLabel}, unread` : ariaLabel
+  const unreadName = badge > 0 ? `${ariaLabel}, ${badge} unread` : unread ? `${ariaLabel}, unread` : ariaLabel
+  const name = live ? `${unreadName}, ${live}` : unreadName
   return (
-    <Tip label={collapsed ? name : undefined} side="right">
+    <Tip label={collapsed ? name : live} side="right">
       <Link
         data-slot="sidebar-nav-item"
         data-active={isActive}
@@ -155,6 +160,11 @@ function SidebarNavItem({
         <SidebarNavTile icon={Icon} tone={tone} />
         <SidebarNavLabel>{label}</SidebarNavLabel>
         {trailing ? <span aria-hidden="true" className="flex shrink-0 group-data-[collapsed=true]/sidebar-nav:hidden">{trailing}</span> : null}
+        {live ? (
+          <span data-slot="sidebar-nav-live" aria-hidden="true" className="flex shrink-0 group-data-[collapsed=true]/sidebar-nav:absolute group-data-[collapsed=true]/sidebar-nav:right-0.5 group-data-[collapsed=true]/sidebar-nav:bottom-0.5">
+            <LiveWave />
+          </span>
+        ) : null}
         {badge > 0 ? (
           <span
             data-slot="sidebar-nav-badge"
@@ -565,6 +575,7 @@ export function SidebarNav({
   mailBadge,
   mailEnabled = false,
   chatUnread,
+  chatLive,
   chatEnabled: chat = chatEnabled,
   isRoot = false,
   backShowsMenu = false,
@@ -580,6 +591,8 @@ export function SidebarNav({
   mailEnabled?: boolean
   /** Chat has an unread message, with or without a count. */
   chatUnread?: boolean
+  /** The open calls of the user's conversations, e.g. "Live call: #general": a wave on the Chat item. */
+  chatLive?: string
   /** Chat is a link instead of "Coming soon". Defaults to the build's setting. */
   chatEnabled?: boolean
   /** The root user (installation administrator) also gets the Admin link. */
@@ -677,7 +690,7 @@ export function SidebarNav({
             <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-1 pb-2">
               {area === 'tasks' ? <TasksAreaNav onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : area === 'project-settings' ? <ProjectSettingsAreaNav onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : area === 'admin-limits' ? <AdminLimitsAreaNav onNavigate={onNavigate} /> : area ? <SettingsAreaNav area={area} onNavigate={onNavigate} onBack={backShowsMenu ? () => setMainMenuFor(area) : undefined} /> : guest ? (
                 <>
-                  <SidebarNavItem to="/chat" icon={MessageSquare} label="Chat" badge={chatBadge} unread={chatUnread} onClick={onNavigate} />
+                  <SidebarNavItem to="/chat" icon={MessageSquare} label="Chat" badge={chatBadge} unread={chatUnread} live={chatLive} onClick={onNavigate} />
                   {isRoot ? (
                     <>
                       <div className="flex-1" aria-hidden="true" />
@@ -698,6 +711,7 @@ export function SidebarNav({
                       label={link.label}
                       badge={link.to === '/chat' ? chatBadge : link.to === '/mail' ? mailBadge : undefined}
                       unread={link.to === '/chat' ? chatUnread : undefined}
+                      live={link.to === '/chat' ? chatLive : undefined}
                       onClick={onNavigate}
                     />
                   ) : (

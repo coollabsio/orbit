@@ -4,6 +4,7 @@ import { createContext, type ReactNode, use, useEffect, useRef, useState } from 
 import { createClient, currentUser, type OrbitClient, signOut as endSession, type User } from './data/orbit'
 import { launchErrorEndsSession } from './data/session-launch'
 import { clearSession, loadSession, saveSession, type StoredSession } from './session'
+import { runBeforeSignOut } from './sign-out'
 
 export type SessionState =
   | { status: 'loading' }
@@ -81,6 +82,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   const signOut = async () => {
+    if (state.status === 'signed_in') await runBeforeSignOut()
     current.current = null
     if (state.status === 'signed_in') await endSession(state.client).catch(() => undefined)
     await end()

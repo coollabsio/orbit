@@ -414,6 +414,8 @@ pub fn auth_router(state: AuthState) -> Router {
             get(push::list_apns_devices).post(push::create_apns_device),
         )
         .route("/api/v1/push/apns/{id}", delete(push::delete_apns_device))
+        .route("/api/v1/push/voip", post(push::create_voip_device))
+        .route("/api/v1/push/voip/{id}", delete(push::delete_voip_device))
         .route(
             "/api/v1/push/fcm",
             get(push::list_fcm_devices).post(push::create_fcm_device),

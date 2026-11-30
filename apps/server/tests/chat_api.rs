@@ -2398,6 +2398,7 @@ impl orbit_server::push::PushSender for RecordedPushes {
         _vapid: orbit_server::push::Vapid,
         subscription: orbit_server::push::Subscription,
         payload: Vec<u8>,
+        _delivery: orbit_server::push::Delivery,
     ) -> futures_util::future::BoxFuture<'static, Result<(), orbit_server::push::SendError>> {
         self.0.lock().unwrap().push((
             subscription.endpoint,

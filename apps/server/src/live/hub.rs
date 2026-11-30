@@ -805,6 +805,21 @@ impl LiveHub {
         self.inner.apply_status(user_id, status, false);
     }
 
+    /// Whether the user has an active tab (focused and heard from lately) in this workspace, on any server.
+    #[must_use]
+    pub fn user_active_in(&self, workspace_id: Id, user_id: Id) -> bool {
+        let workspaces = self.inner.workspaces();
+        let Some(workspace) = workspaces.get(&workspace_id) else {
+            return false;
+        };
+        workspace.connections.values().any(|connection| {
+            connection.user_id == user_id && connection.active(self.inner.heard_window)
+        }) || workspace
+            .remote
+            .get(&user_id)
+            .is_some_and(|servers| servers.values().any(|tabs| tabs.active))
+    }
+
     /// Sends a signal to the tabs of a user in every workspace, on every server: with
     /// `active_only`, to the tabs the user is at (input lately, the window in focus or out of it
     /// for a moment only, and the connection heard from lately: one whose network died is no

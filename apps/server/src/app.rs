@@ -115,6 +115,8 @@ pub struct App {
     mail_certificates: Arc<MailCertificates>,
     /// Shared by mail and content images; its limit follows Admin → Limits.
     image_proxy: Arc<crate::mail_image_proxy::ImageProxy>,
+    /// Runs the call sweeper (rings that time out, devices that drop out).
+    chat: ChatState,
 }
 
 struct ProductionServices {
@@ -566,6 +568,20 @@ impl App {
             origin_policy = origin_policy.trust_proxy(*proxy);
         }
         let metrics = Metrics::default();
+        // One image proxy for mail and content images, so its limit on fetches at once is global.
+        let image_proxy = Arc::new(crate::mail_image_proxy::ImageProxy::new());
+        let chat = ChatState::new(
+            Arc::clone(&identity),
+            attachment_state.uploads.clone(),
+            cookie_mode,
+        )
+        .with_public_origin(&config.http.public_origin)
+        .with_image_proxy(Arc::clone(&image_proxy))
+        .with_mailer(chat_mailer)
+        .with_interactivity(
+            app_key,
+            config.environment == orbit_platform::EnvironmentMode::Development,
+        );
         // Development only: sample pull requests from a local stand-in for GitHub (`ORBIT_DEV_DEMO_GITHUB=1`).
         let github_endpoints = if config.environment == orbit_platform::EnvironmentMode::Development
             && crate::github::demo::enabled()
@@ -581,8 +597,6 @@ impl App {
             cookie_mode,
             &config.http.public_origin,
         );
-        // One image proxy for mail and content images, so its limit on fetches at once is global.
-        let image_proxy = Arc::new(crate::mail_image_proxy::ImageProxy::new());
         let router = metrics.instrument(production_router(
             ApiRoutes {
                 billing: billing.clone(),
@@ -733,18 +747,7 @@ impl App {
                     orbit_imports,
                     cookie_mode,
                 ),
-                chat: ChatState::new(
-                    Arc::clone(&identity),
-                    attachment_state.uploads.clone(),
-                    cookie_mode,
-                )
-                .with_public_origin(&config.http.public_origin)
-                .with_image_proxy(Arc::clone(&image_proxy))
-                .with_mailer(chat_mailer)
-                .with_interactivity(
-                    app_key,
-                    config.environment == orbit_platform::EnvironmentMode::Development,
-                ),
+                chat: chat.clone(),
                 mail: MailState::new(
                     Arc::clone(&identity),
                     mail,
@@ -807,6 +810,7 @@ impl App {
             mail_status,
             mail_certificates,
             image_proxy,
+            chat,
         })
     }
 
@@ -953,6 +957,9 @@ impl App {
         });
         let push = crate::push::PushService::of(&self.database);
         push.set_origin(&self.config.http.public_origin);
+        if let Some(key) = &self.config.app_key {
+            push.set_call_decline(&self.config.http.public_origin, *key.bytes());
+        }
         if let Some(apns) = &self.config.apns {
             let client = crate::push::apns::ApnsClient::new(apns).map_err(AppError::Background)?;
             push.set_apns_sender(std::sync::Arc::new(client));
@@ -973,6 +980,12 @@ impl App {
             service_shutdown.clone(),
         );
         spawn_service(&mut services, "object storage mover", mover);
+        let chat = self.chat.clone();
+        let token = service_shutdown.clone();
+        spawn_service(&mut services, "call sweeper", async move {
+            crate::chat_routes::calls::run_call_sweeper(chat, token).await;
+            Ok(())
+        });
         let attachments = self.attachments.clone();
         let token = service_shutdown.clone();
         if self.database.backend() == orbit_platform::Backend::Postgres {
@@ -1003,6 +1016,62 @@ impl App {
                 .map_err(|source| AppError::Bind { address, source })?;
             let token = service_shutdown.clone();
             services.spawn(async move { mail.run(listener, token, BACKGROUND_DRAIN).await });
+        }
+        // The built-in TURN server reads its settings once: a change in Admin → Calls needs a restart. A port in
+        // use or no address is logged, and calls still work where devices reach each other.
+        if let Some(app_key) = self.config.app_key.as_ref().map(|key| *key.bytes()) {
+            match crate::calls::settings::load(&self.database).await {
+                Ok(calls) => match crate::calls::turn::TurnListener::bind(&calls, &app_key).await {
+                    Ok(Some(turn)) => {
+                        let token = service_shutdown.clone();
+                        services.spawn(async move { turn.run(token).await });
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        tracing::warn!(error = %error, port = calls.turn_port, "built-in TURN server not started")
+                    }
+                },
+                Err(error) => tracing::warn!(error = %error, "call settings"),
+            }
+        }
+        // The SFU (calls in Relay mode, and calls past the peer-to-peer limit). Without an address or its port,
+        // calls stay peer to peer.
+        if let Ok(calls) = crate::calls::settings::load(&self.database).await
+            && calls.enabled
+            && calls.sfu_enabled
+        {
+            match calls
+                .public_ip
+                .or_else(crate::calls::turn::detect_public_ip)
+            {
+                Some(ip) => {
+                    let bind = crate::calls::turn::listen_address(ip, calls.sfu_port);
+                    let public = SocketAddr::new(ip, calls.sfu_port);
+                    match crate::calls::sfu::Sfu::start(
+                        bind,
+                        public,
+                        u64::from(calls.camera_max_kbps),
+                        service_shutdown.clone(),
+                    )
+                    .await
+                    {
+                        Ok((sfu, out)) => {
+                            crate::calls::sfu::Sfu::install(&self.database, Some(Arc::clone(&sfu)));
+                            let chat = self.chat.clone();
+                            let token = service_shutdown.clone();
+                            spawn_service(&mut services, "call SFU", async move {
+                                crate::chat_routes::calls::run_sfu_service(chat, sfu, out, token)
+                                    .await;
+                                Ok(())
+                            });
+                        }
+                        Err(error) => {
+                            tracing::warn!(error = %error, port = calls.sfu_port, "SFU not started")
+                        }
+                    }
+                }
+                None => tracing::warn!("SFU not started: no address, set ORBIT_CALLS_PUBLIC_IP"),
+            }
         }
         let http_shutdown = CancellationToken::new();
         let server = serve_http(

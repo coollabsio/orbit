@@ -258,6 +258,16 @@ export async function registerApnsDevice(client: OrbitClient, body: { token: str
   return (await client.post<{ 200: ApnsDevice }, unknown, true>({ url: '/api/v1/push/apns', body, headers: { 'Content-Type': 'application/json' }, throwOnError: true })).data
 }
 
+/** Registers this iPhone's VoIP token: DM calls ring it through the system call screen. */
+export async function registerVoipDevice(client: OrbitClient, body: { token: string; environment: ApnsEnvironment; label: string }): Promise<ApnsDevice> {
+  return (await client.post<{ 200: ApnsDevice }, unknown, true>({ url: '/api/v1/push/voip', body, headers: { 'Content-Type': 'application/json' }, throwOnError: true })).data
+}
+
+/** Removes this iPhone's VoIP token (sign-out): calls stop ringing it. */
+export async function removeVoipDevice(client: OrbitClient, id: string): Promise<void> {
+  await client.delete({ url: '/api/v1/push/voip/{id}', path: { id }, throwOnError: true })
+}
+
 /** The user's iOS devices. A server without the route has none. */
 export async function apnsDevices(client: OrbitClient): Promise<ApnsDevice[]> {
   try {
@@ -276,7 +286,8 @@ export async function removeApnsDevice(client: OrbitClient, id: string): Promise
 export type FcmDevice = FcmDeviceRecord
 
 /** Adds this phone, or updates it when the server knows the token. It stops with the session. */
-export async function registerFcmDevice(client: OrbitClient, body: { token: string; label: string }): Promise<FcmDevice> {
+/** `rings`: this app build rings for calls with the system call screen (absent: the server keeps what it has). */
+export async function registerFcmDevice(client: OrbitClient, body: { token: string; label: string; rings?: boolean }): Promise<FcmDevice> {
   return (await createFcmDevice({ client, body, throwOnError: true })).data
 }
 
@@ -335,7 +346,8 @@ export async function saveNotificationPrefs(client: OrbitClient, prefs: Notifica
 }
 
 /** The web's rows, in its order. `chat`: also shown to a guest, who has only chat. */
-export const NOTIFICATION_CHOICES: readonly { field: keyof NotificationPrefs; label: string; chat?: true }[] = [
+export const NOTIFICATION_CHOICES: readonly { field: keyof NotificationPrefs; label: string; chat?: true; help?: string }[] = [
+  { field: 'calls', label: 'Calls', chat: true, help: 'Rings your browsers when Orbit is not open, and your iPhones with the system call screen. Do not disturb stops these rings; an open Orbit still rings.' },
   { field: 'direct_messages', label: 'Direct messages', chat: true },
   { field: 'chat_mentions', label: 'Mentions in chat', chat: true },
   { field: 'thread_replies', label: 'Replies in threads I follow', chat: true },

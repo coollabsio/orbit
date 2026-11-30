@@ -6,6 +6,7 @@ pub mod audit;
 pub mod auth_routes;
 pub mod backup_item_routes;
 pub mod billing;
+pub mod calls;
 pub mod chat_routes;
 pub mod cli;
 pub mod cluster;

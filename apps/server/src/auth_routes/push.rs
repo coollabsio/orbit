@@ -11,8 +11,8 @@ use super::{ApiError, ApiJson, AuthState, ProblemBody, authenticate};
 use crate::push::apns::{self, ApnsEnvironment};
 use crate::push::fcm::{self, FcmDeviceRecord};
 use crate::push::{
-    ApnsDeviceRecord, Notice, NotificationPrefs, PushService, PushSubscriptionRecord,
-    allowed_endpoint, webpush,
+    ApnsDeviceRecord, Notice, NotificationPrefs, NotificationPrefsInput, PushService,
+    PushSubscriptionRecord, allowed_endpoint, webpush,
 };
 
 #[derive(Serialize, ToSchema)]
@@ -225,6 +225,9 @@ pub(super) struct FcmDeviceBody {
     token: String,
     /// What the list of devices shows, e.g. "Pixel 9 · Android 16".
     label: String,
+    /// The app rings for calls with the system call screen. Absent: as stored (a new phone: no).
+    #[serde(default)]
+    rings: Option<bool>,
 }
 
 #[utoipa::path(post, path = "/api/v1/push/fcm", request_body = FcmDeviceBody, responses((status = 200, body = FcmDeviceRecord), (status = 401, description = "authentication_required", body = ProblemBody, content_type = "application/problem+json"), (status = 422, description = "invalid_token", body = ProblemBody, content_type = "application/problem+json"), (status = 503, description = "push_not_configured", body = ProblemBody, content_type = "application/problem+json")))]
@@ -263,6 +266,7 @@ pub(super) async fn create_fcm_device(
         session.id,
         &token,
         &label,
+        body.rings,
         TimestampMillis::now(),
     )
     .await
@@ -281,6 +285,67 @@ pub(super) async fn delete_fcm_device(
     let session = authenticate(&state, &headers, instance, request_id.as_ref()).await?;
     PushService::of(state.repository.database())
         .unregister_fcm(session.user.id, &id)
+        .await
+        .map_err(|error| ApiError::internal(instance, request_id.as_ref()).cause(error))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(post, path = "/api/v1/push/voip", request_body = ApnsDeviceBody, responses((status = 200, body = ApnsDeviceRecord), (status = 401, description = "authentication_required", body = ProblemBody, content_type = "application/problem+json"), (status = 422, description = "invalid_token", body = ProblemBody, content_type = "application/problem+json"), (status = 503, description = "push_not_configured", body = ProblemBody, content_type = "application/problem+json")))]
+/// Registers this iPhone's VoIP token: calls ring it through CallKit. It needs no notification permission.
+pub(super) async fn create_voip_device(
+    State(state): State<AuthState>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+    ApiJson(body): ApiJson<ApnsDeviceBody>,
+) -> Result<Json<ApnsDeviceRecord>, ApiError> {
+    let instance = "/api/v1/push/voip";
+    let session = authenticate(&state, &headers, instance, request_id.as_ref()).await?;
+    let push = PushService::of(state.repository.database());
+    if !push.apns_enabled() {
+        return Err(ApiError::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "push_not_configured",
+            "Push not configured",
+            "This server has no APNs key, so calls cannot ring iPhones.",
+            instance,
+            request_id.as_ref(),
+        ));
+    }
+    let Some(token) = apns::parse_token(&body.token) else {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_token",
+            "Invalid device token",
+            "The device token is not an APNs token.",
+            instance,
+            request_id.as_ref(),
+        ));
+    };
+    let label: String = body.label.trim().chars().take(120).collect();
+    push.register_voip(
+        session.user.id,
+        session.id,
+        &token,
+        body.environment,
+        &label,
+        TimestampMillis::now(),
+    )
+    .await
+    .map(Json)
+    .map_err(|error| ApiError::internal(instance, request_id.as_ref()).cause(error))
+}
+
+#[utoipa::path(delete, path = "/api/v1/push/voip/{id}", params(("id" = String, Path)), responses((status = 204), (status = 401, description = "authentication_required", body = ProblemBody, content_type = "application/problem+json")))]
+pub(super) async fn delete_voip_device(
+    State(state): State<AuthState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<StatusCode, ApiError> {
+    let instance = "/api/v1/push/voip/{id}";
+    let session = authenticate(&state, &headers, instance, request_id.as_ref()).await?;
+    PushService::of(state.repository.database())
+        .unregister_voip(session.user.id, &id)
         .await
         .map_err(|error| ApiError::internal(instance, request_id.as_ref()).cause(error))?;
     Ok(StatusCode::NO_CONTENT)
@@ -330,18 +395,20 @@ pub(super) async fn get_notification_preferences(
         .map_err(|error| ApiError::internal(instance, request_id.as_ref()).cause(error))
 }
 
-#[utoipa::path(put, path = "/api/v1/notification-preferences", request_body = NotificationPrefs, responses((status = 200, body = NotificationPrefs), (status = 401, description = "authentication_required", body = ProblemBody, content_type = "application/problem+json")))]
+#[utoipa::path(put, path = "/api/v1/notification-preferences", request_body = NotificationPrefsInput, responses((status = 200, body = NotificationPrefs), (status = 401, description = "authentication_required", body = ProblemBody, content_type = "application/problem+json")))]
 pub(super) async fn put_notification_preferences(
     State(state): State<AuthState>,
     headers: HeaderMap,
     request_id: Option<Extension<RequestId>>,
-    ApiJson(body): ApiJson<NotificationPrefs>,
+    ApiJson(body): ApiJson<NotificationPrefsInput>,
 ) -> Result<Json<NotificationPrefs>, ApiError> {
     let instance = "/api/v1/notification-preferences";
     let session = authenticate(&state, &headers, instance, request_id.as_ref()).await?;
-    PushService::of(state.repository.database())
-        .set_prefs(session.user.id, &body, TimestampMillis::now())
+    let push = PushService::of(state.repository.database());
+    let internal = |error| ApiError::internal(instance, request_id.as_ref()).cause(error);
+    let prefs = body.applied_to(push.prefs(session.user.id).await.map_err(internal)?);
+    push.set_prefs(session.user.id, &prefs, TimestampMillis::now())
         .await
-        .map_err(|error| ApiError::internal(instance, request_id.as_ref()).cause(error))?;
-    Ok(Json(body))
+        .map_err(internal)?;
+    Ok(Json(prefs))
 }

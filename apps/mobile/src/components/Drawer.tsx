@@ -5,6 +5,8 @@ import { NativeText as RNText } from '../ui/scaled'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 
+import { LiveWave } from '../calls/LiveWave'
+import { useLiveCallLabel } from '../calls/useLiveCallLabel'
 import { useAuthOptions } from '../hooks/account'
 import { useGithubSettings } from '../hooks/workspace-settings'
 import { useOrbit } from '../orbit-context'
@@ -130,6 +132,8 @@ interface NavLink {
   active: boolean
   badge?: number
   dot?: boolean
+  /** What is live there now (a call), for the label: a green wave shows. */
+  live?: string
 }
 
 /**
@@ -192,6 +196,7 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
   const pathname = usePathname()
   const { view, project } = useGlobalSearchParams<{ view?: string; project?: string }>()
   const chatBadge = useChatBadge()
+  const chatLive = useLiveCallLabel()
   const mailEnabled = useMailEnabled()
   const mailBadge = useMailBadge()
   // a guest has Chat and its account settings only
@@ -272,7 +277,7 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
             </>
           ) : guest ? (
             <>
-              <NavRow link={{ label: 'Chat', icon: 'chat', href: '/chat', active: pathname.startsWith('/chat'), badge: chatBadge.count, dot: chatBadge.unread }} onPress={() => go('/chat')} />
+              <NavRow link={{ label: 'Chat', icon: 'chat', href: '/chat', active: pathname.startsWith('/chat'), badge: chatBadge.count, dot: chatBadge.unread, live: chatLive }} onPress={() => go('/chat')} />
               <NavRow link={{ label: 'Settings', icon: 'settings', href: guestSettings, active: onSettings && !onAdmin }} onPress={() => go(guestSettings)} />
               {user.installation_admin ? (
                 <>
@@ -288,7 +293,7 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
                 <NavRow key={link.label} link={link} onPress={() => go(link.href)} />
               ))}
               <NavRow link={{ label: 'Docs', icon: 'docs', href: '/docs', active: pathname.startsWith('/docs') }} onPress={() => go('/docs')} />
-              <NavRow link={{ label: 'Chat', icon: 'chat', href: '/chat', active: pathname.startsWith('/chat'), badge: chatBadge.count, dot: chatBadge.unread }} onPress={() => go('/chat')} />
+              <NavRow link={{ label: 'Chat', icon: 'chat', href: '/chat', active: pathname.startsWith('/chat'), badge: chatBadge.count, dot: chatBadge.unread, live: chatLive }} onPress={() => go('/chat')} />
               {mailEnabled ? <NavRow link={{ label: 'Mail', icon: 'mail', href: '/mail', active: pathname.startsWith('/mail'), badge: mailBadge }} onPress={() => go('/mail')} /> : null}
               <Section label="Manage" />
               <NavRow link={{ label: 'Settings', icon: 'settings', href: '/settings', active: onSettings && !onAdmin }} onPress={() => setOpenedArea('workspace')} />
@@ -494,7 +499,7 @@ function NavRow({ link, onPress, onLongPress, tone = 'brand', accent = false }: 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${link.label}${link.locked ? ', private' : ''}${link.badge ? `, ${link.badge} unread` : link.dot ? ', unread' : ''}`}
+      accessibilityLabel={`${link.label}${link.locked ? ', private' : ''}${link.badge ? `, ${link.badge} unread` : link.dot ? ', unread' : ''}${link.live ? `, ${link.live}` : ''}`}
       accessibilityState={{ selected: link.active }}
       disabled={!onPress}
       onPress={onPress}
@@ -522,6 +527,7 @@ function NavRow({ link, onPress, onLongPress, tone = 'brand', accent = false }: 
             {link.label}
           </RNText>
           {link.locked ? <Icon name="lock" size={12} color={alpha(colors.sidebarNav, 0.7)} /> : null}
+          {link.live ? <LiveWave /> : null}
           {link.badge ? <CountBadge count={link.badge} /> : link.dot || accent ? <View className="mr-1 size-2 rounded-full bg-primary" /> : null}
         </>
       )}

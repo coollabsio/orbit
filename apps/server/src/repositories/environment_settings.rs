@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use orbit_platform::{Database, InstanceConfig, Row, S3Config};
+use orbit_platform::{CallsConfig, Database, InstanceConfig, Row, S3Config};
 use sqlx::{Any, Transaction};
 
 use super::instance_settings::{
@@ -36,6 +36,9 @@ pub struct EnvironmentSettings {
     pub oidc_provision: Option<bool>,
     /// `ORBIT_FRAME_ORIGINS`.
     pub frame_policy: Option<orbit_platform::FramePolicy>,
+    /// `ORBIT_CALLS_*`, without the TURN secret: that one is in `calls_turn_secret`.
+    pub calls: CallsConfig,
+    pub calls_turn_secret: Option<Vec<u8>>,
 }
 
 impl EnvironmentSettings {
@@ -111,7 +114,18 @@ impl EnvironmentSettings {
                 }),
             });
         }
+        let calls_turn_secret = config
+            .calls
+            .turn_secret
+            .as_ref()
+            .map(|secret| seal(secret.expose()))
+            .transpose()?;
         Ok(Self {
+            calls: CallsConfig {
+                turn_secret: None,
+                ..config.calls.clone()
+            },
+            calls_turn_secret,
             registration_open: config.registration_open,
             smtp,
             s3,

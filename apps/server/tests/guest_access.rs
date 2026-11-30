@@ -154,6 +154,7 @@ fn guest_may_use(operation: &str) -> bool {
         "get_workspace"
             | "list_members"
             | "list_chat_conversations"
+            | "list_chat_calls"
             | "list_chat_categories"
             | "list_chat_emoji"
             | "get_chat_emoji_image"
@@ -405,7 +406,10 @@ fn operations(document: &Value, records: &Records) -> Vec<Operation> {
     // Children before parents, so that deleting a task does not hide its comments.
     operations.sort_by_key(|operation| {
         // Emptying a trash is a delete too: it would purge the trashed records.
-        let delete = operation.method == "DELETE" || operation.id.starts_with("empty_");
+        // Leaving a call ends the device that the other call operations name.
+        let delete = operation.method == "DELETE"
+            || operation.id.starts_with("empty_")
+            || operation.id == "leave_chat_call";
         (
             delete,
             std::cmp::Reverse(if delete { operation.template.len() } else { 0 }),
@@ -437,6 +441,13 @@ fn body_for(operation: &str, records: &Records) -> Option<Value> {
         "forward_chat_message" => {
             json!({"conversation_id": id("conversation_id"), "nonce": "sweep-forward"})
         }
+        "send_chat_call_signal" => json!({
+            "from": id("participant_id"), "to": id("other_participant_id"),
+            "kind": "candidate", "payload": "{}"
+        }),
+        "send_chat_call_sfu_signal" => json!({
+            "from": id("participant_id"), "kind": "candidate", "payload": "{}"
+        }),
         "create_project" => json!({"name": "Sweep", "key": "SWP", "color": "#336699"}),
         "update_project" => {
             json!({"name": "Sweep", "key": "SWEEP", "color": "#336699", "expected_version": 0})
@@ -1085,6 +1096,23 @@ async fn a_guest_reaches_only_chat() {
             .await;
     }
 
+    // A call in #general with a device of the admin and one of the owner.
+    let device = Id::new_v7().to_string();
+    let join = format!("{base}/chat/conversations/{general}/call");
+    let joined = server
+        .ok(&admin, "POST", &join, json!({"device_id": device}))
+        .await;
+    let other = server
+        .ok(&owner, "POST", &join, json!({"device_id": "owner"}))
+        .await;
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    // The devices send no heartbeats, and the sweep may take longer than a device stays without one.
+    sqlx::query("UPDATE call_participants SET last_seen_at = $1")
+        .bind(now.as_millis() + 3_600_000)
+        .execute(server.database.pool())
+        .await
+        .unwrap();
+
     let records = Records {
         ids: BTreeMap::from([
             ("database_id", database),
@@ -1140,6 +1168,13 @@ async fn a_guest_reaches_only_chat() {
             ("membership_id", membership),
             ("user_id", member_id.to_string()),
             ("conversation_id", general),
+            ("device_id", device),
+            ("call_id", text(&joined["result"]["call"]["id"])),
+            ("participant_id", text(&joined["result"]["participant_id"])),
+            (
+                "other_participant_id",
+                text(&other["result"]["participant_id"]),
+            ),
             ("message_id", message.clone()),
             ("root_id", message),
         ]),

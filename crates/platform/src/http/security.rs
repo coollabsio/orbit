@@ -95,6 +95,11 @@ impl OriginPolicy {
             // Machine-to-machine: the secret in the path is the credential, and no cookie is read.
             return true;
         }
+        if uri.path().starts_with("/api/v1/call-rings/") {
+            // An Android phone declines a ring from its call screen while the app is not running: the token in the
+            // body is the credential, and no cookie is read.
+            return true;
+        }
         if uri.path().starts_with("/api/v1/mail/inbound/")
             || uri.path().starts_with("/api/v1/mail/events/")
         {
@@ -307,11 +312,13 @@ pub(crate) fn add_security_headers(
     csp: &CspSources,
     custom: &[String],
 ) {
+    // `'wasm-unsafe-eval'` compiles WebAssembly only (not JavaScript `eval`): the noise filter of calls needs it, and
+    // without it the filtered microphone is silent.
     let script_source = csp
         .script_hash
         .as_deref()
-        .map(|hash| format!("script-src 'self' '{hash}'; "))
-        .unwrap_or_else(|| "script-src 'self'; ".to_owned());
+        .map(|hash| format!("script-src 'self' 'wasm-unsafe-eval' '{hash}'; "))
+        .unwrap_or_else(|| "script-src 'self' 'wasm-unsafe-eval'; ".to_owned());
     // The style-src hash is the empty string's: it allows only an empty `<style>`, which BlockNote's placeholder
     // plugin creates and then fills through the CSSOM (`insertRule`), which CSP does not restrict.
     // `frame-src` `'self'` (or the mail content origin) is the sandboxed mail view document; `blob:` is the PDF
@@ -359,9 +366,15 @@ pub(crate) fn add_security_headers(
             HeaderValue::from_static("strict-origin-when-cross-origin"),
         );
     }
+    // Orbit's own pages use the camera and microphone in calls; no frame gets them. A document with its own policy
+    // (the sandboxed mail view) has no calls.
     headers.insert(
         HeaderName::from_static("permissions-policy"),
-        HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=()"),
+        HeaderValue::from_static(if handler_policy {
+            "camera=(), microphone=(), geolocation=(), payment=()"
+        } else {
+            "camera=(self), microphone=(self), geolocation=(), payment=()"
+        }),
     );
     if secure {
         headers.insert(
@@ -405,6 +418,23 @@ mod tests {
         assert_eq!(headers["cross-origin-opener-policy"], "same-origin");
     }
 
+    #[test]
+    fn pages_may_use_the_camera_and_microphone_but_a_document_with_its_own_policy_may_not() {
+        let mut headers = HeaderMap::new();
+        add_security_headers(&mut headers, true, &CspSources::default(), &[]);
+        let policy = headers["permissions-policy"].to_str().unwrap();
+        assert!(policy.contains("camera=(self), microphone=(self)"));
+        let csp = headers["content-security-policy"].to_str().unwrap();
+        assert!(csp.contains("script-src 'self' 'wasm-unsafe-eval';"));
+        assert!(!csp.contains("'unsafe-eval'"));
+
+        let mut headers = HeaderMap::new();
+        headers.insert("content-security-policy", "sandbox".parse().unwrap());
+        add_security_headers(&mut headers, true, &CspSources::default(), &[]);
+        let policy = headers["permissions-policy"].to_str().unwrap();
+        assert!(policy.contains("camera=(), microphone=()"));
+    }
+
     fn permits(method: Method, path: &str, headers: &[(axum::http::HeaderName, &str)]) -> bool {
         let mut map = HeaderMap::new();
         for (name, value) in headers {
@@ -418,6 +448,12 @@ mod tests {
     }
 
     const TASKS: &str = "/api/v1/workspaces/w/tasks";
+
+    #[test]
+    fn a_phone_declines_a_ring_without_origin_or_session() {
+        assert!(permits(Method::POST, "/api/v1/call-rings/c1/decline", &[]));
+        assert!(!permits(Method::POST, TASKS, &[]));
+    }
 
     #[test]
     fn mail_webhooks_without_origin_are_allowed() {

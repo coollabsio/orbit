@@ -8,7 +8,7 @@ import { useApnsDevices, useFcmDevices, useNotificationPrefs, usePushDevices, us
 import { type ThisDevice as ThisDeviceState, useRemovePhoneDevice, useThisDevice, useTurnOnPush } from '../../../push'
 import { useIsGuest } from '../../../orbit-context'
 import { errorMessage } from '../../../session-context'
-import { Button, Text } from '../../../ui'
+import { Button, LabelTip, Text } from '../../../ui'
 
 /**
  * The web's Notifications page. This device turns on notifications for this phone (APNs on iOS, FCM on Android); Devices
@@ -48,9 +48,15 @@ export default function NotificationsScreen() {
         ) : (
           <View className="gap-4">
             <View>
-              {choices.map(({ field, label }, index) => (
+              {choices.map(({ field, label, help }, index) => (
                 <View key={field} className={`flex-row items-center justify-between gap-4 border-border ${index === 0 ? 'pt-0 border-t-0' : 'pt-3 border-t'} ${index === choices.length - 1 ? 'pb-0' : 'pb-3'}`}>
-                  <Text className="font-noto-medium text-[14px] flex-1">{label}</Text>
+                  {help ? (
+                    <View className="flex-1">
+                      <LabelTip label={label} text={help} />
+                    </View>
+                  ) : (
+                    <Text className="font-noto-medium text-[14px] flex-1">{label}</Text>
+                  )}
                   <Toggle label={label} value={current[field] ?? true} onChange={(checked) => save.mutate({ ...current, [field]: checked })} />
                 </View>
               ))}

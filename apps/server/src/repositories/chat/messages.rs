@@ -737,6 +737,9 @@ impl ChatRepository {
                 "Messages from integrations cannot be edited.",
             ));
         }
+        if message.call.is_some() {
+            return Err(ChatError::Forbidden("The row of a call cannot be edited."));
+        }
         if !access.actor.can_edit_chat_message(message.author_id) {
             return Err(ChatError::Forbidden("Only the author can edit a message."));
         }
@@ -1373,6 +1376,7 @@ async fn insert_message(
         sticker: new.sticker,
         bot: new.bot,
         blocks: new.blocks,
+        call: None,
         last_reply_id: None,
     })
 }
@@ -1415,6 +1419,59 @@ pub(super) async fn add_system_row(
         .await?;
     mark_read_to(conn, conversation_id, author_id, Some(message.id)).await?;
     Ok(message)
+}
+
+/// The body of a call's chat row while the call is open, after it, and when nobody answered. Clients show their
+/// own text from `MessageRecord.call`; the body is for previews and search.
+pub(super) const CALL_STARTED_BODY: &str = "started a call";
+pub(super) const CALL_ENDED_BODY: &str = "Call ended";
+pub(super) const CALL_MISSED_BODY: &str = "Missed call";
+
+/// The chat row of a new call, by its caller. Unlike a system row it counts as unread for the others, so a
+/// missed call shows.
+pub(super) async fn add_call_row(
+    conn: &mut AnyConnection,
+    conversation_id: Id,
+    author_id: Id,
+    call_id: Id,
+    now: TimestampMillis,
+) -> Result<MessageRecord, ChatError> {
+    let message = insert_message(
+        conn,
+        NewMessage {
+            conversation_id,
+            thread_root_id: None,
+            kind: MessageKind::Message,
+            author_id,
+            body: CALL_STARTED_BODY,
+            mention_channel: false,
+            mention_here: false,
+            also_in_channel: false,
+            nonce: None,
+            reply_to: None,
+            forwarded: None,
+            sticker_id: None,
+            sticker: None,
+            bot: None,
+            blocks: None,
+            now,
+        },
+    )
+    .await?;
+    sqlx::query("UPDATE chat_messages SET call_id = $1 WHERE id = $2")
+        .bind(call_id.to_string())
+        .bind(message.id.to_string())
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query("UPDATE chat_conversations SET last_message_at = $1 WHERE id = $2")
+        .bind(now.as_millis())
+        .bind(conversation_id.to_string())
+        .execute(&mut *conn)
+        .await?;
+    mark_read_to(conn, conversation_id, author_id, Some(message.id)).await?;
+    load_message(conn, message.id)
+        .await?
+        .ok_or(ChatError::NotFound)
 }
 
 /// Moves a member's cursor to the newest message: nothing is unread after it.
