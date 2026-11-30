@@ -492,6 +492,10 @@ pub fn mail_router(state: MailState) -> Router {
             delete(certificate::cancel_mail_certificate_order),
         )
         .route(
+            "/api/v1/admin/mail/certificate/dns-provider",
+            put(certificate::set_mail_dns_provider).delete(certificate::clear_mail_dns_provider),
+        )
+        .route(
             "/.well-known/acme-challenge/{token}",
             get(certificate::acme_http_challenge),
         )

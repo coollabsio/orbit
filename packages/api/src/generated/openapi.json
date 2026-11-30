@@ -32152,6 +32152,231 @@
         ]
       }
     },
+    "/api/v1/admin/mail/certificate/dns-provider": {
+      "put": {
+        "tags": [
+          "crate::mail_routes::certificate"
+        ],
+        "summary": "Connects a Cloudflare API token, so the DNS method and the renewal create the TXT record by themselves. Orbit\nchecks the token on the zone first.",
+        "operationId": "set_mail_dns_provider",
+        "parameters": [
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMailDnsProviderBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailCertificate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "origin_forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "dns_provider_rejected or hostname_required"
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "crate::mail_routes::certificate"
+        ],
+        "summary": "Removes the DNS provider and its token.",
+        "operationId": "clear_mail_dns_provider",
+        "parameters": [
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailCertificate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "origin_forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/mail/certificate/order": {
       "delete": {
         "tags": [
@@ -117167,6 +117392,17 @@
               }
             ]
           },
+          "dns_provider": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MailCertificateDnsProvider",
+                "description": "With a DNS provider, the DNS method runs to the end without an admin."
+              }
+            ]
+          },
           "hostname": {
             "type": [
               "string",
@@ -117204,7 +117440,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "When Orbit renews it (HTTP-01, daily check). `null` unless Orbit got it."
+            "description": "When Orbit renews it (daily check: DNS-01 with a DNS provider, else HTTP-01). `null` unless Orbit got it."
           },
           "source": {
             "$ref": "#/components/schemas/MailCertificateSourceView"
@@ -117252,6 +117488,29 @@
           "not_after": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "MailCertificateDnsProvider": {
+        "type": "object",
+        "description": "The DNS provider that publishes the DNS-01 TXT record by itself. Its API token is never sent back.",
+        "required": [
+          "kind",
+          "zone_id"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/MailDnsProviderKind"
+          },
+          "zone_id": {
+            "type": "string"
+          },
+          "zone_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The zone's name from DNS; `null` when the lookup found none."
           }
         }
       },
@@ -117355,6 +117614,12 @@
             }
           }
         }
+      },
+      "MailDnsProviderKind": {
+        "type": "string",
+        "enum": [
+          "cloudflare"
+        ]
       },
       "MailDnsRecord": {
         "type": "object",
@@ -131538,6 +131803,28 @@
               "null"
             ],
             "description": "Absent: unchanged. Off stops new workspace providers; existing ones keep receiving."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetMailDnsProviderBody": {
+        "type": "object",
+        "required": [
+          "provider",
+          "zone_id",
+          "api_token"
+        ],
+        "properties": {
+          "api_token": {
+            "type": "string",
+            "description": "A Cloudflare API token with Zone → DNS → Edit for this zone."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/MailDnsProviderKind"
+          },
+          "zone_id": {
+            "type": "string",
+            "description": "The zone's ID at Cloudflare (Overview page of the zone)."
           }
         },
         "additionalProperties": false

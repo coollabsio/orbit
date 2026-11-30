@@ -15,7 +15,9 @@ use super::admin::require_root;
 use super::{MailState, RequestIdExtension, problem};
 
 use crate::mail_certificate::{CertificateError, CertificateSource, MailCertificates, renew_after};
-use crate::repositories::mail::{ChallengeMethod, IssuedCert, MailError, PendingOrder};
+use crate::repositories::mail::{
+    ChallengeMethod, DnsProviderKind, IssuedCert, MailError, PendingOrder,
+};
 use crate::task_routes::{ApiError, ApiJson, request_id_value};
 
 type RequestIdRef<'a> = Option<&'a Extension<RequestId>>;
@@ -74,6 +76,21 @@ pub(crate) struct MailCertificatePending {
     started_at: TimestampMillis,
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MailDnsProviderKind {
+    Cloudflare,
+}
+
+/// The DNS provider that publishes the DNS-01 TXT record by itself. Its API token is never sent back.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct MailCertificateDnsProvider {
+    kind: MailDnsProviderKind,
+    zone_id: String,
+    /// The zone's name from DNS; `null` when the lookup found none.
+    zone_name: Option<String>,
+}
+
 /// The SMTP listener's certificate.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct MailCertificate {
@@ -86,9 +103,21 @@ pub(crate) struct MailCertificate {
     last_error: Option<String>,
     #[schema(value_type = Option<String>, format = DateTime)]
     last_attempt_at: Option<TimestampMillis>,
-    /// When Orbit renews it (HTTP-01, daily check). `null` unless Orbit got it.
+    /// When Orbit renews it (daily check: DNS-01 with a DNS provider, else HTTP-01). `null` unless Orbit got it.
     #[schema(value_type = Option<String>, format = DateTime)]
     renew_after: Option<TimestampMillis>,
+    /// With a DNS provider, the DNS method runs to the end without an admin.
+    dns_provider: Option<MailCertificateDnsProvider>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SetMailDnsProviderBody {
+    provider: MailDnsProviderKind,
+    /// The zone's ID at Cloudflare (Overview page of the zone).
+    zone_id: String,
+    /// A Cloudflare API token with Zone → DNS → Edit for this zone.
+    api_token: String,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -181,6 +210,13 @@ async fn view(
         pending,
         last_error: row.last_error,
         last_attempt_at: row.last_attempt_at,
+        dns_provider: row.dns.map(|provider| MailCertificateDnsProvider {
+            kind: match provider.kind {
+                DnsProviderKind::Cloudflare => MailDnsProviderKind::Cloudflare,
+            },
+            zone_id: provider.zone_id,
+            zone_name: provider.zone_name,
+        }),
     }))
 }
 
@@ -212,6 +248,17 @@ fn refused(error: CertificateError, instance: &str, request_id: RequestIdRef<'_>
             "certificate_busy",
             "A certificate request runs already. Wait for it to end.",
         ),
+        CertificateError::DnsProviderRejected(reason) => {
+            return ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "dns_provider_rejected",
+                "DNS provider refused",
+                "",
+                instance,
+                request_id,
+            )
+            .with_detail(reason);
+        }
     };
     ApiError::new(
         status,
@@ -271,6 +318,48 @@ pub(crate) async fn verify_mail_certificate(
     let (actor_id, instance) = require_root(&state, &headers, &uri, request_id).await?;
     certificates(&state, &instance, request_id)?
         .verify_dns(Some(actor_id), request_id_value(request_id))
+        .await
+        .map_err(|error| refused(error, &instance, request_id))?;
+    view(&state, &instance, request_id).await
+}
+
+/// Connects a Cloudflare API token, so the DNS method and the renewal create the TXT record by themselves. Orbit
+/// checks the token on the zone first.
+#[utoipa::path(put, path = "/api/v1/admin/mail/certificate/dns-provider", request_body = SetMailDnsProviderBody, responses((status = 200, body = MailCertificate), (status = 409, description = "certificate_from_environment"), (status = 422, description = "dns_provider_rejected or hostname_required")))]
+pub(crate) async fn set_mail_dns_provider(
+    State(state): State<MailState>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+    ApiJson(body): ApiJson<SetMailDnsProviderBody>,
+) -> Result<Json<MailCertificate>, ApiError> {
+    let request_id = request_id.as_ref();
+    let (actor_id, instance) = require_root(&state, &headers, &uri, request_id).await?;
+    let MailDnsProviderKind::Cloudflare = body.provider;
+    certificates(&state, &instance, request_id)?
+        .set_dns_provider(
+            &body.zone_id,
+            &body.api_token,
+            Some(actor_id),
+            request_id_value(request_id),
+        )
+        .await
+        .map_err(|error| refused(error, &instance, request_id))?;
+    view(&state, &instance, request_id).await
+}
+
+/// Removes the DNS provider and its token.
+#[utoipa::path(delete, path = "/api/v1/admin/mail/certificate/dns-provider", responses((status = 200, body = MailCertificate)))]
+pub(crate) async fn clear_mail_dns_provider(
+    State(state): State<MailState>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+) -> Result<Json<MailCertificate>, ApiError> {
+    let request_id = request_id.as_ref();
+    let (actor_id, instance) = require_root(&state, &headers, &uri, request_id).await?;
+    certificates(&state, &instance, request_id)?
+        .clear_dns_provider(Some(actor_id), request_id_value(request_id))
         .await
         .map_err(|error| refused(error, &instance, request_id))?;
     view(&state, &instance, request_id).await

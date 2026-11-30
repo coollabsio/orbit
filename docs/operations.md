@@ -723,7 +723,18 @@ Orbit answers this one path over plain HTTP, also in production. The check takes
 
 When port 80 cannot reach Orbit, click **Use a DNS record** (DNS-01). The card shows a TXT record at `_acme-challenge.<ORBIT_MAIL_HOSTNAME>`. Add it at your DNS provider, then click **Verify**. Orbit looks up the record first and asks Let's Encrypt only when the record is there. You must add a new TXT record for each renewal with DNS.
 
-Orbit stores the certificate in the database and seals its key with `ORBIT_APP_KEY`. The listener loads it without a restart. Each server checks for a new certificate every 60 seconds, so every server of a cluster loads it within a minute. A daily job renews the certificate with the HTTP check after 2/3 of its lifetime, or 30 days before it expires, whichever comes first, but not before half of its lifetime. If the renewal fails, the card shows the error and you can use a DNS record.
+Behind Coolify or another Traefik with Let's Encrypt, the HTTP check cannot work: Traefik answers every request to `/.well-known/acme-challenge/` on port 80 itself (with an empty 404 for tokens that are not its own), and a route to Orbit cannot win against it. Connect Cloudflare, or use a DNS record.
+
+**Through Cloudflare (automatic DNS-01).** When the zone of `ORBIT_MAIL_HOSTNAME` is on Cloudflare, Orbit can add and delete the TXT record itself. It then needs neither port 80 nor an A record for the check, and the renewal runs without an admin.
+
+1. In Cloudflare, open **My Profile → API Tokens** and create a token with the permission **Zone → DNS → Edit**, for the zone of `ORBIT_MAIL_HOSTNAME` only.
+2. Copy the **Zone ID** from the zone's **Overview** page.
+3. In the **Certificate** card, click **Connect Cloudflare**, and enter the zone ID and the token. Orbit lists the TXT records at `_acme-challenge.<ORBIT_MAIL_HOSTNAME>` with the token first, and stores the token only when Cloudflare answers. Orbit seals the token with `ORBIT_APP_KEY` and never shows it again. The audit log records each change.
+4. Click **Get certificate**. Orbit creates the TXT record, waits until the zone's name servers show it (up to two minutes), lets Let's Encrypt check it, and deletes the record again, also when a step fails. If the deletion fails, Orbit keeps the record's ID and tries again on the next request and in the daily job.
+
+**Remove** in the card deletes the token. The renewal then uses the HTTP check again.
+
+Orbit stores the certificate in the database and seals its key with `ORBIT_APP_KEY`. The listener loads it without a restart. Each server checks for a new certificate every 60 seconds, so every server of a cluster loads it within a minute. A daily job renews the certificate (through Cloudflare when it is connected, else with the HTTP check) after 2/3 of its lifetime, or 30 days before it expires, whichever comes first, but not before half of its lifetime. If the renewal fails, the card shows the error and you can use a DNS record.
 
 **From files.** Set `ORBIT_MAIL_TLS_CERT` and `ORBIT_MAIL_TLS_KEY` to a certificate for `ORBIT_MAIL_HOSTNAME` (for example from certbot) and mount it read-only. The files win: the **Certificate** card is then read only. UID 65532 must be able to read both files. Orbit checks the files every 60 seconds and loads them again when they change, without a restart.
 

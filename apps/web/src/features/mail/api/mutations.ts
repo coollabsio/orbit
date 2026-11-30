@@ -5,6 +5,8 @@ import {
   addMailboxAlias,
   addMailSuppression,
   cancelMailCertificateOrder,
+  clearMailDnsProvider,
+  setMailDnsProvider,
   startMailCertificate,
   verifyMailCertificate,
   addMailboxMember,
@@ -90,6 +92,7 @@ import type {
   MailSenderPrefBody,
   MailThreadSummary,
   SetMailAdminBody,
+  SetMailDnsProviderBody,
   UpdateMailLabelBody,
   UpdateMailProviderBody,
   CreateMailSendRouteBody,
@@ -528,6 +531,16 @@ export function useVerifyMailCertificate() {
 
 export function useCancelMailCertificateOrder() {
   return useCertificateMutation(async () => (await cancelMailCertificateOrder({ client: apiClient, throwOnError: true })).data)
+}
+
+/** The server checks the token on the zone before it stores it. */
+export function useSetMailDnsProvider() {
+  return useCertificateMutation(async (body: SetMailDnsProviderBody) =>
+    (await setMailDnsProvider({ client: apiClient, body, throwOnError: true })).data)
+}
+
+export function useClearMailDnsProvider() {
+  return useCertificateMutation(async () => (await clearMailDnsProvider({ client: apiClient, throwOnError: true })).data)
 }
 
 // Providers (instance: root user; workspace: owners and admins)

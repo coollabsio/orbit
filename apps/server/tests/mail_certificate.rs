@@ -1,8 +1,9 @@
 //! The listener's certificate from Admin → Mail: the renewal rule, the public HTTP-01 answer, the files that win
-//! over it, the DNS check before the CA is asked, and the reload that keeps the last good certificate.
+//! over it, the DNS check before the CA is asked, the reload that keeps the last good certificate, and the
+//! Cloudflare token for automatic DNS-01 (against a fake Cloudflare API).
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header};
@@ -26,9 +27,69 @@ const APP_KEY: [u8; 32] = [7; 32];
 const HOSTNAME: &str = "mx.orbit.test";
 const DAY: i64 = 24 * 60 * 60;
 
+const ZONE_ID: &str = "0123456789abcdef0123456789abcdef";
+const RECORD_ID: &str = "fedcba9876543210fedcba9876543210";
+const TOKEN: &str = "cf-test-token_0123456789";
+
+/// A Cloudflare API on a local port: it records each request and answers with the status set for its method.
+#[derive(Clone, Default)]
+struct FakeCloudflare {
+    requests: Arc<Mutex<Vec<String>>>,
+    statuses: Arc<Mutex<std::collections::HashMap<&'static str, StatusCode>>>,
+}
+
+impl FakeCloudflare {
+    async fn start(&self) -> String {
+        let fake = self.clone();
+        let app = axum::Router::new().fallback(move |request: Request<Body>| {
+            let fake = fake.clone();
+            async move {
+                let method = request.method().as_str().to_owned();
+                let auth = request
+                    .headers()
+                    .get(header::AUTHORIZATION)
+                    .map(|value| value.to_str().unwrap().to_owned())
+                    .unwrap_or_default();
+                fake.requests
+                    .lock()
+                    .unwrap()
+                    .push(format!("{method} {} {auth}", request.uri()));
+                let status = fake
+                    .statuses
+                    .lock()
+                    .unwrap()
+                    .get(method.as_str())
+                    .copied()
+                    .unwrap_or(StatusCode::OK);
+                // Cloudflare's code for a malformed token comes with HTTP 400.
+                let code = if status == StatusCode::BAD_REQUEST { 9106 } else { 1 };
+                let body = if status.is_success() {
+                    json!({ "success": true, "errors": [], "result": [] })
+                } else {
+                    json!({ "success": false, "errors": [{ "code": code, "message": "refused" }], "result": null })
+                };
+                (status, axum::Json(body))
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        format!("http://{address}/client/v4")
+    }
+
+    fn answer(&self, method: &'static str, status: StatusCode) {
+        self.statuses.lock().unwrap().insert(method, status);
+    }
+
+    fn requests(&self) -> Vec<String> {
+        self.requests.lock().unwrap().clone()
+    }
+}
+
 struct Fixture {
     _root: tempfile::TempDir,
-    _database: TestDatabase,
+    database: TestDatabase,
+    cloudflare: FakeCloudflare,
     mail: Arc<MailRepository>,
     dns: FakeDns,
     app: axum::Router,
@@ -86,6 +147,7 @@ impl Fixture {
             ..MailConfig::default()
         };
         let tls = Arc::new(TlsAcceptorHandle::empty());
+        let cloudflare = FakeCloudflare::default();
         let certificates = Arc::new(
             MailCertificates::new(
                 Arc::clone(&mail),
@@ -93,7 +155,8 @@ impl Fixture {
                 Arc::new(dns.clone()),
                 (!files).then(|| Arc::clone(&tls)),
             )
-            .unwrap(),
+            .unwrap()
+            .with_cloudflare_api(cloudflare.start().await),
         );
         let app = mail_router(
             MailState::new(
@@ -114,7 +177,8 @@ impl Fixture {
         );
         Self {
             _root: root,
-            _database: database,
+            database,
+            cloudflare,
             mail,
             dns,
             app,
@@ -399,4 +463,181 @@ async fn reload_loads_a_new_version_and_keeps_the_last_good_certificate() {
         fixture.tls.info().unwrap().names,
         vec!["mx3.orbit.test".to_owned()]
     );
+}
+
+#[tokio::test]
+async fn a_cloudflare_token_is_checked_on_the_zone_stored_sealed_and_never_sent_back() {
+    let fixture = Fixture::new(false).await;
+    let (status, view) = fixture
+        .send(
+            "PUT",
+            "/api/v1/admin/mail/certificate/dns-provider",
+            Some(json!({ "provider": "cloudflare", "zone_id": ZONE_ID, "api_token": TOKEN })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        view["dns_provider"],
+        json!({ "kind": "cloudflare", "zone_id": ZONE_ID, "zone_name": null })
+    );
+    assert!(!view.to_string().contains(TOKEN));
+    assert_eq!(
+        fixture.cloudflare.requests(),
+        vec![format!(
+            "GET /client/v4/zones/{ZONE_ID}/dns_records?type=TXT&name=_acme-challenge.{HOSTNAME} Bearer {TOKEN}"
+        )]
+    );
+    let sealed = fixture
+        .database
+        .scalar::<Vec<u8>>("SELECT dns_token_sealed FROM mail_certificate WHERE id = 1")
+        .await
+        .unwrap();
+    assert!(
+        !sealed
+            .windows(TOKEN.len())
+            .any(|window| window == TOKEN.as_bytes())
+    );
+    let state = fixture.mail.certificate_state().await.unwrap();
+    assert_eq!(state.dns.map(|dns| dns.token), Some(TOKEN.to_owned()));
+    assert_eq!(
+        fixture
+            .database
+            .scalar::<i64>(
+                "SELECT COUNT(*) FROM audit_events WHERE action = 'instance.mail_dns_provider_set'"
+            )
+            .await
+            .unwrap(),
+        1
+    );
+
+    let (status, view) = fixture
+        .send(
+            "DELETE",
+            "/api/v1/admin/mail/certificate/dns-provider",
+            None,
+        )
+        .await;
+    assert_eq!(
+        (status, &view["dns_provider"]),
+        (StatusCode::OK, &Value::Null)
+    );
+    assert!(
+        fixture
+            .mail
+            .certificate_state()
+            .await
+            .unwrap()
+            .dns
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_bad_zone_id_or_a_token_cloudflare_refuses_is_not_stored() {
+    let fixture = Fixture::new(false).await;
+    let put = |zone_id: &'static str| {
+        fixture.send(
+            "PUT",
+            "/api/v1/admin/mail/certificate/dns-provider",
+            Some(json!({ "provider": "cloudflare", "zone_id": zone_id, "api_token": TOKEN })),
+        )
+    };
+
+    let (status, problem) = put("../user/tokens").await;
+    assert_eq!(
+        (status, problem["code"].as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("dns_provider_rejected")
+        )
+    );
+    assert!(fixture.cloudflare.requests().is_empty());
+
+    for refusal in [StatusCode::FORBIDDEN, StatusCode::BAD_REQUEST] {
+        fixture.cloudflare.answer("GET", refusal);
+        let (status, problem) = put(ZONE_ID).await;
+        assert_eq!(
+            (status, problem["code"].as_str(), problem["detail"].as_str()),
+            (
+                StatusCode::UNPROCESSABLE_ENTITY,
+                Some("dns_provider_rejected"),
+                Some("Cloudflare refused the token. It needs Zone → DNS → Edit for this zone.")
+            ),
+            "{refusal}"
+        );
+    }
+    assert!(
+        fixture
+            .mail
+            .certificate_state()
+            .await
+            .unwrap()
+            .dns
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn a_txt_record_a_stopped_order_left_is_deleted_until_cloudflare_confirms() {
+    let fixture = Fixture::new(false).await;
+    let (status, _) = fixture
+        .send(
+            "PUT",
+            "/api/v1/admin/mail/certificate/dns-provider",
+            Some(json!({ "provider": "cloudflare", "zone_id": ZONE_ID, "api_token": TOKEN })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    fixture
+        .mail
+        .set_dns_record_id(Some(RECORD_ID))
+        .await
+        .unwrap();
+    let delete =
+        format!("DELETE /client/v4/zones/{ZONE_ID}/dns_records/{RECORD_ID} Bearer {TOKEN}");
+
+    fixture.cloudflare.answer("DELETE", StatusCode::BAD_GATEWAY);
+    fixture.certificates.renew_if_due().await.unwrap();
+    assert_eq!(fixture.cloudflare.requests().last(), Some(&delete));
+    assert_eq!(
+        fixture
+            .mail
+            .certificate_state()
+            .await
+            .unwrap()
+            .dns_record_id
+            .as_deref(),
+        Some(RECORD_ID)
+    );
+
+    // A record that is gone already counts as deleted.
+    fixture.cloudflare.answer("DELETE", StatusCode::NOT_FOUND);
+    fixture.certificates.renew_if_due().await.unwrap();
+    assert_eq!(
+        fixture
+            .mail
+            .certificate_state()
+            .await
+            .unwrap()
+            .dns_record_id,
+        None
+    );
+
+    fixture
+        .mail
+        .set_dns_record_id(Some(RECORD_ID))
+        .await
+        .unwrap();
+    fixture.cloudflare.answer("DELETE", StatusCode::OK);
+    let (status, _) = fixture
+        .send(
+            "DELETE",
+            "/api/v1/admin/mail/certificate/dns-provider",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(fixture.cloudflare.requests().last(), Some(&delete));
+    let state = fixture.mail.certificate_state().await.unwrap();
+    assert!(state.dns.is_none() && state.dns_record_id.is_none());
 }
