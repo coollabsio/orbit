@@ -7,7 +7,8 @@ export function beforeSignOut(hook: () => Promise<void>): () => void {
   return () => hooks.delete(hook)
 }
 
-/** Runs the hooks; one that fails does not stop the sign-out. */
-export async function runBeforeSignOut(): Promise<void> {
-  await Promise.all([...hooks].map((hook) => hook().catch((error: unknown) => console.warn('[sign-out]', error))))
+/** Runs the hooks, for at most `waitMs`; one that fails does not stop the sign-out. */
+export async function runBeforeSignOut(waitMs = 3000): Promise<void> {
+  const all = Promise.all([...hooks].map((hook) => hook().catch((error: unknown) => console.warn('[sign-out]', error))))
+  await Promise.race([all, new Promise((resolve) => setTimeout(resolve, waitMs))])
 }
