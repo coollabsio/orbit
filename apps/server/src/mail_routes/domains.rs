@@ -260,11 +260,11 @@ pub(crate) async fn list_mail_domains(
         .list_domains(call.workspace_id, call.actor_id)
         .await
         .map_err(|error| call.problem(error))?;
-    let hostname = state.settings.hostname.as_deref();
+    let hostname = state.settings.hostname.get();
     Ok(Json(
         domains
             .into_iter()
-            .map(|domain| view(domain, hostname))
+            .map(|domain| view(domain, hostname.as_deref()))
             .collect(),
     ))
 }
@@ -330,7 +330,7 @@ pub(crate) async fn create_mail_domain(
     }
     Ok((
         StatusCode::CREATED,
-        Json(view(domain, state.settings.hostname.as_deref())),
+        Json(view(domain, state.settings.hostname.get().as_deref())),
     ))
 }
 
@@ -349,7 +349,7 @@ pub(crate) async fn get_mail_domain(
         .get_domain(call.workspace_id, call.actor_id, domain_id)
         .await
         .map_err(|error| call.problem(error))?;
-    Ok(Json(view(domain, state.settings.hostname.as_deref())))
+    Ok(Json(view(domain, state.settings.hostname.get().as_deref())))
 }
 
 /// Removes a domain that has no addresses. Mail it received stays in its mailboxes.
@@ -431,7 +431,7 @@ pub(crate) async fn rotate_mail_domain_dkim(
         .get_domain(call.workspace_id, call.actor_id, domain_id)
         .await
         .map_err(|error| call.problem(error))?;
-    Ok(Json(view(domain, state.settings.hostname.as_deref())))
+    Ok(Json(view(domain, state.settings.hostname.get().as_deref())))
 }
 
 /// Sets the mailbox that receives mail for unknown addresses of the domain, or clears it.
@@ -462,7 +462,7 @@ pub(crate) async fn set_mail_domain_catch_all(
         )
         .await
         .map_err(|error| call.problem(error))?;
-    Ok(Json(view(domain, state.settings.hostname.as_deref())))
+    Ok(Json(view(domain, state.settings.hostname.get().as_deref())))
 }
 
 /// Where the domain's mail arrives: through a provider (its MX hosts become the expected MX), or
@@ -499,7 +499,7 @@ pub(crate) async fn set_mail_domain_route(
         .get_domain(call.workspace_id, call.actor_id, domain_id)
         .await
         .map_err(|error| call.problem(error))?;
-    Ok(Json(view(domain, state.settings.hostname.as_deref())))
+    Ok(Json(view(domain, state.settings.hostname.get().as_deref())))
 }
 
 /// The send route of the domain: an instance route or one of the workspace, or `null` for the
@@ -536,7 +536,7 @@ pub(crate) async fn set_mail_domain_send_route(
         .get_domain(call.workspace_id, call.actor_id, domain_id)
         .await
         .map_err(|error| call.problem(error))?;
-    Ok(Json(view(domain, state.settings.hostname.as_deref())))
+    Ok(Json(view(domain, state.settings.hostname.get().as_deref())))
 }
 
 /// Disables the domain (all its mail is refused) or enables it again.
@@ -562,7 +562,7 @@ pub(crate) async fn set_mail_domain_enabled(
         )
         .await
         .map_err(|error| call.problem(error))?;
-    Ok(Json(view(domain, state.settings.hostname.as_deref())))
+    Ok(Json(view(domain, state.settings.hostname.get().as_deref())))
 }
 
 /// Moves a domain to another workspace. Instance admins only, and only for a domain without

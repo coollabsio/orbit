@@ -6,6 +6,7 @@ import {
   cancelMailCertificateOrder,
   clearMailDnsProvider,
   setMailDnsProvider,
+  setMailHostname,
   createMailTestAddress,
   getMailAdmin,
   getMailCertificate,
@@ -81,6 +82,11 @@ export async function connectCloudflare(client: OrbitClient, zoneId: string, tok
   return (await setMailDnsProvider({ client, body: { provider: 'cloudflare', zone_id: zoneId, api_token: token }, throwOnError: true })).data
 }
 
+/** `null` removes the name. Refused when ORBIT_MAIL_HOSTNAME sets it. */
+export async function saveHostname(client: OrbitClient, hostname: string | null): Promise<MailCertificate> {
+  return (await setMailHostname({ client, body: { hostname }, throwOnError: true })).data
+}
+
 export async function removeDnsProvider(client: OrbitClient): Promise<MailCertificate> {
   return (await clearMailDnsProvider({ client, throwOnError: true })).data
 }
@@ -144,7 +150,7 @@ function ptrItem(ptr: PtrStatus, hostname: string | null | undefined): HealthIte
     case 'unknown':
       return { label, state: 'warning', detail: 'The DNS lookup did not answer in time.', fix: 'Reload the page to look again. Check ORBIT_MAIL_DNS_RESOLVER if it keeps failing.' }
     case 'no_hostname':
-      return { label, state: 'error', detail: 'No mail hostname.', fix: 'Set ORBIT_MAIL_HOSTNAME.' }
+      return { label, state: 'error', detail: 'No mail hostname.', fix: 'Set the mail hostname in the Mail card.' }
   }
 }
 
@@ -164,7 +170,7 @@ export function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem
       label: 'Mail on this server',
       state: 'info',
       detail: 'The SMTP listener is off.',
-      fix: 'Add an incoming provider in Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and ORBIT_MAIL_HOSTNAME and restart Orbit. See the operations guide.',
+      fix: 'Add an incoming provider in Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and restart Orbit. See the operations guide.',
     }, ...(ptr ? [ptr] : [])]
   }
   const { listener } = admin
@@ -173,6 +179,9 @@ export function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem
       ? { label: 'Listener', state: 'ok', detail: `Accepts connections on ${listener.address ?? 'its port'}.` }
       : { label: 'Listener', state: 'error', detail: 'Not running.', fix: 'Read the server log. The address may be in use: check ORBIT_MAIL_SMTP_BIND and ORBIT_MAIL_SMTP_PORT.' },
   ]
+  if (!admin.hostname) {
+    items.push({ label: 'Mail hostname', state: 'error', detail: 'None is set. The listener greets with the host of Orbit\'s address, and domains have no MX target.', fix: 'Set the mail hostname in the Mail card, for example mx.example.com, with an A record to this server.' })
+  }
   const cert = listener.cert
   if (!cert) {
     items.push(admin.mode === 'direct'

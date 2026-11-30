@@ -18,7 +18,7 @@ services:
       # Mail (see docs/operations.md#mail). Uncomment these lines and the mail port. Get the certificate in
       # Admin → Mail, or set the certificate files and their volume.
       # ORBIT_MAIL_ENABLED: 'true'
-      # ORBIT_MAIL_HOSTNAME: mx.example.com
+      # ORBIT_MAIL_HOSTNAME: mx.example.com           # optional: else set it in Admin → Mail
       # ORBIT_MAIL_MODE: relay                        # or direct
       # ORBIT_MAIL_RELAY_CIDRS: 203.0.113.10/32       # relay mode: the relay's addresses
       # ORBIT_MAIL_RELAY_AUTHSERV_ID: mx.relay.example # relay mode: its Authentication-Results ID
@@ -40,7 +40,7 @@ services:
     restart: unless-stopped
     environment:
       ORBIT_DOMAIN: ${ORBIT_DOMAIN:?Set ORBIT_DOMAIN in deploy/.env}
-      # Mail: the same value as for Orbit. Caddy then sends the HTTP check of the mail certificate from
+      # Mail: the mail host name (also when you set it in Admin → Mail). Caddy then sends the HTTP check of the mail certificate from
       # Admin → Mail (http://<ORBIT_MAIL_HOSTNAME>/.well-known/acme-challenge/) to Orbit. Port 80 must be open.
       # ORBIT_MAIL_HOSTNAME: mx.example.com
     # Port 80: Caddy's own certificates, and the HTTP check of the mail certificate.

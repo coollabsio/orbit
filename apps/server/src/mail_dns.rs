@@ -27,6 +27,7 @@ use serde_json::Value;
 use thiserror::Error;
 use utoipa::ToSchema;
 
+use crate::mail_hostname::MailHostname;
 use crate::repositories::mail::{
     DnsReport, Domain, DomainStatus, MailError, MailRepository, RecordStatus, SendRouteKind,
 };
@@ -1039,7 +1040,7 @@ pub async fn inspect(
 pub struct DnsChecker {
     repository: Arc<MailRepository>,
     dns: Arc<dyn DnsLookup>,
-    hostname: Option<String>,
+    hostname: MailHostname,
     mode: MailMode,
 }
 
@@ -1048,13 +1049,13 @@ impl DnsChecker {
     pub fn new(
         repository: Arc<MailRepository>,
         dns: Arc<dyn DnsLookup>,
-        hostname: Option<String>,
+        hostname: impl Into<MailHostname>,
         mode: MailMode,
     ) -> Self {
         Self {
             repository,
             dns,
-            hostname,
+            hostname: hostname.into(),
             mode,
         }
     }
@@ -1071,7 +1072,7 @@ impl DnsChecker {
         let report = inspect(
             self.dns.as_ref(),
             &domain,
-            self.hostname.as_deref(),
+            self.hostname.get().as_deref(),
             self.mode,
         )
         .await;

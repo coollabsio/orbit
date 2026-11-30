@@ -15,6 +15,7 @@ use orbit_platform::{
 use orbit_server::auth_routes::CookieMode;
 use orbit_server::mail_certificate::{MailCertificates, renew_after};
 use orbit_server::mail_dns::FakeDns;
+use orbit_server::mail_hostname::MailHostname;
 use orbit_server::mail_listener::MailListenerStatus;
 use orbit_server::mail_routes::{MailSettings, MailState, mail_router};
 use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
@@ -101,6 +102,11 @@ struct Fixture {
 impl Fixture {
     /// `files`: `ORBIT_MAIL_TLS_CERT` / `ORBIT_MAIL_TLS_KEY` are set.
     async fn new(files: bool) -> Self {
+        Self::with_hostname(files, MailHostname::new(None, "https://orbit.test")).await
+    }
+
+    /// `hostname`: a name from `ORBIT_MAIL_HOSTNAME`, or none (the fixture saves `HOSTNAME` in Admin → Mail).
+    async fn with_hostname(files: bool, hostname: MailHostname) -> Self {
         let database = TestDatabase::new().await.unwrap();
         let identity = Arc::new(IdentityRepository::new((*database).clone()));
         let now = TimestampMillis::now();
@@ -138,7 +144,6 @@ impl Fixture {
         let dns = FakeDns::new();
         let config = MailConfig {
             enabled: true,
-            hostname: Some(HOSTNAME.to_owned()),
             mode: MailMode::Direct,
             tls_cert: files.then(|| PathBuf::from("/c.pem")),
             tls_key: files.then(|| PathBuf::from("/k.pem")),
@@ -152,12 +157,19 @@ impl Fixture {
             MailCertificates::new(
                 Arc::clone(&mail),
                 &config,
+                hostname.clone(),
                 Arc::new(dns.clone()),
                 (!files).then(|| Arc::clone(&tls)),
             )
             .unwrap()
             .with_cloudflare_api(cloudflare.start().await),
         );
+        if hostname.get().is_none() {
+            certificates
+                .set_hostname(Some(HOSTNAME), None, "setup")
+                .await
+                .unwrap();
+        }
         let app = mail_router(
             MailState::new(
                 Arc::clone(&identity),
@@ -165,7 +177,7 @@ impl Fixture {
                 CookieMode::secure(),
                 MailSettings {
                     enabled: true,
-                    hostname: Some(HOSTNAME.to_owned()),
+                    hostname,
                     mode: MailMode::Direct,
                 },
             )
@@ -640,4 +652,135 @@ async fn a_txt_record_a_stopped_order_left_is_deleted_until_cloudflare_confirms(
     assert_eq!(fixture.cloudflare.requests().last(), Some(&delete));
     let state = fixture.mail.certificate_state().await.unwrap();
     assert!(state.dns.is_none() && state.dns_record_id.is_none());
+}
+
+#[tokio::test]
+async fn a_saved_host_name_drops_the_order_for_the_old_name_and_reaches_the_views() {
+    let fixture = Fixture::new(false).await;
+    fixture
+        .mail
+        .set_pending_order(&PendingOrder::Dns {
+            url: "https://ca.test/order/1".to_owned(),
+            hostname: HOSTNAME.to_owned(),
+            name: format!("_acme-challenge.{HOSTNAME}"),
+            value: "expected-value".to_owned(),
+            started_at: TimestampMillis::now(),
+        })
+        .await
+        .unwrap();
+    let put = |hostname: Value| {
+        fixture.send(
+            "PUT",
+            "/api/v1/admin/mail/hostname",
+            Some(json!({ "hostname": hostname })),
+        )
+    };
+
+    let (status, problem) = put(json!("not a host")).await;
+    assert_eq!(
+        (status, problem["code"].as_str()),
+        (StatusCode::UNPROCESSABLE_ENTITY, Some("hostname_invalid"))
+    );
+
+    let (status, view) = put(json!(" MX2.Orbit.test ")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        (&view["hostname"], &view["pending"]),
+        (&json!("mx2.orbit.test"), &Value::Null)
+    );
+    assert_eq!(
+        fixture
+            .database
+            .scalar::<String>("SELECT mail_hostname FROM instance_settings WHERE id = 1")
+            .await
+            .unwrap(),
+        "mx2.orbit.test"
+    );
+    let (status, admin) = fixture.send("GET", "/api/v1/admin/mail", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        (&admin["hostname"], &admin["hostname_source"]),
+        (&json!("mx2.orbit.test"), &json!("settings"))
+    );
+
+    let (status, view) = put(Value::Null).await;
+    assert_eq!((status, &view["hostname"]), (StatusCode::OK, &Value::Null));
+    let (_, admin) = fixture.send("GET", "/api/v1/admin/mail", None).await;
+    assert_eq!(admin["hostname_source"], "none");
+    assert_eq!(
+        fixture
+            .database
+            .scalar::<i64>(
+                "SELECT COUNT(*) FROM audit_events WHERE action IN \
+                 ('instance.mail_hostname_set', 'instance.mail_hostname_removed')"
+            )
+            .await
+            .unwrap(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn the_host_name_from_the_variable_cannot_be_changed() {
+    let fixture =
+        Fixture::with_hostname(false, MailHostname::from(Some(HOSTNAME.to_owned()))).await;
+    let (status, problem) = fixture
+        .send(
+            "PUT",
+            "/api/v1/admin/mail/hostname",
+            Some(json!({ "hostname": "mx2.orbit.test" })),
+        )
+        .await;
+    assert_eq!(
+        (status, problem["code"].as_str()),
+        (StatusCode::CONFLICT, Some("hostname_from_environment"))
+    );
+    let (_, admin) = fixture.send("GET", "/api/v1/admin/mail", None).await;
+    assert_eq!(
+        (&admin["hostname"], &admin["hostname_source"]),
+        (&json!(HOSTNAME), &json!("environment"))
+    );
+}
+
+#[tokio::test]
+async fn a_new_host_name_cloudflare_refuses_keeps_the_old_one() {
+    let fixture = Fixture::new(false).await;
+    let (status, _) = fixture
+        .send(
+            "PUT",
+            "/api/v1/admin/mail/certificate/dns-provider",
+            Some(json!({ "provider": "cloudflare", "zone_id": ZONE_ID, "api_token": TOKEN })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    fixture.cloudflare.answer("GET", StatusCode::FORBIDDEN);
+
+    let (status, problem) = fixture
+        .send(
+            "PUT",
+            "/api/v1/admin/mail/hostname",
+            Some(json!({ "hostname": "mx.other.test" })),
+        )
+        .await;
+    assert_eq!(
+        (status, problem["code"].as_str(), problem["detail"].as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("dns_provider_rejected"),
+            Some(
+                "Cloudflare refused the token. It needs Zone → DNS → Edit for this zone. \
+                 Remove Cloudflare, or connect the zone of mx.other.test, first."
+            )
+        )
+    );
+    assert_eq!(
+        fixture.cloudflare.requests().last().map(String::as_str),
+        Some(
+            format!(
+                "GET /client/v4/zones/{ZONE_ID}/dns_records?type=TXT&name=_acme-challenge.mx.other.test Bearer {TOKEN}"
+            )
+            .as_str()
+        )
+    );
+    assert_eq!(fixture.certificates.hostname().as_deref(), Some(HOSTNAME));
 }

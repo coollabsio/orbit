@@ -536,7 +536,7 @@ impl Fixture {
             CookieMode::secure(),
             MailSettings {
                 enabled: true,
-                hostname: Some("mx.orbit.test".to_owned()),
+                hostname: Some("mx.orbit.test".to_owned()).into(),
                 mode: MailMode::Direct,
             },
         ))
@@ -587,8 +587,13 @@ impl Fixture {
             relay_authserv_id: Some("relay.test".to_owned()),
             ..MailConfig::default()
         };
-        let listener =
-            MailListener::new(config, self.intake.clone(), Arc::clone(&self.mail)).unwrap();
+        let listener = MailListener::new(
+            config,
+            Some("mx.orbit.test".to_owned()).into(),
+            self.intake.clone(),
+            Arc::clone(&self.mail),
+        )
+        .unwrap();
         let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = socket.local_addr().unwrap().port();
         let cancel = CancellationToken::new();

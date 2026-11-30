@@ -113,7 +113,7 @@ function CertificateBody({ certificate, description }: { certificate: MailCertif
           </SettingsRow>
         ) : !hostname ? (
           <SettingsRow>
-            <p className="m-0 text-[0.8125rem] text-muted-foreground">Set ORBIT_MAIL_HOSTNAME and restart Orbit to get a certificate.</p>
+            <p className="m-0 text-[0.8125rem] text-muted-foreground">Set the mail hostname in the Mail card to get a certificate.</p>
           </SettingsRow>
         ) : null}
         {active ? (

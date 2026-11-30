@@ -4901,9 +4901,13 @@ export type MailAdmin = {
      */
     enabled: boolean;
     /**
-     * `ORBIT_MAIL_HOSTNAME`.
+     * The mail host name: the MX target of every domain and the name the certificate covers.
      */
     hostname?: string | null;
+    /**
+     * Where the host name comes from: `ORBIT_MAIL_HOSTNAME` makes it read-only.
+     */
+    hostname_source: MailHostnameSource;
     listener: MailListenerView;
     /**
      * Mail is on for this installation (the app, its settings and the workspace mail API).
@@ -5361,6 +5365,8 @@ export type MailFromAddress = {
     signature_html?: string | null;
 };
 
+export type MailHostnameSource = 'environment' | 'settings' | 'none';
+
 export type MailLabel = {
     /**
      * `#rrggbb`, lower case.
@@ -5377,7 +5383,7 @@ export type MailLabel = {
  */
 export type MailListenerSummary = {
     /**
-     * `ORBIT_MAIL_HOSTNAME`: the MX target of the domains.
+     * The mail host name: the MX target of the domains.
      */
     hostname?: string | null;
     /**
@@ -11239,6 +11245,13 @@ export type SetMailDnsProviderBody = {
      * The zone's ID at Cloudflare (Overview page of the zone).
      */
     zone_id: string;
+};
+
+export type SetMailHostnameBody = {
+    /**
+     * The mail server's host name, for example `mx.example.com`. `null` removes it.
+     */
+    hostname?: string | null;
 };
 
 export type SetMailSendDefaultBody = {
@@ -28499,6 +28512,62 @@ export type MoveMailDomainResponses = {
 };
 
 export type MoveMailDomainResponse = MoveMailDomainResponses[keyof MoveMailDomainResponses];
+
+export type SetMailHostnameData = {
+    body: SetMailHostnameBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/mail/hostname';
+};
+
+export type SetMailHostnameErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * hostname_invalid or dns_provider_rejected
+     */
+    422: unknown;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SetMailHostnameError = SetMailHostnameErrors[keyof SetMailHostnameErrors];
+
+export type SetMailHostnameResponses = {
+    200: MailCertificate;
+};
+
+export type SetMailHostnameResponse = SetMailHostnameResponses[keyof SetMailHostnameResponses];
 
 export type ListInstanceMailProvidersData = {
     body?: never;

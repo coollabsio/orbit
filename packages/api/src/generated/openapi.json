@@ -32729,6 +32729,126 @@
         ]
       }
     },
+    "/api/v1/admin/mail/hostname": {
+      "put": {
+        "tags": [
+          "crate::mail_routes::certificate"
+        ],
+        "summary": "Sets the mail server's host name (when `ORBIT_MAIL_HOSTNAME` is not set). A pending order for another name is\ndropped; with Cloudflare connected, Cloudflare must accept the new name's challenge record first.",
+        "operationId": "set_mail_hostname",
+        "parameters": [
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMailHostnameBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MailCertificate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "origin_forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "hostname_invalid or dns_provider_rejected"
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/admin/mail/providers": {
       "get": {
         "tags": [
@@ -117203,6 +117323,7 @@
           "mail_enabled",
           "workspace_providers_enabled",
           "enabled",
+          "hostname_source",
           "mode",
           "listener",
           "ptr",
@@ -117223,7 +117344,11 @@
               "string",
               "null"
             ],
-            "description": "`ORBIT_MAIL_HOSTNAME`."
+            "description": "The mail host name: the MX target of every domain and the name the certificate covers."
+          },
+          "hostname_source": {
+            "$ref": "#/components/schemas/MailHostnameSource",
+            "description": "Where the host name comes from: `ORBIT_MAIL_HOSTNAME` makes it read-only."
           },
           "listener": {
             "$ref": "#/components/schemas/MailListenerView"
@@ -118269,6 +118394,14 @@
           }
         }
       },
+      "MailHostnameSource": {
+        "type": "string",
+        "enum": [
+          "environment",
+          "settings",
+          "none"
+        ]
+      },
       "MailLabel": {
         "type": "object",
         "required": [
@@ -118311,7 +118444,7 @@
               "string",
               "null"
             ],
-            "description": "`ORBIT_MAIL_HOSTNAME`: the MX target of the domains."
+            "description": "The mail host name: the MX target of the domains."
           },
           "running": {
             "type": "boolean",
@@ -131825,6 +131958,19 @@
           "zone_id": {
             "type": "string",
             "description": "The zone's ID at Cloudflare (Overview page of the zone)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetMailHostnameBody": {
+        "type": "object",
+        "properties": {
+          "hostname": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The mail server's host name, for example `mx.example.com`. `null` removes it."
           }
         },
         "additionalProperties": false

@@ -268,6 +268,60 @@ impl MailRepository {
         Ok(())
     }
 
+    /// The host name saved in Admin → Mail.
+    pub async fn saved_mail_hostname(&self) -> Result<Option<String>, MailError> {
+        Ok(sqlx::query_scalar::<_, Option<String>>(
+            "SELECT mail_hostname FROM instance_settings WHERE id = 1",
+        )
+        .fetch_one(self.database.pool())
+        .await?)
+    }
+
+    /// Saves (or removes) the host name, and drops a pending certificate order for another name.
+    pub async fn set_mail_hostname(
+        &self,
+        hostname: Option<&str>,
+        actor_id: Option<orbit_platform::Id>,
+        request_id: &str,
+        now: TimestampMillis,
+    ) -> Result<(), MailError> {
+        let mut transaction = self.database.immediate_transaction().await?;
+        let previous = sqlx::query_scalar::<_, Option<String>>(
+            "SELECT mail_hostname FROM instance_settings WHERE id = 1",
+        )
+        .fetch_one(&mut *transaction)
+        .await?;
+        sqlx::query("UPDATE instance_settings SET mail_hostname = $1 WHERE id = 1")
+            .bind(hostname)
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE mail_certificate SET {CLEAR_ORDER} \
+             WHERE id = 1 AND order_hostname IS DISTINCT FROM $1"
+        )))
+        .bind(hostname)
+        .execute(&mut *transaction)
+        .await?;
+        audit::record_global(
+            &mut transaction,
+            actor_id,
+            if hostname.is_some() {
+                "instance.mail_hostname_set"
+            } else {
+                "instance.mail_hostname_removed"
+            },
+            AuditOutcome::Success,
+            "installation",
+            None,
+            request_id,
+            serde_json::json!({ "previous": previous, "hostname": hostname }),
+            now,
+        )
+        .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
     /// Remembers (or forgets) the TXT record Orbit created at the DNS provider.
     pub async fn set_dns_record_id(&self, record_id: Option<&str>) -> Result<(), MailError> {
         let mut transaction = self.database.immediate_transaction().await?;

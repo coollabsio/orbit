@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 
 use super::{Call, MailState, RequestIdExtension, problem};
 use crate::mail_dns::{PtrStatus, check_ptr};
+use crate::mail_hostname::HostnameSource;
 use crate::repositories::instance_settings::InstanceSettingsRepository;
 use crate::repositories::mail::{
     FailedReceipt, HealthTest, HealthTestStatus, Limits, MailAuthSummary, MailError,
@@ -108,6 +109,14 @@ pub(crate) struct MailTestDomain {
     workspace_id: Id,
 }
 
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MailHostnameSource {
+    Environment,
+    Settings,
+    None,
+}
+
 /// The Admin mail page.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct MailAdmin {
@@ -117,8 +126,10 @@ pub(crate) struct MailAdmin {
     workspace_providers_enabled: bool,
     /// `ORBIT_MAIL_ENABLED` on this server.
     enabled: bool,
-    /// `ORBIT_MAIL_HOSTNAME`.
+    /// The mail host name: the MX target of every domain and the name the certificate covers.
     hostname: Option<String>,
+    /// Where the host name comes from: `ORBIT_MAIL_HOSTNAME` makes it read-only.
+    hostname_source: MailHostnameSource,
     mode: MailAdminMode,
     listener: MailListenerView,
     /// Looked up on each request.
@@ -157,7 +168,7 @@ async fn admin_view(
         .map_err(|error| fail(MailError::Unavailable(error)))?;
     let test_domains = state.mail.test_domains().await.map_err(fail)?;
     let direct_sending = state.mail.has_direct_route().await.map_err(fail)?;
-    let hostname = state.settings.hostname.clone();
+    let hostname = state.settings.hostname.get();
     let now_secs = TimestampMillis::now().as_millis() / 1000;
     let listener = &state.listener;
     let cert = listener.cert().map(|cert| MailCertView {
@@ -185,6 +196,11 @@ async fn admin_view(
         ptr,
         direct_sending,
         hostname,
+        hostname_source: match state.settings.hostname.source() {
+            HostnameSource::Environment => MailHostnameSource::Environment,
+            HostnameSource::Settings => MailHostnameSource::Settings,
+            HostnameSource::None => MailHostnameSource::None,
+        },
         test_domains: test_domains
             .into_iter()
             .map(|domain| MailTestDomain {

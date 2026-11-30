@@ -167,7 +167,7 @@ export function SendRouteForm({
   const cloud = useAuthOptions().data?.billing_enabled ?? false
   const kindOptions = SEND_ROUTE_KINDS.filter((value) => value !== 'direct' || !cloud || route?.kind === 'direct').map((value) => ({
     value,
-    label: value === 'direct' && !directAvailable ? `${ROUTE_LABELS[value]} (needs ORBIT_MAIL_HOSTNAME)` : ROUTE_LABELS[value],
+    label: value === 'direct' && !directAvailable ? `${ROUTE_LABELS[value]} (needs the mail hostname)` : ROUTE_LABELS[value],
   }))
 
   function chooseKind(next: SendRouteKind) {

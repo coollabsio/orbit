@@ -7,6 +7,7 @@ import {
   cancelMailCertificateOrder,
   clearMailDnsProvider,
   setMailDnsProvider,
+  setMailHostname,
   startMailCertificate,
   verifyMailCertificate,
   addMailboxMember,
@@ -537,6 +538,20 @@ export function useCancelMailCertificateOrder() {
 export function useSetMailDnsProvider() {
   return useCertificateMutation(async (body: SetMailDnsProviderBody) =>
     (await setMailDnsProvider({ client: apiClient, body, throwOnError: true })).data)
+}
+
+/** `null` removes the name. The domains' MX target and the providers' listener summary change with it. */
+export function useSetMailHostname() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (hostname: string | null) =>
+      required((await setMailHostname({ client: apiClient, body: { hostname }, throwOnError: true })).data),
+    onSuccess: (certificate) => {
+      queryClient.setQueryData(queryKeys.adminMailCertificate, certificate)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.adminMail, exact: true })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.adminMailProviders })
+    },
+  })
 }
 
 export function useClearMailDnsProvider() {

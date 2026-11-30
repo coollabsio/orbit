@@ -95,7 +95,7 @@ impl Fixture {
                 CookieMode::secure(),
                 MailSettings {
                     enabled: true,
-                    hostname: hostname.map(str::to_owned),
+                    hostname: hostname.map(str::to_owned).into(),
                     mode: MailMode::Direct,
                 },
             )

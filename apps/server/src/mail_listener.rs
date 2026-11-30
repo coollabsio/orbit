@@ -23,6 +23,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
+use crate::mail_hostname::MailHostname;
 use crate::mail_intake::{InboundMessage, IntakeError, MailIntake, Recipient, Source};
 use crate::repositories::mail::{MailRepository, RecipientLookup};
 
@@ -122,7 +123,7 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// `App::serve`.
 pub struct MailListener {
     config: MailConfig,
-    hostname: String,
+    hostname: MailHostname,
     intake: MailIntake,
     repo: Arc<MailRepository>,
     /// Direct mode only: relay mode trusts the relay's results.
@@ -144,13 +145,10 @@ impl MailListener {
     /// resolver. `config` must be valid and enabled.
     pub fn new(
         config: MailConfig,
+        hostname: MailHostname,
         intake: MailIntake,
         repo: Arc<MailRepository>,
     ) -> Result<Self, String> {
-        let hostname = config
-            .hostname
-            .clone()
-            .ok_or("ORBIT_MAIL_HOSTNAME is required")?;
         let (tls, tls_files) = match (&config.tls_cert, &config.tls_key) {
             (Some(cert), Some(key)) => (
                 TlsAcceptorHandle::load(cert, key).map_err(|error| error.to_string())?,
@@ -160,12 +158,13 @@ impl MailListener {
         };
         if config.mode == MailMode::Direct
             && let Some(info) = tls.info()
-            && !info.covers(&hostname)
+            && let Some(name) = hostname.get()
+            && !info.covers(&name)
         {
             tracing::warn!(
-                hostname,
+                hostname = name,
                 names = ?info.names,
-                "the mail TLS certificate does not cover ORBIT_MAIL_HOSTNAME"
+                "the mail TLS certificate does not cover the mail host name"
             );
         }
         let tls = Arc::new(tls);
@@ -323,13 +322,14 @@ impl MailListener {
             helo: None,
             tls: None,
         };
+        let hostname = self.hostname.greeting();
         let result = if self.tls.is_loaded() {
             run_session(
                 stream,
                 ctx,
                 self,
                 &self.limits,
-                &self.hostname,
+                &hostname,
                 Some(&*self.tls),
                 cancel,
             )
@@ -340,7 +340,7 @@ impl MailListener {
                 ctx,
                 self,
                 &self.limits,
-                &self.hostname,
+                &hostname,
                 None::<&NoTls>,
                 cancel,
             )
@@ -352,13 +352,12 @@ impl MailListener {
     }
 
     /// RFC 5321 §4.5.1: bare `postmaster` must be accepted. It means the postmaster of the mail
-    /// host: `postmaster@<ORBIT_MAIL_HOSTNAME>`, else `postmaster@<its parent domain>`.
+    /// host: `postmaster@<mail host name>`, else `postmaster@<its parent domain>`.
     async fn postmaster(&self, now: TimestampMillis) -> Result<RecipientLookup, String> {
-        let mut lookup = self
-            .lookup(&format!("postmaster@{}", self.hostname), now)
-            .await?;
+        let hostname = self.hostname.greeting();
+        let mut lookup = self.lookup(&format!("postmaster@{hostname}"), now).await?;
         if matches!(lookup, RecipientLookup::NotLocal)
-            && let Some((_, parent)) = self.hostname.split_once('.')
+            && let Some((_, parent)) = hostname.split_once('.')
             && parent.contains('.')
         {
             lookup = self.lookup(&format!("postmaster@{parent}"), now).await?;
@@ -445,7 +444,8 @@ impl SessionHandler for MailListener {
     }
 
     async fn data(&self, ctx: &SessionContext, envelope: &Envelope, raw: Vec<u8>) -> DataDecision {
-        let raw = strip_auth_results(&raw, &self.hostname);
+        let hostname = self.hostname.greeting();
+        let raw = strip_auth_results(&raw, &hostname);
         let Some(auth) = self.authenticate(ctx, envelope, &raw).await else {
             return DataDecision::Reject(Reply::DNS_TEMPORARY);
         };
@@ -459,7 +459,7 @@ impl SessionHandler for MailListener {
             return DataDecision::Reject(Reply::STORAGE_TEMPORARY);
         };
 
-        let mut message = trace_headers(&self.hostname, ctx, &auth).into_bytes();
+        let mut message = trace_headers(&hostname, ctx, &auth).into_bytes();
         let trace_len = message.len();
         message.extend_from_slice(&raw);
         let inbound = InboundMessage {

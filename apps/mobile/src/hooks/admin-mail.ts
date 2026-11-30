@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { accountKeys } from '../data/account-api'
 import { adminKeys } from '../data/admin-api'
 import * as api from '../data/admin-mail-api'
+import { mailDomainKeys } from '../data/mail-domains-api'
 import { useOrbit } from '../orbit-context'
 
 /** The switches, the listener, the certificate and the PTR check (looked up live). */
@@ -51,6 +52,20 @@ export function useCertificateWrites() {
     connectCloudflare: useMutation({ mutationFn: (body: { zoneId: string; token: string }) => api.connectCloudflare(client, body.zoneId, body.token), onSuccess }),
     removeDnsProvider: useMutation({ mutationFn: () => api.removeDnsProvider(client), onSuccess }),
   }
+}
+
+/** Saves the mail hostname: the certificate state, the health and the providers' listener summary change with it. */
+export function useSetMailHostname() {
+  const { client } = useOrbit()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (hostname: string | null) => api.saveHostname(client, hostname),
+    onSuccess: (certificate) => {
+      queryClient.setQueryData(api.adminMailKeys.certificate, certificate)
+      void queryClient.invalidateQueries({ queryKey: api.adminMailKeys.admin, exact: true })
+      void queryClient.invalidateQueries({ queryKey: mailDomainKeys.adminProviders })
+    },
+  })
 }
 
 export function useCreateTestAddress() {

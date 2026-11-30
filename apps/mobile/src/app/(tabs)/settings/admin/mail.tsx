@@ -10,7 +10,7 @@ import { AdminShell, Badge, type BadgeTone, Note, OptionHint, OptionText, Select
 import { healthItems, type HealthState, type MailAdmin, type MailCertificate, type MailTestAddress, type MailTestResult, STATE_WORDS, worstState } from '../../../../data/admin-mail-api'
 import { timeOfDay } from '../../../../data/format'
 import { dateTime, mailProblem } from '../../../../data/mail-settings'
-import { useAdminMail, useCertificateWrites, useCreateTestAddress, useMailCertificate, useSetAdminMail, useTestAddress } from '../../../../hooks/admin-mail'
+import { useAdminMail, useCertificateWrites, useCreateTestAddress, useMailCertificate, useSetAdminMail, useSetMailHostname, useTestAddress } from '../../../../hooks/admin-mail'
 import { useMailProviders, useMailSendRoutes } from '../../../../hooks/mail-domains'
 import { presenceColors, useTheme } from '../../../../theme'
 import { Button, Icon, type IconName, Input, LabelTip, Spinner, Text } from '../../../../ui'
@@ -109,16 +109,7 @@ function DomainsCard({ admin, hasProviders, refreshing, onRefresh }: { admin: Ma
           onChange={(checked) => saveSwitch({ workspace_providers_enabled: checked }, checked ? 'Workspaces can add their own providers' : 'Workspaces cannot add their own providers')}
         />
       </SettingsRow>
-      <SettingsRow>
-        <View className="flex-1 min-w-0">
-          <LabelTip
-            label="Mail hostname"
-            text="From ORBIT_MAIL_HOSTNAME: the SMTP greeting, the MX target, the name the certificate must cover and, for direct sending, the name of the sending address. Without it, Orbit cannot send directly."
-            className="font-noto-medium text-[13px]"
-          />
-        </View>
-        <Text selectable className="shrink font-mono text-[13px]">{admin.hostname ?? 'Not set'}</Text>
-      </SettingsRow>
+      <MailHostnameRow admin={admin} setConfirm={setConfirm} setNotice={setNotice} />
       <SettingsRow>
         <OptionText title="Mode">
           <OptionHint>
@@ -132,6 +123,64 @@ function DomainsCard({ admin, hasProviders, refreshing, onRefresh }: { admin: Ma
       {notice ? <SettingsRow><Note error={notice.error}>{notice.text}</Note></SettingsRow> : null}
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
     </SettingsCard>
+  )
+}
+
+const HOSTNAME_HELP = 'The SMTP greeting, the MX target of every domain, the name the certificate must cover and, for direct sending, the name of the sending address. Without it, Orbit cannot send directly.'
+
+function MailHostnameRow({ admin, setConfirm, setNotice }: { admin: MailAdmin; setConfirm: (request: ConfirmRequest) => void; setNotice: (notice: Notice) => void }) {
+  const save = useSetMailHostname()
+  const [draft, setDraft] = useState(admin.hostname ?? '')
+  const value = draft.trim().toLowerCase()
+  const changed = value !== (admin.hostname ?? '')
+  if (admin.hostname_source === 'environment') {
+    return (
+      <SettingsRow>
+        <View className="flex-1 min-w-0">
+          <LabelTip label="Mail hostname" text={`Set by ORBIT_MAIL_HOSTNAME. ${HOSTNAME_HELP}`} className="font-noto-medium text-[13px]" />
+        </View>
+        <Text selectable className="shrink font-mono text-[13px]">{admin.hostname}</Text>
+      </SettingsRow>
+    )
+  }
+  const store = () => {
+    setNotice(null)
+    save.mutate(value || null, {
+      onSuccess: (certificate) => {
+        setDraft(certificate.hostname ?? '')
+        setNotice({ text: certificate.hostname ? `The mail hostname is ${certificate.hostname}` : 'The mail hostname is removed' })
+      },
+      onError: (error) => setNotice({ text: mailProblem(error, 'The mail hostname could not be saved.'), error: true }),
+    })
+  }
+  const submit = () =>
+    admin.hostname
+      ? setConfirm({
+          title: value ? `Change the mail hostname to ${value}?` : 'Remove the mail hostname?',
+          description: 'The MX record and the SPF record of every domain must point to the new name, and the certificate must cover it. Get a new certificate after the change. Other servers take the new name within a minute.',
+          confirmLabel: value ? 'Change' : 'Remove',
+          danger: true,
+          onConfirm: store,
+        })
+      : store()
+  return (
+    <SettingsRow>
+      <View className="flex-1 min-w-0">
+        <Input
+          label="Mail hostname"
+          help={HOSTNAME_HELP}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          placeholder="mx.example.com"
+          value={draft}
+          onChangeText={setDraft}
+          editable={!save.isPending}
+          onSubmitEditing={() => changed && submit()}
+          accessory={<Button label="Save" variant="outline" disabled={!changed || save.isPending} onPress={submit} />}
+        />
+      </View>
+    </SettingsRow>
   )
 }
 
@@ -289,7 +338,7 @@ function CertificateBody({ certificate }: { certificate: MailCertificate }) {
           </SettingsRow>
         ) : !hostname ? (
           <SettingsRow first>
-            <Text className={`flex-1 ${muted}`}>Set ORBIT_MAIL_HOSTNAME and restart Orbit to get a certificate.</Text>
+            <Text className={`flex-1 ${muted}`}>Set the mail hostname in the Mail card to get a certificate.</Text>
           </SettingsRow>
         ) : null}
         {active ? (
@@ -511,7 +560,7 @@ function TestCard({ admin, hasProviders }: { admin: MailAdmin; hasProviders: boo
   const chosen = options.some((option) => option.value === domainId) ? domainId : (options[0]?.value ?? '')
   // mail from a provider reaches the test address too, so the listener is needed only without one
   const unavailable = !admin.enabled && !hasProviders
-    ? 'Add an incoming provider above, or turn on this server’s SMTP listener (ORBIT_MAIL_ENABLED=true and ORBIT_MAIL_HOSTNAME, then restart Orbit).'
+    ? 'Add an incoming provider above, or turn on this server’s SMTP listener (ORBIT_MAIL_ENABLED=true, then restart Orbit).'
     : options.length === 0
       ? 'No workspace has a verified domain yet. Add one in Settings → Mail → Domains of a workspace.'
       : null

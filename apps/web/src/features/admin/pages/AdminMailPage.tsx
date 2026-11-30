@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { toast } from 'sonner'
 import { CloseCircle, InfoCircle, TickCircle, Warning } from 'reicon-react'
 import type { MailAdmin, PtrStatus } from '@orbit/api/generated/types.gen'
@@ -7,9 +7,10 @@ import { InfoTip } from '@/components/common/InfoTip'
 import { SettingsCard } from '@/components/common/SettingsCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
-import { useSetAdminMail } from '@/features/mail/api/mutations'
+import { useSetAdminMail, useSetMailHostname } from '@/features/mail/api/mutations'
 import { useAdminMail, useMailProviders } from '@/features/mail/api/queries'
 import { SettingsRow } from '@/features/settings/components/SettingsParts'
 import { dateTime, mailProblem } from '@/features/settings/pages/mail/mailSettingsLib'
@@ -112,13 +113,7 @@ function DomainsCard({ admin, health }: { admin: MailAdmin; health: ReactNode })
             })}
           />
         </SettingsRow>
-        <SettingsRow>
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem] font-medium text-foreground">
-            Mail hostname
-            <InfoTip text="From ORBIT_MAIL_HOSTNAME: the SMTP greeting, the MX target, the name the certificate must cover and, for direct sending, the name of the sending address. Without it, Orbit cannot send directly." />
-          </span>
-          <code className="font-mono text-[0.8125rem]">{admin.hostname ?? 'Not set'}</code>
-        </SettingsRow>
+        <MailHostnameRow admin={admin} />
         <SettingsRow>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">
             <span className="font-medium text-foreground">Mode</span>
@@ -135,6 +130,63 @@ function DomainsCard({ admin, health }: { admin: MailAdmin; health: ReactNode })
   )
 }
 
+const HOSTNAME_HELP = 'The SMTP greeting, the MX target of every domain, the name the certificate must cover and, for direct sending, the name of the sending address. Without it, Orbit cannot send directly.'
+
+function MailHostnameRow({ admin }: { admin: MailAdmin }) {
+  const save = useSetMailHostname()
+  const [draft, setDraft] = useState(admin.hostname ?? '')
+  const fromEnvironment = admin.hostname_source === 'environment'
+  const value = draft.trim().toLowerCase()
+  const changed = value !== (admin.hostname ?? '')
+  const submit = async () => {
+    if (admin.hostname) {
+      const confirmed = await confirmAction({
+        title: value ? `Change the mail hostname to ${value}?` : 'Remove the mail hostname?',
+        description: 'The MX record and the SPF record of every domain must point to the new name, and the certificate must cover it. Get a new certificate after the change. Other servers take the new name within a minute.',
+        confirmLabel: value ? 'Change' : 'Remove',
+        danger: true,
+      })
+      if (!confirmed) return
+    }
+    save.mutate(value || null, {
+      onSuccess: (certificate) => {
+        setDraft(certificate.hostname ?? '')
+        toast(certificate.hostname ? `The mail hostname is ${certificate.hostname}` : 'The mail hostname is removed')
+      },
+      onError: (error) => toast.error(mailProblem(error, 'The mail hostname could not be saved.')),
+    })
+  }
+  return (
+    <SettingsRow>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem] font-medium text-foreground">
+        Mail hostname
+        <InfoTip text={fromEnvironment ? `Set by ORBIT_MAIL_HOSTNAME. ${HOSTNAME_HELP}` : HOSTNAME_HELP} />
+      </span>
+      {fromEnvironment
+        ? <code className="font-mono text-[0.8125rem]">{admin.hostname}</code>
+        : (
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void submit()
+              }}
+            >
+              <Input
+                aria-label="Mail hostname"
+                className="h-8 w-56 font-mono text-[0.8125rem]"
+                placeholder="mx.example.com"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                disabled={save.isPending}
+              />
+              <Button type="submit" size="sm" variant="outline" disabled={!changed || save.isPending}>Save</Button>
+            </form>
+          )}
+    </SettingsRow>
+  )
+}
+
 function ptrItem(ptr: PtrStatus, hostname: string | null | undefined): HealthItem {
   const label = 'Reverse DNS (PTR)'
   const addresses = ptr.addresses.map((address) => `${address.ip} → ${address.names.join(', ') || 'no PTR'}`).join('; ')
@@ -148,7 +200,7 @@ function ptrItem(ptr: PtrStatus, hostname: string | null | undefined): HealthIte
     case 'unknown':
       return { label, state: 'warning', detail: 'The DNS lookup did not answer in time.', fix: 'Reload the page to look again. Check ORBIT_MAIL_DNS_RESOLVER if it keeps failing.' }
     case 'no_hostname':
-      return { label, state: 'error', detail: 'No mail hostname.', fix: 'Set ORBIT_MAIL_HOSTNAME.' }
+      return { label, state: 'error', detail: 'No mail hostname.', fix: 'Set the mail hostname in the Mail card.' }
   }
 }
 
@@ -167,7 +219,7 @@ function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem[] {
       label: 'Mail on this server',
       state: 'info',
       detail: 'The SMTP listener is off.',
-      fix: 'Add an incoming provider in Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and ORBIT_MAIL_HOSTNAME and restart Orbit. See the operations guide.',
+      fix: 'Add an incoming provider in Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and restart Orbit. See the operations guide.',
     }, ...(ptr ? [ptr] : [])]
   }
   const { listener } = admin
@@ -176,6 +228,9 @@ function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem[] {
       ? { label: 'Listener', state: 'ok', detail: `Accepts connections on ${listener.address ?? 'its port'}.` }
       : { label: 'Listener', state: 'error', detail: 'Not running.', fix: 'Read the server log. The address may be in use: check ORBIT_MAIL_SMTP_BIND and ORBIT_MAIL_SMTP_PORT.' },
   ]
+  if (!admin.hostname) {
+    items.push({ label: 'Mail hostname', state: 'error', detail: 'None is set. The listener greets with the host of Orbit\'s address, and domains have no MX target.', fix: 'Set the mail hostname in the Mail card, for example mx.example.com, with an A record to this server.' })
+  }
   const cert = listener.cert
   if (!cert) {
     items.push(admin.mode === 'direct'

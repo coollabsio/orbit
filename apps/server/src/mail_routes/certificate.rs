@@ -122,6 +122,13 @@ pub(crate) struct SetMailDnsProviderBody {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+pub(crate) struct SetMailHostnameBody {
+    /// The mail server's host name, for example `mx.example.com`. `null` removes it.
+    hostname: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct StartMailCertificateBody {
     method: MailCertificateMethod,
 }
@@ -165,7 +172,7 @@ async fn view(
         .state()
         .await
         .map_err(|error| problem(error, instance, request_id))?;
-    let hostname = certificates.hostname().map(str::to_owned);
+    let hostname = certificates.hostname();
     let source = certificates.source(&row);
     let active = match source {
         CertificateSource::Environment => state
@@ -231,7 +238,7 @@ fn refused(error: CertificateError, instance: &str, request_id: RequestIdRef<'_>
         CertificateError::HostnameRequired => (
             StatusCode::UNPROCESSABLE_ENTITY,
             "hostname_required",
-            "A certificate needs the mail server's host name (ORBIT_MAIL_HOSTNAME).",
+            "A certificate needs the mail server's host name. Set it in Admin → Mail.",
         ),
         CertificateError::NoDnsOrder => (
             StatusCode::CONFLICT,
@@ -247,6 +254,16 @@ fn refused(error: CertificateError, instance: &str, request_id: RequestIdRef<'_>
             StatusCode::CONFLICT,
             "certificate_busy",
             "A certificate request runs already. Wait for it to end.",
+        ),
+        CertificateError::HostnameFromEnvironment => (
+            StatusCode::CONFLICT,
+            "hostname_from_environment",
+            "ORBIT_MAIL_HOSTNAME sets the host name. Remove it to set the name here.",
+        ),
+        CertificateError::HostnameInvalid => (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "hostname_invalid",
+            "Enter a host name such as mx.example.com.",
         ),
         CertificateError::DnsProviderRejected(reason) => {
             return ApiError::new(
@@ -340,6 +357,29 @@ pub(crate) async fn set_mail_dns_provider(
         .set_dns_provider(
             &body.zone_id,
             &body.api_token,
+            Some(actor_id),
+            request_id_value(request_id),
+        )
+        .await
+        .map_err(|error| refused(error, &instance, request_id))?;
+    view(&state, &instance, request_id).await
+}
+
+/// Sets the mail server's host name (when `ORBIT_MAIL_HOSTNAME` is not set). A pending order for another name is
+/// dropped; with Cloudflare connected, Cloudflare must accept the new name's challenge record first.
+#[utoipa::path(put, path = "/api/v1/admin/mail/hostname", request_body = SetMailHostnameBody, responses((status = 200, body = MailCertificate), (status = 409, description = "hostname_from_environment or certificate_busy"), (status = 422, description = "hostname_invalid or dns_provider_rejected")))]
+pub(crate) async fn set_mail_hostname(
+    State(state): State<MailState>,
+    headers: HeaderMap,
+    uri: Uri,
+    request_id: RequestIdExtension,
+    ApiJson(body): ApiJson<SetMailHostnameBody>,
+) -> Result<Json<MailCertificate>, ApiError> {
+    let request_id = request_id.as_ref();
+    let (actor_id, instance) = require_root(&state, &headers, &uri, request_id).await?;
+    certificates(&state, &instance, request_id)?
+        .set_hostname(
+            body.hostname.as_deref(),
             Some(actor_id),
             request_id_value(request_id),
         )

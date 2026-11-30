@@ -163,7 +163,7 @@ impl Fixture {
                 CookieMode::secure(),
                 MailSettings {
                     enabled: false,
-                    hostname: Some(HOSTNAME.to_owned()),
+                    hostname: Some(HOSTNAME.to_owned()).into(),
                     mode: MailMode::Relay,
                 },
             )

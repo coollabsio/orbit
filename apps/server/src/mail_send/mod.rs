@@ -20,6 +20,7 @@ use futures_util::future::BoxFuture;
 use serde_json::json;
 
 use crate::mail_dns::{DnsError, DnsLookup};
+use crate::mail_hostname::MailHostname;
 use crate::repositories::mail::{
     HostClass, RouteSecrets, RouteSettings, SendRoute, SendRouteKind, classify_ip,
 };
@@ -186,8 +187,8 @@ impl<T: DnsLookup + ?Sized> MxLookup for T {
 /// What every adapter needs besides the route.
 #[derive(Clone)]
 pub struct DeliveryContext {
-    /// `ORBIT_MAIL_HOSTNAME`: the EHLO name, and the host whose addresses are this server's own.
-    pub hostname: Option<String>,
+    /// The mail host name: the EHLO name, and the host whose addresses are this server's own.
+    pub hostname: MailHostname,
     pub resolver: Arc<dyn MxLookup>,
     /// Built with [`delivery_http_client`] for `allow_private`, so the two always agree.
     http: reqwest::Client,
@@ -202,9 +203,13 @@ impl DeliveryContext {
     /// private. Direct sending never reaches a private address (the MX hosts come from remote
     /// DNS), whatever this says.
     #[must_use]
-    pub fn new(hostname: Option<String>, resolver: Arc<dyn MxLookup>, allow_private: bool) -> Self {
+    pub fn new(
+        hostname: impl Into<MailHostname>,
+        resolver: Arc<dyn MxLookup>,
+        allow_private: bool,
+    ) -> Self {
         Self {
-            hostname,
+            hostname: hostname.into(),
             resolver,
             http: delivery_http_client(allow_private),
             allow_private,

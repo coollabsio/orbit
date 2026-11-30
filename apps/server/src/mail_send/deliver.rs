@@ -299,7 +299,7 @@ async fn deliver_local<'r>(
         helo: state
             .delivery
             .hostname
-            .clone()
+            .get()
             .unwrap_or_else(|| "orbit".to_owned()),
         tls: None,
         // Not stored for a local message (its receipt says `{"local":true}`); a health test

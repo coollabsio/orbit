@@ -18,6 +18,7 @@ use serde::Deserialize;
 
 use crate::mail_image_proxy::{FetchError, Fetching, SafeFetch};
 
+use crate::mail_hostname::MailHostname;
 use crate::mail_intake::{InboundMessage, IntakeError, MailIntake, Recipient, Source};
 use crate::repositories::mail::{
     MailProvider, MailRepository, NewRejection, RecipientLookup, RejectReason,
@@ -70,7 +71,7 @@ pub struct ProviderIntake {
     intake: MailIntake,
     auth: Arc<Authenticator>,
     /// The `authserv-id` and the `by` name of the trace headers.
-    hostname: String,
+    hostname: MailHostname,
     max_message_bytes: u64,
     /// Mailgun tokens seen in the last [`TOKEN_MEMORY_SECS`] (seconds), to refuse a replay. Per
     /// server: in a cluster a replay within the 5-minute timestamp window can reach another server.
@@ -91,7 +92,7 @@ impl ProviderIntake {
         mail: Arc<MailRepository>,
         max_message_bytes: u64,
         auth: Arc<Authenticator>,
-        hostname: String,
+        hostname: impl Into<MailHostname>,
     ) -> Self {
         Self {
             // the limit is for the provider's message; Orbit's trace headers come on top
@@ -101,7 +102,7 @@ impl ProviderIntake {
             ),
             mail,
             auth,
-            hostname,
+            hostname: hostname.into(),
             max_message_bytes,
             tokens: Mutex::new(HashMap::new()),
             bodies: tokio::sync::Semaphore::new(BODIES_AT_ONCE),
@@ -571,7 +572,8 @@ impl ProviderIntake {
             return DeliveryResult::NothingDeliverable { reason, recipient };
         }
 
-        let raw = strip_auth_results(&delivery.raw, &self.hostname);
+        let hostname = self.hostname.greeting();
+        let raw = strip_auth_results(&delivery.raw, &hostname);
         let spf = match &delivery.spf {
             SpfSource::Header(header) => provider_spf(&raw, header.as_header()),
             SpfSource::Given(spf) => Some(spf.clone()),
@@ -585,7 +587,7 @@ impl ProviderIntake {
             Ok(outcome) if !outcome.temp_error => outcome,
             _ => return DeliveryResult::Temporary("DNS lookup failed".to_owned()),
         };
-        let mut message = trace_headers(&self.hostname, provider, &auth).into_bytes();
+        let mut message = trace_headers(&hostname, provider, &auth).into_bytes();
         let trace_len = message.len();
         message.extend_from_slice(&raw);
         let inbound = InboundMessage {

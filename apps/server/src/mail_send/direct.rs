@@ -28,6 +28,7 @@ impl Direct {
         Self {
             hostname: ctx
                 .hostname
+                .get()
                 .as_deref()
                 .map(|name| name.trim().trim_end_matches('.').to_ascii_lowercase())
                 .filter(|name| !name.is_empty()),
@@ -185,7 +186,7 @@ impl Delivery for Direct {
                 return all(
                     outgoing.recipients,
                     &RecipientOutcome::route_error(
-                        "ORBIT_MAIL_HOSTNAME is not set: direct sending needs it",
+                        "No mail host name is set: direct sending needs it",
                     ),
                 );
             };

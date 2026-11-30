@@ -313,6 +313,7 @@ async fn list(
             && state
                 .settings
                 .hostname
+                .get()
                 .as_deref()
                 .is_some_and(|host| !host.trim().is_empty()),
         default_route_id: default,
@@ -345,7 +346,7 @@ async fn create(
                 secrets,
                 settings: body.settings,
             },
-            state.settings.hostname.as_deref(),
+            state.settings.hostname.get().as_deref(),
             request_id_value(request_id),
         )
         .await
@@ -378,7 +379,7 @@ async fn create_for_provider(
                 secrets: body.secrets,
                 settings: body.settings,
             },
-            state.settings.hostname.as_deref(),
+            state.settings.hostname.get().as_deref(),
             request_id_value(request_id),
         )
         .await
@@ -410,7 +411,7 @@ async fn update(
                 settings: body.settings,
                 clear_login: body.clear_login,
             },
-            state.settings.hostname.as_deref(),
+            state.settings.hostname.get().as_deref(),
             request_id_value(request_id),
         )
         .await
@@ -456,7 +457,7 @@ async fn test(
             actor_id,
             route_id,
             to,
-            state.settings.hostname.as_deref(),
+            state.settings.hostname.get().as_deref(),
         )
         .await
         .map_err(fail)?;
