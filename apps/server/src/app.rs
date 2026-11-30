@@ -373,8 +373,9 @@ impl App {
                     mail_hostname.clone(),
                     intake,
                     Arc::clone(&mail),
+                    config.environment != orbit_platform::EnvironmentMode::Development,
                 )
-                    .map_err(|error| AppError::Config(format!("mail listener: {error}")))?,
+                .map_err(|error| AppError::Config(format!("mail listener: {error}")))?,
             )
         } else {
             None

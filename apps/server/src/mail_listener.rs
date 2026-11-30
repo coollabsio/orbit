@@ -59,6 +59,7 @@ const TOO_MANY_CONNECTIONS: Reply = Reply {
 pub struct MailListenerStatus {
     running: AtomicBool,
     bridge_peers: AtomicU64,
+    loopback_peers: AtomicU64,
     last_peer_ip: Mutex<Option<IpAddr>>,
     local_addr: Mutex<Option<SocketAddr>>,
     tls: Option<Arc<TlsAcceptorHandle>>,
@@ -91,6 +92,13 @@ impl MailListenerStatus {
         self.bridge_peers.load(Ordering::SeqCst)
     }
 
+    /// Connections from a loopback address that came without a PROXY v2 header (production only):
+    /// a proxy on this host hides the client address.
+    #[must_use]
+    pub fn loopback_peers(&self) -> u64 {
+        self.loopback_peers.load(Ordering::SeqCst)
+    }
+
     /// The client address of the last connection (after PROXY v2).
     #[must_use]
     pub fn last_peer_ip(&self) -> Option<IpAddr> {
@@ -108,11 +116,25 @@ impl MailListenerStatus {
         self.running.store(address.is_some(), Ordering::SeqCst);
     }
 
-    /// Records a client; returns whether it is the first bridge peer (worth a warning).
-    fn record_peer(&self, ip: IpAddr, bridge: bool) -> bool {
+    /// Records a client; returns whether it is the first hidden peer of its kind (worth a warning).
+    fn record_peer(&self, ip: IpAddr, hidden: Option<HiddenPeer>) -> bool {
         *lock(&self.last_peer_ip) = Some(ip);
-        bridge && self.bridge_peers.fetch_add(1, Ordering::SeqCst) == 0
+        let counter = match hidden {
+            Some(HiddenPeer::Bridge) => &self.bridge_peers,
+            Some(HiddenPeer::Loopback) => &self.loopback_peers,
+            None => return false,
+        };
+        counter.fetch_add(1, Ordering::SeqCst) == 0
     }
+}
+
+/// Why a peer address is not the real client address.
+#[derive(Clone, Copy)]
+enum HiddenPeer {
+    /// A Docker bridge gateway (docker-proxy).
+    Bridge,
+    /// A loopback address without PROXY v2: a proxy on this host.
+    Loopback,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -137,17 +159,21 @@ pub struct MailListener {
     limits: SessionLimits,
     /// Docker gateways besides `172.17.0.1` (this host's default routes).
     gateways: Vec<IpAddr>,
+    /// Counts loopback peers without PROXY v2 as hidden. Off in development, where clients on
+    /// this host are normal.
+    warn_loopback: bool,
     status: Arc<MailListenerStatus>,
 }
 
 impl MailListener {
     /// Loads the certificate files (when configured) and, in direct mode, the system or configured DNS
-    /// resolver. `config` must be valid and enabled.
+    /// resolver. `config` must be valid and enabled. `warn_loopback`: off in development.
     pub fn new(
         config: MailConfig,
         hostname: MailHostname,
         intake: MailIntake,
         repo: Arc<MailRepository>,
+        warn_loopback: bool,
     ) -> Result<Self, String> {
         let (tls, tls_files) = match (&config.tls_cert, &config.tls_key) {
             (Some(cert), Some(key)) => (
@@ -193,6 +219,7 @@ impl MailListener {
             limiter: ConnLimiter::default(),
             limits,
             gateways: default_gateways(),
+            warn_loopback,
             status,
             config,
         })
@@ -278,12 +305,12 @@ impl MailListener {
     ) {
         let _ = stream.set_nodelay(true);
         let mut ip = peer.ip().to_canonical();
-        if self
+        let from_proxy = self
             .config
             .proxy_cidrs
             .iter()
-            .any(|cidr| cidr.contains(&ip))
-        {
+            .any(|cidr| cidr.contains(&ip));
+        if from_proxy {
             match read_proxy_v2(&mut stream, PROXY_TIMEOUT).await {
                 Ok(Some(client)) => ip = client.ip().to_canonical(),
                 Ok(None) => {}
@@ -293,15 +320,26 @@ impl MailListener {
                 }
             }
         }
-        if self
-            .status
-            .record_peer(ip, is_docker_bridge(ip, &self.gateways))
-        {
-            tracing::warn!(
-                %ip,
-                "mail client connected from a Docker bridge gateway: client addresses are lost; \
-                 turn on IPv6 on the Docker network or use network_mode: host"
-            );
+        let hidden = if is_docker_bridge(ip, &self.gateways) {
+            Some(HiddenPeer::Bridge)
+        } else if self.warn_loopback && !from_proxy && ip.is_loopback() {
+            Some(HiddenPeer::Loopback)
+        } else {
+            None
+        };
+        if self.status.record_peer(ip, hidden) {
+            match hidden {
+                Some(HiddenPeer::Bridge) => tracing::warn!(
+                    %ip,
+                    "mail client connected from a Docker bridge gateway: client addresses are lost; \
+                     turn on IPv6 on the Docker network or use network_mode: host"
+                ),
+                _ => tracing::warn!(
+                    %ip,
+                    "mail client connected from a loopback address without PROXY v2: a proxy on this \
+                     host hides client addresses; send PROXY v2 and set ORBIT_MAIL_PROXY_CIDRS"
+                ),
+            }
         }
         if self.config.mode == MailMode::Relay
             && !self

@@ -118457,7 +118457,8 @@
         "description": "This server's SMTP listener. With several servers, each one reports its own.",
         "required": [
           "running",
-          "bridge_peers"
+          "bridge_peers",
+          "loopback_peers"
         ],
         "properties": {
           "address": {
@@ -118490,6 +118491,12 @@
               "null"
             ],
             "description": "The client address of the last connection (after PROXY v2). A Docker gateway here means\nthe real client address is lost."
+          },
+          "loopback_peers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Connections from a loopback address without PROXY v2 since the start (production only): a\nproxy on the same host hides the client address.",
+            "minimum": 0
           },
           "running": {
             "type": "boolean",

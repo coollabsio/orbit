@@ -5411,6 +5411,11 @@ export type MailListenerView = {
      */
     last_peer_ip?: string | null;
     /**
+     * Connections from a loopback address without PROXY v2 since the start (production only): a
+     * proxy on the same host hides the client address.
+     */
+    loopback_peers: number;
+    /**
      * It accepts connections now.
      */
     running: boolean;

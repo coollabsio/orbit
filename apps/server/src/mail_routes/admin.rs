@@ -95,6 +95,9 @@ pub(crate) struct MailListenerView {
     last_peer_ip: Option<String>,
     /// Connections that came from a Docker bridge gateway since the start.
     bridge_peers: u64,
+    /// Connections from a loopback address without PROXY v2 since the start (production only): a
+    /// proxy on the same host hides the client address.
+    loopback_peers: u64,
     /// `null` while no certificate is loaded (no `STARTTLS`).
     cert: Option<MailCertView>,
 }
@@ -191,6 +194,7 @@ async fn admin_view(
             address: listener.local_addr().map(|address| address.to_string()),
             last_peer_ip: listener.last_peer_ip().map(|ip| ip.to_string()),
             bridge_peers: listener.bridge_peers(),
+            loopback_peers: listener.loopback_peers(),
             cert,
         },
         ptr,

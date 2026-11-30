@@ -25,7 +25,7 @@ use orbit_server::live::LiveHub;
 use orbit_server::mail_delivery::{DeliveryResult, ProviderIntake};
 use orbit_server::mail_dns::FakeDns;
 use orbit_server::mail_intake::{InboundMessage, MailIntake, Recipient, Source};
-use orbit_server::mail_listener::MailListener;
+use orbit_server::mail_listener::{MailListener, MailListenerStatus};
 use orbit_server::mail_routes::{MailSettings, MailState, mail_router};
 use orbit_server::mail_send::{
     BounceKind, Delivery, DeliveryContext, Outgoing, RecipientOutcome, SendJobState, run_send_job,
@@ -577,6 +577,14 @@ impl Fixture {
 
     /// Runs this instance's SMTP listener (relay mode, from 127.0.0.1) on a free port.
     async fn listener(&self) -> (u16, CancellationToken) {
+        let (port, cancel, _) = self.listener_with(false).await;
+        (port, cancel)
+    }
+
+    async fn listener_with(
+        &self,
+        warn_loopback: bool,
+    ) -> (u16, CancellationToken, Arc<MailListenerStatus>) {
         let config = MailConfig {
             enabled: true,
             hostname: Some("mx.orbit.test".to_owned()),
@@ -592,8 +600,10 @@ impl Fixture {
             Some("mx.orbit.test".to_owned()).into(),
             self.intake.clone(),
             Arc::clone(&self.mail),
+            warn_loopback,
         )
         .unwrap();
+        let status = listener.status();
         let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = socket.local_addr().unwrap().port();
         let cancel = CancellationToken::new();
@@ -604,7 +614,7 @@ impl Fixture {
                 .await
                 .unwrap();
         });
-        (port, cancel)
+        (port, cancel, status)
     }
 }
 
@@ -755,6 +765,19 @@ async fn listener_accepts_valid_bounce_address() {
         receipts,
         "no receipt"
     );
+}
+
+/// In production, a loopback client without PROXY v2 means a proxy on the host hides the sender.
+#[tokio::test]
+async fn loopback_client_counts_as_hidden_only_when_warned() {
+    let f = Fixture::new().await;
+    for (warn, expected) in [(false, 0), (true, 1)] {
+        let (port, stop, status) = f.listener_with(warn).await;
+        let _ = smtp_send(port, "nobody@one.test", b"Subject: x\r\n\r\nx\r\n").await;
+        stop.cancel();
+        assert_eq!(status.loopback_peers(), expected, "warn_loopback = {warn}");
+        assert_eq!(status.bridge_peers(), 0);
+    }
 }
 
 #[tokio::test]
