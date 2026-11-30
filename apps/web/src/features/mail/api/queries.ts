@@ -300,13 +300,13 @@ export function useAdminMail() {
 
 /**
  * The SMTP listener's certificate: its source, the pending ACME order and the last result. Root only. Asked for every
- * 3 s while an HTTP check runs (it can outlast the request that started it).
+ * 3 s while an HTTP check or a DNS check through Cloudflare runs (both can outlast the request that started them).
  */
 export function useMailCertificate() {
   return useQuery({
     queryKey: queryKeys.adminMailCertificate,
     queryFn: async () => required((await getMailCertificate({ client: apiClient, throwOnError: true })).data),
-    refetchInterval: (query) => (query.state.data?.pending?.method === 'http' ? TEST_POLL_MS : false),
+    refetchInterval: ({ state: { data } }) => (data?.pending && (data.pending.method === 'http' || data.dns_provider) ? TEST_POLL_MS : false),
   })
 }
 

@@ -365,7 +365,7 @@ impl Fixture {
             CookieMode::secure(),
             MailSettings {
                 enabled: true,
-                hostname: Some("mx.orbit.test".to_owned()),
+                hostname: Some("mx.orbit.test".to_owned()).into(),
                 mode: MailMode::Direct,
             },
         ));
@@ -1111,4 +1111,45 @@ async fn vacation_replies_never_count_toward_the_pause() {
         .await
         .unwrap();
     assert!(f.paused_at().await.is_some());
+}
+
+#[tokio::test]
+async fn policy_counts_only_domains_on_a_shared_route() {
+    let f = Fixture::new().await;
+    let shared = async || {
+        f.mail
+            .send_policy(f.workspace, TimestampMillis::now())
+            .await
+            .unwrap()
+            .shared_domains
+    };
+    assert_eq!(shared().await, 0);
+    let domain = Id::new_v7();
+    f.sql(&format!(
+        "INSERT INTO mail_domains (id, workspace_id, name, status, verify_token, created_at, \
+         updated_at) VALUES ('{domain}', '{}', 'own.test', 'verified', 't', 1, 1)",
+        f.workspace
+    ))
+    .await;
+    // without its own route, the domain sends through the server's default route
+    assert_eq!(shared().await, 1);
+    for (kind, expected) in [("smtp", 0), ("direct", 1)] {
+        let route = Id::new_v7();
+        sqlx::query(
+            "INSERT INTO mail_send_routes (id, workspace_id, kind, name, secrets, settings, \
+             created_at, updated_at) VALUES ($1, $2, $3, 'Route', $4, '{}', 1, 1)",
+        )
+        .bind(route.to_string())
+        .bind(f.workspace.to_string())
+        .bind(kind)
+        .bind(vec![0_u8])
+        .execute(f.database.pool())
+        .await
+        .unwrap();
+        f.sql(&format!(
+            "UPDATE mail_domains SET send_route_id = '{route}' WHERE id = '{domain}'"
+        ))
+        .await;
+        assert_eq!(shared().await, expected, "{kind}");
+    }
 }

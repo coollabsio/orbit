@@ -11,6 +11,7 @@ use utoipa::ToSchema;
 
 use super::{Call, MailState, RequestIdExtension, problem};
 use crate::mail_dns::{PtrStatus, check_ptr};
+use crate::mail_hostname::HostnameSource;
 use crate::repositories::instance_settings::InstanceSettingsRepository;
 use crate::repositories::mail::{
     FailedReceipt, HealthTest, HealthTestStatus, Limits, MailAuthSummary, MailError,
@@ -94,6 +95,9 @@ pub(crate) struct MailListenerView {
     last_peer_ip: Option<String>,
     /// Connections that came from a Docker bridge gateway since the start.
     bridge_peers: u64,
+    /// Connections from a loopback address without PROXY v2 since the start (production only): a
+    /// proxy on the same host hides the client address.
+    loopback_peers: u64,
     /// `null` while no certificate is loaded (no `STARTTLS`).
     cert: Option<MailCertView>,
 }
@@ -108,6 +112,14 @@ pub(crate) struct MailTestDomain {
     workspace_id: Id,
 }
 
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum MailHostnameSource {
+    Environment,
+    Settings,
+    None,
+}
+
 /// The Admin mail page.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct MailAdmin {
@@ -117,8 +129,10 @@ pub(crate) struct MailAdmin {
     workspace_providers_enabled: bool,
     /// `ORBIT_MAIL_ENABLED` on this server.
     enabled: bool,
-    /// `ORBIT_MAIL_HOSTNAME`.
+    /// The mail host name: the MX target of every domain and the name the certificate covers.
     hostname: Option<String>,
+    /// Where the host name comes from: `ORBIT_MAIL_HOSTNAME` makes it read-only.
+    hostname_source: MailHostnameSource,
     mode: MailAdminMode,
     listener: MailListenerView,
     /// Looked up on each request.
@@ -157,7 +171,7 @@ async fn admin_view(
         .map_err(|error| fail(MailError::Unavailable(error)))?;
     let test_domains = state.mail.test_domains().await.map_err(fail)?;
     let direct_sending = state.mail.has_direct_route().await.map_err(fail)?;
-    let hostname = state.settings.hostname.clone();
+    let hostname = state.settings.hostname.get();
     let now_secs = TimestampMillis::now().as_millis() / 1000;
     let listener = &state.listener;
     let cert = listener.cert().map(|cert| MailCertView {
@@ -180,11 +194,17 @@ async fn admin_view(
             address: listener.local_addr().map(|address| address.to_string()),
             last_peer_ip: listener.last_peer_ip().map(|ip| ip.to_string()),
             bridge_peers: listener.bridge_peers(),
+            loopback_peers: listener.loopback_peers(),
             cert,
         },
         ptr,
         direct_sending,
         hostname,
+        hostname_source: match state.settings.hostname.source() {
+            HostnameSource::Environment => MailHostnameSource::Environment,
+            HostnameSource::Settings => MailHostnameSource::Settings,
+            HostnameSource::None => MailHostnameSource::None,
+        },
         test_domains: test_domains
             .into_iter()
             .map(|domain| MailTestDomain {
@@ -522,6 +542,9 @@ pub(crate) struct MailSendPolicy {
     pause_reason: Option<String>,
     #[schema(value_type = Option<String>, format = DateTime)]
     first_release_at: Option<TimestampMillis>,
+    /// The workspace's domains that send through a shared route (the server's default route or
+    /// Direct). The limits and the pause cover only these.
+    shared_domains: i64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -551,6 +574,7 @@ fn policy_view(policy: SendPolicyView) -> MailSendPolicy {
         paused_at: policy.paused_at,
         pause_reason: policy.pause_reason,
         first_release_at: policy.first_release_at,
+        shared_domains: policy.shared_domains,
     }
 }
 

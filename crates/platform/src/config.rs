@@ -326,7 +326,7 @@ pub struct MetricsConfig {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MailConfig {
     pub enabled: bool,
-    /// The name for `EHLO`, the MX target and the certificate check. Required when enabled.
+    /// The name for `EHLO`, the MX target and the certificate check. When unset, Admin → Mail sets it.
     pub hostname: Option<String>,
     pub smtp_bind: IpAddr,
     pub smtp_port: u16,
@@ -420,12 +420,6 @@ impl MailConfig {
         }
         if !self.enabled {
             return Ok(());
-        }
-        if self.hostname.as_deref().is_none_or(str::is_empty) {
-            return invalid(
-                MAIL_HOSTNAME_ENV,
-                "is required when ORBIT_MAIL_ENABLED=true",
-            );
         }
         match self.mode {
             MailMode::Relay if self.relay_cidrs.is_empty() => {
@@ -1057,7 +1051,8 @@ impl Config {
             });
         }
         if let Some(policy) = &self.instance.frame_policy
-            && crate::frame_origin(&self.http.public_origin).is_some_and(|own| policy.origins().contains(&own))
+            && crate::frame_origin(&self.http.public_origin)
+                .is_some_and(|own| policy.origins().contains(&own))
         {
             return Err(ConfigError::InvalidSetting {
                 key: "ORBIT_FRAME_ORIGINS",
@@ -1155,7 +1150,8 @@ fn apply_environment(
         } else if key == MAIL_ENABLED_ENV {
             config.mail.enabled = parse_environment(key, value)?;
         } else if key == MAIL_HOSTNAME_ENV {
-            config.mail.hostname = Some(value.trim().to_ascii_lowercase());
+            config.mail.hostname =
+                Some(value.trim().to_ascii_lowercase()).filter(|host| !host.is_empty());
         } else if key == MAIL_SMTP_BIND_ENV {
             config.mail.smtp_bind = parse_environment(key, value)?;
         } else if key == MAIL_SMTP_PORT_ENV {

@@ -1,6 +1,6 @@
 /**
  * The web's `MailSendingPage.tsx` parts that other pages share: a workspace's tier and limits (`PolicyRows`), and the
- * outgoing routes of a scope (`OutgoingRoutes`, a section of Settings → Mail → Providers and of Admin → Mail).
+ * outgoing routes of a scope (`OutgoingRoutes`, a section of Settings → Mail → Providers and of Admin → Mail → Providers).
  */
 import type { MailSendPolicy } from '@orbit/api/generated/types.gen'
 import { useState } from 'react'
@@ -112,7 +112,7 @@ function SendRouteRow({ first, scope, route, hostname, onEdit }: { first: boolea
   const kind = isSendRouteKind(route.kind) ? route.kind : null
   const spf = kind ? spfHint(kind, route.settings, hostname) : null
   const maxBytes = route.settings?.max_message_bytes || (kind ? defaultMaxBytes(kind) : 0)
-  // only the server's own routes can be the default, and only Admin → Mail sets it
+  // only the server's own routes can be the default, and only Admin → Mail → Providers sets it
   const canSetDefault = own && scope === 'instance' && route.scope === 'instance'
 
   const removeRoute = () =>
@@ -138,7 +138,7 @@ function SendRouteRow({ first, scope, route, hostname, onEdit }: { first: boolea
         <View className="flex-row flex-wrap items-center gap-2">
           <Text className="font-noto-medium text-[13px] text-foreground">{route.name}</Text>
           <Badge label={routeLabel(route.kind)} tone="outline" />
-          {scope === 'workspace' && route.scope === 'instance' ? <Badge label="Server" tone="secondary" /> : null}
+          {scope === 'workspace' && route.scope === 'instance' ? <Badge label="Shared by server" tone="secondary" /> : null}
           {route.is_default ? <Badge label="Default" tone="secondary" /> : null}
         </View>
         {own ? (

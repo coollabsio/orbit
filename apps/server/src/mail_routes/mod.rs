@@ -31,6 +31,7 @@ pub use content::{ViewGrant, ViewKey, ViewPurpose};
 use crate::auth_routes::CookieMode;
 use crate::mail_certificate::MailCertificates;
 use crate::mail_delivery::ProviderIntake;
+use crate::mail_hostname::MailHostname;
 use crate::mail_dns::{DnsLookup, HickoryDns};
 use crate::mail_image_proxy::ImageProxy;
 use crate::mail_listener::MailListenerStatus;
@@ -44,8 +45,8 @@ use crate::task_routes::{ApiError, authenticate_session, request_id_value, valid
 pub struct MailSettings {
     /// `ORBIT_MAIL_ENABLED`: this server runs the SMTP listener.
     pub enabled: bool,
-    /// `ORBIT_MAIL_HOSTNAME`: the MX target.
-    pub hostname: Option<String>,
+    /// The mail host name: the MX target.
+    pub hostname: MailHostname,
     pub mode: MailMode,
 }
 
@@ -492,6 +493,14 @@ pub fn mail_router(state: MailState) -> Router {
             delete(certificate::cancel_mail_certificate_order),
         )
         .route(
+            "/api/v1/admin/mail/hostname",
+            put(certificate::set_mail_hostname),
+        )
+        .route(
+            "/api/v1/admin/mail/certificate/dns-provider",
+            put(certificate::set_mail_dns_provider).delete(certificate::clear_mail_dns_provider),
+        )
+        .route(
             "/.well-known/acme-challenge/{token}",
             get(certificate::acme_http_challenge),
         )
@@ -637,7 +646,7 @@ pub(crate) fn detail(code: &'static str) -> &'static str {
             "Orbit Cloud does not send mail directly. Use an SMTP relay or an email API route."
         }
         "hostname_required" => {
-            "Sending directly needs the mail server's host name (ORBIT_MAIL_HOSTNAME)."
+            "Sending directly needs the mail server's host name. Set it in Admin → Mail."
         }
         "private_host_refused" => {
             "This host is on a private network or is not a public address. A workspace route can only use a public mail server."

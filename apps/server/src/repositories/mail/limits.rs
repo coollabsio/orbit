@@ -138,6 +138,8 @@ pub struct SendPolicyView {
     pub paused_at: Option<TimestampMillis>,
     pub pause_reason: Option<String>,
     pub first_release_at: Option<TimestampMillis>,
+    /// The workspace's domains that send through a shared route: the limits cover only these.
+    pub shared_domains: i64,
 }
 
 /// Hard bounces and complaints among the recipients released through a shared route in the 7
@@ -702,6 +704,16 @@ impl MailRepository {
             .fetch_one(&mut *connection)
             .await?;
         }
+        let route = shared_route(
+            "COALESCE(d.send_route_id, \
+             (SELECT s.mail_send_route_id FROM instance_settings s WHERE s.id = 1))",
+        );
+        let shared_domains: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM mail_domains d WHERE d.workspace_id = $1 AND {route}"
+        )))
+        .bind(workspace_id.to_string())
+        .fetch_one(&mut *connection)
+        .await?;
         let (total, hard, complaints) = rates(connection, workspace_id, now).await?;
         let at = |column: &str| -> Result<Option<TimestampMillis>, MailError> {
             Ok(match &policy {
@@ -727,6 +739,7 @@ impl MailRepository {
                 _ => None,
             },
             first_release_at: at("first_release_at")?,
+            shared_domains,
         })
     }
 

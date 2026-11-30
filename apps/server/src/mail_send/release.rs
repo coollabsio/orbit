@@ -56,7 +56,7 @@ pub async fn run_send_job(
 ) -> Result<(), JobError> {
     let error = match state
         .mail
-        .release(outbound_id, state.delivery.hostname.as_deref(), now)
+        .release(outbound_id, state.delivery.hostname.get().as_deref(), now)
         .await
     {
         Ok(released) => {

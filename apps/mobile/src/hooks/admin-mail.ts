@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { accountKeys } from '../data/account-api'
 import { adminKeys } from '../data/admin-api'
 import * as api from '../data/admin-mail-api'
+import { mailDomainKeys } from '../data/mail-domains-api'
 import { useOrbit } from '../orbit-context'
 
 /** The switches, the listener, the certificate and the PTR check (looked up live). */
@@ -32,11 +33,11 @@ export function useMailCertificate() {
   return useQuery({
     queryKey: api.adminMailKeys.certificate,
     queryFn: () => api.mailCertificate(client),
-    refetchInterval: (query) => (query.state.data?.pending?.method === 'http' ? api.POLL_MS : false),
+    refetchInterval: ({ state: { data } }) => (data?.pending && (data.pending.method === 'http' || data.dns_provider) ? api.POLL_MS : false),
   })
 }
 
-/** Request, verify or cancel the certificate. Each answers with the new state; the health reloads. */
+/** Request, verify or cancel the certificate, or connect or remove Cloudflare. Each answers with the new state; the health reloads. */
 export function useCertificateWrites() {
   const { client } = useOrbit()
   const queryClient = useQueryClient()
@@ -48,7 +49,23 @@ export function useCertificateWrites() {
     start: useMutation({ mutationFn: (method: api.MailCertificateMethod) => api.startCertificate(client, method), onSuccess }),
     verify: useMutation({ mutationFn: () => api.verifyCertificate(client), onSuccess }),
     cancel: useMutation({ mutationFn: () => api.cancelCertificate(client), onSuccess }),
+    connectCloudflare: useMutation({ mutationFn: (body: { zoneId: string; token: string }) => api.connectCloudflare(client, body.zoneId, body.token), onSuccess }),
+    removeDnsProvider: useMutation({ mutationFn: () => api.removeDnsProvider(client), onSuccess }),
   }
+}
+
+/** Saves the mail hostname: the certificate state, the health and the providers' listener summary change with it. */
+export function useSetMailHostname() {
+  const { client } = useOrbit()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (hostname: string | null) => api.saveHostname(client, hostname),
+    onSuccess: (certificate) => {
+      queryClient.setQueryData(api.adminMailKeys.certificate, certificate)
+      void queryClient.invalidateQueries({ queryKey: api.adminMailKeys.admin, exact: true })
+      void queryClient.invalidateQueries({ queryKey: mailDomainKeys.adminProviders })
+    },
+  })
 }
 
 export function useCreateTestAddress() {

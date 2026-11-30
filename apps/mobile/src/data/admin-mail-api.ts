@@ -4,6 +4,9 @@
  */
 import {
   cancelMailCertificateOrder,
+  clearMailDnsProvider,
+  setMailDnsProvider,
+  setMailHostname,
   createMailTestAddress,
   getMailAdmin,
   getMailCertificate,
@@ -74,6 +77,20 @@ export async function cancelCertificate(client: OrbitClient): Promise<MailCertif
   return (await cancelMailCertificateOrder({ client, throwOnError: true })).data
 }
 
+/** The server checks the token on the zone before it stores it. */
+export async function connectCloudflare(client: OrbitClient, zoneId: string, token: string): Promise<MailCertificate> {
+  return (await setMailDnsProvider({ client, body: { provider: 'cloudflare', zone_id: zoneId, api_token: token }, throwOnError: true })).data
+}
+
+/** `null` removes the name. Refused when ORBIT_MAIL_HOSTNAME sets it. */
+export async function saveHostname(client: OrbitClient, hostname: string | null): Promise<MailCertificate> {
+  return (await setMailHostname({ client, body: { hostname }, throwOnError: true })).data
+}
+
+export async function removeDnsProvider(client: OrbitClient): Promise<MailCertificate> {
+  return (await clearMailDnsProvider({ client, throwOnError: true })).data
+}
+
 /** A one-time address `check-…@<domain>`, valid for an hour. */
 export async function createTestAddress(client: OrbitClient, domainId: string): Promise<MailTestAddress> {
   return (await createMailTestAddress({ client, body: { domain_id: domainId }, throwOnError: true })).data
@@ -133,7 +150,7 @@ function ptrItem(ptr: PtrStatus, hostname: string | null | undefined): HealthIte
     case 'unknown':
       return { label, state: 'warning', detail: 'The DNS lookup did not answer in time.', fix: 'Reload the page to look again. Check ORBIT_MAIL_DNS_RESOLVER if it keeps failing.' }
     case 'no_hostname':
-      return { label, state: 'error', detail: 'No mail hostname.', fix: 'Set ORBIT_MAIL_HOSTNAME.' }
+      return { label, state: 'error', detail: 'No mail hostname.', fix: 'Set the mail hostname in the Mail card.' }
   }
 }
 
@@ -153,7 +170,7 @@ export function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem
       label: 'Mail on this server',
       state: 'info',
       detail: 'The SMTP listener is off.',
-      fix: 'Add an incoming provider in Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and ORBIT_MAIL_HOSTNAME and restart Orbit. See the operations guide.',
+      fix: 'Add an incoming provider in Admin → Mail → Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and restart Orbit. See the operations guide.',
     }, ...(ptr ? [ptr] : [])]
   }
   const { listener } = admin
@@ -162,10 +179,13 @@ export function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem
       ? { label: 'Listener', state: 'ok', detail: `Accepts connections on ${listener.address ?? 'its port'}.` }
       : { label: 'Listener', state: 'error', detail: 'Not running.', fix: 'Read the server log. The address may be in use: check ORBIT_MAIL_SMTP_BIND and ORBIT_MAIL_SMTP_PORT.' },
   ]
+  if (!admin.hostname) {
+    items.push({ label: 'Mail hostname', state: 'error', detail: 'None is set. The listener greets with the host of Orbit\'s address, and domains have no MX target.', fix: 'Set the mail hostname in the Mail card, for example mx.example.com, with an A record to this server.' })
+  }
   const cert = listener.cert
   if (!cert) {
     items.push(admin.mode === 'direct'
-      ? { label: 'Certificate', state: 'error', detail: 'No certificate is loaded.', fix: 'Get one here or in the Certificate card, or set ORBIT_MAIL_TLS_CERT and ORBIT_MAIL_TLS_KEY to PEM files that UID 65532 can read.', getsCertificate: true }
+      ? { label: 'Certificate', state: 'error', detail: 'No certificate is loaded.', fix: 'Get one here or in the Certificate card. Behind Coolify or Traefik, connect Cloudflare in the Certificate card first: the HTTP check cannot reach Orbit there. Or set ORBIT_MAIL_TLS_CERT and ORBIT_MAIL_TLS_KEY to PEM files that UID 65532 can read.', getsCertificate: true }
       : { label: 'Certificate', state: 'info', detail: 'None: Orbit offers no STARTTLS. That is fine when the relay is on a private network.', fix: 'Optional in relay mode: get one here or in the Certificate card, or set ORBIT_MAIL_TLS_CERT and ORBIT_MAIL_TLS_KEY.', getsCertificate: true })
   } else if (!cert.covers_hostname) {
     items.push({ label: 'Certificate', state: 'error', detail: `Names ${cert.names.join(', ')}, not ${admin.hostname}.`, fix: `Get a certificate for ${admin.hostname} here or in the Certificate card, or with certbot for the files. Orbit loads a new certificate within a minute.`, getsCertificate: true })
@@ -180,6 +200,13 @@ export function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem
       state: 'error',
       detail: `${listener.bridge_peers} ${listener.bridge_peers === 1 ? 'connection' : 'connections'} came from a Docker bridge address, so the real client address is lost.`,
       fix: 'IPv6 clients reach a container without an IPv6 address through docker-proxy, which hides their address. Turn on IPv6 on Orbit\'s Docker network (enable_ipv6: true), or run Orbit with network_mode: host. Behind a load balancer, use PROXY protocol v2 and ORBIT_MAIL_PROXY_CIDRS. Connections from this host itself always show the gateway.',
+    })
+  } else if (listener.loopback_peers > 0) {
+    items.push({
+      label: 'Client address',
+      state: 'error',
+      detail: `${listener.loopback_peers} ${listener.loopback_peers === 1 ? 'connection' : 'connections'} came from 127.0.0.1 or ::1 without a PROXY header, so the real client address is lost.`,
+      fix: 'A proxy on this host (Traefik, HAProxy, nginx) forwards port 25 to Orbit and hides the sender. SPF then checks the wrong address. Make the proxy send PROXY protocol v2 and set ORBIT_MAIL_PROXY_CIDRS=127.0.0.1/32,::1/128, or publish port 25 to Orbit directly. A test message sent from this host itself also shows here.',
     })
   } else if (listener.last_peer_ip) {
     items.push({ label: 'Client address', state: 'ok', detail: `The last client was ${listener.last_peer_ip}.` })

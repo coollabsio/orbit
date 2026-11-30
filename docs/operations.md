@@ -591,7 +591,7 @@ Orbit is its own mail server: it receives mail for the verified domains of the w
 | Variable | Default | Notes |
 |---|---|---|
 | `ORBIT_MAIL_ENABLED` | `false` | Starts the listener. |
-| `ORBIT_MAIL_HOSTNAME` | none | Required when mail is on. The name in the SMTP greeting, the MX target and the name the certificate must cover, for example `mx.example.com`. |
+| `ORBIT_MAIL_HOSTNAME` | none | The mail host name, for example `mx.example.com`. Optional: you can also set it in **Admin → Mail**. When set, it wins and the field in **Admin → Mail** is read only. See [Mail host name](#mail-host-name). |
 | `ORBIT_MAIL_SMTP_BIND` / `ORBIT_MAIL_SMTP_PORT` | `0.0.0.0` / `2525` | The listener address. |
 | `ORBIT_MAIL_MODE` | `relay` | `relay` or `direct`. See [Modes](#modes). |
 | `ORBIT_MAIL_RELAY_CIDRS` | none | Relay mode: required. The relay's addresses. Orbit refuses `/0` and any range that contains the Docker gateway `172.17.0.1`. |
@@ -604,12 +604,20 @@ Orbit is its own mail server: it receives mail for the verified domains of the w
 | `ORBIT_MAIL_DNS_RESOLVER` | system | A resolver address (`ip:port`) for the SPF, DKIM, DMARC and domain checks. |
 | `ORBIT_MAIL_CONTENT_ORIGIN` | public origin | An optional separate origin for mail HTML and its images. When set, only this host serves them; the public origin answers 404. Point it at the same server and keep the original `Host` header in the proxy. |
 
+### Mail host name
+
+The mail host name is the name in the SMTP greeting, the EHLO name for direct sending, the MX target of every domain and the name the certificate must cover. Set it with `ORBIT_MAIL_HOSTNAME`, or in the **Mail** card of **Admin → Mail**. Every server of a cluster takes a name saved in **Admin → Mail** within a minute, without a restart.
+
+Until a name is set, the listener greets with the host of the public origin, the domain pages show no MX target, and you cannot get a certificate or make a `direct` route. The **Health** dialog shows the missing name.
+
+When you change the name, Orbit drops a certificate request for the old name. With Cloudflare connected, Cloudflare must accept the new name's TXT record first. Then update the MX and SPF records of every domain, the A record and the PTR record, and get a new certificate. Senders can keep the old MX in their DNS cache for its TTL. The audit log records each change.
+
 Mail is off by default. The root user turns it on with the **Mail** switch in **Admin → Mail**. Until then, no one sees the Mail app, its menu items, its shortcuts or **Settings → Mail**, and the workspace mail API answers `403 mail_disabled`. When the switch is on, workspace admins add domains and mailboxes in **Settings → Mail**. If you turn it off again, mail for the domains that were added before still arrives, and it shows again when you turn Mail on.
 
 ### Modes
 
 - **Relay (default):** a mail service you trust (a spam filter or a mail gateway) receives the mail and sends it to Orbit. Only `ORBIT_MAIL_RELAY_CIDRS` can connect; other clients get `554 5.7.1`. Orbit does not check SPF, DKIM and DMARC itself: it uses only the relay's `Authentication-Results` header with `ORBIT_MAIL_RELAY_AUTHSERV_ID` and removes the others. A message without that header gets no results, and Orbit logs a warning. Use relay mode when the server cannot receive on port 25.
-- **Direct:** the MX record points to Orbit, and Orbit checks SPF, DKIM and DMARC itself. The certificate must cover `ORBIT_MAIL_HOSTNAME`.
+- **Direct:** the MX record points to Orbit, and Orbit checks SPF, DKIM and DMARC itself. The certificate must cover the [mail host name](#mail-host-name).
 
 In both modes Orbit removes incoming `Authentication-Results` headers with its own ID and adds its own. A DMARC failure does not refuse a message: Orbit puts it in Spam.
 
@@ -644,7 +652,7 @@ A domain uses its own route when it has one, else the instance default. A worksp
 
 | Kind | How Orbit sends | At the provider | Records at the domain |
 |---|---|---|---|
-| `direct` | Orbit looks up the MX of each recipient domain and sends on port 25 (STARTTLS when offered). | Nothing. See [Direct sending](#direct-sending). | SPF `v=spf1 a:<ORBIT_MAIL_HOSTNAME> mx ~all` |
+| `direct` | Orbit looks up the MX of each recipient domain and sends on port 25 (STARTTLS when offered). | Nothing. See [Direct sending](#direct-sending). | SPF `v=spf1 a:<mail host name> mx ~all` |
 | `smtp` | Any relay, with TLS or STARTTLS (no plain text, except on a root route to a private address). | The relay's host, port and login. | SPF with the include or IPs you enter on the route |
 | `postshiba` | The PostShiba SMTP service (port 587, STARTTLS). | A sending domain and an API key. | The return path CNAME and the DKIM records that PostShiba shows; SPF with its include |
 | `postmark` | `smtp.postmarkapp.com` (port 587). | A server token and a message stream. | The return path CNAME `pm-bounces`, Postmark's DKIM; SPF `include:spf.mtasv.net` |
@@ -667,7 +675,7 @@ A domain can send when all are true: the domain is verified, its inbound mail is
 
 Direct sending needs these:
 
-- `ORBIT_MAIL_HOSTNAME` is set. Orbit uses it as the EHLO name. Without it, you cannot make a `direct` route.
+- The [mail host name](#mail-host-name) is set. Orbit uses it as the EHLO name. Without it, you cannot make a `direct` route.
 - The A or AAAA record of that name points to the address that Orbit sends from, and the PTR (reverse DNS) record of that address is the same name. Many receivers refuse mail without it.
 - The hosting provider allows outgoing port 25. Many do not.
 - In a cluster, every server must send from the same public IP address (for example through one NAT gateway). Otherwise SPF fails on some messages.
@@ -765,21 +773,32 @@ Orbit logs a warning and the health card shows an error when clients connect fro
 
 ### Certificate
 
-The listener offers STARTTLS only when it has a certificate for `ORBIT_MAIL_HOSTNAME`. Direct mode needs one. You can get it in **Admin → Mail**, or give Orbit certificate files.
+The listener offers STARTTLS only when it has a certificate for the [mail host name](#mail-host-name). Direct mode needs one. You can get it in **Admin → Mail**, or give Orbit certificate files.
 
 **From Admin → Mail (Let's Encrypt).** In the **Certificate** card, click **Get certificate**. Orbit asks Let's Encrypt for a certificate with the HTTP check (HTTP-01):
 
-1. Point an A (and AAAA) record of `ORBIT_MAIL_HOSTNAME` to the server.
-2. Let port 80 of `ORBIT_MAIL_HOSTNAME` reach the reverse proxy.
-3. Send `http://<ORBIT_MAIL_HOSTNAME>/.well-known/acme-challenge/*` to Orbit, and keep the `Host` header. `deploy/Caddyfile` does this when the proxy service gets `ORBIT_MAIL_HOSTNAME` (see the comments in `deploy/compose.yaml`).
+1. Point an A (and AAAA) record of the mail host name to the server.
+2. Let port 80 of the mail host name reach the reverse proxy.
+3. Send `http://<mail host name>/.well-known/acme-challenge/*` to Orbit, and keep the `Host` header. `deploy/Caddyfile` does this when the proxy service gets `ORBIT_MAIL_HOSTNAME` (see the comments in `deploy/compose.yaml`).
 
 Orbit answers this one path over plain HTTP, also in production. The check takes up to one minute. If it fails, the card shows the error.
 
-When port 80 cannot reach Orbit, click **Use a DNS record** (DNS-01). The card shows a TXT record at `_acme-challenge.<ORBIT_MAIL_HOSTNAME>`. Add it at your DNS provider, then click **Verify**. Orbit looks up the record first and asks Let's Encrypt only when the record is there. You must add a new TXT record for each renewal with DNS.
+When port 80 cannot reach Orbit, click **Use a DNS record** (DNS-01). The card shows a TXT record at `_acme-challenge.<mail host name>`. Add it at your DNS provider, then click **Verify**. Orbit looks up the record first and asks Let's Encrypt only when the record is there. You must add a new TXT record for each renewal with DNS.
 
-Orbit stores the certificate in the database and seals its key with `ORBIT_APP_KEY`. The listener loads it without a restart. Each server checks for a new certificate every 60 seconds, so every server of a cluster loads it within a minute. A daily job renews the certificate with the HTTP check after 2/3 of its lifetime, or 30 days before it expires, whichever comes first, but not before half of its lifetime. If the renewal fails, the card shows the error and you can use a DNS record.
+Behind Coolify or another Traefik with Let's Encrypt, the HTTP check cannot work: Traefik answers every request to `/.well-known/acme-challenge/` on port 80 itself (with an empty 404 for tokens that are not its own), and a route to Orbit cannot win against it. Connect Cloudflare, or use a DNS record.
 
-**From files.** Set `ORBIT_MAIL_TLS_CERT` and `ORBIT_MAIL_TLS_KEY` to a certificate for `ORBIT_MAIL_HOSTNAME` (for example from certbot) and mount it read-only. The files win: the **Certificate** card is then read only. UID 65532 must be able to read both files. Orbit checks the files every 60 seconds and loads them again when they change, without a restart.
+**Through Cloudflare (automatic DNS-01).** When the zone of the mail host name is on Cloudflare, Orbit can add and delete the TXT record itself. It then needs neither port 80 nor an A record for the check, and the renewal runs without an admin.
+
+1. In Cloudflare, open **My Profile → API Tokens** and create a token with the permission **Zone → DNS → Edit**, for the zone of the mail host name only.
+2. Copy the **Zone ID** from the zone's **Overview** page.
+3. In the **Certificate** card, click **Connect Cloudflare**, and enter the zone ID and the token. Orbit lists the TXT records at `_acme-challenge.<mail host name>` with the token first, and stores the token only when Cloudflare answers. Orbit seals the token with `ORBIT_APP_KEY` and never shows it again. The audit log records each change.
+4. Click **Get certificate**. Orbit creates the TXT record, waits until the zone's name servers show it (up to two minutes), lets Let's Encrypt check it, and deletes the record again, also when a step fails. If the deletion fails, Orbit keeps the record's ID and tries again on the next request and in the daily job.
+
+**Remove** in the card deletes the token. The renewal then uses the HTTP check again.
+
+Orbit stores the certificate in the database and seals its key with `ORBIT_APP_KEY`. The listener loads it without a restart. Each server checks for a new certificate every 60 seconds, so every server of a cluster loads it within a minute. A daily job renews the certificate (through Cloudflare when it is connected, else with the HTTP check) after 2/3 of its lifetime, or 30 days before it expires, whichever comes first, but not before half of its lifetime. If the renewal fails, the card shows the error and you can use a DNS record.
+
+**From files.** Set `ORBIT_MAIL_TLS_CERT` and `ORBIT_MAIL_TLS_KEY` to a certificate for the mail host name (for example from certbot) and mount it read-only. The files win: the **Certificate** card is then read only. UID 65532 must be able to read both files. Orbit checks the files every 60 seconds and loads them again when they change, without a restart.
 
 In both cases, if a new certificate cannot be loaded, Orbit keeps the last good certificate. Orbit logs a warning 7 days before the certificate expires.
 
@@ -790,9 +809,9 @@ In both cases, if a new certificate cannot be loaded, Orbit keeps the last good 
 | Record | Name | Value | Need |
 |---|---|---|---|
 | TXT | `_orbit-verify.<domain>` | `orbit-verify=<token>` | Required. Proves that the workspace owns the domain. |
-| MX | `<domain>` | `10 <ORBIT_MAIL_HOSTNAME>` | Required in direct mode. In relay mode, the MX points to the relay, and Orbit accepts any MX. |
+| MX | `<domain>` | `10 <mail host name>` | Required in direct mode. In relay mode, the MX points to the relay, and Orbit accepts any MX. |
 | TXT | `<selector>._domainkey.<domain>` | `v=DKIM1; k=rsa; p=…` | Required for sending. Orbit signs every message with it, and a key becomes active only when the record matches. The value is longer than 255 bytes: zone files need it as several strings, and the page shows them. |
-| TXT | `<domain>` | `v=spf1 a:<ORBIT_MAIL_HOSTNAME> mx ~all` for a direct route; a provider route adds its `include:` | Recommended. The value follows the send route of the domain. Routes of a provider also need its return path and DKIM records; the page shows them. |
+| TXT | `<domain>` | `v=spf1 a:<mail host name> mx ~all` for a direct route; a provider route adds its `include:` | Recommended. The value follows the send route of the domain. Routes of a provider also need its return path and DKIM records; the page shows them. |
 | TXT | `_dmarc.<domain>` | `v=DMARC1; p=none` | Recommended. |
 
 The domain check runs every 10 minutes for a pending domain (for 72 hours) and once a day for a verified domain. **Check now** runs it at once. The check asks the domain's own name servers and the resolver (`ORBIT_MAIL_DNS_RESOLVER` or the system's) at the same time. When the name servers have the record, Orbit uses their answer, so an old negative answer in the resolver's cache does not hide a new record. Otherwise Orbit uses the resolver's answer (for example, for a CNAME to another zone, or when a firewall blocks port 53).
@@ -803,7 +822,7 @@ The domain check runs every 10 minutes for a pending domain (for 72 hours) and o
 
 A domain belongs to one workspace. Orbit refuses a domain when it, a parent domain or a subdomain belongs to a different workspace. An instance admin can move a domain without mailboxes to a different workspace.
 
-Also set the PTR (reverse DNS) record of the server's public address to `ORBIT_MAIL_HOSTNAME`. Your hosting provider sets it.
+Also set the PTR (reverse DNS) record of the server's public address to the mail host name. Your hosting provider sets it.
 
 ### Health card and test message
 

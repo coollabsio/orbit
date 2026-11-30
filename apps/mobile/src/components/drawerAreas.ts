@@ -52,7 +52,7 @@ const SECTIONS: Record<SettingsArea, { label: string; hrefs?: readonly string[] 
   ],
   admin: [
     { label: 'Instance' },
-    { label: 'Apps', hrefs: ['/settings/admin/mail'] },
+    { label: 'Mail', hrefs: ['/settings/admin/mail', '/settings/admin/mail/providers', '/settings/admin/email'] },
     { label: 'Data', hrefs: ['/settings/admin/storage', '/settings/admin/backups'] },
     { label: 'Monitoring', hrefs: ['/settings/admin/audit', '/settings/admin/jobs'] },
   ],

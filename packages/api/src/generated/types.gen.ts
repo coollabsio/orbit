@@ -5211,9 +5211,13 @@ export type MailAdmin = {
      */
     enabled: boolean;
     /**
-     * `ORBIT_MAIL_HOSTNAME`.
+     * The mail host name: the MX target of every domain and the name the certificate covers.
      */
     hostname?: string | null;
+    /**
+     * Where the host name comes from: `ORBIT_MAIL_HOSTNAME` makes it read-only.
+     */
+    hostname_source: MailHostnameSource;
     listener: MailListenerView;
     /**
      * Mail is on for this installation (the app, its settings and the workspace mail API).
@@ -5304,6 +5308,7 @@ export type MailCertView = {
  */
 export type MailCertificate = {
     active?: null | MailCertificateActive;
+    dns_provider?: null | MailCertificateDnsProvider;
     /**
      * `ORBIT_MAIL_HOSTNAME`: the name the certificate is for.
      */
@@ -5315,7 +5320,7 @@ export type MailCertificate = {
     last_error?: string | null;
     pending?: null | MailCertificatePending;
     /**
-     * When Orbit renews it (HTTP-01, daily check). `null` unless Orbit got it.
+     * When Orbit renews it (daily check: DNS-01 with a DNS provider, else HTTP-01). `null` unless Orbit got it.
      */
     renew_after?: string | null;
     source: MailCertificateSourceView;
@@ -5339,6 +5344,18 @@ export type MailCertificateActive = {
      */
     names: Array<string>;
     not_after: string;
+};
+
+/**
+ * The DNS provider that publishes the DNS-01 TXT record by itself. Its API token is never sent back.
+ */
+export type MailCertificateDnsProvider = {
+    kind: MailDnsProviderKind;
+    zone_id: string;
+    /**
+     * The zone's name from DNS; `null` when the lookup found none.
+     */
+    zone_name?: string | null;
 };
 
 export type MailCertificateMethod = 'http' | 'dns';
@@ -5381,6 +5398,8 @@ export type MailDelivery = {
     outbound_id: string;
     recipients: Array<MailOutboundRecipient>;
 };
+
+export type MailDnsProviderKind = 'cloudflare';
 
 export type MailDnsRecord = {
     kind: MailDnsRecordKind;
@@ -5656,6 +5675,8 @@ export type MailFromAddress = {
     signature_html?: string | null;
 };
 
+export type MailHostnameSource = 'environment' | 'settings' | 'none';
+
 export type MailLabel = {
     /**
      * `#rrggbb`, lower case.
@@ -5672,7 +5693,7 @@ export type MailLabel = {
  */
 export type MailListenerSummary = {
     /**
-     * `ORBIT_MAIL_HOSTNAME`: the MX target of the domains.
+     * The mail host name: the MX target of the domains.
      */
     hostname?: string | null;
     /**
@@ -5699,6 +5720,11 @@ export type MailListenerView = {
      * the real client address is lost.
      */
     last_peer_ip?: string | null;
+    /**
+     * Connections from a loopback address without PROXY v2 since the start (production only): a
+     * proxy on the same host hides the client address.
+     */
+    loopback_peers: number;
     /**
      * It accepts connections now.
      */
@@ -6053,6 +6079,11 @@ export type MailSendPolicy = {
      * Recipients released in the last 7 days.
      */
     recipients_7d: number;
+    /**
+     * The workspace's domains that send through a shared route (the server's default route or
+     * Direct). The limits and the pause cover only these.
+     */
+    shared_domains: number;
     tier: SendTier;
     use_day: number;
     /**
@@ -11548,6 +11579,25 @@ export type SetMailAdminBody = {
      * Absent: unchanged. Off stops new workspace providers; existing ones keep receiving.
      */
     workspace_providers_enabled?: boolean | null;
+};
+
+export type SetMailDnsProviderBody = {
+    /**
+     * A Cloudflare API token with Zone → DNS → Edit for this zone.
+     */
+    api_token: string;
+    provider: MailDnsProviderKind;
+    /**
+     * The zone's ID at Cloudflare (Overview page of the zone).
+     */
+    zone_id: string;
+};
+
+export type SetMailHostnameBody = {
+    /**
+     * The mail server's host name, for example `mx.example.com`. `null` removes it.
+     */
+    hostname?: string | null;
 };
 
 export type SetMailSendDefaultBody = {
@@ -28592,6 +28642,114 @@ export type StartMailCertificateResponses = {
 
 export type StartMailCertificateResponse = StartMailCertificateResponses[keyof StartMailCertificateResponses];
 
+export type ClearMailDnsProviderData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/mail/certificate/dns-provider';
+};
+
+export type ClearMailDnsProviderErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type ClearMailDnsProviderError = ClearMailDnsProviderErrors[keyof ClearMailDnsProviderErrors];
+
+export type ClearMailDnsProviderResponses = {
+    200: MailCertificate;
+};
+
+export type ClearMailDnsProviderResponse = ClearMailDnsProviderResponses[keyof ClearMailDnsProviderResponses];
+
+export type SetMailDnsProviderData = {
+    body: SetMailDnsProviderBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/mail/certificate/dns-provider';
+};
+
+export type SetMailDnsProviderErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * dns_provider_rejected or hostname_required
+     */
+    422: unknown;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SetMailDnsProviderError = SetMailDnsProviderErrors[keyof SetMailDnsProviderErrors];
+
+export type SetMailDnsProviderResponses = {
+    200: MailCertificate;
+};
+
+export type SetMailDnsProviderResponse = SetMailDnsProviderResponses[keyof SetMailDnsProviderResponses];
+
 export type CancelMailCertificateOrderData = {
     body?: never;
     headers?: {
@@ -28757,6 +28915,62 @@ export type MoveMailDomainResponses = {
 };
 
 export type MoveMailDomainResponse = MoveMailDomainResponses[keyof MoveMailDomainResponses];
+
+export type SetMailHostnameData = {
+    body: SetMailHostnameBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/mail/hostname';
+};
+
+export type SetMailHostnameErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * hostname_invalid or dns_provider_rejected
+     */
+    422: unknown;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type SetMailHostnameError = SetMailHostnameErrors[keyof SetMailHostnameErrors];
+
+export type SetMailHostnameResponses = {
+    200: MailCertificate;
+};
+
+export type SetMailHostnameResponse = SetMailHostnameResponses[keyof SetMailHostnameResponses];
 
 export type ListInstanceMailProvidersData = {
     body?: never;

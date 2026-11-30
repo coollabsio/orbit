@@ -1,11 +1,13 @@
-//! The SMTP listener's certificate from Admin → Mail: an ACME (Let's Encrypt) certificate for
-//! `ORBIT_MAIL_HOSTNAME`. HTTP-01 goes through the reverse proxy (`/.well-known/acme-challenge/{token}`, answered
-//! from the database, so any server of a cluster answers); DNS-01 is the manual fallback: the admin adds the TXT
-//! record and clicks **Verify**.
+//! The SMTP listener's certificate from Admin → Mail: an ACME (Let's Encrypt) certificate for the mail host name
+//! ([`MailHostname`]). HTTP-01 goes through the reverse proxy (`/.well-known/acme-challenge/{token}`, answered
+//! from the database, so any server of a cluster answers). DNS-01 works without port 80: with a DNS provider
+//! (a Cloudflare API token), Orbit creates the TXT record, waits until DNS shows it and deletes it afterwards;
+//! without one, the admin adds the record and clicks **Verify**.
 //!
 //! `ORBIT_MAIL_TLS_CERT` / `ORBIT_MAIL_TLS_KEY` win: with them, nothing here runs. Otherwise each server loads the
 //! stored certificate into its listener and polls `mail_certificate.version` every 60 s, so a certificate that
-//! another server got reaches every listener. A daily job renews it with HTTP-01.
+//! another server got reaches every listener. A daily job renews it: with DNS-01 when a DNS provider is set, else
+//! with HTTP-01.
 //!
 //! No ACME or DNS call runs inside a database transaction.
 
@@ -26,9 +28,15 @@ use orbit_platform::{Id, MailConfig, TimestampMillis};
 use tokio_util::sync::CancellationToken;
 
 use crate::mail_dns::{DnsLookup, ZoneLookup};
+use crate::mail_hostname::{HostnameSource, MailHostname, parse_hostname};
 use crate::repositories::mail::{
-    CertificateState, ChallengeMethod, MailError, MailRepository, NewCert, PendingOrder,
+    CertificateState, ChallengeMethod, DnsProvider, DnsProviderKind, MailError, MailRepository,
+    NewCert, PendingOrder,
 };
+
+mod cloudflare;
+
+use cloudflare::{Cloudflare, is_cloudflare_id};
 
 /// How often each server checks for a new certificate.
 const RELOAD_POLL: Duration = Duration::from_secs(60);
@@ -37,6 +45,9 @@ const VALIDATION_TIMEOUT: Duration = Duration::from_secs(60);
 /// Below the 60 s HTTP request timeout.
 const ANSWER_WITHIN: Duration = Duration::from_secs(45);
 const PENDING_ORDER_KEEP_MS: i64 = 24 * 60 * 60 * 1000;
+/// How long Orbit waits for a TXT record it created to show in DNS, and how often it looks.
+const DNS_WAIT: Duration = Duration::from_secs(120);
+const DNS_POLL: Duration = Duration::from_secs(5);
 const RENEW_BEFORE_EXPIRY_SECS: i64 = 30 * 24 * 60 * 60;
 /// The daily renewal job.
 pub const RENEW_JOB: &str = "mail.certificate.renew";
@@ -67,7 +78,7 @@ pub enum CertificateSource {
 pub enum CertificateError {
     #[error("the certificate comes from ORBIT_MAIL_TLS_CERT and ORBIT_MAIL_TLS_KEY")]
     FromEnvironment,
-    #[error("ORBIT_MAIL_HOSTNAME is not set")]
+    #[error("no mail host name is set")]
     HostnameRequired,
     #[error("no DNS-01 order is pending")]
     NoDnsOrder,
@@ -75,6 +86,13 @@ pub enum CertificateError {
     DnsRecordNotFound,
     #[error("another certificate request runs on this server")]
     Busy,
+    /// The text says why, for the admin page.
+    #[error("{0}")]
+    DnsProviderRejected(String),
+    #[error("ORBIT_MAIL_HOSTNAME sets the host name")]
+    HostnameFromEnvironment,
+    #[error("the host name is not valid")]
+    HostnameInvalid,
     #[error(transparent)]
     Mail(#[from] MailError),
 }
@@ -83,10 +101,11 @@ pub enum CertificateError {
 /// the reload loop.
 pub struct MailCertificates {
     mail: Arc<MailRepository>,
-    hostname: Option<String>,
+    hostname: MailHostname,
     from_environment: bool,
     directory: String,
     http: reqwest::Client,
+    cloudflare: Cloudflare,
     dns: Arc<dyn DnsLookup>,
     /// This server's listener, when it uses the stored certificate.
     tls: Option<Arc<TlsAcceptorHandle>>,
@@ -101,6 +120,7 @@ impl MailCertificates {
     pub fn new(
         mail: Arc<MailRepository>,
         config: &MailConfig,
+        hostname: MailHostname,
         dns: Arc<dyn DnsLookup>,
         tls: Option<Arc<TlsAcceptorHandle>>,
     ) -> Result<Self, String> {
@@ -116,12 +136,14 @@ impl MailCertificates {
                 http = http.add_root_certificate(cert);
             }
         }
+        let http = http.build().map_err(|error| error.to_string())?;
         Ok(Self {
             mail,
-            hostname: config.hostname.clone().filter(|host| !host.is_empty()),
+            hostname,
             from_environment: config.tls_cert.is_some(),
             directory: config.acme_directory.clone(),
-            http: http.build().map_err(|error| error.to_string())?,
+            cloudflare: Cloudflare::new(http.clone()),
+            http,
             dns,
             tls,
             loaded: AtomicI64::new(-1),
@@ -129,9 +151,16 @@ impl MailCertificates {
         })
     }
 
+    /// Tests send the Cloudflare calls to a local server.
     #[must_use]
-    pub fn hostname(&self) -> Option<&str> {
-        self.hostname.as_deref()
+    pub fn with_cloudflare_api(mut self, base: String) -> Self {
+        self.cloudflare = Cloudflare::with_base(self.http.clone(), base);
+        self
+    }
+
+    #[must_use]
+    pub fn hostname(&self) -> Option<String> {
+        self.hostname.get()
     }
 
     #[must_use]
@@ -165,7 +194,7 @@ impl MailCertificates {
         actor_id: Option<Id>,
         request_id: &str,
     ) -> Result<(), CertificateError> {
-        let hostname = self.check_allowed()?.to_owned();
+        let hostname = self.check_allowed()?;
         let busy = Arc::clone(&self.busy)
             .try_lock_owned()
             .map_err(|_| CertificateError::Busy)?;
@@ -248,6 +277,108 @@ impl MailCertificates {
         }
     }
 
+    /// Stores a Cloudflare API token for automatic DNS-01, after Cloudflare answered for the zone with it.
+    pub async fn set_dns_provider(
+        &self,
+        zone_id: &str,
+        token: &str,
+        actor_id: Option<Id>,
+        request_id: &str,
+    ) -> Result<(), CertificateError> {
+        let hostname = self.check_allowed()?;
+        let (zone_id, token) = (zone_id.trim(), token.trim());
+        if !is_cloudflare_id(zone_id) {
+            return Err(CertificateError::DnsProviderRejected(
+                "The zone ID has 32 characters (0–9, a–f). Cloudflare shows it on the zone's Overview page."
+                    .to_owned(),
+            ));
+        }
+        if token.is_empty()
+            || token.len() > 200
+            || !token.bytes().all(|byte| byte.is_ascii_graphic())
+        {
+            return Err(CertificateError::DnsProviderRejected(
+                "The API token is not valid.".to_owned(),
+            ));
+        }
+        self.cloudflare
+            .check(token, zone_id, &challenge_name(&hostname))
+            .await
+            .map_err(CertificateError::DnsProviderRejected)?;
+        let zone_name = ZoneLookup::new(self.dns.as_ref(), &hostname)
+            .await
+            .zone
+            .map(|(zone, _)| zone);
+        self.mail
+            .set_dns_provider(
+                &DnsProvider {
+                    kind: DnsProviderKind::Cloudflare,
+                    zone_id: zone_id.to_owned(),
+                    zone_name,
+                    token: token.to_owned(),
+                },
+                actor_id,
+                request_id,
+                TimestampMillis::now(),
+            )
+            .await?;
+        Ok(())
+    }
+
+    /// Saves the host name from Admin → Mail (`None` removes it). With a DNS provider, the provider must accept
+    /// the new name's challenge record first. A pending order for the old name is dropped.
+    pub async fn set_hostname(
+        &self,
+        hostname: Option<&str>,
+        actor_id: Option<Id>,
+        request_id: &str,
+    ) -> Result<Option<String>, CertificateError> {
+        if self.hostname.source() == HostnameSource::Environment {
+            return Err(CertificateError::HostnameFromEnvironment);
+        }
+        let hostname = match hostname.map(str::trim).filter(|host| !host.is_empty()) {
+            Some(host) => Some(parse_hostname(host).ok_or(CertificateError::HostnameInvalid)?),
+            None => None,
+        };
+        let _busy = self.busy.try_lock().map_err(|_| CertificateError::Busy)?;
+        let state = self.mail.certificate_state().await?;
+        if let (Some(provider), Some(host)) = (&state.dns, &hostname) {
+            self.cloudflare
+                .check(&provider.token, &provider.zone_id, &challenge_name(host))
+                .await
+                .map_err(|reason| {
+                    CertificateError::DnsProviderRejected(format!(
+                        "{reason} Remove Cloudflare, or connect the zone of {host}, first."
+                    ))
+                })?;
+        }
+        self.delete_leftover_record(&state).await;
+        self.mail
+            .set_mail_hostname(
+                hostname.as_deref(),
+                actor_id,
+                request_id,
+                TimestampMillis::now(),
+            )
+            .await?;
+        self.hostname.set_saved(hostname.clone());
+        Ok(hostname)
+    }
+
+    /// Removes the DNS provider, after it deleted a TXT record that a stopped order left.
+    pub async fn clear_dns_provider(
+        &self,
+        actor_id: Option<Id>,
+        request_id: &str,
+    ) -> Result<(), CertificateError> {
+        let state = self.mail.certificate_state().await?;
+        self.delete_leftover_record(&state).await;
+        self.mail
+            .clear_dns_provider(actor_id, request_id, TimestampMillis::now())
+            .await?;
+        Ok(())
+    }
+
     /// Drops the pending order.
     pub async fn cancel(&self) -> Result<(), CertificateError> {
         self.check_allowed()?;
@@ -257,15 +388,21 @@ impl MailCertificates {
         Ok(())
     }
 
-    /// The renewal job: renews with HTTP-01 when the stored certificate is due and no recent order is pending.
+    /// The renewal job: deletes a TXT record that a stopped order left, then renews when the stored certificate
+    /// is due and no recent order is pending: with DNS-01 when a DNS provider is set, else with HTTP-01.
     pub async fn renew_if_due(self: &Arc<Self>) -> Result<(), MailError> {
-        let Some(hostname) = self.hostname.as_deref() else {
+        let Some(hostname) = self.hostname.get() else {
             return Ok(());
         };
         if self.from_environment {
             return Ok(());
         }
         let state = self.mail.certificate_state().await?;
+        if state.pending.is_none()
+            && let Ok(_busy) = self.busy.try_lock()
+        {
+            self.delete_leftover_record(&state).await;
+        }
         let Some(issued) = state.issued else {
             return Ok(());
         };
@@ -278,8 +415,13 @@ impl MailCertificates {
         {
             return Ok(());
         }
-        tracing::info!(hostname, "renewing the mail TLS certificate");
-        match self.start(ChallengeMethod::Http, None, "").await {
+        let method = if state.dns.is_some() {
+            ChallengeMethod::Dns
+        } else {
+            ChallengeMethod::Http
+        };
+        tracing::info!(hostname, ?method, "renewing the mail TLS certificate");
+        match self.start(method, None, "").await {
             Ok(()) => Ok(()),
             Err(CertificateError::Mail(error)) => Err(error),
             Err(error) => {
@@ -323,13 +465,13 @@ impl MailCertificates {
         Ok(())
     }
 
-    /// Polls for a new certificate every 60 s until `cancel`. Errors are logged and retried on the next round.
+    /// Reloads the mail host name and polls for a new certificate every 60 s until `cancel`. Errors are logged
+    /// and retried on the next round.
     pub async fn run_reloader(self: Arc<Self>, cancel: CancellationToken) -> Result<(), String> {
-        if self.tls.is_none() {
-            cancel.cancelled().await;
-            return Ok(());
-        }
         loop {
+            if let Err(error) = self.hostname.refresh(&self.mail).await {
+                tracing::warn!(%error, "mail host name not reloaded; retrying on the next round");
+            }
             if let Err(error) = self.reload_if_changed().await {
                 tracing::warn!(%error, "mail TLS certificate check failed; retrying on the next round");
             }
@@ -340,12 +482,12 @@ impl MailCertificates {
         }
     }
 
-    fn check_allowed(&self) -> Result<&str, CertificateError> {
+    fn check_allowed(&self) -> Result<String, CertificateError> {
         if self.from_environment {
             return Err(CertificateError::FromEnvironment);
         }
         self.hostname
-            .as_deref()
+            .get()
             .ok_or(CertificateError::HostnameRequired)
     }
 
@@ -356,6 +498,14 @@ impl MailCertificates {
         actor_id: Option<Id>,
         request_id: &str,
     ) -> Result<(), Failure> {
+        let provider = match method {
+            ChallengeMethod::Dns => {
+                let state = self.mail.certificate_state().await?;
+                self.delete_leftover_record(&state).await;
+                state.dns
+            }
+            ChallengeMethod::Http => None,
+        };
         let account = self.account().await?;
         let identifiers = [Identifier::Dns(hostname.to_owned())];
         let mut order = account
@@ -396,7 +546,7 @@ impl MailCertificates {
                     ChallengeMethod::Dns => PendingOrder::Dns {
                         url,
                         hostname: hostname.to_owned(),
-                        name: format!("_acme-challenge.{hostname}"),
+                        name: challenge_name(hostname),
                         value: challenge.key_authorization().dns_value(),
                         started_at,
                     },
@@ -407,7 +557,15 @@ impl MailCertificates {
             None => {}
             Some(pending @ PendingOrder::Dns { .. }) => {
                 self.mail.set_pending_order(&pending).await?;
-                return Ok(());
+                let (Some(provider), PendingOrder::Dns { name, value, .. }) = (provider, &pending)
+                else {
+                    return Ok(());
+                };
+                return self
+                    .complete_through_provider(
+                        order, &provider, name, value, hostname, actor_id, request_id,
+                    )
+                    .await;
             }
             Some(pending @ PendingOrder::Http { .. }) => {
                 // Stored first: the CA's request may reach any server.
@@ -417,6 +575,85 @@ impl MailCertificates {
         }
         self.complete(order, hostname, method, actor_id, request_id)
             .await
+    }
+
+    /// Creates the TXT record at the provider, waits until DNS shows it, lets the CA validate it, and deletes the
+    /// record again, also when a step failed.
+    #[allow(clippy::too_many_arguments)]
+    async fn complete_through_provider(
+        &self,
+        mut order: Order,
+        provider: &DnsProvider,
+        name: &str,
+        value: &str,
+        hostname: &str,
+        actor_id: Option<Id>,
+        request_id: &str,
+    ) -> Result<(), Failure> {
+        let record_id = self
+            .cloudflare
+            .create_txt(&provider.token, &provider.zone_id, name, value)
+            .await
+            .map_err(Failure::Acme)?;
+        if let Err(error) = self.mail.set_dns_record_id(Some(&record_id)).await {
+            self.delete_record(provider, &record_id).await;
+            return Err(error.into());
+        }
+        let outcome = async {
+            self.wait_for_txt(hostname, name, value).await?;
+            ready_challenge(&mut order, ChallengeType::Dns01).await?;
+            self.complete(order, hostname, ChallengeMethod::Dns, actor_id, request_id)
+                .await
+        }
+        .await;
+        self.delete_record(provider, &record_id).await;
+        outcome
+    }
+
+    async fn wait_for_txt(&self, hostname: &str, name: &str, value: &str) -> Result<(), Failure> {
+        let lookup = ZoneLookup::new(self.dns.as_ref(), hostname).await;
+        let deadline = tokio::time::Instant::now() + DNS_WAIT;
+        loop {
+            let found = lookup
+                .txt(name)
+                .await
+                .is_ok_and(|records| records.iter().any(|record| record.trim() == value));
+            if found {
+                return Ok(());
+            }
+            if tokio::time::Instant::now() >= deadline {
+                return Err(Failure::Acme(format!(
+                    "The TXT record {name} did not show in DNS within {} seconds.",
+                    DNS_WAIT.as_secs()
+                )));
+            }
+            tokio::time::sleep(DNS_POLL).await;
+        }
+    }
+
+    /// Deletes the TXT record that a stopped order left at the provider.
+    async fn delete_leftover_record(&self, state: &CertificateState) {
+        if let (Some(provider), Some(record_id)) = (&state.dns, &state.dns_record_id) {
+            self.delete_record(provider, record_id).await;
+        }
+    }
+
+    /// A failure is logged and the ID kept, so the next run or the daily job tries again.
+    async fn delete_record(&self, provider: &DnsProvider, record_id: &str) {
+        match self
+            .cloudflare
+            .delete(&provider.token, &provider.zone_id, record_id)
+            .await
+        {
+            Ok(()) => {
+                if let Err(error) = self.mail.set_dns_record_id(None).await {
+                    tracing::warn!(%error, "deleted DNS-01 TXT record not forgotten; deleting it again later");
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "DNS-01 TXT record not deleted; trying again later");
+            }
+        }
     }
 
     /// Waits for the order to be ready, finalizes it with a new key, and stores and loads the certificate.
@@ -512,6 +749,10 @@ impl MailCertificates {
             }
         }
     }
+}
+
+fn challenge_name(hostname: &str) -> String {
+    format!("_acme-challenge.{hostname}")
 }
 
 enum Failure {

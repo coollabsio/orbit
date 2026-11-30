@@ -35,7 +35,8 @@ use sqlx::{Any, Transaction};
 use thiserror::Error;
 
 pub use certificate::{
-    AcmeAccount, CertificateState, ChallengeMethod, IssuedCert, NewCert, PendingOrder,
+    AcmeAccount, CertificateState, ChallengeMethod, DnsProvider, DnsProviderKind, IssuedCert, NewCert,
+    PendingOrder,
 };
 pub use contacts::{CONTACT_LIMIT, ContactHit, ContactKind};
 pub use content::{MessageContent, MessagePart, PartContent};

@@ -286,7 +286,7 @@ impl Fixture {
                 CookieMode::secure(),
                 MailSettings {
                     enabled: true,
-                    hostname: Some("mx.orbit.test".to_owned()),
+                    hostname: Some("mx.orbit.test".to_owned()).into(),
                     mode: MailMode::Direct,
                 },
             )

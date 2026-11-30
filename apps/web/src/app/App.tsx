@@ -31,7 +31,7 @@ import { VoiceVideoPage } from '@/features/calls/pages/VoiceVideoPage'
 import { AdminSettingsPage } from '@/features/admin/pages/AdminSettingsPage'
 import { AdminSignInProvidersPage } from '@/features/admin/pages/AdminSignInProvidersPage'
 import { AdminUsersPage } from '@/features/admin/pages/AdminUsersPage'
-import { AdminMailPage } from '@/features/admin/pages/AdminMailPage'
+import { AdminMailPage, AdminMailProvidersPage } from '@/features/admin/pages/AdminMailPage'
 import { GeneralPage } from '@/features/settings/pages/GeneralPage'
 import { GithubPage } from '@/features/settings/pages/GithubPage'
 import { EmojiPage } from '@/features/settings/pages/EmojiPage'
@@ -197,6 +197,7 @@ export default function App() {
                   <Route path="backups" element={<AdminBackupsPage />} />
                   <Route path="jobs" element={<AdminJobsPage />} />
                   <Route path="mail" element={<AdminMailPage />} />
+                  <Route path="mail/providers" element={<AdminMailProvidersPage />} />
                 </Route>
                 <Route path="settings" element={<SettingsLayout />}>
                   <Route index element={<GeneralPage />} />

@@ -64,7 +64,7 @@ export function setupSteps(domain: DomainForSetup): SetupStep[] {
   const send = step('send', 'Send mail', 'Needed to send mail that you write in Orbit. Orbit signs each message with this DKIM key, whichever send route delivers it: Orbit itself, an SMTP relay or a provider. Without the record, Orbit does not send mail from this domain. Skip this step if you write mail only in another mail service, or if the domain only receives mail.', dkim, false, dkim.length === 0 ? 'No DKIM key yet' : null)
   return [
     step('verify', 'Verify the domain', `Proves that ${domain.name} is yours. Orbit receives mail for it once this record is found.`, of('verify')),
-    // without a provider, the MX record names this server, which is known only with ORBIT_MAIL_HOSTNAME
+    // without a provider, the MX record names this server, which is known only with a mail hostname
     step('receive', 'Receive mail', `Sends mail for ${domain.name} to ${domain.provider ? domain.provider.name : 'this Orbit server'}.`, mx, false, mx.length === 0 ? 'Mail host name not set' : null),
     // during a rotation the old key still signs: the new record is something to do, not a problem
     domain.dkim_rotating && send.state !== 'done' ? { ...send, state: 'todo', summary: 'Publish the new key' } : send,

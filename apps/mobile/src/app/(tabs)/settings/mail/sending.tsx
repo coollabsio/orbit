@@ -67,7 +67,12 @@ function SendLimitsCard() {
           <Note error>{mailProblem(policy.error, 'The limits could not be loaded.')}</Note>
         </SettingsRow>
       ) : null}
-      {policy.data ? <PolicyRows policy={policy.data} /> : null}
+      {policy.data && policy.data.shared_domains === 0 ? (
+        <SettingsRow first>
+          <Note>No limits: all your domains send through your own relay or email API.</Note>
+        </SettingsRow>
+      ) : null}
+      {policy.data && policy.data.shared_domains > 0 ? <PolicyRows policy={policy.data} /> : null}
     </SettingsCard>
   )
 }

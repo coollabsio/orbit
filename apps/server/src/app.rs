@@ -42,6 +42,7 @@ use crate::mail_delivery::ProviderIntake;
 use crate::mail_dns::{DnsChecker, DnsLookup, HickoryDns};
 use crate::mail_intake::MailIntake;
 use crate::mail_certificate::{MailCertificates, RENEW_JOB as MAIL_CERTIFICATE_RENEW};
+use crate::mail_hostname::MailHostname;
 use crate::mail_listener::{MailListener, MailListenerStatus, TRACE_HEADROOM};
 use crate::mail_routes::{MailSettings, MailState};
 use crate::mail_send::{run_send_job, send_job_outbound};
@@ -356,14 +357,27 @@ impl App {
                         .unwrap_or_else(|| config.http.public_origin.clone()),
                 ),
         );
+        let mail_hostname = MailHostname::new(
+            config.mail.hostname.clone(),
+            &config.http.public_origin,
+        );
+        if let Err(error) = mail_hostname.refresh(&mail).await {
+            tracing::warn!(%error, "mail host name not loaded; retrying in the background");
+        }
         let mail_listener = if config.mail.enabled {
             let intake = MailIntake::new(
                 Arc::clone(&mail),
                 config.mail.max_message_bytes + TRACE_HEADROOM,
             );
             Some(
-                MailListener::new(config.mail.clone(), intake, Arc::clone(&mail))
-                    .map_err(|error| AppError::Config(format!("mail listener: {error}")))?,
+                MailListener::new(
+                    config.mail.clone(),
+                    mail_hostname.clone(),
+                    intake,
+                    Arc::clone(&mail),
+                    config.environment != orbit_platform::EnvironmentMode::Development,
+                )
+                .map_err(|error| AppError::Config(format!("mail listener: {error}")))?,
             )
         } else {
             None
@@ -376,6 +390,7 @@ impl App {
             MailCertificates::new(
                 Arc::clone(&mail),
                 &config.mail,
+                mail_hostname.clone(),
                 Arc::clone(&mail_dns),
                 mail_listener.as_ref().and_then(MailListener::tls_handle),
             )
@@ -390,22 +405,11 @@ impl App {
             None => orbit_mail::Authenticator::system(),
         }
         .map(|auth| {
-            let hostname = config.mail.hostname.clone().unwrap_or_else(|| {
-                config
-                    .http
-                    .public_origin
-                    .split_once("://")
-                    .map_or("orbit", |(_, host)| host)
-                    .split([':', '/'])
-                    .next()
-                    .unwrap_or("orbit")
-                    .to_owned()
-            });
             Arc::new(ProviderIntake::new(
                 Arc::clone(&mail),
                 config.mail.max_message_bytes,
                 Arc::new(auth),
-                hostname,
+                mail_hostname.clone(),
             ))
         })
         .inspect_err(|error| tracing::warn!(%error, "mail from providers is off: no DNS resolver"))
@@ -413,7 +417,7 @@ impl App {
         let dns_checker = DnsChecker::new(
             Arc::clone(&mail),
             Arc::clone(&mail_dns),
-            config.mail.hostname.clone(),
+            mail_hostname.clone(),
             config.mail.mode,
         );
         // One context for each `allow_private` (each has its own HTTP client): workspace routes
@@ -423,12 +427,12 @@ impl App {
         let send_jobs = crate::mail_send::SendJobState {
             mail: Arc::clone(&mail),
             delivery: crate::mail_send::DeliveryContext::new(
-                config.mail.hostname.clone(),
+                mail_hostname.clone(),
                 Arc::clone(&send_resolver),
                 false,
             ),
             instance_delivery: crate::mail_send::DeliveryContext::new(
-                config.mail.hostname.clone(),
+                mail_hostname.clone(),
                 send_resolver,
                 true,
             ),
@@ -750,7 +754,7 @@ impl App {
                     cookie_mode,
                     MailSettings {
                         enabled: config.mail.enabled,
-                        hostname: config.mail.hostname.clone(),
+                        hostname: mail_hostname.clone(),
                         mode: config.mail.mode,
                     },
                 )

@@ -702,10 +702,16 @@ fn mail_relay_settings_are_read() {
 }
 
 #[test]
-fn mail_enabled_needs_hostname() {
-    let error = load([("ORBIT_MAIL_ENABLED", "true")]).unwrap_err();
+fn mail_enabled_starts_without_hostname() {
+    let mail = load([
+        ("ORBIT_MAIL_ENABLED", "true"),
+        ("ORBIT_MAIL_HOSTNAME", " "),
+        ("ORBIT_MAIL_MODE", "direct"),
+    ])
+    .unwrap()
+    .mail;
 
-    assert_eq!(invalid_key(error), "ORBIT_MAIL_HOSTNAME");
+    assert_eq!(mail.hostname, None);
 }
 
 #[test]
@@ -797,10 +803,19 @@ fn frame_origins_are_a_mode_or_https_origins_other_than_orbit() {
     .unwrap();
     assert_eq!(
         config.instance.frame_policy.unwrap().origins(),
-        ["https://grafana.example.com", "https://board.example.com:8443"]
+        [
+            "https://grafana.example.com",
+            "https://board.example.com:8443"
+        ]
     );
     for (value, policy) in [("any", FramePolicy::Any), ("off", FramePolicy::Off)] {
-        assert_eq!(load([("ORBIT_FRAME_ORIGINS", value)]).unwrap().instance.frame_policy, Some(policy));
+        assert_eq!(
+            load([("ORBIT_FRAME_ORIGINS", value)])
+                .unwrap()
+                .instance
+                .frame_policy,
+            Some(policy)
+        );
     }
 
     for origins in [

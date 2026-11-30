@@ -1,12 +1,23 @@
-import type { ReactNode } from 'react'
+import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import type { MailCertificate, MailCertificateMethod } from '@orbit/api/generated/types.gen'
+import { confirmAction } from '@/components/common/confirmAction'
 import { InfoTip } from '@/components/common/InfoTip'
+import { Modal } from '@/components/common/Modal'
 import { SettingsCard } from '@/components/common/SettingsCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DialogClose, DialogFooter } from '@/components/ui/dialog'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
-import { useCancelMailCertificateOrder, useStartMailCertificate, useVerifyMailCertificate } from '@/features/mail/api/mutations'
+import {
+  useCancelMailCertificateOrder,
+  useClearMailDnsProvider,
+  useSetMailDnsProvider,
+  useStartMailCertificate,
+  useVerifyMailCertificate,
+} from '@/features/mail/api/mutations'
 import { useMailCertificate } from '@/features/mail/api/queries'
 import { SettingsRow } from '@/features/settings/components/SettingsParts'
 import { CopyButton } from '@/features/settings/pages/mail/MailDomainRecords'
@@ -28,12 +39,13 @@ function Row({ label, tip, children }: { label: string; tip?: string; children: 
 
 /**
  * **Certificate**: the SMTP listener's certificate for `STARTTLS`. Orbit gets one from Let's Encrypt for the mail
- * hostname: an HTTP check through the reverse proxy first, a TXT record as the fallback. Files from
+ * hostname: with a connected Cloudflare token, through a TXT record that Orbit adds itself; else an HTTP check
+ * through the reverse proxy, with a TXT record the admin adds as the fallback. Files from
  * `ORBIT_MAIL_TLS_CERT` / `ORBIT_MAIL_TLS_KEY` win and make this card read only.
  */
 export function MailCertificateCard() {
   const certificate = useMailCertificate()
-  const description = 'The certificate the SMTP listener offers for STARTTLS. Orbit gets it from Let’s Encrypt for the mail hostname and renews it automatically with the HTTP check. Every server of a cluster loads it within a minute.'
+  const description = 'The certificate the SMTP listener offers for STARTTLS. Orbit gets it from Let’s Encrypt for the mail hostname and renews it automatically: through Cloudflare when it is connected, else with the HTTP check. Every server of a cluster loads it within a minute.'
   if (certificate.isPending) return <SettingsCard title="Certificate" description={description}><p role="status" className="m-0 text-[0.8125rem]">Loading the certificate…</p></SettingsCard>
   if (certificate.isError) {
     return (
@@ -48,6 +60,7 @@ export function MailCertificateCard() {
 const requestCallbacks = {
   onSuccess: (next: MailCertificate) => {
     if (next.last_error) toast.error('No certificate. See the error in the Certificate card.')
+    else if (next.pending && next.dns_provider) toast('Cloudflare and Let’s Encrypt are still checking')
     else if (next.pending?.method === 'dns') toast('Add the TXT record, then verify it')
     else toast('Certificate loaded')
   },
@@ -55,8 +68,9 @@ const requestCallbacks = {
 }
 
 /**
- * The Health dialog's shortcut to the card's HTTP request. Hidden when the files from the environment win, when
- * there is no hostname, or while a DNS request waits for its TXT record (the card shows that step).
+ * The Health dialog's shortcut to the card's request: through Cloudflare when it is connected, else the HTTP check.
+ * Hidden when the files from the environment win, when there is no hostname, or while a DNS request runs (the card
+ * shows that step).
  */
 export function GetCertificateButton() {
   const certificate = useMailCertificate()
@@ -64,7 +78,7 @@ export function GetCertificateButton() {
   const data = certificate.data
   if (!data || data.source === 'environment' || !data.hostname || data.pending?.method === 'dns') return null
   return (
-    <Button type="button" size="sm" variant="outline" disabled={start.isPending} onClick={() => start.mutate('http', requestCallbacks)}>
+    <Button type="button" size="sm" variant="outline" disabled={start.isPending} onClick={() => start.mutate(data.dns_provider ? 'dns' : 'http', requestCallbacks)}>
       {start.isPending ? <><Spinner /> Getting a certificate…</> : data.active ? 'Renew now' : 'Get certificate'}
     </Button>
   )
@@ -75,14 +89,15 @@ function CertificateBody({ certificate, description }: { certificate: MailCertif
   const verify = useVerifyMailCertificate()
   const cancel = useCancelMailCertificateOrder()
   const busy = start.isPending || verify.isPending || cancel.isPending
-  const { active, pending, hostname } = certificate
+  const { active, pending, hostname, dns_provider: provider } = certificate
   const fromEnvironment = certificate.source === 'environment'
   const request = (method: MailCertificateMethod) => start.mutate(method, requestCallbacks)
+  const primary: MailCertificateMethod = provider ? 'dns' : 'http'
   const actions = fromEnvironment || !hostname || pending?.method === 'dns' ? null : (
     <>
-      <Button type="button" variant="outline" disabled={busy} onClick={() => request('dns')}>Use a DNS record</Button>
-      <Button type="button" disabled={busy} onClick={() => request('http')}>
-        {start.isPending && start.variables === 'http' ? <><Spinner /> Getting a certificate…</> : active ? 'Renew now' : 'Get certificate'}
+      {provider ? null : <Button type="button" variant="outline" disabled={busy} onClick={() => request('dns')}>Use a DNS record</Button>}
+      <Button type="button" disabled={busy} onClick={() => request(primary)}>
+        {start.isPending && start.variables === primary ? <><Spinner /> Getting a certificate…</> : active ? 'Renew now' : 'Get certificate'}
       </Button>
     </>
   )
@@ -98,7 +113,7 @@ function CertificateBody({ certificate, description }: { certificate: MailCertif
           </SettingsRow>
         ) : !hostname ? (
           <SettingsRow>
-            <p className="m-0 text-[0.8125rem] text-muted-foreground">Set ORBIT_MAIL_HOSTNAME and restart Orbit to get a certificate.</p>
+            <p className="m-0 text-[0.8125rem] text-muted-foreground">Set the mail hostname in the Mail card to get a certificate.</p>
           </SettingsRow>
         ) : null}
         {active ? (
@@ -109,7 +124,7 @@ function CertificateBody({ certificate, description }: { certificate: MailCertif
             </Row>
             <Row label="Expires">{dateTime(active.not_after)}</Row>
             {active.method ? (
-              <Row label="Checked with" tip="How Let’s Encrypt checked that this server owns the name. Automatic renewal always uses the HTTP check.">
+              <Row label="Checked with" tip="How Let’s Encrypt checked that this server owns the name. Automatic renewal goes through Cloudflare when it is connected, else it uses the HTTP check.">
                 {METHOD_WORDS[active.method]}{active.issued_at ? `, ${dateTime(active.issued_at)}` : ''}
               </Row>
             ) : null}
@@ -119,11 +134,15 @@ function CertificateBody({ certificate, description }: { certificate: MailCertif
           <SettingsRow>
             <p className="m-0 text-[0.8125rem] text-muted-foreground">
               No certificate yet, so the listener offers no STARTTLS.
-              <InfoTip text={`The HTTP check needs port 80 of ${hostname} to reach the reverse proxy, which sends /.well-known/acme-challenge/ to Orbit. Without that, use a DNS record: you add a TXT record once, and again for each renewal.`} />
+              <InfoTip text={`The HTTP check needs port 80 of ${hostname} to reach the reverse proxy, which sends /.well-known/acme-challenge/ to Orbit. Behind Coolify or Traefik, the proxy keeps that path for its own certificates, so connect Cloudflare or use a DNS record: you add a TXT record once, and again for each renewal.`} />
             </p>
           </SettingsRow>
         ) : null}
-        {pending?.method === 'dns' && pending.dns_name && pending.dns_value ? (
+        {!fromEnvironment && hostname ? <DnsProviderRow certificate={certificate} /> : null}
+        {pending?.method === 'dns' && provider && !start.isPending ? (
+          <SettingsRow><p role="status" className="m-0 text-[0.8125rem] text-muted-foreground">Orbit added the TXT record at Cloudflare, and Let’s Encrypt is checking {hostname}.</p></SettingsRow>
+        ) : null}
+        {pending?.method === 'dns' && !provider && pending.dns_name && pending.dns_value ? (
           <DnsStep
             name={pending.dns_name}
             value={pending.dns_value}
@@ -145,12 +164,96 @@ function CertificateBody({ certificate, description }: { certificate: MailCertif
               <p role="alert" className="m-0 text-destructive">
                 The last request failed{certificate.last_attempt_at ? ` (${dateTime(certificate.last_attempt_at)})` : ''}: {certificate.last_error}
               </p>
-              <p className="m-0 text-muted-foreground">Check that port 80 of {hostname} reaches the reverse proxy, or use a DNS record.</p>
+              <p className="m-0 text-muted-foreground">
+                {provider ? 'Check that the Cloudflare token can edit the DNS records of the zone.' : `Check that port 80 of ${hostname} reaches the reverse proxy, or use a DNS record.`}
+              </p>
             </div>
           </SettingsRow>
         ) : null}
       </div>
     </SettingsCard>
+  )
+}
+
+/** Cloudflare: connect a token (the dialog) or remove it. */
+function DnsProviderRow({ certificate }: { certificate: MailCertificate }) {
+  const clear = useClearMailDnsProvider()
+  const [connecting, setConnecting] = useState(false)
+  const provider = certificate.dns_provider
+  const remove = async () => {
+    const confirmed = await confirmAction({
+      title: 'Remove the Cloudflare token?',
+      description: 'Orbit then renews the certificate with the HTTP check.',
+      confirmLabel: 'Remove',
+      danger: true,
+    })
+    if (!confirmed) return
+    clear.mutate(undefined, {
+      onSuccess: () => toast('Cloudflare token removed'),
+      onError: (error) => toast.error(mailProblem(error, 'The token could not be removed.')),
+    })
+  }
+  return (
+    <Row label="DNS provider" tip="With a Cloudflare API token, Orbit adds the TXT record of the DNS check itself, for each renewal too. This works behind any proxy and without port 80.">
+      {provider ? (
+        <span className="inline-flex items-center gap-2">
+          Cloudflare · {provider.zone_name ?? provider.zone_id}
+          <Button type="button" size="sm" variant="ghost" disabled={clear.isPending} onClick={() => void remove()}>Remove</Button>
+        </span>
+      ) : (
+        <Button type="button" size="sm" variant="outline" onClick={() => setConnecting(true)}>Connect Cloudflare</Button>
+      )}
+      {connecting ? <CloudflareDialog onClose={() => setConnecting(false)} /> : null}
+    </Row>
+  )
+}
+
+function CloudflareDialog({ onClose }: { onClose: () => void }) {
+  const ids = useId()
+  const save = useSetMailDnsProvider()
+  const [zoneId, setZoneId] = useState('')
+  const [token, setToken] = useState('')
+  const ready = zoneId.trim() !== '' && token.trim() !== ''
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (save.isPending || !ready) return
+    save.mutate(
+      { provider: 'cloudflare', zone_id: zoneId.trim(), api_token: token.trim() },
+      { onSuccess: () => { toast('Cloudflare connected'); onClose() } },
+    )
+  }
+
+  return (
+    <Modal
+      title="Connect Cloudflare"
+      description="Orbit adds the TXT record for Let’s Encrypt itself, gets the certificate and renews it."
+      onClose={onClose}
+      dismissible={!save.isPending}
+    >
+      <form className="grid gap-4" onSubmit={submit}>
+        <Field>
+          <FieldLabel htmlFor={`${ids}-zone`}>
+            Zone ID
+            <InfoTip text="In Cloudflare, open the zone of the mail hostname. The Overview page shows the Zone ID under API." />
+          </FieldLabel>
+          <Input id={`${ids}-zone`} autoComplete="off" spellCheck={false} placeholder="32 characters, 0–9 and a–f" value={zoneId} onChange={(event) => setZoneId(event.target.value)} />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${ids}-token`}>
+            API token
+            <InfoTip text="In Cloudflare, open My Profile → API Tokens and create a token with the permission Zone → DNS → Edit, for this zone only. Orbit checks it, stores it encrypted and never shows it again." />
+          </FieldLabel>
+          <Input id={`${ids}-token`} type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} />
+        </Field>
+        <a className="text-[0.8125rem] underline" href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noreferrer">Open the API tokens page in Cloudflare</a>
+        {save.error ? <p role="alert" className="m-0 text-sm text-destructive">{mailProblem(save.error, 'Cloudflare was not connected.')}</p> : null}
+        <DialogFooter>
+          <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+          <Button type="submit" disabled={save.isPending || !ready}>{save.isPending ? <><Spinner /> Checking…</> : 'Connect'}</Button>
+        </DialogFooter>
+      </form>
+    </Modal>
   )
 }
 

@@ -1,5 +1,6 @@
 //! The SMTP listener's certificate from Admin → Mail (`mail_certificate`, one row): the ACME account, the active
-//! certificate, the pending order and the last result. The private keys are sealed with the app key.
+//! certificate, the pending order, the last result and the DNS provider for automatic DNS-01. The private keys
+//! and the provider's API token are sealed with the app key.
 
 use instant_acme::AccountCredentials;
 use orbit_platform::{Row, TimestampMillis};
@@ -11,6 +12,7 @@ use crate::secret_box;
 
 const ACCOUNT_AAD: &[u8] = b"mail-acme-account";
 const KEY_AAD: &[u8] = b"mail-cert";
+const DNS_TOKEN_AAD: &[u8] = b"mail-dns-provider";
 
 /// How the CA checked that Orbit controls the host name.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -90,6 +92,41 @@ impl PendingOrder {
     }
 }
 
+/// A DNS provider API that publishes the DNS-01 TXT record, so DNS-01 needs no admin.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DnsProviderKind {
+    Cloudflare,
+}
+
+impl DnsProviderKind {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cloudflare => "cloudflare",
+        }
+    }
+
+    fn parse(value: &str) -> Result<Self, MailError> {
+        match value {
+            "cloudflare" => Ok(Self::Cloudflare),
+            _ => Err(MailError::Invalid {
+                field: "dns_provider",
+            }),
+        }
+    }
+}
+
+/// The provider, the zone of the mail host name there, and the API token (opened). No `Debug`: it holds the token.
+#[derive(Clone)]
+pub struct DnsProvider {
+    pub kind: DnsProviderKind,
+    /// The zone's ID at the provider.
+    pub zone_id: String,
+    /// The zone's name from DNS, for the admin page.
+    pub zone_name: Option<String>,
+    pub token: String,
+}
+
 /// The active certificate, with its key opened.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct IssuedCert {
@@ -130,6 +167,9 @@ pub struct CertificateState {
     pub pending: Option<PendingOrder>,
     pub last_error: Option<String>,
     pub last_attempt_at: Option<TimestampMillis>,
+    pub dns: Option<DnsProvider>,
+    /// The TXT record Orbit created at the provider and has not deleted yet.
+    pub dns_record_id: Option<String>,
 }
 
 impl MailRepository {
@@ -138,7 +178,8 @@ impl MailRepository {
         let row = sqlx::query(
             "SELECT account_directory, account_sealed, cert_pem, key_sealed, cert_hostname, not_before, \
              not_after, issued_at, method, version, order_method, order_url, order_hostname, http_token, \
-             http_key_authorization, dns_name, dns_value, order_started_at, last_error, last_attempt_at \
+             http_key_authorization, dns_name, dns_value, order_started_at, last_error, last_attempt_at, \
+             dns_provider, dns_zone_id, dns_zone_name, dns_token_sealed, dns_record_id \
              FROM mail_certificate WHERE id = 1",
         )
         .fetch_one(self.database.pool())
@@ -151,7 +192,145 @@ impl MailRepository {
             last_attempt_at: row
                 .try_get::<Option<i64>, _>("last_attempt_at")?
                 .map(TimestampMillis::from_millis),
+            dns: self.dns_from_row(&row)?,
+            dns_record_id: row.try_get("dns_record_id")?,
         })
+    }
+
+    /// Stores the DNS provider for automatic DNS-01 (it replaces an earlier one).
+    pub async fn set_dns_provider(
+        &self,
+        provider: &DnsProvider,
+        actor_id: Option<orbit_platform::Id>,
+        request_id: &str,
+        now: TimestampMillis,
+    ) -> Result<(), MailError> {
+        let sealed = secret_box::seal(&self.app_key, DNS_TOKEN_AAD, provider.token.as_bytes())
+            .map_err(|()| MailError::Crypto)?;
+        let mut transaction = self.database.immediate_transaction().await?;
+        sqlx::query(
+            "UPDATE mail_certificate SET dns_provider = $1, dns_zone_id = $2, dns_zone_name = $3, \
+             dns_token_sealed = $4 WHERE id = 1",
+        )
+        .bind(provider.kind.as_str())
+        .bind(&provider.zone_id)
+        .bind(provider.zone_name.as_deref())
+        .bind(sealed)
+        .execute(&mut *transaction)
+        .await?;
+        audit::record_global(
+            &mut transaction,
+            actor_id,
+            "instance.mail_dns_provider_set",
+            AuditOutcome::Success,
+            "installation",
+            None,
+            request_id,
+            serde_json::json!({
+                "provider": provider.kind.as_str(),
+                "zone_id": provider.zone_id,
+                "zone_name": provider.zone_name,
+            }),
+            now,
+        )
+        .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Removes the DNS provider and its token.
+    pub async fn clear_dns_provider(
+        &self,
+        actor_id: Option<orbit_platform::Id>,
+        request_id: &str,
+        now: TimestampMillis,
+    ) -> Result<(), MailError> {
+        let mut transaction = self.database.immediate_transaction().await?;
+        sqlx::query(
+            "UPDATE mail_certificate SET dns_provider = NULL, dns_zone_id = NULL, dns_zone_name = NULL, \
+             dns_token_sealed = NULL, dns_record_id = NULL WHERE id = 1",
+        )
+        .execute(&mut *transaction)
+        .await?;
+        audit::record_global(
+            &mut transaction,
+            actor_id,
+            "instance.mail_dns_provider_removed",
+            AuditOutcome::Success,
+            "installation",
+            None,
+            request_id,
+            serde_json::json!({}),
+            now,
+        )
+        .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// The host name saved in Admin → Mail.
+    pub async fn saved_mail_hostname(&self) -> Result<Option<String>, MailError> {
+        Ok(sqlx::query_scalar::<_, Option<String>>(
+            "SELECT mail_hostname FROM instance_settings WHERE id = 1",
+        )
+        .fetch_one(self.database.pool())
+        .await?)
+    }
+
+    /// Saves (or removes) the host name, and drops a pending certificate order for another name.
+    pub async fn set_mail_hostname(
+        &self,
+        hostname: Option<&str>,
+        actor_id: Option<orbit_platform::Id>,
+        request_id: &str,
+        now: TimestampMillis,
+    ) -> Result<(), MailError> {
+        let mut transaction = self.database.immediate_transaction().await?;
+        let previous = sqlx::query_scalar::<_, Option<String>>(
+            "SELECT mail_hostname FROM instance_settings WHERE id = 1",
+        )
+        .fetch_one(&mut *transaction)
+        .await?;
+        sqlx::query("UPDATE instance_settings SET mail_hostname = $1 WHERE id = 1")
+            .bind(hostname)
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "UPDATE mail_certificate SET {CLEAR_ORDER} \
+             WHERE id = 1 AND order_hostname IS DISTINCT FROM $1"
+        )))
+        .bind(hostname)
+        .execute(&mut *transaction)
+        .await?;
+        audit::record_global(
+            &mut transaction,
+            actor_id,
+            if hostname.is_some() {
+                "instance.mail_hostname_set"
+            } else {
+                "instance.mail_hostname_removed"
+            },
+            AuditOutcome::Success,
+            "installation",
+            None,
+            request_id,
+            serde_json::json!({ "previous": previous, "hostname": hostname }),
+            now,
+        )
+        .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Remembers (or forgets) the TXT record Orbit created at the DNS provider.
+    pub async fn set_dns_record_id(&self, record_id: Option<&str>) -> Result<(), MailError> {
+        let mut transaction = self.database.immediate_transaction().await?;
+        sqlx::query("UPDATE mail_certificate SET dns_record_id = $1 WHERE id = 1")
+            .bind(record_id)
+            .execute(&mut *transaction)
+            .await?;
+        transaction.commit().await?;
+        Ok(())
     }
 
     /// The version of the active certificate (0: none yet). Cheap: each server polls it.
@@ -308,6 +487,22 @@ impl MailRepository {
         Ok(Some(AcmeAccount {
             directory,
             credentials,
+        }))
+    }
+
+    fn dns_from_row(&self, row: &AnyRow) -> Result<Option<DnsProvider>, MailError> {
+        let kind: Option<String> = row.try_get("dns_provider")?;
+        let Some(kind) = kind else {
+            return Ok(None);
+        };
+        let sealed: Vec<u8> = row.try_get("dns_token_sealed")?;
+        let token = secret_box::open(&self.app_key, DNS_TOKEN_AAD, &sealed)
+            .map_err(|()| MailError::Crypto)?;
+        Ok(Some(DnsProvider {
+            kind: DnsProviderKind::parse(&kind)?,
+            zone_id: row.try_get("dns_zone_id")?,
+            zone_name: row.try_get("dns_zone_name")?,
+            token: String::from_utf8(token).map_err(|_| MailError::Crypto)?,
         }))
     }
 

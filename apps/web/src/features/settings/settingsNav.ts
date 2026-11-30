@@ -139,15 +139,17 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         items: [
           { to: '/admin', label: 'General', icon: Settings, end: true },
           { to: '/admin/users', label: 'Users', icon: Users },
-          { to: '/admin/email', label: 'System email', icon: Mail },
           { to: '/admin/sign-in-providers', label: 'Sign-in providers', icon: Login },
           { to: '/admin/limits', label: 'Limits', icon: Chart },
         ],
       },
       {
-        label: 'Apps',
+        // the Mail app's server settings, and the SMTP server of Orbit's own messages
+        label: 'Mail',
         items: [
-          { to: '/admin/mail', label: 'Mail', icon: DirectInbox },
+          { to: '/admin/mail', label: 'Server', icon: DirectInbox, end: true },
+          { to: '/admin/mail/providers', label: 'Providers', icon: Routing },
+          { to: '/admin/email', label: 'System email', icon: Mail },
         ],
       },
       {
