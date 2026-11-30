@@ -31,7 +31,7 @@ export function MailTestCard({ admin, hasProviders }: { admin: MailAdmin; hasPro
   const chosen = options.some((option) => option.value === domainId) ? domainId : (options[0]?.value ?? '')
   // mail from a provider reaches the test address too, so the listener is needed only without one
   const unavailable = !admin.enabled && !hasProviders
-    ? 'Add an incoming provider above, or turn on this server’s SMTP listener (ORBIT_MAIL_ENABLED=true, then restart Orbit).'
+    ? 'Add an incoming provider in Admin → Mail → Providers, or turn on this server’s SMTP listener (ORBIT_MAIL_ENABLED=true, then restart Orbit).'
     : options.length === 0
       ? 'No workspace has a verified domain yet. Add one in Settings → Mail → Domains of a workspace.'
       : null

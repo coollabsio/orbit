@@ -35,8 +35,8 @@ const STATE_ICON_COLORS = 'text-muted-foreground group-data-[state=error]:text-d
 const STATE_WORDS: Record<HealthState, string> = { ok: 'OK', warning: 'Warning', error: 'Problem', info: 'Note' }
 
 /**
- * The instance's mail: the switches with the health button, receiving (providers, a test message) and sending (routes
- * with the default route). The send limits are on the Limits page.
+ * Admin → Mail → Server: the switches with the health button, the host name, the certificate and a test message. The
+ * providers are on Admin → Mail → Providers, the send limits on the Limits page.
  */
 export function AdminMailPage() {
   const admin = useAdminMail()
@@ -53,10 +53,16 @@ export function AdminMailPage() {
         health={<HealthButton admin={admin.data} hasProviders={hasProviders} refreshing={admin.isFetching} onRefresh={() => void admin.refetch()} />}
       />
       {admin.data.enabled ? <MailCertificateCard /> : null}
-      <MailConnections scope="instance" hostname={admin.data.hostname} />
       <MailTestCard admin={admin.data} hasProviders={hasProviders} />
     </>
   )
+}
+
+/** Admin → Mail → Providers: the server's incoming providers and outgoing routes, which every workspace can use. */
+export function AdminMailProvidersPage() {
+  const admin = useAdminMail()
+  // the host name fills the SPF of a direct route; the list itself does not wait for it
+  return <MailConnections scope="instance" hostname={admin.data?.hostname} />
 }
 
 function DomainsCard({ admin, health }: { admin: MailAdmin; health: ReactNode }) {
@@ -219,7 +225,7 @@ function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem[] {
       label: 'Mail on this server',
       state: 'info',
       detail: 'The SMTP listener is off.',
-      fix: 'Add an incoming provider in Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and restart Orbit. See the operations guide.',
+      fix: 'Add an incoming provider in Admin → Mail → Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and restart Orbit. See the operations guide.',
     }, ...(ptr ? [ptr] : [])]
   }
   const { listener } = admin

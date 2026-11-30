@@ -170,7 +170,7 @@ function SendRouteRow({ scope, route, hostname, onEdit }: { scope: ProviderScope
     })
   }
 
-  // only the server's own routes can be the default, and only Admin → Mail sets it
+  // only the server's own routes can be the default, and only Admin → Mail → Providers sets it
   const canSetDefault = own && scope === 'instance' && route.scope === 'instance'
   function saveDefault(routeId: string | null) {
     setDefault.mutate(routeId, {
@@ -186,7 +186,7 @@ function SendRouteRow({ scope, route, hostname, onEdit }: { scope: ProviderScope
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[0.8125rem] font-medium text-foreground">{route.name}</span>
             <Badge variant="outline">{routeLabel(route.kind)}</Badge>
-            {scope === 'workspace' && route.scope === 'instance' ? <Badge variant="secondary">Server</Badge> : null}
+            {scope === 'workspace' && route.scope === 'instance' ? <Badge variant="secondary">Shared by server</Badge> : null}
             {route.is_default ? <Badge variant="secondary">Default</Badge> : null}
           </div>
           {own ? (

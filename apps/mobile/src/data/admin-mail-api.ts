@@ -170,7 +170,7 @@ export function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem
       label: 'Mail on this server',
       state: 'info',
       detail: 'The SMTP listener is off.',
-      fix: 'Add an incoming provider in Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and restart Orbit. See the operations guide.',
+      fix: 'Add an incoming provider in Admin → Mail → Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and restart Orbit. See the operations guide.',
     }, ...(ptr ? [ptr] : [])]
   }
   const { listener } = admin

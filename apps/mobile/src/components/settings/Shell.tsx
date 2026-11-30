@@ -76,10 +76,11 @@ export const ACCOUNT_NAV: readonly SettingsNavItem[] = [
 export const ADMIN_NAV: readonly SettingsNavItem[] = [
   { href: '/settings/admin', label: 'General', icon: 'settings' },
   { href: '/settings/admin/users', label: 'Users', icon: 'people' },
-  { href: '/settings/admin/email', label: 'System email', icon: 'mail' },
   { href: '/settings/admin/sign-in-providers', label: 'Sign-in providers', icon: 'login' },
   { href: '/settings/admin/limits', label: 'Limits', icon: 'chart' },
-  { href: '/settings/admin/mail', label: 'Mail', icon: 'directInbox' },
+  { href: '/settings/admin/mail', label: 'Server', icon: 'directInbox' },
+  { href: '/settings/admin/mail/providers', label: 'Providers', icon: 'routing' },
+  { href: '/settings/admin/email', label: 'System email', icon: 'mail' },
   { href: '/settings/admin/storage', label: 'Storage', icon: 'cloudConnection' },
   { href: '/settings/admin/backups', label: 'Backups', icon: 'archiveBox' },
   { href: '/settings/admin/audit', label: 'Audit log', icon: 'clipboardText' },

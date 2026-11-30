@@ -3,17 +3,16 @@ import { View } from 'react-native'
 import * as WebBrowser from 'expo-web-browser'
 
 import type { MailAuthResult, MailCertificateMethod } from '@orbit/api/generated/types.gen'
-import { CopyButton } from '../../../../components/settings/mail/DomainRecords'
-import { ProviderConnections } from '../../../../components/settings/mail/ProviderConnections'
-import { ConfirmDialog, Dialog, type ConfirmRequest } from '../../../../components/settings/Dialog'
-import { AdminShell, Badge, type BadgeTone, Note, OptionHint, OptionText, Select, SettingsCard, SettingsRow, Toggle } from '../../../../components/settings/Shell'
-import { healthItems, type HealthState, type MailAdmin, type MailCertificate, type MailTestAddress, type MailTestResult, STATE_WORDS, worstState } from '../../../../data/admin-mail-api'
-import { timeOfDay } from '../../../../data/format'
-import { dateTime, mailProblem } from '../../../../data/mail-settings'
-import { useAdminMail, useCertificateWrites, useCreateTestAddress, useMailCertificate, useSetAdminMail, useSetMailHostname, useTestAddress } from '../../../../hooks/admin-mail'
-import { useMailProviders, useMailSendRoutes } from '../../../../hooks/mail-domains'
-import { presenceColors, useTheme } from '../../../../theme'
-import { Button, Icon, type IconName, Input, LabelTip, Spinner, Text } from '../../../../ui'
+import { CopyButton } from '../../../../../components/settings/mail/DomainRecords'
+import { ConfirmDialog, Dialog, type ConfirmRequest } from '../../../../../components/settings/Dialog'
+import { AdminShell, Badge, type BadgeTone, Note, OptionHint, OptionText, Select, SettingsCard, SettingsRow, Toggle } from '../../../../../components/settings/Shell'
+import { healthItems, type HealthState, type MailAdmin, type MailCertificate, type MailTestAddress, type MailTestResult, STATE_WORDS, worstState } from '../../../../../data/admin-mail-api'
+import { timeOfDay } from '../../../../../data/format'
+import { dateTime, mailProblem } from '../../../../../data/mail-settings'
+import { useAdminMail, useCertificateWrites, useCreateTestAddress, useMailCertificate, useSetAdminMail, useSetMailHostname, useTestAddress } from '../../../../../hooks/admin-mail'
+import { useMailProviders } from '../../../../../hooks/mail-domains'
+import { presenceColors, useTheme } from '../../../../../theme'
+import { Button, Icon, type IconName, Input, LabelTip, Spinner, Text } from '../../../../../ui'
 
 /** A result line under a card's rows: the web shows these as toasts. */
 type Notice = { text: string; error?: boolean } | null
@@ -26,16 +25,15 @@ function useStateColor() {
 }
 
 /**
- * The web's Admin → Mail: the switches with the health button, the certificate, receiving and sending (providers and
- * routes) and a test message. The send limits are on the Limits page.
+ * The web's Admin → Mail → Server: the switches with the health button, the host name, the certificate and a test
+ * message. The providers are on Admin → Mail → Providers, the send limits on the Limits page.
  */
 export default function AdminMailScreen() {
   const admin = useAdminMail()
   const providers = useMailProviders('instance')
-  const routes = useMailSendRoutes('instance')
   const hasProviders = (providers.data?.providers.length ?? 0) > 0
   return (
-    <AdminShell onRefresh={() => Promise.all([admin.refetch(), providers.refetch(), routes.refetch()])}>
+    <AdminShell onRefresh={() => Promise.all([admin.refetch(), providers.refetch()])}>
       {admin.isPending ? <SettingsCard title="Mail"><Note loading>Loading mail settings…</Note></SettingsCard> : null}
       {admin.isError ? (
         <SettingsCard title="Mail">
@@ -49,7 +47,6 @@ export default function AdminMailScreen() {
         <>
           <DomainsCard admin={admin.data} hasProviders={hasProviders} refreshing={admin.isFetching} onRefresh={() => void admin.refetch()} />
           {admin.data.enabled ? <CertificateCard /> : null}
-          <ProviderConnections scope="instance" hostname={admin.data.hostname} />
           <TestCard admin={admin.data} hasProviders={hasProviders} />
         </>
       ) : null}
@@ -560,7 +557,7 @@ function TestCard({ admin, hasProviders }: { admin: MailAdmin; hasProviders: boo
   const chosen = options.some((option) => option.value === domainId) ? domainId : (options[0]?.value ?? '')
   // mail from a provider reaches the test address too, so the listener is needed only without one
   const unavailable = !admin.enabled && !hasProviders
-    ? 'Add an incoming provider above, or turn on this server’s SMTP listener (ORBIT_MAIL_ENABLED=true, then restart Orbit).'
+    ? 'Add an incoming provider in Admin → Mail → Providers, or turn on this server’s SMTP listener (ORBIT_MAIL_ENABLED=true, then restart Orbit).'
     : options.length === 0
       ? 'No workspace has a verified domain yet. Add one in Settings → Mail → Domains of a workspace.'
       : null
