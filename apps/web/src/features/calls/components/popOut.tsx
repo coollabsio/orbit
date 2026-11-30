@@ -12,6 +12,36 @@ export function canPopOut(): boolean {
   return pictureInPicture() !== null
 }
 
+/**
+ * The page's styles, so the window looks like the app. The window has the page's CSP, which blocks a `<style>` with
+ * text (without an exception) but allows an empty one: the rules go in through the CSSOM.
+ */
+function copyStyles(target: Document) {
+  for (const sheet of [...document.styleSheets]) {
+    let rules: CSSRule[]
+    try {
+      rules = [...sheet.cssRules]
+    } catch {
+      // A sheet of another origin: its rules cannot be read.
+      if (!sheet.href) continue
+      const link = target.createElement('link')
+      link.rel = 'stylesheet'
+      link.href = sheet.href
+      target.head.append(link)
+      continue
+    }
+    const style = target.createElement('style')
+    target.head.append(style)
+    for (const rule of rules) {
+      try {
+        style.sheet?.insertRule(rule.cssText, style.sheet.cssRules.length)
+      } catch {
+        // A rule that `insertRule` refuses (an `@import`) must not lose the ones after it.
+      }
+    }
+  }
+}
+
 let root: Root | null = null
 
 export async function popOut() {
@@ -22,21 +52,7 @@ export async function popOut() {
     return
   }
   const win = await pip.requestWindow({ width: 360, height: 240 })
-  // The page's styles, so the window looks like the app.
-  for (const sheet of [...document.styleSheets]) {
-    try {
-      const style = win.document.createElement('style')
-      style.textContent = [...sheet.cssRules].map((rule) => rule.cssText).join('\n')
-      win.document.head.append(style)
-    } catch {
-      if (sheet.href) {
-        const link = win.document.createElement('link')
-        link.rel = 'stylesheet'
-        link.href = sheet.href
-        win.document.head.append(link)
-      }
-    }
-  }
+  copyStyles(win.document)
   win.document.documentElement.className = document.documentElement.className
   win.document.body.className = 'bg-black m-0'
   const container = win.document.createElement('div')

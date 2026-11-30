@@ -48,7 +48,8 @@ function RemoteAudio({ stream, speaker }: { stream: MediaStream; speaker?: strin
   }, [stream])
   useEffect(() => {
     const audio = ref.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null
-    if (speaker && audio?.setSinkId) void audio.setSinkId(speaker).catch(() => {})
+    // '' is the system default: it moves a call back from a speaker chosen before.
+    void audio?.setSinkId?.(speaker ?? '').catch(() => {})
   }, [speaker])
   return <audio ref={ref} autoPlay />
 }
