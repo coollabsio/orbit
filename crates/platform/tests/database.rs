@@ -3129,8 +3129,7 @@ async fn postgres_sslmode_require_starts_tls_handshake() {
     ));
     let error = Database::open(&config)
         .await
-        .err()
-        .expect("fake server cannot finish");
+        .expect_err("fake server cannot finish");
 
     assert!(
         !error.to_string().contains("without TLS support"),

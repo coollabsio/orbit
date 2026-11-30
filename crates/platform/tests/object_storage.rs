@@ -9,7 +9,7 @@ use orbit_platform::{
     AttachmentMutationCoordinator, BackupService, BlobStore, Database, DatabaseConfig, Id,
     LocalBlobStore, MigrationRunner, NewAttachmentReference, ObjectStorage, ObjectStorageState,
     S3Bucket, S3Config, TestDatabase, TieredBlobStore, UploadLimits, UploadService,
-    WorkspaceBucket, start_fake_s3,
+    WorkspaceBucket, start_fake_s3, start_fake_s3_with_stats,
 };
 use tokio::io::AsyncReadExt;
 
@@ -172,7 +172,11 @@ async fn the_mover_moves_blobs_to_s3_and_back_while_reads_keep_working() {
         ..Default::default()
     });
     assert_eq!(fixture.read(&key).await, b"first on disk");
-    assert_eq!(fixture.store.status(), None, "not counted for the new switch yet");
+    assert_eq!(
+        fixture.store.status(),
+        None,
+        "not counted for the new switch yet"
+    );
     assert_eq!(fixture.store.move_blobs().await.unwrap(), 1);
     assert!(fixture.local.blobs().await.unwrap().is_empty());
     assert!(fixture.in_bucket(&key).await);
@@ -190,6 +194,45 @@ async fn the_mover_moves_blobs_to_s3_and_back_while_reads_keep_working() {
     assert_eq!(fixture.local.blobs().await.unwrap().len(), 1);
     assert_eq!(fixture.read(&key).await, b"first on disk");
     assert!(!fixture.bucket.any("blobs/").await.unwrap());
+}
+
+#[tokio::test]
+#[cfg(unix)]
+async fn a_blob_that_cannot_move_does_not_stop_the_others() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = Fixture::new(false).await;
+    let mut keys = Vec::new();
+    for contents in [&b"one"[..], b"two", b"three"] {
+        keys.push(fixture.upload(contents).await);
+    }
+    fixture.storage.configure(ObjectStorageState {
+        bucket: Some(fixture.bucket.clone()),
+        attachments: true,
+        backups: false,
+        ..Default::default()
+    });
+    // The first blob of the pass cannot be read.
+    let first = fixture.local.blobs().await.unwrap().remove(0);
+    let mode = |mode| {
+        std::fs::set_permissions(&first.path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(0o000);
+    assert!(fixture.store.move_blobs().await.is_err());
+    for key in &keys {
+        assert_eq!(fixture.in_bucket(key).await, *key != first.storage_key);
+    }
+    let status = fixture.store.status().unwrap();
+    assert_eq!(status.remaining, 1);
+    assert!(status.error.is_some());
+
+    mode(0o600);
+    assert_eq!(fixture.store.move_blobs().await.unwrap(), 1);
+    assert!(fixture.in_bucket(&first.storage_key).await);
+    assert_eq!(
+        fixture.store.status().unwrap(),
+        orbit_platform::BlobMoveStatus::default()
+    );
 }
 
 fn with_workspace_bucket(
@@ -611,4 +654,299 @@ fn copy_dir(from: &std::path::Path, to: &std::path::Path) {
             std::fs::copy(entry.path(), target).unwrap();
         }
     }
+}
+
+const FIVE_MIB: usize = 5 * 1024 * 1024;
+
+fn part_file(directory: &std::path::Path, name: &str, bytes: &[u8]) -> std::path::PathBuf {
+    let path = directory.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path
+}
+
+#[tokio::test]
+async fn multipart_roundtrip_assembles_parts_in_order() {
+    let bucket = bucket().await;
+    let directory = tempfile::tempdir().unwrap();
+    let first = vec![b'a'; FIVE_MIB];
+    let second = b"tail".to_vec();
+    let upload_id = bucket.create_multipart("big/object").await.unwrap();
+    // Uploaded out of order: the object follows the part numbers.
+    let second_etag = bucket
+        .upload_part(
+            "big/object",
+            &upload_id,
+            2,
+            &part_file(directory.path(), "two", &second),
+        )
+        .await
+        .unwrap();
+    let first_etag = bucket
+        .upload_part(
+            "big/object",
+            &upload_id,
+            1,
+            &part_file(directory.path(), "one", &first),
+        )
+        .await
+        .unwrap();
+    assert!(
+        bucket.get_bytes("big/object").await.unwrap().is_none(),
+        "not visible before complete"
+    );
+    bucket
+        .complete_multipart(
+            "big/object",
+            &upload_id,
+            &[(1, first_etag), (2, second_etag)],
+            (first.len() + second.len()) as u64,
+        )
+        .await
+        .unwrap();
+    let expected = [first, second].concat();
+    assert_eq!(
+        bucket.get_bytes("big/object").await.unwrap().unwrap(),
+        expected
+    );
+}
+
+#[tokio::test]
+async fn abort_multipart_leaves_no_object() {
+    let bucket = bucket().await;
+    let directory = tempfile::tempdir().unwrap();
+    let upload_id = bucket.create_multipart("aborted").await.unwrap();
+    let etag = bucket
+        .upload_part(
+            "aborted",
+            &upload_id,
+            1,
+            &part_file(directory.path(), "one", b"data"),
+        )
+        .await
+        .unwrap();
+    bucket.abort_multipart("aborted", &upload_id).await.unwrap();
+    assert!(bucket.get_bytes("aborted").await.unwrap().is_none());
+    assert!(bucket.list("aborted").await.unwrap().is_empty());
+    // The upload is gone: completing it fails.
+    assert!(
+        bucket
+            .complete_multipart("aborted", &upload_id, &[(1, etag)], 4)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn get_range_returns_requested_bytes() {
+    let bucket = bucket().await;
+    bucket
+        .put_bytes("ranged", b"0123456789".to_vec())
+        .await
+        .unwrap();
+    let mut reader = bucket.get_range("ranged", 2, 5).await.unwrap().unwrap();
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes).await.unwrap();
+    assert_eq!(bytes, b"2345");
+    assert!(bucket.get_range("missing", 0, 3).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn copy_large_copies_in_parts() {
+    // Only the fake records which copy requests it saw.
+    let (config, stats) = start_fake_s3_with_stats().await;
+    let bucket = S3Bucket::new(config).unwrap();
+    // 12.5 MiB in 5 MiB parts: two full parts and a shorter last one.
+    let part = FIVE_MIB as u64;
+    let size = 2 * part + part / 2;
+    let content: Vec<u8> = (0..size).map(|index| (index % 251) as u8).collect();
+    bucket.put_bytes("source", content.clone()).await.unwrap();
+    bucket
+        .copy_large_in_parts("source", "copy", size, part)
+        .await
+        .unwrap();
+    assert_eq!(bucket.get_bytes("copy").await.unwrap().unwrap(), content);
+    assert_eq!(
+        stats.part_copies(),
+        vec![
+            ("copy".to_owned(), 0, part - 1),
+            ("copy".to_owned(), part, 2 * part - 1),
+            ("copy".to_owned(), 2 * part, size - 1),
+        ]
+    );
+    assert_eq!(stats.uploads_in_flight(), 0);
+    // The public entry point copies an object smaller than 1 GiB as one part.
+    bucket.copy_large("source", "copy-2", size).await.unwrap();
+    assert_eq!(bucket.get_bytes("copy-2").await.unwrap().unwrap(), content);
+    assert_eq!(stats.part_copies().len(), 4);
+    assert_eq!(stats.part_copies()[3], ("copy-2".to_owned(), 0, size - 1));
+}
+
+#[tokio::test]
+async fn copy_large_aborts_the_upload_when_a_part_fails() {
+    let (config, stats) = start_fake_s3_with_stats().await;
+    let bucket = S3Bucket::new(config).unwrap();
+    let part = FIVE_MIB as u64;
+    bucket
+        .put_bytes("source", vec![7; (2 * part) as usize])
+        .await
+        .unwrap();
+    // The size claims a third part that the source does not have: that part copy fails.
+    let result = bucket
+        .copy_large_in_parts("source", "copy", 3 * part, part)
+        .await;
+    assert!(result.is_err());
+    assert_eq!(
+        stats.part_copies().len(),
+        3,
+        "two parts copied, the third failed"
+    );
+    assert!(bucket.get_bytes("copy").await.unwrap().is_none());
+    assert_eq!(stats.uploads_in_flight(), 0, "the upload was aborted");
+}
+
+async fn read_range(store: &impl BlobStore, key: &str, start: u64, end: u64) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    store
+        .open_range(key, start, end)
+        .await
+        .unwrap()
+        .read_to_end(&mut bytes)
+        .await
+        .unwrap();
+    bytes
+}
+
+#[tokio::test]
+async fn open_range_local_and_s3_tiers_agree() {
+    let fixture = Fixture::new(false).await;
+    let content: Vec<u8> = (0..1000_u32).map(|index| (index % 251) as u8).collect();
+    let staged = fixture
+        .service
+        .stage(Id::new_v7(), Id::new_v7(), "file.bin", content.as_slice())
+        .await
+        .unwrap();
+    let key = fixture
+        .service
+        .finalize(&staged, NewAttachmentReference::new(Id::new_v7(), None))
+        .await
+        .unwrap()
+        .storage_key;
+    let ranges = [
+        (0, 0),
+        (10, 19),
+        (999, 999),
+        (990, 999),
+        (500, 5000),
+        (0, 999),
+    ];
+    let mut local = Vec::new();
+    for (start, end) in ranges {
+        let bytes = read_range(&fixture.store, &key, start, end).await;
+        let last = (end as usize).min(content.len() - 1);
+        assert_eq!(bytes, content[start as usize..=last], "local {start}-{end}");
+        local.push(bytes);
+    }
+    assert_eq!(
+        fixture
+            .service
+            .open_blob_range(&key, 10, 19)
+            .await
+            .map(|_| ())
+            .ok(),
+        Some(())
+    );
+
+    // After the move the blob is only in the bucket: the same ranges.
+    fixture.storage.configure(ObjectStorageState {
+        bucket: Some(fixture.bucket.clone()),
+        attachments: true,
+        backups: false,
+        ..Default::default()
+    });
+    assert_eq!(fixture.store.move_blobs().await.unwrap(), 1);
+    assert!(fixture.local.blobs().await.unwrap().is_empty());
+    for ((start, end), expected) in ranges.into_iter().zip(local) {
+        // A range that runs past the end is a 416 from S3; only ranges inside the object are compared.
+        if end < content.len() as u64 {
+            assert_eq!(read_range(&fixture.store, &key, start, end).await, expected);
+        }
+    }
+    assert!(
+        fixture
+            .store
+            .open_range("blobs/none/missing", 0, 3)
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn move_over_single_put_limit_uses_multipart() {
+    let root = tempfile::tempdir().unwrap();
+    let database = TestDatabase::new().await.unwrap();
+    let local = LocalBlobStore::new(root.path().join("attachments"));
+    let (config, stats) = start_fake_s3_with_stats().await;
+    let bucket = S3Bucket::new(config).unwrap();
+    let storage = ObjectStorage::default();
+    let mutations = AttachmentMutationCoordinator::default();
+    // Threshold 100 bytes, parts of 64 bytes.
+    let store = TieredBlobStore::new(local.clone(), storage.clone(), mutations.clone())
+        .with_multipart_limits(100, 64);
+    let service = UploadService::new(
+        (*database).clone(),
+        Arc::new(store.clone()),
+        mutations,
+        UploadLimits::default(),
+    );
+    let upload = |content: Vec<u8>| {
+        let service = &service;
+        async move {
+            let staged = service
+                .stage(Id::new_v7(), Id::new_v7(), "file.bin", content.as_slice())
+                .await
+                .unwrap();
+            service
+                .finalize(&staged, NewAttachmentReference::new(Id::new_v7(), None))
+                .await
+                .unwrap()
+                .storage_key
+        }
+    };
+    let big: Vec<u8> = (0..200_u32).map(|index| (index % 251) as u8).collect();
+    let small = vec![9_u8; 100];
+    let big_key = upload(big.clone()).await;
+    let small_key = upload(small.clone()).await;
+
+    storage.configure(ObjectStorageState {
+        bucket: Some(bucket.clone()),
+        attachments: true,
+        backups: false,
+        ..Default::default()
+    });
+    assert_eq!(store.move_blobs().await.unwrap(), 2);
+    assert!(local.blobs().await.unwrap().is_empty());
+    assert_eq!(bucket.get_bytes(&big_key).await.unwrap().unwrap(), big);
+    assert_eq!(bucket.get_bytes(&small_key).await.unwrap().unwrap(), small);
+    // 200 bytes in 64-byte parts: 64, 64, 64, 8. The 100-byte file is not above the threshold: one PUT.
+    assert_eq!(
+        stats.part_uploads(),
+        vec![
+            (big_key.clone(), 1, 64),
+            (big_key.clone(), 2, 64),
+            (big_key.clone(), 3, 64),
+            (big_key.clone(), 4, 8),
+        ]
+    );
+    assert_eq!(stats.completed_uploads(), 1);
+    assert_eq!(stats.uploads_in_flight(), 0);
+
+    // A file that vanishes between the listing and the upload is not an error, and leaves no open upload.
+    let missing = std::path::Path::new("/nonexistent/orbit-part-source");
+    assert!(
+        bucket
+            .put_file_multipart("gone", missing, 64)
+            .await
+            .is_err()
+    );
+    assert_eq!(stats.uploads_in_flight(), 0);
 }

@@ -821,23 +821,34 @@ async fn download_attachment(
     })
 }
 
+/// The safety headers of a served blob: type, disposition and `nosniff`. `None` when the stored metadata cannot
+/// form header values. Drive reuses it and then replaces the disposition.
+pub(crate) fn content_headers(metadata: &orbit_platform::DownloadMetadata) -> Option<HeaderMap> {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_str(&metadata.content_type).ok()?,
+    );
+    headers.insert(
+        CONTENT_DISPOSITION,
+        HeaderValue::from_str(&metadata.content_disposition).ok()?,
+    );
+    headers.insert(
+        "x-content-type-options",
+        HeaderValue::from_static(metadata.x_content_type_options),
+    );
+    Some(headers)
+}
+
 /// Streams a blob with the download safety headers (type, disposition, nosniff); `None` when
 /// the stored metadata cannot form header values.
 pub(crate) fn download_response(download: orbit_platform::BlobDownload) -> Option<Response> {
-    let content_type = HeaderValue::from_str(&download.metadata.content_type).ok()?;
-    let disposition = HeaderValue::from_str(&download.metadata.content_disposition).ok()?;
+    let headers = content_headers(&download.metadata)?;
     let mut response = Response::new(Body::from_stream(ReaderStream::new(download.reader)));
     if download.deleted {
         *response.status_mut() = StatusCode::GONE;
     }
-    response.headers_mut().insert(CONTENT_TYPE, content_type);
-    response
-        .headers_mut()
-        .insert(CONTENT_DISPOSITION, disposition);
-    response.headers_mut().insert(
-        "x-content-type-options",
-        HeaderValue::from_static(download.metadata.x_content_type_options),
-    );
+    response.headers_mut().extend(headers);
     Some(response)
 }
 

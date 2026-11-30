@@ -37,9 +37,9 @@ use crate::repositories::identity::{
     AdminAccountError, AdminUser, AuthenticatedSession, IdentityRepository,
 };
 use crate::repositories::instance_settings::{
-    BackupSchedule, InstanceLimits, InstanceSettingsError, InstanceSettingsRepository,
-    PasswordChange, S3Settings, SmtpSecurity, SmtpSettings, StorageSettingsError,
-    adjustable_job_kinds, can_confirm_sign_up,
+    BackupSchedule, DRIVE_MAX_FILE_BYTES_RANGE, InstanceLimits, InstanceSettingsError,
+    InstanceSettingsRepository, PasswordChange, S3Settings, SmtpSecurity, SmtpSettings,
+    StorageSettingsError, adjustable_job_kinds, can_confirm_sign_up,
 };
 use crate::repositories::sign_in_providers::{OidcSettings, SaveSignInProviderError};
 use crate::repositories::workspace_roles::{MemberProjectGrant, ProjectGrant, WorkspaceRoleRecord};
@@ -2326,6 +2326,8 @@ struct LimitsView {
     /// Bytes of files one workspace may store: attachments, page and chat files, emoji and stickers. A file is
     /// counted once per workspace, however often it is attached.
     workspace_storage_quota_bytes: Option<u64>,
+    /// Bytes of the largest file Drive accepts.
+    drive_max_file_bytes: u64,
     /// Outside images (mail, messages, pages, link cards) that one server loads at once through Orbit; more wait.
     /// One user has at most 6 of them.
     image_proxy_fetches: u32,
@@ -2338,6 +2340,7 @@ impl From<InstanceLimits> for LimitsView {
         Self {
             max_owned_workspaces: limits.max_owned_workspaces,
             workspace_storage_quota_bytes: limits.workspace_storage_quota_bytes,
+            drive_max_file_bytes: limits.drive_max_file_bytes,
             image_proxy_fetches: limits.image_proxy_fetches,
             chat_message_max_chars: limits.chat_message_max_chars,
         }
@@ -2361,6 +2364,10 @@ struct LimitsBody {
     #[serde(default)]
     #[schema(required = false)]
     image_proxy_fetches: Option<u32>,
+    /// Bytes of the largest file Drive accepts, from 1048576 (1 MiB) to 5000000000000 (5 TB). Omitted: unchanged.
+    #[serde(default)]
+    #[schema(required = false)]
+    drive_max_file_bytes: Option<u64>,
 }
 
 async fn settings_view(
@@ -3764,6 +3771,19 @@ async fn save_limits(
     let workspace_storage_quota_bytes = body
         .workspace_storage_quota_bytes
         .filter(|limit| *limit > 0);
+    if body
+        .drive_max_file_bytes
+        .is_some_and(|bytes| !DRIVE_MAX_FILE_BYTES_RANGE.contains(&bytes))
+    {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_limits",
+            "Invalid limits",
+            "The Drive file size limit must be between 1048576 bytes (1 MiB) and 5000000000000 bytes (5 TB).",
+            instance,
+            request_id.as_ref(),
+        ));
+    }
     const _: () = assert!(
         MESSAGE_MAX_CHARS_FLOOR == 100 && MESSAGE_MAX_CHARS_CEILING == 40_000,
         "the detail names the range"
@@ -3795,6 +3815,9 @@ async fn save_limits(
             InstanceLimits {
                 max_owned_workspaces,
                 workspace_storage_quota_bytes,
+                drive_max_file_bytes: body
+                    .drive_max_file_bytes
+                    .unwrap_or(saved.drive_max_file_bytes),
                 image_proxy_fetches: body
                     .image_proxy_fetches
                     .unwrap_or(saved.image_proxy_fetches),

@@ -115,6 +115,8 @@ impl IdentityRepository {
         if !owned.is_empty() {
             return Err(DeleteAccountError::OwnsWorkspaces(owned));
         }
+        // Each workspace the account leaves gets Drive's leaver cleanup, as a removed member does.
+        crate::drive::account_cleanup(&mut transaction, user_id, now).await?;
         sqlx::query(
             "DELETE FROM memberships WHERE user_id = $1 AND id NOT IN \
              (SELECT owner_membership_id FROM workspaces WHERE owner_membership_id IS NOT NULL)",

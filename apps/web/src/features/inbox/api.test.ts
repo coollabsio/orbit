@@ -62,3 +62,17 @@ test('a chat report opens the reports page and names the reporter', () => {
   expect(notificationCopy(report, undefined, 'Ada')).toEqual({ title: 'Ada reported a chat message', body: 'Open the reports to see the message.' })
   expect(isMention(report)).toBe(false)
 })
+
+test('drive_shared notification copy and target', () => {
+  const item = { ...base, kind: 'drive_shared', drive_item_id: 'i1', drive_id: null, drive_item_name: 'launch.mp4', drive_item_kind: 'file' } as NotificationRecord
+  expect(notificationCopy(item, undefined, 'Ada').title).toBe('Ada shared “launch.mp4” with you')
+  // The name is not loaded (or the item is gone): the notice still reads well.
+  expect(notificationCopy({ ...item, drive_item_name: null }, undefined, 'Ada').title).toBe('Ada shared an item with you')
+  expect(notificationTarget(item)).toBe('/drive/file/i1')
+  expect(notificationTarget({ ...item, drive_item_kind: 'folder' })).toBe('/drive/folder/i1')
+
+  const drive = { ...base, kind: 'drive_shared', drive_item_id: null, drive_id: 'd1', drive_name: 'Design' } as NotificationRecord
+  expect(notificationCopy(drive, undefined, 'Ada')).toEqual({ title: 'Ada added you to a shared drive', body: 'Design' })
+  expect(notificationTarget(drive)).toBe('/drive/d1')
+  expect(isMention(drive)).toBe(false)
+})

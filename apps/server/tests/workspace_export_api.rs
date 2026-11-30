@@ -1395,6 +1395,7 @@ async fn import_archive(harness: &Harness, workspace_id: &str, archive: &[u8]) {
                 teamspace_ids: Vec::new(),
                 include_private_pages: false,
                 include_custom_pages: false,
+                drive_ids: Vec::new(),
                 channel_ids: Vec::new(),
             },
         )

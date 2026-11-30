@@ -111,6 +111,15 @@ export default defineConfig({
       },
     },
   ],
+  build: {
+    rollupOptions: {
+      // `pdf-embed.html` is the page the mobile app's WebView loads (`src/pdfEmbed.tsx`); the server serves it as a static file.
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        'pdf-embed': fileURLToPath(new URL('./pdf-embed.html', import.meta.url)),
+      },
+    },
+  },
   server: {
     port: 8888,
     allowedHosts: ['.ts.net'],

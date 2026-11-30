@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { cn } from 'cn'
 import type { StorageFile, WorkspaceBucketView } from '@orbit/api/generated/types.gen'
-import { canDeleteStorageFile, storageFileLabel, storageFilesPage } from '@orbit/api/storage'
+import { canDeleteStorageFile, storageFileKeptNote, storageFileLabel, storageFilesPage } from '@orbit/api/storage'
 import { ApiProblem } from '@orbit/api/problem'
 import { confirmAction } from '@/components/common/confirmAction'
 import { SettingsCard } from '@/components/common/SettingsCard'
@@ -166,6 +166,8 @@ function StorageCard({ workspaceId }: { workspaceId: string }) {
                   <span className="shrink-0 text-[0.8125rem] text-muted-foreground tabular-nums">{formatBytes(file.byte_size)}</span>
                   {canDeleteStorageFile(file) ? (
                     <Button variant="ghost" size="sm" aria-label={`Delete ${name}`} disabled={deleteFile.isPending} onClick={() => void remove(file)}>Delete</Button>
+                  ) : storageFileKeptNote(file) ? (
+                    <span className="shrink-0 text-xs text-muted-foreground">{storageFileKeptNote(file)}</span>
                   ) : null}
                 </li>
               )

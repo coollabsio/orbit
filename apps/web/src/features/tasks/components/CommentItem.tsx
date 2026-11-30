@@ -185,7 +185,7 @@ export function CommentItem({ state, taskId, task, comment, spent, reply }: Comm
             </div>
           ) : null}
           {comment.attachments && comment.attachments.length > 0 ? (
-            <Attachments attachments={comment.attachments} hasTextContent={hasBody} />
+            <Attachments attachments={comment.attachments} hasTextContent={hasBody} saveSource={(att) => ({ kind: 'task_attachment', id: att.id })} />
           ) : null}
         </div>
       </article>

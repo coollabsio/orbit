@@ -24,6 +24,7 @@
 mod archive;
 mod chat;
 pub mod client;
+mod drive;
 mod fields;
 mod model;
 mod pages;
@@ -328,6 +329,19 @@ pub struct OrbitImportTreeChannel {
     pub message_count: u64,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+pub struct OrbitImportTreeDrive {
+    pub id: String,
+    /// `personal` (a member's My Drive) or `shared`.
+    pub kind: String,
+    pub name: String,
+    /// For a My Drive: the name of the member it belongs to, when the archive says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_name: Option<String>,
+    /// Folders and files the archive holds for the drive.
+    pub item_count: u64,
+}
+
 /// What the archive holds, for the selection.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, ToSchema)]
 pub struct OrbitImportTree {
@@ -340,9 +354,13 @@ pub struct OrbitImportTree {
     #[schema(required = true)]
     pub custom_page_count: u64,
     pub channels: Vec<OrbitImportTreeChannel>,
+    /// Drives of the archive. Archives made before Drive have none.
+    #[serde(default)]
+    pub drives: Vec<OrbitImportTreeDrive>,
 }
 
-/// What to import. Personal mode accepts only `include_private_pages` and `channel_ids`.
+/// What to import. Personal mode accepts only `include_private_pages`, `channel_ids` and the member's My Drive in
+/// `drive_ids`.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, ToSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct OrbitImportSelection {
@@ -352,6 +370,8 @@ pub struct OrbitImportSelection {
     /// The sidebar's custom pages; a page whose address this workspace already uses is skipped.
     pub include_custom_pages: bool,
     pub channel_ids: Vec<String>,
+    /// Drives to import: a shared drive, or a My Drive (which is merged into a folder when the owner has one here).
+    pub drive_ids: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, ToSchema)]
@@ -363,6 +383,10 @@ pub struct OrbitImportCreated {
     pub channels: u64,
     pub messages: u64,
     pub files: u64,
+    /// Drives created, and My Drives that received a folder.
+    pub drives: u64,
+    /// Folders of drives.
+    pub drive_folders: u64,
     pub custom_pages: u64,
 }
 
@@ -403,6 +427,17 @@ struct StoredReport {
     created: OrbitImportCreated,
     skipped_existing: u64,
     unmatched_users: Vec<OrbitImportUnmatchedUser>,
+    /// Drive items counted into the import's total, once.
+    drive_items_planned: u64,
+    /// The first drive files that were left out, with the reason.
+    skipped_drive_files: Vec<StoredFailure>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+struct StoredFailure {
+    title: String,
+    error: String,
 }
 
 /// An Orbit import. Never contains the token.
@@ -1388,6 +1423,7 @@ impl OrbitImportService {
         tasks::import_tasks(self, &mut run, &workspace).await?;
         pages::import_pages(self, &mut run).await?;
         chat::import_channels(self, &mut run).await?;
+        drive::import_drives(self, &mut run).await?;
         self.save_report(&run).await?;
 
         sqlx::query(
@@ -1643,6 +1679,8 @@ impl OrbitImportService {
             "page_thread" => "page_threads",
             "page_comment" => "page_comments",
             "channel" => "chat_conversations",
+            "drive" => "drives",
+            "drive_item" => "drive_items",
             "message" => "chat_messages",
             "message_file" => "chat_message_files",
             _ => return Ok(false),
@@ -1982,6 +2020,14 @@ impl OrbitImportService {
                 error: row.get::<Option<String>, _>("error").unwrap_or_default(),
             })
             .collect();
+            let mut failures: Vec<OrbitImportFailure> = failures;
+            failures.extend(stored.skipped_drive_files.into_iter().map(|file| {
+                OrbitImportFailure {
+                    kind: "drive_file".to_owned(),
+                    title: file.title,
+                    error: file.error,
+                }
+            }));
             Some(OrbitImportReport {
                 created: stored.created,
                 skipped_existing: stored.skipped_existing,
@@ -2131,6 +2177,17 @@ fn checked_selection(
             field: "project_ids",
         });
     }
+    // The tree of a personal archive lists only the member's My Drive; the check also holds for a stored tree.
+    if mode == ExportMode::Personal
+        && selection.drive_ids.iter().any(|id| {
+            !tree
+                .drives
+                .iter()
+                .any(|drive| drive.id == *id && drive.kind == "personal")
+        })
+    {
+        return Err(OrbitImportError::Invalid { field: "drive_ids" });
+    }
     let selection = OrbitImportSelection {
         project_ids: keep(
             selection.project_ids,
@@ -2149,9 +2206,16 @@ fn checked_selection(
             |id| tree.channels.iter().any(|channel| channel.id == id),
             "channel_ids",
         )?,
+        drive_ids: keep(
+            selection.drive_ids,
+            |id| tree.drives.iter().any(|drive| drive.id == id),
+            "drive_ids",
+        )?,
     };
-    let count =
-        selection.project_ids.len() + selection.teamspace_ids.len() + selection.channel_ids.len();
+    let count = selection.project_ids.len()
+        + selection.teamspace_ids.len()
+        + selection.channel_ids.len()
+        + selection.drive_ids.len();
     if count == 0 && !selection.include_private_pages && !selection.include_custom_pages {
         return Err(OrbitImportError::Invalid { field: "selection" });
     }
@@ -2226,6 +2290,7 @@ fn build_tree(archive: &Archive) -> Result<OrbitImportTree, ArchiveError> {
             message_count,
         });
     }
+    tree.drives = drive::tree(archive, manifest.mode)?;
     Ok(tree)
 }
 

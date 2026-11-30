@@ -761,6 +761,71 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::webhooks::routes::rotate_webhook_secret,
         crate::webhooks::routes::list_webhook_deliveries,
         crate::webhooks::routes::retry_webhook_delivery,
+        crate::drive::routes::api_docs::list_drives,
+        crate::drive::routes::api_docs::get_personal_drive,
+        crate::drive::routes::api_docs::create_drive,
+        crate::drive::routes::api_docs::update_drive,
+        crate::drive::routes::api_docs::admin_update_drive,
+        crate::drive::routes::api_docs::trash_drive,
+        crate::drive::routes::api_docs::list_drive_members,
+        crate::drive::routes::api_docs::set_drive_member,
+        crate::drive::routes::api_docs::admin_set_drive_member,
+        crate::drive::routes::api_docs::remove_drive_member,
+        crate::drive::routes::api_docs::admin_remove_drive_member,
+        crate::drive::routes::api_docs::list_drive_items,
+        crate::drive::routes::api_docs::get_drive_item,
+        crate::drive::routes::api_docs::create_drive_folder,
+        crate::drive::routes::api_docs::save_to_drive,
+        crate::drive::routes::api_docs::rename_drive_item,
+        crate::drive::routes::api_docs::move_drive_items,
+        crate::drive::routes::api_docs::copy_drive_item,
+        crate::drive::routes::api_docs::star_drive_item,
+        crate::drive::routes::api_docs::unstar_drive_item,
+        crate::drive::routes::api_docs::view_drive_item,
+        crate::drive::routes::api_docs::trash_drive_items,
+        crate::drive::routes::api_docs::restore_drive_item,
+        crate::drive::routes::api_docs::delete_drive_item,
+        crate::drive::routes::api_docs::list_drive_trash,
+        crate::drive::routes::api_docs::empty_drive_trash,
+        crate::drive::routes::api_docs::search_drive,
+        crate::drive::routes::api_docs::list_drive_recent,
+        crate::drive::routes::api_docs::list_drive_starred,
+        crate::drive::routes::api_docs::get_drive_item_access,
+        crate::drive::routes::api_docs::set_drive_share,
+        crate::drive::routes::api_docs::remove_drive_share,
+        crate::drive::routes::api_docs::list_drive_shared_with_me,
+        crate::drive::routes::api_docs::list_drive_admin_drives,
+        crate::drive::routes::api_docs::list_drive_orphans,
+        crate::drive::routes::api_docs::transfer_drive_orphan,
+        crate::drive::routes::api_docs::delete_drive_orphan,
+        crate::drive::routes::api_docs::download_drive_item,
+        crate::drive::routes::api_docs::download_drive_zip,
+        crate::drive::routes::api_docs::drive_upload_options,
+        crate::drive::routes::api_docs::create_drive_upload,
+        crate::drive::routes::api_docs::get_drive_upload,
+        crate::drive::routes::api_docs::append_drive_upload,
+        crate::drive::routes::api_docs::delete_drive_upload,
+        crate::drive::routes::api_docs::public_list_drives,
+        crate::drive::routes::api_docs::public_get_personal_drive,
+        crate::drive::routes::api_docs::public_list_drive_items,
+        crate::drive::routes::api_docs::public_get_drive_item,
+        crate::drive::routes::api_docs::public_create_drive_folder,
+        crate::drive::routes::api_docs::public_rename_drive_item,
+        crate::drive::routes::api_docs::public_move_drive_items,
+        crate::drive::routes::api_docs::public_copy_drive_item,
+        crate::drive::routes::api_docs::public_trash_drive_items,
+        crate::drive::routes::api_docs::public_restore_drive_item,
+        crate::drive::routes::api_docs::public_list_drive_trash,
+        crate::drive::routes::api_docs::public_search_drive,
+        crate::drive::routes::api_docs::public_list_drive_recent,
+        crate::drive::routes::api_docs::public_list_drive_starred,
+        crate::drive::routes::api_docs::public_download_drive_item,
+        crate::drive::routes::api_docs::public_download_drive_zip,
+        crate::drive::routes::api_docs::public_drive_upload_options,
+        crate::drive::routes::api_docs::public_create_drive_upload,
+        crate::drive::routes::api_docs::public_get_drive_upload,
+        crate::drive::routes::api_docs::public_append_drive_upload,
+        crate::drive::routes::api_docs::public_delete_drive_upload,
     )
 )]
 struct ApiDocument;
@@ -883,7 +948,9 @@ impl Modify for ProblemDetails {
 }
 
 fn problem_schema(route: &str) -> &'static str {
-    if route.contains("/integrations/discord") || route.contains("/mail/") {
+    if route.contains("/drive/") {
+        "DriveProblem"
+    } else if route.contains("/integrations/discord") || route.contains("/mail/") {
         "TaskProblem"
     } else if route.contains("/attachments") {
         "AttachmentProblem"
@@ -1168,6 +1235,7 @@ fn public_api_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
     doc_action_responses(operation_id, &mut responses);
     database_action_responses(operation_id, &mut responses);
     inbox_view_file_responses(operation_id, &mut responses);
+    drive_errors(operation_id, true, &mut responses);
     responses
         .into_iter()
         .map(|(status, codes)| (status, codes.join(", ")))
@@ -1701,7 +1769,9 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
             add_code(&mut responses, "429", "github_rate_limited");
             add_code(&mut responses, "502", "github_unavailable");
             match operation_id {
-                "create_github_review_comment" | "reply_github_review_thread" | "update_github_review_comment" => {
+                "create_github_review_comment"
+                | "reply_github_review_thread"
+                | "update_github_review_comment" => {
                     add_code(&mut responses, "422", "invalid_review_comment");
                     if operation_id == "create_github_review_comment" {
                         add_code(&mut responses, "409", "pull_head_changed");
@@ -1718,7 +1788,9 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
                     add_code(&mut responses, "422", "invalid_merge");
                     add_code(&mut responses, "422", "merge_blocked");
                 }
-                "delete_github_pull_branch" => add_code(&mut responses, "422", "branch_not_deletable"),
+                "delete_github_pull_branch" => {
+                    add_code(&mut responses, "422", "branch_not_deletable")
+                }
                 _ => {}
             }
         }
@@ -2037,6 +2109,7 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
     if workspace_mail_operation(operation_id) {
         add_code(&mut responses, "403", "mail_disabled");
     }
+    drive_errors(operation_id, false, &mut responses);
     // Orbit Cloud: these creates and restores are refused at the trial's limits.
     if matches!(
         operation_id,
@@ -2058,6 +2131,209 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
         .collect()
 }
 
+/// The problem codes of the Drive routes (`crate::drive`), for the session routes and the public API alike.
+/// Operation ids that are not Drive operations are left alone.
+fn drive_errors(
+    operation_id: &str,
+    public: bool,
+    responses: &mut BTreeMap<&'static str, Vec<&'static str>>,
+) {
+    let id = operation_id.strip_prefix("public_").unwrap_or(operation_id);
+    let reads = matches!(
+        id,
+        "list_drives"
+            | "get_personal_drive"
+            | "list_drive_members"
+            | "list_drive_items"
+            | "get_drive_item"
+            | "list_drive_trash"
+            | "search_drive"
+            | "list_drive_recent"
+            | "list_drive_starred"
+            | "get_drive_item_access"
+            | "list_drive_shared_with_me"
+            | "list_drive_admin_drives"
+            | "list_drive_orphans"
+            | "download_drive_item"
+            | "download_drive_zip"
+            | "get_drive_upload"
+            | "drive_upload_options"
+    );
+    let writes = matches!(
+        id,
+        "create_drive"
+            | "update_drive"
+            | "admin_update_drive"
+            | "trash_drive"
+            | "set_drive_member"
+            | "admin_set_drive_member"
+            | "remove_drive_member"
+            | "admin_remove_drive_member"
+            | "create_drive_folder"
+            | "save_to_drive"
+            | "rename_drive_item"
+            | "move_drive_items"
+            | "copy_drive_item"
+            | "star_drive_item"
+            | "unstar_drive_item"
+            | "view_drive_item"
+            | "trash_drive_items"
+            | "restore_drive_item"
+            | "delete_drive_item"
+            | "empty_drive_trash"
+            | "set_drive_share"
+            | "remove_drive_share"
+            | "transfer_drive_orphan"
+            | "delete_drive_orphan"
+            | "create_drive_upload"
+            | "append_drive_upload"
+            | "delete_drive_upload"
+    );
+    if !reads && !writes {
+        return;
+    }
+    if id != "drive_upload_options" {
+        add_code(responses, "403", "drive_forbidden");
+        add_code(responses, "404", "drive_not_found");
+    }
+    if public {
+        add_code(responses, "401", "unauthorized");
+        if writes || id == "get_drive_upload" {
+            // Every tus request, even a HEAD, needs `drive:write`.
+            add_code(responses, "402", "workspace_read_only");
+            add_code(responses, "503", "service_unavailable");
+        }
+    }
+    // The request carries a body or a query that can be refused.
+    if matches!(
+        id,
+        "create_drive"
+            | "update_drive"
+            | "admin_update_drive"
+            | "trash_drive"
+            | "set_drive_member"
+            | "admin_set_drive_member"
+            | "list_drive_items"
+            | "create_drive_folder"
+            | "save_to_drive"
+            | "rename_drive_item"
+            | "move_drive_items"
+            | "copy_drive_item"
+            | "trash_drive_items"
+            | "search_drive"
+            | "list_drive_recent"
+            | "list_drive_starred"
+            | "list_drive_shared_with_me"
+            | "set_drive_share"
+            | "transfer_drive_orphan"
+            | "download_drive_item"
+    ) {
+        add_code(responses, "400", "invalid_request");
+        add_code(responses, "422", "validation_failed");
+    }
+    if matches!(
+        id,
+        "update_drive" | "admin_update_drive" | "trash_drive" | "rename_drive_item"
+    ) {
+        add_code(responses, "409", "conflict");
+    }
+    if matches!(
+        id,
+        "create_drive"
+            | "update_drive"
+            | "admin_update_drive"
+            | "rename_drive_item"
+            | "move_drive_items"
+            | "transfer_drive_orphan"
+    ) {
+        add_code(responses, "409", "name_taken");
+    }
+    if matches!(
+        id,
+        "create_drive" | "update_drive" | "admin_update_drive" | "set_drive_member"
+    ) {
+        add_code(responses, "409", "project_has_drive");
+    }
+    if matches!(
+        id,
+        "set_drive_member"
+            | "admin_set_drive_member"
+            | "remove_drive_member"
+            | "admin_remove_drive_member"
+    ) {
+        add_code(responses, "409", "last_manager");
+    }
+    match id {
+        "move_drive_items" => {
+            add_code(responses, "422", "move_into_descendant");
+            add_code(responses, "422", "too_deep");
+            add_code(responses, "422", "too_many_items");
+        }
+        "copy_drive_item" => {
+            add_code(responses, "409", "item_not_ready");
+            add_code(responses, "413", "storage_quota_exceeded");
+            add_code(responses, "422", "copy_too_large");
+            add_code(responses, "422", "move_into_descendant");
+            add_code(responses, "422", "too_deep");
+            add_code(responses, "422", "too_many_items");
+        }
+        "create_drive_folder" | "transfer_drive_orphan" => add_code(responses, "422", "too_deep"),
+        "save_to_drive" => {
+            add_code(responses, "413", "storage_quota_exceeded");
+            add_code(responses, "413", "drive_file_too_large");
+            add_code(responses, "422", "too_deep");
+        }
+        "trash_drive_items" => add_code(responses, "422", "too_many_items"),
+        "restore_drive_item" => {
+            add_code(responses, "409", "name_taken");
+            add_code(responses, "422", "not_trashed");
+            add_code(responses, "422", "parent_unavailable");
+        }
+        "delete_drive_item" => add_code(responses, "422", "not_trashed"),
+        "set_drive_share" => {
+            add_code(responses, "422", "item_trashed");
+            add_code(responses, "422", "share_guest");
+            add_code(responses, "422", "share_with_self");
+        }
+        "download_drive_item" => {
+            add_code(responses, "409", "item_not_ready");
+            add_code(responses, "422", "item_is_folder");
+        }
+        "download_drive_zip" => {
+            add_code(responses, "413", "zip_too_large");
+            add_code(responses, "422", "item_not_folder");
+            add_code(responses, "503", "zip_busy");
+        }
+        "create_drive_upload" => {
+            add_code(responses, "400", "invalid_header");
+            add_code(responses, "400", "invalid_upload_metadata");
+            add_code(responses, "400", "upload_length_required");
+            add_code(responses, "400", "upload_defer_length_unsupported");
+            add_code(responses, "413", "upload_length_exceeded");
+            add_code(responses, "413", "drive_file_too_large");
+            add_code(responses, "422", "validation_failed");
+            add_code(responses, "422", "too_deep");
+            add_code(responses, "413", "storage_quota_exceeded");
+        }
+        "append_drive_upload" => {
+            add_code(responses, "400", "invalid_header");
+            add_code(responses, "400", "upload_offset_required");
+            add_code(responses, "400", "upload_body_incomplete");
+            add_code(responses, "400", "part_too_small");
+            add_code(responses, "400", "too_many_parts");
+            add_code(responses, "409", "upload_offset_mismatch");
+            add_code(responses, "409", "upload_busy");
+            add_code(responses, "409", "upload_complete");
+            add_code(responses, "413", "upload_length_exceeded");
+            add_code(responses, "415", "unsupported_media_type");
+            add_code(responses, "423", "upload_locked");
+            add_code(responses, "413", "storage_quota_exceeded");
+        }
+        "delete_drive_upload" => add_code(responses, "423", "upload_locked"),
+        _ => {}
+    }
+}
+
 fn add_code(
     responses: &mut BTreeMap<&'static str, Vec<&'static str>>,
     status: &'static str,
@@ -2075,7 +2351,12 @@ fn unsafe_operation(operation_id: &str) -> bool {
         || operation_id.starts_with("download_")
         || matches!(
             operation_id,
-            "me" | "setup_status" | "export_global_audit" | "search_pages" | "provider_callback"
+            "me" | "setup_status"
+                | "export_global_audit"
+                | "search_pages"
+                | "provider_callback"
+                | "search_drive"
+                | "drive_upload_options"
         ))
 }
 

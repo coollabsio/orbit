@@ -27,7 +27,7 @@ fn openapi_generation_is_byte_stable_and_covers_public_routes() {
 
     let document: serde_json::Value = serde_json::from_str(&first).unwrap();
     assert_eq!(document["info"]["version"], CONTRACT_ID);
-    assert_eq!(document["paths"].as_object().unwrap().len(), 549);
+    assert_eq!(document["paths"].as_object().unwrap().len(), 598);
     let operation_count: usize = document["paths"]
         .as_object()
         .unwrap()
@@ -42,7 +42,7 @@ fn openapi_generation_is_byte_stable_and_covers_public_routes() {
                 .count()
         })
         .sum();
-    assert_eq!(operation_count, 734);
+    assert_eq!(operation_count, 795);
     for path in [
         "/api/v1/setup/status",
         "/api/v1/auth/me",
@@ -1552,6 +1552,42 @@ fn public_api_router_routes() -> BTreeSet<(String, String)> {
             .0;
         blocks.push(("/api/public/v1/workspaces/{workspace_id}", body));
     }
+    // The Drive public routers: `drive::routes::public_router` writes its paths as `&format!("{PUBLIC}/…")`; the
+    // download and upload routers write them out.
+    let drive_prefix = "/api/public/v1/workspaces/{workspace_id}/drive";
+    let mut drive_blocks = Vec::new();
+    for (source, header) in [
+        (
+            include_str!("../src/drive/routes.rs"),
+            "fn public_router() -> Router<DriveState> {",
+        ),
+        (
+            include_str!("../src/drive/download.rs"),
+            "pub(crate) fn public_router() -> axum::Router<DriveState> {",
+        ),
+        (
+            include_str!("../src/drive/uploads.rs"),
+            "pub(crate) fn public_router() -> axum::Router<DriveState> {",
+        ),
+    ] {
+        let mut body = source
+            .split_once(header)
+            .and_then(|(_, rest)| rest.split_once("\n}\n"))
+            .unwrap_or_else(|| panic!("{header} exists"))
+            .0
+            .to_owned();
+        while let Some(at) = body.find("&format!(\"{PUBLIC}") {
+            let end = at + body[at..].find("\")").expect("a closed format!");
+            let suffix = body[at + "&format!(\"{PUBLIC}".len()..end]
+                .replace("{{", "{")
+                .replace("}}", "}");
+            body.replace_range(at..end + 2, &format!("\"{drive_prefix}{suffix}\""));
+        }
+        drive_blocks.push(body);
+    }
+    for body in &drive_blocks {
+        blocks.push(("", body.as_str()));
+    }
     let mut routes = BTreeSet::new();
     for (prefix, block) in blocks {
         for call in block.split(".route(").skip(1) {
@@ -1573,7 +1609,7 @@ fn public_api_router_routes() -> BTreeSet<(String, String)> {
                 .strip_prefix('"')
                 .and_then(|call| call.split_once('"'))
                 .expect("a route path literal");
-            let methods: Vec<&str> = ["get", "post", "put", "patch", "delete"]
+            let methods: Vec<&str> = ["get", "post", "put", "patch", "delete", "head", "options"]
                 .into_iter()
                 .filter(|method| {
                     handlers
@@ -1582,7 +1618,7 @@ fn public_api_router_routes() -> BTreeSet<(String, String)> {
                             handlers[..at]
                                 .chars()
                                 .next_back()
-                                .is_some_and(|c| c == '.' || c.is_whitespace())
+                                .is_some_and(|c| c == '.' || c == ':' || c.is_whitespace())
                         })
                 })
                 .collect();
@@ -1724,5 +1760,105 @@ fn every_public_api_route_is_documented() {
     assert_eq!(
         schemas["PublicTokenInfo"]["properties"]["scopes"]["items"]["$ref"],
         "#/components/schemas/ApiTokenScope"
+    );
+}
+
+#[test]
+fn drive_routes_are_documented() {
+    let document: Value = serde_json::from_str(&openapi_json().unwrap()).unwrap();
+    let drive = "/api/v1/workspaces/{workspace_id}/drive";
+    let public = "/api/public/v1/workspaces/{workspace_id}/drive";
+
+    // Every Drive operation answers with the Drive problem body and lists its stable codes.
+    let items = operation(
+        &document,
+        &format!("{drive}/drives/{{drive_id}}/items"),
+        "get",
+    );
+    assert_eq!(
+        parameter_names(items, "query"),
+        ["parent_id", "cursor", "sort", "desc", "limit"]
+    );
+    assert_eq!(
+        items["responses"]["404"]["content"]["application/problem+json"]["schema"]["$ref"],
+        "#/components/schemas/DriveProblem"
+    );
+    assert!(codes(items, "404").contains(&"drive_not_found".to_owned()));
+    assert!(codes(items, "403").contains(&"drive_forbidden".to_owned()));
+    let rename = operation(&document, &format!("{drive}/items/{{item_id}}"), "patch");
+    for (status, code) in [("409", "name_taken"), ("409", "conflict")] {
+        assert!(codes(rename, status).contains(&code.to_owned()), "{code}");
+    }
+    assert!(document["components"]["schemas"]["DriveProblem"].is_object());
+
+    // Downloads: Range and If-Range, 206 and 416.
+    let download = operation(
+        &document,
+        &format!("{drive}/items/{{item_id}}/download"),
+        "get",
+    );
+    assert!(
+        download["responses"]["200"]["content"]["application/octet-stream"].is_object(),
+        "download body"
+    );
+    for status in ["206", "416"] {
+        assert!(download["responses"][status].is_object(), "{status}");
+    }
+    let headers = parameter_names(download, "header");
+    assert!(headers.contains(&"Range".to_owned()) && headers.contains(&"If-Range".to_owned()));
+    assert!(operation(&document, &format!("{drive}/items/{{item_id}}/zip"), "get").is_object());
+
+    // tus.
+    let uploads = format!("{drive}/uploads");
+    let upload = format!("{uploads}/{{upload_id}}");
+    for (path, method) in [
+        (&uploads, "options"),
+        (&uploads, "post"),
+        (&upload, "head"),
+        (&upload, "patch"),
+        (&upload, "delete"),
+    ] {
+        operation(&document, path, method);
+    }
+    let create = operation(&document, &uploads, "post");
+    let create_headers = parameter_names(create, "header");
+    for name in ["Tus-Resumable", "Upload-Length", "Upload-Metadata"] {
+        assert!(create_headers.contains(&name.to_owned()), "{name}");
+    }
+    for header in ["Location", "Orbit-Item-Id", "Upload-Expires"] {
+        assert!(
+            create["responses"]["201"]["headers"][header].is_object(),
+            "{header}"
+        );
+    }
+    assert!(create["responses"]["413"].is_object());
+    assert!(create["responses"]["507"].is_null());
+    let append = operation(&document, &upload, "patch");
+    assert!(append["responses"]["204"]["headers"]["Upload-Offset"].is_object());
+    for status in ["409", "412", "413", "423"] {
+        assert!(append["responses"][status].is_object(), "{status}");
+    }
+
+    // The public API: bearer tokens, `public_` operation ids, scopes in the summaries.
+    for (suffix, method, scope) in [
+        ("/drives", "get", "drive:read"),
+        ("/items/{item_id}/download", "get", "drive:read"),
+        ("/folders", "post", "drive:write"),
+        ("/uploads", "post", "drive:write"),
+        ("/uploads/{upload_id}", "head", "drive:write"),
+    ] {
+        let operation = operation(&document, &format!("{public}{suffix}"), method);
+        assert!(
+            operation["summary"].as_str().unwrap().contains(scope),
+            "{suffix}"
+        );
+        assert_eq!(operation["tags"], serde_json::json!(["public-api"]));
+    }
+    assert!(
+        document["components"]["schemas"]["ApiTokenScope"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|scope| scope == "drive:write")
     );
 }

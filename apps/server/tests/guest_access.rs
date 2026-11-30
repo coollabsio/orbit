@@ -192,6 +192,12 @@ impl Records {
                 _ => "trashed_project_id",
             },
             "host_page_id" => "page_id",
+            "page_id" if path.contains("/custom-pages/") => "custom_page_id",
+            "drive_id" if path.ends_with("/orphans/{drive_id}/transfer") => "transferred_orphan_id",
+            "drive_id" if path.contains("/orphans/") => "orphan_id",
+            // Another member than the one the drive's own member route removes.
+            "user_id" if path.contains("/drive/admin/drives/") => "drive_admin_user_id",
+            "item_id" if path.ends_with("/restore") => "trashed_item_id",
             "user_id" | "user_ids" | "member_ids" | "assignee_ids" | "mentioned_user_ids" => {
                 "user_id"
             }
@@ -481,6 +487,11 @@ fn body_for(operation: &str, records: &Records) -> Option<Value> {
             json!({"answers": {id("title_property_id"): "guest sweep"}})
         }
         "move_database_row" => json!({"after_row_id": null}),
+        "create_custom_page" => json!({
+            "slug": "guest-sweep", "name": "Sweep", "url": "https://example.com/sweep"
+        }),
+        "trash_drive_items" => json!({"item_ids": [id("trashed_item_id")]}),
+        "transfer_drive_orphan" => json!({"to": {"user_id": id("user_id")}}),
         "create_mail_draft" => json!({"mode": "new"}),
         "create_workspace_mail_send_route" => json!({"kind": "direct", "name": "Sweep route"}),
         _ => return None,
@@ -565,6 +576,13 @@ const UNCHECKED: &[&str] = &[
     // A project icon is a multipart upload.
     "upload_project_icon",
     "project_icon",
+    // A Drive upload (and its tus headers), an uploaded file, a file to save, and an item in the trash.
+    "create_drive_upload",
+    "append_drive_upload",
+    "delete_drive_upload",
+    "download_drive_item",
+    "save_to_drive",
+    "delete_drive_item",
     // S3 needs a reachable endpoint.
     "save_workspace_bucket",
     // Records made by background work or by other features: exports, notifications, page
@@ -1085,8 +1103,66 @@ async fn a_guest_reaches_only_chat() {
             .await;
     }
 
+    // A shared drive with two folders, two My Drives of people who left, and a custom page.
+    let drive = id_of(
+        &server
+            .ok(
+                &admin,
+                "POST",
+                &format!("{base}/drive/drives"),
+                json!({"name": "Secret drive"}),
+            )
+            .await,
+    );
+    let mut folders = Vec::new();
+    for name in ["Secret folder", "Trashed folder"] {
+        folders.push(id_of(
+            &server
+                .ok(
+                    &admin,
+                    "POST",
+                    &format!("{base}/drive/folders"),
+                    json!({"drive_id": drive, "name": name}),
+                )
+                .await,
+        ));
+    }
+    let mut orphans = Vec::new();
+    for name in ["left-one", "left-two"] {
+        let (left, _) = server.person(&workspace, name, None).await;
+        let orphan = Id::new_v7().to_string();
+        sqlx::query(
+            "INSERT INTO drives (id, workspace_id, kind, owner_user_id, created_by, created_at, updated_at, version) \
+             VALUES ($1, $2, 'personal', $3, $3, 1, 1, 0)",
+        )
+        .bind(&orphan)
+        .bind(&workspace)
+        .bind(left.to_string())
+        .execute(server.database.pool())
+        .await
+        .unwrap();
+        orphans.push(orphan);
+    }
+    let custom_page = id_of(
+        &server
+            .ok(
+                &admin,
+                "POST",
+                &format!("{base}/custom-pages"),
+                json!({"slug": "secret", "name": "Secret", "url": "https://example.com/secret"}),
+            )
+            .await,
+    );
+
     let records = Records {
         ids: BTreeMap::from([
+            ("drive_id", drive),
+            ("item_id", folders[0].clone()),
+            ("trashed_item_id", folders[1].clone()),
+            ("orphan_id", orphans[0].clone()),
+            ("transferred_orphan_id", orphans[1].clone()),
+            ("custom_page_id", custom_page),
+            ("drive_admin_user_id", setup.user_id.to_string()),
             ("database_id", database),
             ("title_property_id", title_property),
             ("property_id", property),

@@ -140,9 +140,9 @@ struct Fixture {
     owner_cookie: String,
 }
 
-const KEY: &str =
+pub(crate) const KEY: &str =
     "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
-const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
+pub(crate) const AUTH: &str = "BTBZMqHH6r4Tts7J_aSIgg";
 
 impl Fixture {
     async fn new() -> Self {
@@ -435,6 +435,7 @@ async fn a_notice_goes_to_the_active_tab_or_else_to_every_browser_and_respects_t
     // an app from before GitHub notices sends no `github`: it stays on
     let mut expected = prefs.clone();
     expected["github"] = json!(true);
+    expected["drive"] = json!(true);
     assert_eq!(stored, expected);
     push.notify(owner, PushKind::DirectMessages, &notice())
         .await

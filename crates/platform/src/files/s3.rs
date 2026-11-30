@@ -12,7 +12,7 @@ use reqwest::header::{CONTENT_LENGTH, CONTENT_TYPE};
 use reqwest::{Method, StatusCode, Url};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use uuid::Uuid;
 
 use super::BlobReader;
@@ -32,6 +32,10 @@ const SMALL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 const QUICK_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 /// The size assumed for a download without a Content-Length: the largest single PUT S3 accepts.
 const UNKNOWN_OBJECT_BYTES: u64 = 5 * 1024 * 1024 * 1024;
+/// The largest object that one copy request takes.
+const SINGLE_COPY_BYTES: u64 = 5 * 1024 * 1024 * 1024;
+/// The size of one part of [`S3Bucket::copy_large`].
+const COPY_PART_BYTES: u64 = 1024 * 1024 * 1024;
 /// Reading an error body of a file transfer.
 const ERROR_BODY_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -177,6 +181,9 @@ pub struct S3Bucket {
     /// `host[:port]` of the endpoint.
     authority: String,
     client: reqwest::Client,
+    /// Without a read timeout, for requests whose time depends on the size of a file: a PUT or a server-side copy
+    /// answers only at its end, and a request's own timeout does not lift the client's read timeout.
+    transfers: reqwest::Client,
 }
 
 struct Target {
@@ -241,22 +248,25 @@ impl S3Bucket {
                 "bucket must use lowercase letters, digits, '-' and '.'".to_owned(),
             ));
         }
-        let mut client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .read_timeout(Duration::from_secs(120))
-            .redirect(reqwest::redirect::Policy::none());
-        if public_only {
-            // A proxy from the environment would resolve the host itself, past the public-address filter.
-            client = client
-                .dns_resolver(std::sync::Arc::new(crate::PublicResolver))
-                .no_proxy();
-        }
-        let client = client.build()?;
+        let client = || {
+            let client = reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(10))
+                .redirect(reqwest::redirect::Policy::none());
+            if public_only {
+                // A proxy from the environment would resolve the host itself, past the public-address filter.
+                client
+                    .dns_resolver(std::sync::Arc::new(crate::PublicResolver))
+                    .no_proxy()
+            } else {
+                client
+            }
+        };
         Ok(Self {
             scheme: endpoint.scheme().to_owned(),
             authority,
             config,
-            client,
+            client: client().read_timeout(Duration::from_secs(120)).build()?,
+            transfers: client().build()?,
         })
     }
 
@@ -302,10 +312,9 @@ impl S3Bucket {
         let file = tokio::fs::File::open(path).await.map_err(io)?;
         let length = file.metadata().await.map_err(io)?.len();
         let response = self
-            .request(Method::PUT, key, &[], &[])
+            .transfer(length, Method::PUT, key, &[], &[])
             .header(CONTENT_LENGTH, length)
             .header(CONTENT_TYPE, "application/octet-stream")
-            .timeout(transfer_timeout(length))
             .body(reqwest::Body::wrap_stream(
                 tokio_util::io::ReaderStream::new(file),
             ))
@@ -401,15 +410,49 @@ impl S3Bucket {
     }
 
     /// Copies the object onto itself, which sets its last-modified time to now. Returns `false` when it does
-    /// not exist.
+    /// not exist. The size (from a HEAD) sets the timeout and, above 5 GiB, makes it a multipart copy.
     pub async fn touch(&self, key: &str) -> Result<bool, S3Error> {
+        self.touch_in_parts(key, SINGLE_COPY_BYTES, COPY_PART_BYTES)
+            .await
+    }
+
+    async fn touch_in_parts(
+        &self,
+        key: &str,
+        single_limit: u64,
+        part_size: u64,
+    ) -> Result<bool, S3Error> {
+        let response = self
+            .request(Method::HEAD, key, &[], &[])
+            .timeout(QUICK_REQUEST_TIMEOUT)
+            .send()
+            .await?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(false);
+        }
+        let response = expect_success(response).await?;
+        // `content_length()` of a HEAD response is that of its empty body.
+        let size = response
+            .headers()
+            .get(CONTENT_LENGTH)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(UNKNOWN_OBJECT_BYTES);
+        if size > single_limit {
+            return match self.copy_large_in_parts(key, key, size, part_size).await {
+                Ok(()) => Ok(true),
+                Err(S3Error::Status { code, .. }) if code == "NoSuchKey" => Ok(false),
+                Err(error) => Err(error),
+            };
+        }
         let source = format!(
             "/{}/{}",
             self.config.bucket,
             uri_encode(&self.full_key(key), false)
         );
         let response = self
-            .request(
+            .transfer(
+                size,
                 Method::PUT,
                 key,
                 &[],
@@ -420,7 +463,6 @@ impl S3Bucket {
             )
             .header(CONTENT_TYPE, "application/octet-stream")
             .header(CONTENT_LENGTH, 0)
-            .timeout(SMALL_REQUEST_TIMEOUT)
             .send()
             .await?;
         if response.status() == StatusCode::NOT_FOUND {
@@ -516,6 +558,339 @@ impl S3Bucket {
         }
     }
 
+    /// The bytes `start..=end_inclusive` of the object as a stream, or `None` when it does not exist.
+    pub async fn get_range(
+        &self,
+        key: &str,
+        start: u64,
+        end_inclusive: u64,
+    ) -> Result<Option<BlobReader>, S3Error> {
+        let response = self
+            .request(
+                Method::GET,
+                key,
+                &[],
+                &[("range", format!("bytes={start}-{end_inclusive}"))],
+            )
+            .send()
+            .await?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        let response = expect_success(response).await?;
+        if response.status() != StatusCode::PARTIAL_CONTENT {
+            // A server that ignores Range would send the whole object as if it were the range.
+            return Err(S3Error::Response(
+                "the range request was not answered with 206".to_owned(),
+            ));
+        }
+        let stream = response.bytes_stream().map_err(std::io::Error::other);
+        Ok(Some(
+            Box::pin(tokio_util::io::StreamReader::new(stream)) as BlobReader
+        ))
+    }
+
+    // Multipart uploads. Every part but the last must be at least 5 MiB.
+
+    /// Starts a multipart upload of `key` and returns its upload id.
+    pub async fn create_multipart(&self, key: &str) -> Result<String, S3Error> {
+        let response = self
+            .request(
+                Method::POST,
+                key,
+                &[("uploads", String::new())],
+                &[("content-type", "application/octet-stream".to_owned())],
+            )
+            .timeout(SMALL_REQUEST_TIMEOUT)
+            .send()
+            .await?;
+        let body = read_text(expect_success(response).await?, SMALL_BODY_BYTES).await?;
+        error_in_ok_body(&body)?;
+        xml_value(&body, "UploadId")
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| S3Error::Response("multipart upload without an UploadId".to_owned()))
+    }
+
+    /// Uploads a local file as part `part_number` (from 1) and returns the part's ETag.
+    pub async fn upload_part(
+        &self,
+        key: &str,
+        upload_id: &str,
+        part_number: u32,
+        path: &Path,
+    ) -> Result<String, S3Error> {
+        let length = tokio::fs::metadata(path)
+            .await
+            .map_err(|source| S3Error::Io {
+                path: path.to_owned(),
+                source,
+            })?
+            .len();
+        self.upload_part_from_file_range(key, upload_id, part_number, path, 0, length)
+            .await
+    }
+
+    /// Uploads `length` bytes of a local file from `offset` as part `part_number` (from 1) and returns the
+    /// part's ETag. The bytes are streamed, not buffered.
+    pub async fn upload_part_from_file_range(
+        &self,
+        key: &str,
+        upload_id: &str,
+        part_number: u32,
+        path: &Path,
+        offset: u64,
+        length: u64,
+    ) -> Result<String, S3Error> {
+        let io = |source| S3Error::Io {
+            path: path.to_owned(),
+            source,
+        };
+        let mut file = tokio::fs::File::open(path).await.map_err(io)?;
+        file.seek(std::io::SeekFrom::Start(offset))
+            .await
+            .map_err(io)?;
+        let response = self
+            .transfer(
+                length,
+                Method::PUT,
+                key,
+                &[
+                    ("partNumber", part_number.to_string()),
+                    ("uploadId", upload_id.to_owned()),
+                ],
+                &[],
+            )
+            .header(CONTENT_LENGTH, length)
+            .body(reqwest::Body::wrap_stream(
+                tokio_util::io::ReaderStream::new(file.take(length)),
+            ))
+            .send()
+            .await?;
+        let response = expect_success(response).await?;
+        response
+            .headers()
+            .get(reqwest::header::ETAG)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+            .ok_or_else(|| S3Error::Response("part upload without an ETag".to_owned()))
+    }
+
+    /// Streams a local file into one object as a multipart upload in `part_size` parts (a single PUT is limited
+    /// to 5 GiB). The upload is aborted when a part fails.
+    pub async fn put_file_multipart(
+        &self,
+        key: &str,
+        path: &Path,
+        part_size: u64,
+    ) -> Result<(), S3Error> {
+        let size = tokio::fs::metadata(path)
+            .await
+            .map_err(|source| S3Error::Io {
+                path: path.to_owned(),
+                source,
+            })?
+            .len();
+        if size == 0 {
+            return self.put_bytes(key, Vec::new()).await;
+        }
+        let part_size = part_size.max(1);
+        let upload_id = self.create_multipart(key).await?;
+        let upload = async {
+            let mut parts = Vec::new();
+            let mut start = 0_u64;
+            while start < size {
+                let length = part_size.min(size - start);
+                let number = u32::try_from(parts.len() + 1)
+                    .map_err(|_| S3Error::Response("too many parts".to_owned()))?;
+                let etag = self
+                    .upload_part_from_file_range(key, &upload_id, number, path, start, length)
+                    .await?;
+                parts.push((number, etag));
+                start += length;
+            }
+            self.complete_multipart(key, &upload_id, &parts, size).await
+        };
+        match upload.await {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                let _ = self.abort_multipart(key, &upload_id).await;
+                Err(error)
+            }
+        }
+    }
+
+    /// Copies the bytes `range.0..=range.1` of `source_key` into part `part_number` and returns the part's ETag.
+    pub async fn upload_part_copy(
+        &self,
+        key: &str,
+        upload_id: &str,
+        part_number: u32,
+        source_key: &str,
+        range: (u64, u64),
+    ) -> Result<String, S3Error> {
+        let source = format!(
+            "/{}/{}",
+            self.config.bucket,
+            uri_encode(&self.full_key(source_key), true)
+        );
+        let response = self
+            .transfer(
+                range.1.saturating_sub(range.0) + 1,
+                Method::PUT,
+                key,
+                &[
+                    ("partNumber", part_number.to_string()),
+                    ("uploadId", upload_id.to_owned()),
+                ],
+                &[
+                    ("x-amz-copy-source", source),
+                    (
+                        "x-amz-copy-source-range",
+                        format!("bytes={}-{}", range.0, range.1),
+                    ),
+                ],
+            )
+            .header(CONTENT_LENGTH, 0)
+            .send()
+            .await?;
+        let body = read_text(expect_success(response).await?, SMALL_BODY_BYTES).await?;
+        error_in_ok_body(&body)?;
+        xml_value(&body, "ETag")
+            .filter(|etag| !etag.is_empty())
+            .ok_or_else(|| S3Error::Response("part copy without an ETag".to_owned()))
+    }
+
+    /// Joins the uploaded parts (part number and ETag, in ascending part order) into the object of `bytes` bytes.
+    /// S3 takes longer to join a larger object, so the timeout grows with `bytes` as a transfer's does.
+    pub async fn complete_multipart(
+        &self,
+        key: &str,
+        upload_id: &str,
+        parts: &[(u32, String)],
+        bytes: u64,
+    ) -> Result<(), S3Error> {
+        let mut body = String::from("<CompleteMultipartUpload>");
+        for (number, etag) in parts {
+            body.push_str(&format!(
+                "<Part><PartNumber>{number}</PartNumber><ETag>{}</ETag></Part>",
+                xml_escape(etag)
+            ));
+        }
+        body.push_str("</CompleteMultipartUpload>");
+        let response = self
+            .transfer(
+                bytes,
+                Method::POST,
+                key,
+                &[("uploadId", upload_id.to_owned())],
+                &[("content-type", "application/xml".to_owned())],
+            )
+            .header(CONTENT_LENGTH, body.len())
+            .body(body)
+            .send()
+            .await?;
+        let body = read_text(expect_success(response).await?, SMALL_BODY_BYTES).await?;
+        // S3 can finish a slow join with 200 and report the failure in the body.
+        error_in_ok_body(&body)
+    }
+
+    /// Cancels a multipart upload and frees its parts. An upload that is already gone is not an error.
+    pub async fn abort_multipart(&self, key: &str, upload_id: &str) -> Result<(), S3Error> {
+        let response = self
+            .request(
+                Method::DELETE,
+                key,
+                &[("uploadId", upload_id.to_owned())],
+                &[],
+            )
+            .timeout(QUICK_REQUEST_TIMEOUT)
+            .send()
+            .await?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(());
+        }
+        expect_success(response).await.map(drop)
+    }
+
+    /// Copies the object `source_key` of `size` bytes to `dest_key` inside the bucket, on the server: one copy
+    /// request up to 5 GiB, a multipart copy ([`Self::copy_large`]) above.
+    pub async fn copy(&self, source_key: &str, dest_key: &str, size: u64) -> Result<(), S3Error> {
+        if size > SINGLE_COPY_BYTES {
+            return self.copy_large(source_key, dest_key, size).await;
+        }
+        let source = format!(
+            "/{}/{}",
+            self.config.bucket,
+            uri_encode(&self.full_key(source_key), true)
+        );
+        let response = self
+            .transfer(
+                size,
+                Method::PUT,
+                dest_key,
+                &[],
+                &[("x-amz-copy-source", source)],
+            )
+            .header(CONTENT_LENGTH, 0)
+            .send()
+            .await?;
+        let body = read_text(expect_success(response).await?, SMALL_BODY_BYTES).await?;
+        // S3 can report a failed copy with 200 and an <Error> body.
+        error_in_ok_body(&body)
+    }
+
+    /// Copies an object of `size` bytes inside the bucket as a multipart copy in 1 GiB parts (a single
+    /// copy request is limited to 5 GiB).
+    pub async fn copy_large(
+        &self,
+        source_key: &str,
+        dest_key: &str,
+        size: u64,
+    ) -> Result<(), S3Error> {
+        self.copy_large_in_parts(source_key, dest_key, size, COPY_PART_BYTES)
+            .await
+    }
+
+    #[doc(hidden)]
+    pub async fn copy_large_in_parts(
+        &self,
+        source_key: &str,
+        dest_key: &str,
+        size: u64,
+        part_size: u64,
+    ) -> Result<(), S3Error> {
+        if size == 0 {
+            return self.put_bytes(dest_key, Vec::new()).await;
+        }
+        let part_size = part_size.max(1);
+        let upload_id = self.create_multipart(dest_key).await?;
+        let copy = async {
+            let mut parts = Vec::new();
+            let mut start = 0_u64;
+            while start < size {
+                let end = start.saturating_add(part_size).min(size) - 1;
+                let number = u32::try_from(parts.len() + 1)
+                    .map_err(|_| S3Error::Response("too many parts".to_owned()))?;
+                let etag = self
+                    .upload_part_copy(dest_key, &upload_id, number, source_key, (start, end))
+                    .await?;
+                parts.push((number, etag));
+                start = end + 1;
+            }
+            self.complete_multipart(dest_key, &upload_id, &parts, size)
+                .await
+        };
+        match copy.await {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                // The copy error is the one to report; a failed abort only leaves parts for the bucket's
+                // lifecycle rule.
+                let _ = self.abort_multipart(dest_key, &upload_id).await;
+                Err(error)
+            }
+        }
+    }
+
     fn full_key(&self, key: &str) -> String {
         if self.config.prefix.is_empty() {
             key.to_owned()
@@ -558,6 +933,30 @@ impl S3Bucket {
         query: &[(&str, String)],
         headers: &[(&str, String)],
     ) -> reqwest::RequestBuilder {
+        self.request_on(&self.client, method, key, query, headers)
+    }
+
+    /// A request for `bytes` of a file, bounded only by [`transfer_timeout`].
+    fn transfer(
+        &self,
+        bytes: u64,
+        method: Method,
+        key: &str,
+        query: &[(&str, String)],
+        headers: &[(&str, String)],
+    ) -> reqwest::RequestBuilder {
+        self.request_on(&self.transfers, method, key, query, headers)
+            .timeout(transfer_timeout(bytes))
+    }
+
+    fn request_on(
+        &self,
+        client: &reqwest::Client,
+        method: Method,
+        key: &str,
+        query: &[(&str, String)],
+        headers: &[(&str, String)],
+    ) -> reqwest::RequestBuilder {
         let target = self.target(key);
         let mut query: Vec<(String, String)> = query
             .iter()
@@ -592,7 +991,7 @@ impl S3Bucket {
             UNSIGNED_PAYLOAD,
             Utc::now(),
         );
-        let mut builder = self.client.request(method, url);
+        let mut builder = client.request(method, url);
         for (name, value) in signed {
             if name != "host" {
                 builder = builder.header(name, value);
@@ -808,6 +1207,25 @@ fn xml_elements<'a>(xml: &'a str, name: &str) -> Vec<&'a str> {
     elements
 }
 
+/// S3 can answer 200 with an `<Error>` body; that is a failure.
+fn error_in_ok_body(body: &str) -> Result<(), S3Error> {
+    if body.contains("<Error>") {
+        return Err(S3Error::Status {
+            status: 200,
+            code: xml_value(body, "Code").unwrap_or_default(),
+            message: xml_value(body, "Message").unwrap_or_default(),
+        });
+    }
+    Ok(())
+}
+
+fn xml_escape(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 fn xml_value(xml: &str, name: &str) -> Option<String> {
     xml_elements(xml, name).first().map(|text| {
         text.replace("&lt;", "<")
@@ -875,6 +1293,26 @@ mod tests {
                 .unwrap()
                 .map(|body| body.len()),
             Some(SMALL_BODY_BYTES + 1)
+        );
+    }
+
+    #[tokio::test]
+    async fn touch_copies_by_size() {
+        let (config, stats) = crate::start_fake_s3_with_stats().await;
+        let bucket = S3Bucket::new(config).unwrap();
+        assert!(!bucket.touch("missing").await.unwrap());
+        bucket.put_bytes("object", vec![7; 25]).await.unwrap();
+        assert!(bucket.touch("object").await.unwrap());
+        assert_eq!(stats.self_copies(), 1);
+        assert!(bucket.touch_in_parts("object", 20, 10).await.unwrap());
+        assert_eq!(stats.self_copies(), 1);
+        assert_eq!(
+            stats.part_copies(),
+            [(0, 9), (10, 19), (20, 24)].map(|(start, end)| ("object".to_owned(), start, end))
+        );
+        assert_eq!(
+            bucket.get_bytes("object").await.unwrap(),
+            Some(vec![7; 25])
         );
     }
 

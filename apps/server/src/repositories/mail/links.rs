@@ -14,7 +14,10 @@
 
 use std::net::IpAddr;
 
-use orbit_platform::{BlobReader, Id, Row, TimestampMillis, generate_opaque_token, rate_limit_ip};
+use orbit_platform::{
+    AuthorizedAttachment, BlobReader, Id, Row, TimestampMillis, generate_opaque_token,
+    rate_limit_ip,
+};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use sqlx::{Any, Transaction};
@@ -287,6 +290,36 @@ impl MailRepository {
             },
             reader,
         ))
+    }
+
+    /// The check of a sent file for Drive: the file of link `link_id`, for a member who sent the message that
+    /// carries it (the rule of [`Self::revoke_link`]); `NotFound` for anyone else. The public link's download
+    /// has no user, so this is the only per-user rule a file link has.
+    pub async fn authorize_link_file(
+        &self,
+        workspace_id: Id,
+        user_id: Id,
+        link_id: Id,
+    ) -> Result<AuthorizedAttachment, MailError> {
+        let membership_id = self.mail_membership(workspace_id, user_id).await?;
+        let row = sqlx::query(
+            "SELECT l.filename, b.storage_key, b.deleted_at FROM mail_file_links l \
+             JOIN mail_outbound o ON o.id = l.outbound_id \
+             JOIN attachment_blobs b ON b.id = l.blob_id \
+             WHERE l.id = $1 AND l.workspace_id = $2 AND o.membership_id = $3",
+        )
+        .bind(link_id.to_string())
+        .bind(workspace_id.to_string())
+        .bind(membership_id.to_string())
+        .fetch_optional(self.database.pool())
+        .await?
+        .ok_or(MailError::NotFound)?;
+        Ok(AuthorizedAttachment {
+            storage_key: row.try_get("storage_key")?,
+            media_type: "application/octet-stream".to_owned(),
+            display_name: row.try_get("filename")?,
+            deleted: row.try_get::<Option<i64>, _>("deleted_at")?.is_some(),
+        })
     }
 
     /// Revokes a link of a message the member sent (`NotFound` for anyone else, and for a link

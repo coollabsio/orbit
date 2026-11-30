@@ -1,4 +1,4 @@
-import { canDeleteStorageFile, storageFileLabel, storageFilesPage } from '@orbit/api/storage'
+import { canDeleteStorageFile, storageFileKeptNote, storageFileLabel, storageFilesPage } from '@orbit/api/storage'
 import type { StorageFile } from '@orbit/api/generated/types.gen'
 import { useState } from 'react'
 import { View } from 'react-native'
@@ -196,6 +196,8 @@ function LargestFiles({ files, page, loading, onPage }: { files: StorageFile[]; 
                     })
                   }
                 />
+              ) : storageFileKeptNote(file) ? (
+                <Text className="text-xs text-muted-foreground">{storageFileKeptNote(file)}</Text>
               ) : null}
             </View>
           )

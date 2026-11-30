@@ -7,6 +7,7 @@ import { TitleTip } from '@/components/common/TitleTip'
 import { Button } from '@/components/ui/button'
 import { formatBytes } from '@/lib/formatBytes'
 import { fullDate } from '@/lib/format'
+import { SaveToDriveAction } from '@/features/drive/components/SaveToDriveAction'
 import { useRevokeFileLink } from '@/features/mail/api/mutations'
 import { problemText } from '@/features/mail/mailLib'
 
@@ -45,6 +46,7 @@ export function FileLinks({ threadId, messageId, links }: { threadId: string; me
                   {formatBytes(link.size)} · {linkState(link, now)} · {link.downloads === 1 ? '1 download' : `${link.downloads} downloads`}
                 </span>
               </span>
+              {live ? <SaveToDriveAction iconOnly label={`Save ${link.filename} to Drive`} source={{ kind: 'mail_file', id: link.id }} /> : null}
               {live ? (
                 <Button
                   size="sm"

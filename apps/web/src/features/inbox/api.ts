@@ -142,6 +142,11 @@ export function notificationTarget(notification: NotificationRecord): string | n
     return owner && repo && notification.github_pull_number ? pullPath({ owner, repo, number: notification.github_pull_number }) : null
   }
   if (notification.kind === 'chat_reported') return '/settings/reports'
+  if (notification.kind === 'drive_shared') {
+    // The file route sends a folder on to its drive, so an item whose kind is not known yet still opens.
+    if (notification.drive_item_id) return `/drive/${notification.drive_item_kind === 'folder' ? 'folder' : 'file'}/${notification.drive_item_id}`
+    return notification.drive_id ? `/drive/${notification.drive_id}` : null
+  }
   if (notification.kind === 'import_finished') {
     const source = IMPORTS[notification.import_source ?? '']
     return source && notification.import_id ? `${source.page}/${notification.import_id}` : null
@@ -177,6 +182,14 @@ export function isMention(notification: NotificationRecord): boolean {
 }
 
 export function notificationCopy(notification: NotificationRecord, pageTitle?: string, actorName?: string): { title: string; body: string } {
+  if (notification.kind === 'drive_shared') {
+    const who = actorName ?? 'Someone'
+    if (notification.drive_item_id) {
+      const name = notification.drive_item_name
+      return { title: `${who} shared ${name ? `“${name}”` : 'an item'} with you`, body: 'Open it in Drive.' }
+    }
+    return { title: `${who} added you to a shared drive`, body: notification.drive_name ?? 'Open the drive.' }
+  }
   if (notification.kind.startsWith('github_')) {
     // the GitHub login: who acted may have no Orbit account
     const who = notification.github_actor_login ?? 'Someone'

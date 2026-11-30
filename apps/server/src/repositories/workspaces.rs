@@ -39,7 +39,9 @@ const AUDIT_RETENTION_MILLIS: i64 = 365 * 24 * 60 * 60 * 1_000;
 /// Items deleted per write transaction of the retention purge when one item takes several statements or
 /// cascades: the transaction holds every writer of the cluster.
 const PURGE_BATCH: i64 = 200;
-/// The same for rows that go with one plain delete each.
+/// Drive rows per retention transaction.
+const PURGE_DRIVE_ROWS: i64 = 500;
+/// The same as `PURGE_BATCH` for rows that go with one plain delete each.
 const PURGE_ROW_BATCH: i64 = 2_000;
 
 /// The one parameter of a batched retention delete.
@@ -286,6 +288,8 @@ pub enum StorageFileUseKind {
     Sticker,
     /// A personal page, a private channel, a direct message or an unsent chat upload. Its names stay hidden.
     Private,
+    /// A Drive file. Its name stays hidden, and the file is deleted in Drive (an admin cannot delete it here).
+    Drive,
 }
 
 /// How many files one page of `WorkspaceStorage::largest_files` lists at most.
@@ -305,6 +309,7 @@ const LARGEST_FILE_USES: &str = "SELECT b.id AS blob_id, b.byte_size, u.kind, u.
          WHERE f.workspace_id = $1 \
        UNION ALL SELECT blob_id, 'emoji', name, NULL FROM custom_emoji WHERE workspace_id = $1 AND blob_id IS NOT NULL \
        UNION ALL SELECT blob_id, 'sticker', name, NULL FROM custom_stickers WHERE workspace_id = $1 AND blob_id IS NOT NULL \
+       UNION ALL SELECT blob_id, 'drive', NULL, NULL FROM drive_items WHERE workspace_id = $1 AND blob_id IS NOT NULL \
      ) u ON u.blob_id = b.id \
      WHERE b.id IN (SELECT id FROM attachment_blobs WHERE workspace_id = $1 AND deleted_at IS NULL \
        ORDER BY byte_size DESC, id LIMIT $2 OFFSET $3) \
@@ -685,6 +690,7 @@ impl WorkspaceRepository {
                 Some("channel") => StorageFileUseKind::Channel,
                 Some("emoji") => StorageFileUseKind::Emoji,
                 Some("sticker") => StorageFileUseKind::Sticker,
+                Some("drive") => StorageFileUseKind::Drive,
                 Some(_) => StorageFileUseKind::Private,
                 None => continue,
             };
@@ -1772,6 +1778,13 @@ impl WorkspaceRepository {
         // A guest who becomes a member joins #general and every public channel. Every other
         // member is in them already, so for them this changes nothing.
         join_public_channels(&mut transaction, workspace_id, target.user_id, now).await?;
+        // Guests have no Drive: a member who becomes one leaves it as a removed member does. Their My Drive stays
+        // an orphan for the admins, and comes back untouched if they become a member again. (The policy refuses
+        // a downgrade to guest today, `GuestDowngrade`; this keeps a later change from skipping the cleanup.)
+        if role == WorkspaceRole::Guest && target.role != WorkspaceRole::Guest {
+            crate::drive::leaver_cleanup(&mut transaction, workspace_id, target.user_id, now)
+                .await?;
+        }
         audit::record(
             &mut transaction,
             workspace_id,
@@ -1897,6 +1910,7 @@ impl WorkspaceRepository {
             now,
         )
         .await?;
+        crate::drive::leaver_cleanup(&mut transaction, workspace_id, target.user_id, now).await?;
         audit::record(
             &mut transaction,
             workspace_id,
@@ -2422,6 +2436,82 @@ impl WorkspaceRepository {
             PURGE_BATCH,
         )
         .await?;
+        // Drive trash: a trash root expires with its subtree. Each transaction deletes up to
+        // PURGE_DRIVE_ROWS rows that have no children (the deepest first), so a cascade stays small and a run
+        // that stops midway is finished by the next one.
+        loop {
+            let mut transaction = self.database.immediate_transaction().await?;
+            // The uploads into these folders or of these files expire first (their parent or item becomes NULL),
+            // so the hourly job removes their staging, and none of them completes (again).
+            let expired = format!(
+                "(SELECT item.id FROM drive_items AS item \
+                 WHERE item.trashed_root_id IN (SELECT root.id FROM drive_items AS root \
+                 WHERE root.trashed_root_id = root.id AND root.trashed_at <= $2 \
+                 AND root.workspace_id IN ({LIVE_WORKSPACES})))"
+            );
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "UPDATE drive_uploads SET expires_at = $1 WHERE expires_at > $1 \
+                 AND (item_id IN {expired} OR (item_id IS NULL AND parent_id IN {expired}))"
+            )))
+            .bind(now.as_millis())
+            .bind(trash_cutoff)
+            .execute(&mut *transaction)
+            .await?;
+            let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM drive_items WHERE id IN (SELECT item.id FROM drive_items AS item \
+                 WHERE item.trashed_root_id IN (SELECT root.id FROM drive_items AS root \
+                 WHERE root.trashed_root_id = root.id AND root.trashed_at <= $1 \
+                 AND root.workspace_id IN ({LIVE_WORKSPACES})) \
+                 AND NOT EXISTS (SELECT 1 FROM drive_items AS child \
+                 WHERE child.drive_id = item.drive_id AND child.parent_id = item.id) LIMIT $2)"
+            )))
+            .bind(trash_cutoff)
+            .bind(PURGE_DRIVE_ROWS)
+            .execute(&mut *transaction)
+            .await?
+            .rows_affected();
+            transaction.commit().await?;
+            if rows == 0 {
+                break;
+            }
+        }
+        // Orphan drives that an admin deleted (a personal drive is only deleted that way) at once, and shared
+        // drives 30 days after their deletion (they have no restore): the same chunks, the items first and the
+        // deepest first, then the drive row once no upload row refers to it (the hourly job removes those after
+        // it aborted their staging).
+        const DELETED_DRIVES: &str =
+            "deleted_at IS NOT NULL AND (kind = 'personal' OR deleted_at <= $1)";
+        loop {
+            let mut transaction = self.database.immediate_transaction().await?;
+            let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM drive_items WHERE id IN (SELECT item.id FROM drive_items AS item \
+                 WHERE item.drive_id IN (SELECT id FROM drives WHERE {DELETED_DRIVES} \
+                 AND workspace_id IN ({LIVE_WORKSPACES})) \
+                 AND NOT EXISTS (SELECT 1 FROM drive_uploads WHERE drive_uploads.drive_id = item.drive_id \
+                 AND drive_uploads.item_id IS NULL) \
+                 AND NOT EXISTS (SELECT 1 FROM drive_items AS child \
+                 WHERE child.drive_id = item.drive_id AND child.parent_id = item.id) LIMIT $2)"
+            )))
+            .bind(trash_cutoff)
+            .bind(PURGE_DRIVE_ROWS)
+            .execute(&mut *transaction)
+            .await?
+            .rows_affected();
+            transaction.commit().await?;
+            if rows == 0 {
+                break;
+            }
+        }
+        let mut transaction = self.database.immediate_transaction().await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM drives WHERE {DELETED_DRIVES} AND workspace_id IN ({LIVE_WORKSPACES}) \
+             AND NOT EXISTS (SELECT 1 FROM drive_items WHERE drive_items.drive_id = drives.id) \
+             AND NOT EXISTS (SELECT 1 FROM drive_uploads WHERE drive_uploads.drive_id = drives.id)"
+        )))
+        .bind(trash_cutoff)
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
         // Page history: all of the last 30 days, then one per day up to a year, newest 20 always.
         let mut transaction = self.database.immediate_transaction().await?;
         page_versions::thin_versions(&mut transaction, now).await?;
@@ -2486,6 +2576,26 @@ impl WorkspaceRepository {
                 summary.attachment_references_purged += self
                     .delete_in_batches(table, "workspace_id = $1", of_workspace, batch)
                     .await?;
+            }
+            // Drive files hold their blobs with ON DELETE RESTRICT too. The items without children go first: the
+            // cascade of a folder is not in the row count (SQLite), and has no limit.
+            loop {
+                let mut transaction = self.database.immediate_transaction().await?;
+                let rows = sqlx::query(
+                    "DELETE FROM drive_items WHERE id IN (SELECT item.id FROM drive_items AS item \
+                     WHERE item.workspace_id = $1 AND NOT EXISTS (SELECT 1 FROM drive_items AS child \
+                     WHERE child.parent_id = item.id) LIMIT $2)",
+                )
+                .bind(&workspace_id)
+                .bind(PURGE_DRIVE_ROWS)
+                .execute(&mut *transaction)
+                .await?
+                .rows_affected();
+                transaction.commit().await?;
+                summary.attachment_references_purged += rows;
+                if rows == 0 {
+                    break;
+                }
             }
             // A blob that something still references stays, so the batches go on from the last id.
             let mut after = String::new();
@@ -2712,8 +2822,8 @@ impl WorkspaceRepository {
                     _ => store.delete_temporary(std::path::Path::new(&path)).await,
                 };
                 if let Err(error) = released {
-                    // The row goes back, so the next run tries again. If that fails too, the file is untracked
-                    // and reconcile deletes it.
+                    // The row goes back, so the next run tries again (this run read its rows before). If that
+                    // fails too, the file is untracked and reconcile deletes it.
                     let created_at: i64 = row.get("created_at");
                     if let Err(error) = self
                         .requeue_file_deletion(&id, &path_kind, &path, created_at)
@@ -2721,8 +2831,14 @@ impl WorkspaceRepository {
                     {
                         tracing::warn!(%error, path, "a file deletion was not queued again");
                     }
-                    failure = Some(error);
-                    break;
+                    // One file that fails does not hold up the others; an unreachable bucket fails them all.
+                    let stop = error.is_unreachable();
+                    tracing::warn!(%error, path, "a file could not be deleted; retrying on the next run");
+                    failure.get_or_insert(error);
+                    if stop {
+                        break;
+                    }
+                    continue;
                 }
             }
             purged += removed;

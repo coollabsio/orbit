@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import { useRender } from '@base-ui/react/use-render'
 import { NavLink, useLocation } from 'react-router'
-import { Home2 as Home, Message as MessageSquare, DocumentText as FileText, Setting2 as Settings, Sms as Mail, TaskSquare as SquareCheck } from 'reicon-react'
+import { Home2 as Home, Message as MessageSquare, DocumentText as FileText, FolderCloud, Setting2 as Settings, Sms as Mail, TaskSquare as SquareCheck } from 'reicon-react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { useIsGuest } from '@/features/workspaces/permissions'
@@ -11,6 +11,7 @@ const DOCK_LINKS = [
   { to: '/', label: 'Home', icon: Home },
   { to: '/tasks', label: 'Tasks', icon: SquareCheck },
   { to: '/docs', label: 'Docs', icon: FileText },
+  { to: '/drive', label: 'Drive', icon: FolderCloud },
   { to: '/chat', label: 'Chat', icon: MessageSquare },
   { to: '/mail', label: 'Mail', icon: Mail },
   { to: '/settings', label: 'Settings', icon: Settings },

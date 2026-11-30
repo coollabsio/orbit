@@ -8,8 +8,13 @@ import { ImageViewer } from './ImageViewer'
 import { Button } from '@/components/ui/button'
 import { Tip } from '@/components/common/Tip'
 import { cn } from 'cn'
+import type { DriveSaveSource } from '@orbit/api/generated/types.gen'
+import { SaveToDriveAction } from '@/features/drive/components/SaveToDriveAction'
 
 const SINGLE_IMAGE_MAX_HEIGHT = 300
+
+/** The round "Save to Drive" button on an attachment: on hover or focus with a mouse, always visible on touch. */
+const SAVE_BUTTON_CLASS = 'absolute right-1.5 bottom-1.5 z-[2] size-[22px] rounded-full bg-black/60 text-white hover:bg-primary hover:text-white focus-visible:opacity-100 hover-fine:opacity-0 hover-fine:group-hover:opacity-100 dark:hover:bg-primary'
 
 /** pdf.js is about 1.7 MB with its worker (about 500 KB compressed): it loads when a PDF is opened. */
 const PdfViewer = lazy(() => import('./PdfViewer').then((module) => ({ default: module.PdfViewer })))
@@ -37,11 +42,14 @@ export function Attachments({
   attachments,
   hasTextContent = true,
   onRemove,
+  saveSource,
 }: {
   attachments: Attachment[]
   hasTextContent?: boolean
   /** When given, every attachment gets a remove button. */
   onRemove?: (attachmentId: string) => void
+  /** When given, every file gets "Save to Drive"; the function names where Orbit holds the file. Guests never see it. */
+  saveSource?: (attachment: Attachment) => DriveSaveSource
 }) {
   const [viewerImage, setViewerImage] = useState<Attachment | null>(null)
   const [viewerPdf, setViewerPdf] = useState<Attachment | null>(null)
@@ -91,6 +99,7 @@ export function Attachments({
                 {onRemove ? (
                   <RemoveAttachmentButton attachment={att} onRemove={onRemove} />
                 ) : null}
+                {saveSource ? <SaveToDriveAction iconOnly label={`Save ${att.fileName} to Drive`} source={saveSource(att)} className={SAVE_BUTTON_CLASS} /> : null}
               </div>
             )
           })}
@@ -125,6 +134,9 @@ export function Attachments({
               )}
               {onRemove ? (
                 <RemoveAttachmentButton attachment={att} onRemove={onRemove} />
+              ) : null}
+              {saveSource && !att.deleted ? (
+                <SaveToDriveAction iconOnly label={`Save ${att.fileName} to Drive`} source={saveSource(att)} className={cn(SAVE_BUTTON_CLASS, 'top-1.5 bottom-auto', onRemove ? 'right-9' : 'right-1.5')} />
               ) : null}
             </span>
           ))}

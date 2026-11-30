@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use orbit_platform::{Database, Row, SHRINK_MIN_BYTES, UploadError, UploadService, shrink_image};
 use serde::Serialize;
+use tokio::io::AsyncReadExt;
 use utoipa::ToSchema;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, ToSchema)]
@@ -42,6 +43,25 @@ fn megabytes(bytes: u64) -> String {
     format!("{value:.1} MB")
 }
 
+/// Whether the first bytes of the blob are a JPEG, PNG or WebP. An unreadable blob counts as not an image.
+async fn starts_like_shrinkable_image(uploads: &UploadService, storage_key: &str) -> bool {
+    let Ok(mut reader) = uploads.open_blob(storage_key).await else {
+        return false;
+    };
+    let mut head = [0_u8; 12];
+    let mut filled = 0;
+    while filled < head.len() {
+        match reader.read(&mut head[filled..]).await {
+            Ok(0) | Err(_) => break,
+            Ok(count) => filled += count,
+        }
+    }
+    let head = &head[..filled];
+    head.starts_with(&[0xFF, 0xD8, 0xFF])
+        || head.starts_with(b"\x89PNG\r\n\x1a\n")
+        || (head.len() >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"WEBP")
+}
+
 /// Compresses every large image blob. With `dry_run`, only reports what would change. `progress` gets the
 /// running totals after each blob.
 pub async fn compress_images(
@@ -51,7 +71,9 @@ pub async fn compress_images(
     progress: impl Fn(&CompressSummary),
 ) -> Result<CompressSummary, UploadError> {
     let blobs = sqlx::query(
-        "SELECT id, storage_key FROM attachment_blobs WHERE byte_size >= $1 AND deleted_at IS NULL ORDER BY created_at, id",
+        "SELECT id, storage_key FROM attachment_blobs WHERE byte_size >= $1 AND deleted_at IS NULL \
+         AND NOT EXISTS (SELECT 1 FROM drive_items WHERE drive_items.blob_id = attachment_blobs.id) \
+         ORDER BY created_at, id",
     )
     .bind(i64::try_from(SHRINK_MIN_BYTES).unwrap_or(i64::MAX))
     .fetch_all(database.pool())
@@ -60,6 +82,12 @@ pub async fn compress_images(
     for blob in blobs {
         let id: String = blob.try_get("id")?;
         let storage_key: String = blob.try_get("storage_key")?;
+        // Only a JPEG, PNG or WebP can shrink: look at its first bytes before reading the whole file.
+        if !starts_like_shrinkable_image(uploads, &storage_key).await {
+            summary.skipped += 1;
+            progress(&summary);
+            continue;
+        }
         // Unreadable (for example, an S3 file while the command runs offline): skip it, do not stop.
         let original = match uploads.read_blob(&storage_key).await {
             Ok(bytes) => bytes,

@@ -43,6 +43,8 @@ export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
   // every member's own: signatures, undo send, snippets, vacation reply
   { href: '/settings/mail/me', label: 'Mail preferences', icon: 'mail', mail: true },
   { href: '/settings/file-storage', label: 'File storage', icon: 'cloudConnection' },
+  // the drive admin routes need a workspace owner or admin; `roles.manage` is held by exactly those two roles
+  { href: '/settings/drives', label: 'Drive', icon: 'folderCloud', permission: 'roles.manage' },
   { href: '/settings/github', label: 'GitHub', icon: 'link2' },
   { href: '/settings/workspace-agentic', label: 'Agentic', icon: 'robot' },
   // every member but a guest may create a personal export token there
@@ -171,7 +173,7 @@ export function SettingsCard({ title, description, actions, flush = false, dange
 }
 
 /** The web `Select` (its 32px trigger, or the 28px `sm` one): the current choice and a chevron; the choices open in a `PickerSheet`. */
-export function Select<T extends string>({ value, options, onChange, label, placeholder, size = 'default', disabled = false }: { value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void; label: string; placeholder?: string; size?: 'default' | 'sm'; disabled?: boolean }) {
+export function Select<T extends string>({ value, options, onChange, label, placeholder, size = 'default', disabled = false }: { value: T; options: readonly { value: T; label: string; disabled?: boolean }[]; onChange: (value: T) => void; label: string; placeholder?: string; size?: 'default' | 'sm'; disabled?: boolean }) {
   const { colors } = useTheme()
   const [open, setOpen] = useState(false)
   const selected = options.find((option) => option.value === value)
@@ -193,7 +195,7 @@ export function Select<T extends string>({ value, options, onChange, label, plac
       <PickerSheet
         visible={open}
         title={label}
-        options={options.map((option) => ({ key: option.value, label: option.label, selected: option.value === value }))}
+        options={options.map((option) => ({ key: option.value, label: option.label, selected: option.value === value, disabled: option.disabled }))}
         onSelect={(key) => {
           setOpen(false)
           onChange(key as T)

@@ -6,12 +6,15 @@
 import { mailRoute } from './mail'
 import { pullRoute } from './pull-route'
 
+/** A Drive id in a path: nothing that could climb out of `/drive` (`..`, `/`). */
+const DRIVE_ID = /^[\w-]+$/
+
 /** The `/profile/*` pages the app has, under Settings. */
 const ACCOUNT_PAGES = new Set(['notifications', 'security', 'sessions', 'appearance', 'agentic'])
 
 /**
  * The app route for a web path: `/chat/<id>?thread=<root>` → `/chat/thread/<root>`, `/views/<view>/<task>` →
- * `/tasks/<task>`, `/profile/notifications` → `/settings/notifications`, `/mail/…/t/<thread>` → `/mail/<thread>`. `null` for a path the app has no screen for.
+ * `/tasks/<task>`, `/profile/notifications` → `/settings/notifications`, `/mail/…/t/<thread>` → `/mail/<thread>`, `/drive/file/<id>` → the same. `null` for a path the app has no screen for.
  */
 export function pushRoute(url: string): string | null {
   const match = /^(?:[a-z]+:\/\/[^/]+)?(\/[^?#]*)?(?:\?([^#]*))?/i.exec(url.trim())
@@ -46,6 +49,11 @@ export function pushRoute(url: string): string | null {
       return second ? `/tasks/${second}` : '/tasks'
     case 'docs':
       return first && first !== 'import' ? (first === 'trash' ? '/docs/trash' : `/docs/${first}`) : '/docs'
+    case 'drive':
+      if (!first) return '/drive'
+      // `/drive/file` and `/drive/folder` without an id are not a drive id
+      if (first === 'file' || first === 'folder') return second && DRIVE_ID.test(second) ? `/drive/${first}/${second}` : '/drive'
+      return DRIVE_ID.test(first) ? `/drive/${first}` : '/drive'
     case 'mail':
       return mailRoute(parts.slice(1))
     case 'activity':

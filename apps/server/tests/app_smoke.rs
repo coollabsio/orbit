@@ -586,6 +586,7 @@ async fn critical_durable_schedules_exist_before_serve() {
         [
             "backup.scheduled",
             "docs.search_text",
+            "drive.uploads.expire",
             "integrity.weekly",
             "mail.certificate.renew",
             "mail.dns_check",

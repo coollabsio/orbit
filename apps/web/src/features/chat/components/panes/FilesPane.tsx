@@ -3,6 +3,7 @@ import { DocumentText, Download, Folder, Message as MessageIcon } from 'reicon-r
 import { ImageViewer } from '@/components/common/ImageViewer'
 import { Tip } from '@/components/common/Tip'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { SaveToDriveAction } from '@/features/drive/components/SaveToDriveAction'
 import { useChatContext } from '@/features/chat/api/chatContext'
 import { useFiles } from '@/features/chat/api/queries'
 import type { Attachment, Message } from '@/features/chat/api/types'
@@ -68,6 +69,9 @@ export function FilesPane({ conversationId }: { conversationId: string }) {
                           <MessageIcon />
                         </Button>
                       </Tip>
+                      <span className="absolute top-1 right-1 focus-within:opacity-100 hover-fine:opacity-0 hover-fine:group-hover:opacity-100">
+                        <SaveToDriveAction iconOnly label={`Save ${attachment.fileName} to Drive`} source={{ kind: 'chat_file', id: attachment.id }} className="bg-secondary" />
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -93,6 +97,7 @@ export function FilesPane({ conversationId }: { conversationId: string }) {
                           <MessageIcon />
                         </Button>
                       </Tip>
+                      {attachment.deleted ? null : <SaveToDriveAction iconOnly label={`Save ${attachment.fileName} to Drive`} source={{ kind: 'chat_file', id: attachment.id }} />}
                       {attachment.deleted ? null : <Tip label="Download">
                         <a
                           href={attachment.url}

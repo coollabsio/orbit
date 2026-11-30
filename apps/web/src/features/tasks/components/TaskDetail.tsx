@@ -223,7 +223,7 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
             {/* files attached before rich text; new files go into the description */}
             {task.attachments.length > 0 ? (
               <div className="mt-2 max-w-[520px]">
-                <Attachments attachments={task.attachments} onRemove={(id) => deleteAttachment.mutate(id)} />
+                <Attachments attachments={task.attachments} onRemove={(id) => deleteAttachment.mutate(id)} saveSource={(att) => ({ kind: 'task_attachment', id: att.id })} />
               </div>
             ) : null}
             <div className="mt-1.5">

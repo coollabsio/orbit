@@ -10,6 +10,7 @@ pub static FRONTEND: include_dir::Dir<'static> =
 mod collab_support;
 mod database_fixture;
 mod db_fixture;
+mod drive_fixture;
 mod fake_github;
 mod shared_postgres;
 
@@ -46,6 +47,15 @@ mod database_relations;
 mod databases;
 mod database_templates;
 mod doc_markdown_writes;
+mod drive_access;
+mod drive_admin;
+mod drive_download;
+mod drive_export;
+mod drive_items;
+mod drive_save;
+mod drive_shares;
+mod drive_trash;
+mod drive_uploads;
 mod email_api;
 mod export_api;
 mod export_markdown;

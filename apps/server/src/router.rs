@@ -28,6 +28,7 @@ use crate::page_file_routes::{PageFileState, page_file_router};
 use crate::page_routes::{PageState, page_router};
 use crate::static_assets::StaticAssets;
 use crate::task_routes::{TaskState, task_router};
+use crate::drive::routes::{DriveState, drive_router};
 use crate::teamspace_routes::{TeamspaceState, teamspace_router};
 use crate::custom_page_routes::{CustomPageState, custom_page_router};
 use crate::trello_import_routes::{TrelloImportState, trello_import_router};
@@ -52,6 +53,7 @@ pub struct ApiRoutes {
     pub exports: ExportState,
     pub workspace_exports: WorkspaceExportState,
     pub teamspaces: TeamspaceState,
+    pub drive: DriveState,
     pub custom_pages: CustomPageState,
     pub attachments: AttachmentState,
     pub integrations: IntegrationState,
@@ -104,6 +106,7 @@ pub fn production_router(
         .merge(export_router(api.exports))
         .merge(workspace_export_router(api.workspace_exports))
         .merge(teamspace_router(api.teamspaces))
+        .merge(drive_router(api.drive))
         .merge(custom_page_router(api.custom_pages))
         .merge(attachment_router(api.attachments))
         .merge(integration_router(api.integrations))

@@ -19,12 +19,14 @@ import { AsanaImportPage } from '@/features/tasks/pages/AsanaImportPage'
 import { LinearImportPage } from '@/features/tasks/pages/LinearImportPage'
 import { TrelloImportPage } from '@/features/tasks/pages/TrelloImportPage'
 import { DocsPage } from '@/features/docs/pages/DocsPage'
+import { DrivePage } from '@/features/drive/pages/DrivePage'
 import { AccountLayout, AdminLayout, SettingsLayout } from '@/features/settings/pages/SettingsLayout'
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage'
 import { AdminBackupsPage } from '@/features/admin/pages/AdminBackupsPage'
 import { AdminEmailPage } from '@/features/admin/pages/AdminEmailPage'
 import { AdminJobsPage } from '@/features/admin/pages/AdminJobsPage'
 import { AdminEmailLimitsPage, AdminLimitsPage } from '@/features/admin/pages/AdminLimitsPage'
+import { AdminDrivesPage } from '@/features/drive/pages/AdminDrivesPage'
 import { AdminStoragePage } from '@/features/admin/pages/AdminStoragePage'
 import { AdminSettingsPage } from '@/features/admin/pages/AdminSettingsPage'
 import { AdminSignInProvidersPage } from '@/features/admin/pages/AdminSignInProvidersPage'
@@ -148,6 +150,15 @@ export default function App() {
                 <Route path="docs/import/:importId?" element={<DocsPage view="import" />} />
                 <Route path="docs/:pageId/form/:viewId" element={<DocsPage view="form" />} />
                 <Route path="docs/:pageId?" element={<DocsPage />} />
+                <Route path="drive" element={<DrivePage />} />
+                <Route path="drive/shared" element={<DrivePage view="shared" />} />
+                <Route path="drive/recent" element={<DrivePage view="recent" />} />
+                <Route path="drive/starred" element={<DrivePage view="starred" />} />
+                <Route path="drive/trash/:driveId?" element={<DrivePage view="trash" />} />
+                <Route path="drive/folder/:folderId" element={<DrivePage view="folder" />} />
+                <Route path="drive/file/:itemId" element={<DrivePage view="file" />} />
+                <Route path="drive/:driveId" element={<DrivePage view="drive" />} />
+                <Route path="drive/:driveId/:folderId" element={<DrivePage view="drive" />} />
                 <Route path="mail/*" element={<MailGate fallback="/"><MailPage /></MailGate>} />
                 {chatEnabled ? (
                   <>
@@ -210,6 +221,7 @@ export default function App() {
                   <Route path="export" element={<ExportPage />} />
                   <Route path="danger-zone" element={<DangerZonePage />} />
                   <Route path="members" element={<MembersPage />} />
+                  <Route path="drives" element={<AdminDrivesPage />} />
                   <Route path="roles" element={<RolesPage />} />
                   <Route path="task-fields" element={<TaskFieldsPage />} />
                   <Route path="invitations" element={<Navigate to="/settings/members" replace />} />

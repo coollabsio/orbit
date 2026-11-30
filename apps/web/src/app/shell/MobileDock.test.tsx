@@ -16,7 +16,7 @@ test('upcoming mobile sections are visible but cannot navigate', () => {
   fireEvent.click(button)
   expect(view.getByTestId('location').textContent).toBe('/tasks')
   expect(dock.queryAllByText('DMs')).toHaveLength(0)
-  expect(dock.getAllByRole('link')).toHaveLength(5)
+  expect(dock.getAllByRole('link')).toHaveLength(6)
   fireEvent.click(dock.getByRole('link', { name: 'Mail' }))
   expect(view.getByTestId('location').textContent).toBe('/mail')
   fireEvent.click(dock.getByRole('link', { name: 'Docs' }))
@@ -35,7 +35,7 @@ test('upcoming mobile sections are visible but cannot navigate', () => {
 test('the dock lists the products in the sidebar order', () => {
   const view = render(<MemoryRouter initialEntries={['/tasks']}><MobileDock chatEnabled mailEnabled /></MemoryRouter>)
   const labels = [...view.container.querySelectorAll('[data-slot="mobile-dock-item"]')].map((item) => item.textContent)
-  expect(labels).toEqual(['Home', 'Tasks', 'Docs', 'Chat', 'Mail', 'Settings'])
+  expect(labels).toEqual(['Home', 'Tasks', 'Docs', 'Drive', 'Chat', 'Mail', 'Settings'])
 })
 
 test('Mail is a disabled dock item while Mail is off for the server', () => {
@@ -48,7 +48,7 @@ test('Mail is a disabled dock item while Mail is off for the server', () => {
 test('in a development build Chat is a dock link', () => {
   const view = render(<MemoryRouter initialEntries={['/tasks']}><MobileDock chatEnabled mailEnabled /><Location /></MemoryRouter>)
   const dock = within(view.getByRole('navigation'))
-  expect(dock.getAllByRole('link')).toHaveLength(6)
+  expect(dock.getAllByRole('link')).toHaveLength(7)
   fireEvent.click(dock.getByRole('link', { name: 'Chat' }))
   expect(view.getByTestId('location').textContent).toBe('/chat')
   // the chat list keeps the dock

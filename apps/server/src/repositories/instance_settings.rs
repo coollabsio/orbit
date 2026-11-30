@@ -100,12 +100,17 @@ pub struct InstanceLimits {
     pub max_owned_workspaces: Option<u32>,
     /// Bytes of files one workspace may store.
     pub workspace_storage_quota_bytes: Option<u64>,
+    /// Bytes of the largest file Drive accepts (an upload, a download or a file saved from mail).
+    pub drive_max_file_bytes: u64,
     /// Outside images (1–256) that one server loads at once for the image proxy. `ORBIT_IMAGE_PROXY_FETCHES`
     /// replaces the saved value.
     pub image_proxy_fetches: u32,
     /// The most characters a new or edited chat message can have. Never unlimited.
     pub chat_message_max_chars: u32,
 }
+
+/// Drive's per-file limit: at least 1 MiB, at most 5 TB (the S3 object maximum).
+pub const DRIVE_MAX_FILE_BYTES_RANGE: std::ops::RangeInclusive<u64> = 1_048_576..=5_000_000_000_000;
 
 /// What a save does with the stored SMTP password.
 pub enum PasswordChange {
@@ -527,8 +532,8 @@ impl InstanceSettingsRepository {
 
     pub async fn limits(&self) -> Result<InstanceLimits, sqlx::Error> {
         let row = sqlx::query(
-            "SELECT max_owned_workspaces, workspace_storage_quota_bytes, image_proxy_fetches, \
-             chat_message_max_chars \
+            "SELECT max_owned_workspaces, workspace_storage_quota_bytes, drive_max_file_bytes, \
+             image_proxy_fetches, chat_message_max_chars \
              FROM instance_settings WHERE id = 1",
         )
         .fetch_one(self.database.pool())
@@ -542,6 +547,8 @@ impl InstanceSettingsRepository {
             )
             .ok()
             .filter(|limit| *limit > 0),
+            drive_max_file_bytes: u64::try_from(row.get::<i64, _>("drive_max_file_bytes"))
+                .unwrap_or(0),
             image_proxy_fetches: EnvironmentSettings::of(&self.database)
                 .image_proxy_fetches
                 .unwrap_or_else(|| {
@@ -574,6 +581,7 @@ impl InstanceSettingsRepository {
         let storage_quota = limits
             .workspace_storage_quota_bytes
             .map_or(0, |bytes| i64::try_from(bytes).unwrap_or(i64::MAX));
+        let drive_max_file_bytes = i64::try_from(limits.drive_max_file_bytes).unwrap_or(i64::MAX);
         // A value that `ORBIT_IMAGE_PROXY_FETCHES` sets is not saved: the saved one comes back when it goes.
         let image_proxy_fetches = EnvironmentSettings::of(&self.database)
             .image_proxy_fetches
@@ -583,12 +591,13 @@ impl InstanceSettingsRepository {
         sqlx::query(
             "UPDATE instance_settings SET max_owned_workspaces = $1, workspace_storage_quota_bytes = $2, \
              image_proxy_fetches = COALESCE($3, image_proxy_fetches), chat_message_max_chars = $4, \
-             updated_at = $5 WHERE id = 1",
+             drive_max_file_bytes = $5, updated_at = $6 WHERE id = 1",
         )
         .bind(max_owned_workspaces)
         .bind(storage_quota)
         .bind(image_proxy_fetches)
         .bind(i64::from(limits.chat_message_max_chars))
+        .bind(drive_max_file_bytes)
         .bind(now.as_millis())
         .execute(&mut *transaction)
         .await?;
@@ -603,6 +612,7 @@ impl InstanceSettingsRepository {
             serde_json::json!({
                 "max_owned_workspaces": max_owned_workspaces,
                 "workspace_storage_quota_bytes": storage_quota,
+                "drive_max_file_bytes": drive_max_file_bytes,
                 "image_proxy_fetches": image_proxy_fetches,
                 "chat_message_max_chars": limits.chat_message_max_chars,
             }),

@@ -136,6 +136,21 @@ async fn serve_fallback(frontend: Frontend, request: Request) -> Response<Body> 
     serve_index(frontend).await
 }
 
+/// `Cache-Control` of an embedded file. The HTML entry points and the manifests name hashed assets, so a cached copy
+/// would load files that a new deploy removed.
+fn cache_control(path: &str, immutable: bool) -> &'static str {
+    if matches!(
+        path,
+        "index.html" | "pdf-embed.html" | "orbit-build.json" | "manifest.webmanifest"
+    ) {
+        "no-store"
+    } else if immutable {
+        "public, max-age=31536000, immutable"
+    } else {
+        "public, max-age=3600"
+    }
+}
+
 fn asset_response(frontend: Frontend, path: &str, immutable: bool) -> Option<Response<Body>> {
     let file = frontend.get_file(path)?;
     let content_type = if path.ends_with(".html") {
@@ -149,16 +164,7 @@ fn asset_response(frontend: Frontend, path: &str, immutable: bool) -> Option<Res
             .first_or_octet_stream()
             .to_string()
     };
-    let cache = if matches!(
-        path,
-        "index.html" | "orbit-build.json" | "manifest.webmanifest"
-    ) {
-        "no-store"
-    } else if immutable {
-        "public, max-age=31536000, immutable"
-    } else {
-        "public, max-age=3600"
-    };
+    let cache = cache_control(path, immutable);
     Some(
         Response::builder()
             .status(StatusCode::OK)
@@ -196,4 +202,18 @@ fn not_found_problem(path: &str, request_id: Option<&RequestId>) -> Response<Bod
             serde_json::to_vec(&problem).expect("Problem serialization cannot fail"),
         ))
         .expect("static Problem response is valid")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cache_control;
+
+    #[test]
+    fn html_entries_are_never_cached() {
+        for path in ["index.html", "pdf-embed.html", "orbit-build.json", "manifest.webmanifest"] {
+            assert_eq!(cache_control(path, false), "no-store", "{path}");
+        }
+        assert_eq!(cache_control("assets/app-1a2b.js", true), "public, max-age=31536000, immutable");
+        assert_eq!(cache_control("logo.svg", false), "public, max-age=3600");
+    }
 }

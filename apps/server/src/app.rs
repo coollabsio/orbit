@@ -15,7 +15,7 @@ use hyper_util::service::TowerToHyperService;
 use orbit_platform::{
     BackupService, BlobStoreError, Config, Database, DatabaseConfig, HealthCheck, HealthRegistry,
     HttpLimits, IntegrityError, IntegrityService, JobError, JobKind, JobStore, LargeUpload,
-    LocalBlobStore, MigrationError, MigrationRunner, ObjectStorage, OriginPolicy,
+    LocalBlobStore, MigrationError, MigrationRunner, ObjectStorage, OriginPolicy, RawUpload,
     RecurringSchedule, ScheduleError, Scheduler, TieredBlobStore, TimestampMillis, UploadLimits,
     UploadService, Worker, WorkerConfig, run_guarded_migrations,
 };
@@ -543,6 +543,11 @@ impl App {
                 app_key,
                 config.environment == orbit_platform::EnvironmentMode::Development,
             ),
+            crate::drive::uploads::DriveUploads::new(
+                database.clone(),
+                attachment_state.uploads.clone(),
+                object_storage.clone(),
+            ),
             config.jobs.concurrency,
         )
         .await?;
@@ -683,6 +688,10 @@ impl App {
                     cookie_mode,
                 ),
                 teamspaces: TeamspaceState::new(Arc::clone(&identity), cookie_mode),
+                drive: crate::drive::routes::DriveState::new(Arc::clone(&identity), cookie_mode)
+                    .with_uploads(attachment_state.uploads.clone(), object_storage.clone())
+                    .with_mail(Arc::clone(&mail))
+                    .with_tokens(Arc::new(ApiTokenRepository::new(database.clone()))),
                 custom_pages: CustomPageState::new(
                     Arc::clone(&identity),
                     config.http.public_origin.as_str(),
@@ -778,6 +787,11 @@ impl App {
                     max_bytes: crate::orbit_import_routes::upload_body_limit(
                         crate::orbit_import::MAX_ARCHIVE_BYTES,
                     ),
+                }),
+                // Drive tus upload chunks (32 MiB from the client, plus slack).
+                raw_upload: Some(RawUpload {
+                    path_marker: "/drive/uploads/",
+                    max_bytes: 64 * 1024 * 1024,
                 }),
                 ..HttpLimits::default()
             },
@@ -1310,11 +1324,13 @@ async fn initialize_production_services(
     workspace_exports: WorkspaceExportService,
     billing: Option<crate::billing::Billing>,
     webhooks: crate::webhooks::Deliverer,
+    drive_uploads: crate::drive::uploads::DriveUploads,
     concurrency: usize,
 ) -> Result<ProductionServices, AppError> {
     let store = JobStore::new(database.clone());
     let scheduler = Scheduler::new(store.clone());
     let failure = CancellationToken::new();
+    let finalize_uploads = drive_uploads.clone();
     let retention_repository = Arc::clone(&workspaces);
     let retention_database = database.clone();
     let retention_exports = workspace_exports.clone();
@@ -1556,6 +1572,31 @@ async fn initialize_production_services(
         .and_then(|worker| crate::workspace_export::register_job(worker, workspace_exports))
         .and_then(|worker| crate::import_people::register_job(worker, database.clone()))
         .and_then(|worker| crate::webhooks::delivery::register_job(worker, webhooks))
+        .and_then(|worker| {
+            worker.with_handler(
+                maintenance_kind(crate::drive::uploads::EXPIRE_JOB),
+                move |_| {
+                    let uploads = drive_uploads.clone();
+                    async move {
+                        uploads
+                            .expire(TimestampMillis::now())
+                            .await
+                            .map(drop)
+                            .map_err(|error| {
+                                JobError::Retryable(format!(
+                                    "expiring drive uploads failed: {error}"
+                                ))
+                            })
+                    }
+                },
+            )
+        })
+        .and_then(|worker| {
+            worker.with_handler(crate::drive::uploads::finalize_kind(), move |context| {
+                let uploads = finalize_uploads.clone();
+                async move { crate::drive::finalize::run_job(&uploads, &context).await }
+            })
+        })
         .and_then(|worker| match billing {
             Some(billing) => crate::billing::register_jobs(worker, billing),
             None => Ok(worker),
@@ -1643,6 +1684,13 @@ async fn initialize_production_services(
     ensure_schedule(
         &scheduler,
         SEARCH_TEXT_FILL,
+        Duration::from_secs(60 * 60),
+        now,
+    )
+    .await?;
+    ensure_schedule(
+        &scheduler,
+        crate::drive::uploads::EXPIRE_JOB,
         Duration::from_secs(60 * 60),
         now,
     )

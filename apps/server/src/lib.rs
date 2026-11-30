@@ -70,6 +70,7 @@ pub mod trello;
 pub mod trello_import_routes;
 pub mod update_check;
 pub mod view_routes;
+pub mod drive;
 pub mod webhooks;
 pub mod workspace_export;
 pub mod workspace_export_routes;

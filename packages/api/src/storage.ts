@@ -21,7 +21,12 @@ export function storageFilesPage(offset: number, shown: number, total: number): 
 
 /** Emoji and stickers are deleted on their own settings pages, not as a stored file. */
 export function canDeleteStorageFile(file: StorageFile): boolean {
-  return file.uses.every((use) => use.kind !== 'emoji' && use.kind !== 'sticker')
+  return file.uses.every((use) => use.kind !== 'emoji' && use.kind !== 'sticker' && use.kind !== 'drive')
+}
+
+/** Why the Storage card offers no Delete for a file that Drive holds (`null`: nothing to explain). */
+export function storageFileKeptNote(file: StorageFile): string | null {
+  return file.uses.some((use) => use.kind === 'drive') ? 'In Drive: delete it there' : null
 }
 
 function usePlace(use: StorageFileUse): string {
@@ -32,5 +37,6 @@ function usePlace(use: StorageFileUse): string {
     case 'emoji': return 'Custom emoji'
     case 'sticker': return 'Sticker'
     case 'private': return 'Private page or chat'
+    case 'drive': return 'Drive'
   }
 }

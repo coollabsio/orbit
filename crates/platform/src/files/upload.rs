@@ -10,7 +10,7 @@ use tokio::fs;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
 use super::image_shrink::{SHRINK_MIN_BYTES, shrink_image};
-use super::{BlobReader, BlobStore, BlobStoreError};
+use super::{BlobReader, BlobStore, BlobStoreError, S3Bucket};
 use crate::{
     AttachmentMutationCoordinator, AttachmentOperationGuard, Database, Id, TimestampMillis,
 };
@@ -21,7 +21,7 @@ static SHRINKING: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 const QUARANTINE_MILLIS: i64 = 24 * HOUR_MILLIS;
 const SNIFF_BYTES: usize = 8 * 1024;
 /// References to one blob (bind its id twice): task/comment attachments, docs page files, chat
-/// files, profile pictures, project icons, custom emoji, stickers, received mail and the files of outgoing mail. The second parameter is used
+/// files, profile pictures, project icons, custom emoji, stickers, received mail, the files of outgoing mail and Drive files. The second parameter is used
 /// for all of the newer tables.
 pub const BLOB_REFERENCE_COUNT: &str = "SELECT (SELECT COUNT(*) FROM attachment_references WHERE blob_id = $1) \
      + (SELECT COUNT(*) FROM page_files WHERE blob_id = $2) \
@@ -32,9 +32,10 @@ pub const BLOB_REFERENCE_COUNT: &str = "SELECT (SELECT COUNT(*) FROM attachment_
      + (SELECT COUNT(*) FROM custom_stickers WHERE blob_id = $2) \
      + (SELECT COUNT(*) FROM mail_receipts WHERE blob_id = $2) \
      + (SELECT COUNT(*) FROM mail_file_links WHERE blob_id = $2) \
-     + (SELECT COUNT(*) FROM mail_draft_files WHERE blob_id = $2)";
+     + (SELECT COUNT(*) FROM mail_draft_files WHERE blob_id = $2) \
+     + (SELECT COUNT(*) FROM drive_items WHERE blob_id = $2)";
 /// Every table that references blobs by `blob_id`.
-const BLOB_REFERENCE_TABLES: [&str; 10] = [
+const BLOB_REFERENCE_TABLES: [&str; 11] = [
     "attachment_references",
     "page_files",
     "chat_message_files",
@@ -45,6 +46,7 @@ const BLOB_REFERENCE_TABLES: [&str; 10] = [
     "mail_receipts",
     "mail_file_links",
     "mail_draft_files",
+    "drive_items",
 ];
 /// Raster image types that are served inline. Video, audio and plain text are inline too
 /// (`serves_inline`). SVG, HTML and PDF stay attachments: a same-origin viewer could run their content.
@@ -165,6 +167,20 @@ pub struct PreparedUpload {
 #[derive(Debug)]
 pub struct PreparedBlob {
     claimed: ClaimedBlob,
+}
+
+/// An object staged in a bucket (a finished resumable upload), hashed for adoption as a blob of `workspace_id`.
+/// Only [`UploadService::adopt_s3_object`] makes one; [`UploadFinalization::prepare_adopted`] copies it into the
+/// blob store.
+#[derive(Clone, Debug)]
+pub struct AdoptedObject {
+    pub workspace_id: Id,
+    pub sha256: String,
+    pub size_bytes: u64,
+    /// Sniffed from the first bytes, as for an upload.
+    pub detected_media_type: String,
+    bucket: S3Bucket,
+    key: String,
 }
 
 /// A committed `attachment_blobs` row from [`UploadService::claim_blob`].
@@ -315,6 +331,30 @@ impl UploadFinalization<'_> {
         Ok(PreparedBlob { claimed })
     }
 
+    /// [`Self::prepare_bytes`] for an object staged in a bucket: records the blob (within the workspace's storage
+    /// quota), then copies the object to the blob's key on the bucket's server, unless the bucket already has
+    /// it (checked with a HEAD). The staging object stays; the caller deletes it once the reference is committed. Files never pass
+    /// through this server, and nothing is shrunk.
+    pub async fn prepare_adopted(
+        &self,
+        object: &AdoptedObject,
+    ) -> Result<PreparedBlob, UploadError> {
+        let claimed = self
+            .service
+            .claim_blob(&adopted_upload(object), Claim::MeteredBytes)
+            .await?;
+        if let Err(error) = copy_adopted(object, &claimed).await {
+            self.service.unclaim(&claimed).await;
+            return Err(error);
+        }
+        Ok(PreparedBlob { claimed })
+    }
+
+    /// [`Self::abandon`] for a prepared upload whose reference was not committed.
+    pub async fn abandon_upload(&self, prepared: &PreparedUpload) {
+        self.service.unclaim(&prepared.claimed).await;
+    }
+
     /// Gives up a prepared blob that gets no reference, so its bytes stop counting toward the workspace's storage
     /// now and not only after the quarantine. For callers that fail often with bytes nobody uploads again (a
     /// refused mail that its sender retries). Does nothing when the workspace had the blob before, or something
@@ -408,6 +448,40 @@ impl UploadFinalization<'_> {
         require_claimed(transaction, &prepared.claimed.blob).await?;
         Ok(prepared.claimed.blob.clone())
     }
+}
+
+/// The blob claim of an adopted object: its hash and size, with no pending upload behind it.
+fn adopted_upload(object: &AdoptedObject) -> StagedUpload {
+    StagedUpload {
+        id: Id::new_v7(),
+        workspace_id: object.workspace_id,
+        owner_id: Id::new_v7(),
+        sha256: object.sha256.clone(),
+        size_bytes: object.size_bytes,
+        detected_media_type: object.detected_media_type.clone(),
+        display_name: String::new(),
+        temporary_path: PathBuf::new(),
+    }
+}
+
+/// Copies an adopted object to the key of its claimed blob on the bucket's server, unless the bucket already has
+/// it (checked with a HEAD).
+async fn copy_adopted(object: &AdoptedObject, claimed: &ClaimedBlob) -> Result<(), UploadError> {
+    let storage_key = &claimed.blob.storage_key;
+    let copied = async {
+        // Not a self-copy as in an install (`touch`): S3 refuses copy sources over 5 GiB, and the request has
+        // a short timeout. The claim refreshed the row's quarantine, so reconcile keeps the object, and the
+        // row tracks it, so the untracked-object sweep does not delete it.
+        if object.bucket.last_modified(storage_key).await?.is_none() {
+            object
+                .bucket
+                .copy(&object.key, storage_key, object.size_bytes)
+                .await?;
+        }
+        Ok::<_, super::S3Error>(())
+    }
+    .await;
+    copied.map_err(|error| BlobStoreError::from(error).into())
 }
 
 async fn require_staged(
@@ -611,6 +685,108 @@ impl UploadService {
             .await
     }
 
+    /// Stages a file of the store's temporary directory as it is (a finished resumable upload): no image shrink
+    /// and no limit of [`UploadLimits`] (the caller has its own). The file is neither copied nor changed: a hard
+    /// link to it is staged, which finalizing consumes, so the file itself stays until the caller deletes it,
+    /// and a failed finalize can be run again. A missing file fails with a `NotFound` I/O error.
+    pub async fn stage_existing_file(
+        &self,
+        workspace_id: Id,
+        owner_id: Id,
+        display_name: &str,
+        path: &std::path::Path,
+    ) -> Result<StagedUpload, UploadError> {
+        let display_name = safe_display_name(display_name)?;
+        let _mutation = self.mutations.begin().await;
+        let directory = self
+            .store
+            .temporary_directory()
+            .ok_or(UploadError::InvalidState)?;
+        let temporary_path = directory.join(format!("upload-{}", Id::new_v7()));
+        fs::hard_link(path, &temporary_path)
+            .await
+            .map_err(|source| BlobStoreError::Io {
+                path: path.to_path_buf(),
+                source,
+            })?;
+        let mut temporary = TemporaryFile::new(self.store.clone(), temporary_path.clone());
+        let result = async {
+            let io = |source| BlobStoreError::Io {
+                path: temporary_path.clone(),
+                source,
+            };
+            let mut input = fs::File::open(&temporary_path).await.map_err(io)?;
+            let (sha256, size_bytes, sniffed) = digest_reader(&mut input).await.map_err(io)?;
+            let detected_media_type = detect_media_type(&sniffed).to_owned();
+            let id = Id::new_v7();
+            let now = self.database.database_now().await?.as_millis();
+            let size_i64 = i64::try_from(size_bytes).map_err(|_| UploadError::SizeOverflow)?;
+            sqlx::query(
+                "INSERT INTO pending_uploads (\
+                    id, workspace_id, user_id, temporary_path, original_name, media_type,\
+                    byte_size, sha256, state, created_at, expires_at\
+                 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'staged', $9, $10)",
+            )
+            .bind(id.to_string())
+            .bind(workspace_id.to_string())
+            .bind(owner_id.to_string())
+            .bind(temporary_path.to_string_lossy().as_ref())
+            .bind(&display_name)
+            .bind(&detected_media_type)
+            .bind(size_i64)
+            .bind(&sha256)
+            .bind(now)
+            .bind(now.saturating_add(QUARANTINE_MILLIS))
+            .execute(self.database.pool())
+            .await?;
+            Ok(StagedUpload {
+                id,
+                workspace_id,
+                owner_id,
+                sha256,
+                size_bytes,
+                detected_media_type,
+                display_name,
+                temporary_path: temporary_path.clone(),
+            })
+        }
+        .await;
+        if result.is_ok() {
+            temporary.disarm();
+        } else {
+            temporary.cleanup().await;
+        }
+        result
+    }
+
+    /// Hashes the object `key` of `bucket` (streaming it, nothing is kept) for adoption as a blob of
+    /// `workspace_id` with [`UploadFinalization::prepare_adopted`]. `None` when the object does not exist.
+    pub async fn adopt_s3_object(
+        &self,
+        workspace_id: Id,
+        bucket: &S3Bucket,
+        key: &str,
+    ) -> Result<Option<AdoptedObject>, UploadError> {
+        let Some(mut reader) = bucket.get(key).await.map_err(BlobStoreError::from)? else {
+            return Ok(None);
+        };
+        let (sha256, size_bytes, sniffed) =
+            digest_reader(&mut reader)
+                .await
+                .map_err(|source| BlobStoreError::Io {
+                    path: PathBuf::from(key),
+                    source,
+                })?;
+        Ok(Some(AdoptedObject {
+            workspace_id,
+            sha256,
+            size_bytes,
+            detected_media_type: detect_media_type(&sniffed).to_owned(),
+            bucket: bucket.clone(),
+            key: key.to_owned(),
+        }))
+    }
+
     /// Stages one file of a request. A large JPEG, PNG or WebP is stored as a smaller WebP ([`shrink_image`]),
     /// as the web client does, so a client that did not shrink it does not store the full size.
     pub async fn stage_in_request<R>(
@@ -777,6 +953,30 @@ impl UploadService {
 
     /// Holds upload/reconciliation coordination while a server-owned transaction performs
     /// domain authorization and attachment finalization.
+    /// [`UploadFinalization::prepare_adopted`] that holds this process's blob operation lock only for the claim,
+    /// not for the copy: an S3 server-side copy of a large file takes minutes, and every other upload of this
+    /// server waits for that lock. The copy needs no lock. The claim committed the blob row with a fresh
+    /// quarantine, so reconcile (on this server or another, which never held this lock) keeps the row and its
+    /// object, and the untracked-object sweep leaves the tracked key alone. A row that was still reclaimed or
+    /// changed meanwhile fails [`UploadFinalization::finalize_bytes_in_transaction`], which checks it. Finalize
+    /// the result under a new [`Self::begin_finalization`].
+    pub async fn prepare_adopted_unlocked(
+        &self,
+        object: &AdoptedObject,
+    ) -> Result<PreparedBlob, UploadError> {
+        let claimed = {
+            let _operation = self.mutations.begin_operation().await;
+            self.claim_blob(&adopted_upload(object), Claim::MeteredBytes)
+                .await?
+        };
+        if let Err(error) = copy_adopted(object, &claimed).await {
+            let _operation = self.mutations.begin_operation().await;
+            self.unclaim(&claimed).await;
+            return Err(error);
+        }
+        Ok(PreparedBlob { claimed })
+    }
+
     pub async fn begin_finalization(&self) -> UploadFinalization<'_> {
         UploadFinalization {
             service: self,
@@ -800,6 +1000,53 @@ impl UploadService {
         Ok(finalized.blob)
     }
 
+    /// The staging file of the resumable upload `upload_id`: a fixed name in the store's temporary directory, so
+    /// every request of the upload finds it. The file is not created. Reconcile deletes a temporary file a day
+    /// after its last change, so the upload must append to it (or expire) within a day.
+    pub fn temporary_path_for(&self, upload_id: Id) -> Result<PathBuf, UploadError> {
+        let directory = self
+            .store
+            .temporary_directory()
+            .ok_or(UploadError::InvalidState)?;
+        std::fs::create_dir_all(&directory).map_err(|source| {
+            UploadError::BlobStore(BlobStoreError::Io {
+                path: directory.clone(),
+                source,
+            })
+        })?;
+        Ok(directory.join(format!("upload-drive-{upload_id}")))
+    }
+
+    /// A new empty file in the store's temporary directory, for bytes on their way in.
+    pub fn create_temporary(&self) -> Result<PathBuf, UploadError> {
+        Ok(self.store.create_temporary()?)
+    }
+
+    /// Deletes a file of the store's temporary directory; a missing file is not an error.
+    pub async fn delete_temporary(&self, path: &std::path::Path) -> Result<(), UploadError> {
+        Ok(self.store.delete_temporary(path).await?)
+    }
+
+    /// Whether `extra_bytes` more still fit in the workspace's storage quota (0 is unlimited). An early check for
+    /// a large upload; the write transaction that records the blob checks again.
+    pub async fn quota_allows(
+        &self,
+        workspace_id: Id,
+        extra_bytes: u64,
+    ) -> Result<bool, UploadError> {
+        let extra = i64::try_from(extra_bytes).map_err(|_| UploadError::SizeOverflow)?;
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT workspace_storage_quota_bytes AS quota, ({WORKSPACE_STORAGE_USED}) AS used \
+             FROM instance_settings WHERE id = 1"
+        )))
+        .bind(workspace_id.to_string())
+        .fetch_one(self.database.pool())
+        .await?;
+        let quota: i64 = row.try_get("quota")?;
+        let used: i64 = row.try_get("used")?;
+        Ok(quota <= 0 || used.saturating_add(extra) <= quota)
+    }
+
     /// Abandons a staged upload that will not be finalized, removing its temporary bytes now.
     pub async fn discard(&self, upload: &StagedUpload) -> Result<(), UploadError> {
         let _operation = self.mutations.begin_operation().await;
@@ -821,7 +1068,8 @@ impl UploadService {
     /// row gets a `deleted:<id>` hash and key, so the same bytes can be uploaded again as a new blob, and reconcile
     /// removes the stored object as untracked (after the usual quarantine, which also covers a concurrent upload of
     /// the same bytes). Returns `false` when there is no such live blob, or a profile picture, project icon, custom
-    /// emoji or sticker uses it (those are deleted where they are managed).
+    /// emoji or sticker uses it (those are deleted where they are managed), or a Drive file does (Drive stores exact
+    /// bytes; the file is deleted in Drive).
     pub async fn delete_blob(&self, workspace_id: Id, blob_id: Id) -> Result<bool, UploadError> {
         let _operation = self.mutations.begin_operation().await;
         let now = self.database.database_now().await?;
@@ -833,7 +1081,8 @@ impl UploadService {
              AND NOT EXISTS (SELECT 1 FROM user_avatars WHERE blob_id = $3) \
              AND NOT EXISTS (SELECT 1 FROM project_icons WHERE blob_id = $3) \
              AND NOT EXISTS (SELECT 1 FROM custom_emoji WHERE blob_id = $3) \
-             AND NOT EXISTS (SELECT 1 FROM custom_stickers WHERE blob_id = $3)",
+             AND NOT EXISTS (SELECT 1 FROM custom_stickers WHERE blob_id = $3) \
+             AND NOT EXISTS (SELECT 1 FROM drive_items WHERE blob_id = $3)",
         )
         .bind(now.as_millis())
         .bind(&tombstone)
@@ -849,6 +1098,19 @@ impl UploadService {
     /// A reader of a blob's stored bytes (stream them; do not buffer a big file).
     pub async fn open_blob(&self, storage_key: &str) -> Result<BlobReader, UploadError> {
         Ok(self.store.open(storage_key).await?)
+    }
+
+    /// A reader of the bytes `start..=end_inclusive` of a blob (fewer when the blob ends earlier).
+    pub async fn open_blob_range(
+        &self,
+        storage_key: &str,
+        start: u64,
+        end_inclusive: u64,
+    ) -> Result<BlobReader, UploadError> {
+        Ok(self
+            .store
+            .open_range(storage_key, start, end_inclusive)
+            .await?)
     }
 
     /// The stored bytes of a blob, from the local disk or S3.
@@ -924,6 +1186,15 @@ impl UploadService {
             .await?;
         if claimed_references > 0 {
             // An upload of the same bytes took the claimed row meanwhile.
+            return Ok(false);
+        }
+        // Drive stores exact bytes: a Drive file that took this blob meanwhile keeps it as it is.
+        let drive_references: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM drive_items WHERE blob_id = $1")
+                .bind(blob_id)
+                .fetch_one(&mut *transaction)
+                .await?;
+        if drive_references > 0 {
             return Ok(false);
         }
         sqlx::query("DELETE FROM attachment_blobs WHERE id = $1")
@@ -1193,7 +1464,10 @@ impl UploadService {
                 // Only after the row is gone, and outside the transaction. An upload of the same bytes on another
                 // server may already have a new row for this key: in S3 a release only refreshes the object, and
                 // without S3 there is one server, where the operation lock keeps uploads out of a reconcile.
-                self.store.release(&storage_key).await?;
+                // A release that fails leaves an untracked file, which a later reconcile deletes.
+                if let Err(error) = self.store.release(&storage_key).await {
+                    tracing::warn!(storage_key, %error, "a file that nothing uses could not be released");
+                }
             }
         }
 
@@ -1292,6 +1566,28 @@ impl UploadService {
             deleted: false,
         })
     }
+}
+
+/// The SHA-256 (hex), the length and the first [`SNIFF_BYTES`] of everything `reader` gives.
+async fn digest_reader<R>(reader: &mut R) -> std::io::Result<(String, u64, Vec<u8>)>
+where
+    R: AsyncRead + Unpin + ?Sized,
+{
+    let mut digest = Sha256::new();
+    let mut size_bytes = 0_u64;
+    let mut sniffed = Vec::with_capacity(SNIFF_BYTES);
+    let mut buffer = vec![0_u8; 64 * 1024];
+    loop {
+        let count = reader.read(&mut buffer).await?;
+        if count == 0 {
+            break;
+        }
+        size_bytes = size_bytes.saturating_add(count as u64);
+        let sniff_count = count.min(SNIFF_BYTES.saturating_sub(sniffed.len()));
+        sniffed.extend_from_slice(&buffer[..sniff_count]);
+        digest.update(&buffer[..count]);
+    }
+    Ok((format!("{:x}", digest.finalize()), size_bytes, sniffed))
 }
 
 fn safe_display_name(value: &str) -> Result<String, UploadError> {
@@ -1401,7 +1697,8 @@ fn serves_inline(media_type: &str) -> bool {
         || media_type.starts_with("text/plain")
 }
 
-pub(super) fn detect_media_type(bytes: &[u8]) -> &'static str {
+/// The type of a file by its first bytes (the allowed image types, PDF, SVG, HTML), else `application/octet-stream`.
+pub fn detect_media_type(bytes: &[u8]) -> &'static str {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         "image/png"
     } else if bytes.starts_with(b"\xff\xd8\xff") {

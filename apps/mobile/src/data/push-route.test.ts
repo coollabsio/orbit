@@ -53,3 +53,15 @@ test('maps mail threads and folders', () => {
   expect(pushRoute('/mail/search/t/th3?q=from%3Aana')).toBe('/mail/th3')
   expect(pushRoute('/mail/archive')).toBe('/mail?tab=archive')
 })
+
+test('maps drive files, folders and drives', () => {
+  expect(pushRoute('/drive/file/f1')).toBe('/drive/file/f1')
+  expect(pushRoute('https://orbit.test/drive/folder/fo1')).toBe('/drive/folder/fo1')
+  expect(pushRoute('/drive/d1')).toBe('/drive/d1')
+  expect(pushRoute('/drive')).toBe('/drive')
+  expect(pushRoute('/drive/file')).toBe('/drive')
+  expect(pushRoute('/drive/folder')).toBe('/drive')
+  expect(pushRoute('/drive/..%2Fsettings')).toBe('/drive')
+  expect(pushRoute('/drive/file/..%2F..%2Fsettings')).toBe('/drive')
+  expect(pushRoute('/drive/folder/a%2Fb')).toBe('/drive')
+})

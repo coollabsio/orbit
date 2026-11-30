@@ -1,5 +1,5 @@
 import { useContext, type ComponentType } from 'react'
-import { ArchiveBox, Flag, UserBlock, Brush, Card, Chart, ClipboardText, CloudConnection, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, Send2, ShieldCross, UserTag, TaskSquare, Monitor } from 'reicon-react'
+import { ArchiveBox, Flag, UserBlock, Brush, Card, Chart, ClipboardText, CloudConnection, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, Send2, ShieldCross, UserTag, TaskSquare, Monitor, FolderCloud } from 'reicon-react'
 import type { Permission } from '@orbit/api/generated/types.gen'
 import { RobotIcon } from '@/components/common/icons/RobotIcon'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
@@ -78,6 +78,8 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         label: 'Integrations',
         items: [
           { to: '/settings/file-storage', label: 'File storage', icon: CloudConnection },
+          // the drive admin routes need a workspace owner or admin; `roles.manage` is held by exactly those two roles
+          { to: '/settings/drives', label: 'Drive', icon: FolderCloud, permission: 'roles.manage' },
           { to: '/settings/github', label: 'GitHub', icon: Link2 },
           { to: '/settings/agentic', label: 'Agentic', icon: RobotIcon },
           // every member but a guest may create a personal export token there
