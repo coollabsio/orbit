@@ -20,7 +20,12 @@ export function NewProjectSheet({ visible, onClose, onCreated }: { visible: bool
       const existing = await projects(client, workspaceId)
       return createProject(client, workspaceId, { ...projectDraft(projectName, existing.map((project) => project.key)), private: isPrivate })
     },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: keys.projects(workspaceId) }),
+    // The creator gets `projects.manage` in the new project: refetch the workspace too, so its
+    // `project_permissions` unlock the project's settings before the project opens.
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.projects(workspaceId) }),
+      queryClient.invalidateQueries({ queryKey: keys.workspaces }),
+    ]),
   })
   const close = () => {
     if (create.isPending) return
