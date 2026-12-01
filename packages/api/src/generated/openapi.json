@@ -121232,6 +121232,25 @@
             ],
             "description": "Set for task notifications."
           },
+          "task_status_category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task_status_color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "task_status_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The current status of a task notification's task (name, color and category: `unstarted`, `started`,\n`completed`, `cancelled` or `duplicate`), so the inbox shows which tasks are done."
+          },
           "workspace_id": {
             "type": "string"
           }
@@ -124140,6 +124159,25 @@
                     "null"
                   ],
                   "description": "Set for task notifications."
+                },
+                "task_status_category": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "task_status_color": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "task_status_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The current status of a task notification's task (name, color and category: `unstarted`, `started`,\n`completed`, `cancelled` or `duplicate`), so the inbox shows which tasks are done."
                 },
                 "workspace_id": {
                   "type": "string"

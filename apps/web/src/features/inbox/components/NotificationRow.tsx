@@ -6,7 +6,8 @@ import { Tip } from '@/components/common/Tip'
 import { ProfileTrigger } from '@/components/common/ProfileTrigger'
 import { relativeTime } from '@/lib/format'
 import { ProviderMark } from '@/components/common/icons/ProviderMark'
-import { notificationCopy, notificationLine } from '@/features/inbox/api'
+import { notificationCopy, notificationLine, notificationTaskStatus } from '@/features/inbox/api'
+import { TaskStatusIcon } from '@/features/tasks/components/TaskStatusIcon'
 import type { useNotificationRows } from '@/features/inbox/useNotificationRows'
 
 type Rows = ReturnType<typeof useNotificationRows>
@@ -16,6 +17,7 @@ export function NotificationRow({ notification, rows, onOpen }: { notification: 
   const actor = rows.actor(notification)
   const copy = notificationCopy(notification, rows.pageTitle(notification), actor?.name)
   const unread = !notification.read_at
+  const status = notificationTaskStatus(notification)
   return (
     // the avatar and the read button are beside the row button, not inside it: a button cannot hold another one
     <div data-slot="notification-row" data-unread={unread || undefined} className="group/row relative">
@@ -32,8 +34,20 @@ export function NotificationRow({ notification, rows, onOpen }: { notification: 
         </span>
         <span aria-hidden="true" className="size-7 shrink-0" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <span className="truncate text-[0.8125rem] text-foreground data-unread:font-semibold" data-unread={unread || undefined}>
-            {copy.title}
+          <span className="flex min-w-0 items-center gap-1.5">
+            {/* the task's status now: a done task's notice reads muted */}
+            {status ? (
+              <span role="img" aria-label={`Status: ${status.name}`} title={status.name} className="flex shrink-0">
+                <TaskStatusIcon status={status} size={12} />
+              </span>
+            ) : null}
+            <span
+              className="truncate text-[0.8125rem] text-foreground data-done:text-muted-foreground data-unread:font-semibold"
+              data-unread={unread || undefined}
+              data-done={status?.done || undefined}
+            >
+              {copy.title}
+            </span>
           </span>
           <span className="truncate text-xs text-muted-foreground/70">{notificationLine(notification, copy.body, actor?.name)}</span>
         </span>

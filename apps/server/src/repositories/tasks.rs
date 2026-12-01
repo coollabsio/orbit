@@ -343,6 +343,11 @@ pub struct NotificationRecord {
     /// The report of a `chat_reported` notification (a member reported a chat message).
     #[schema(value_type = Option<String>)]
     pub chat_report_id: Option<Id>,
+    /// The current status of a task notification's task (name, color and category: `unstarted`, `started`,
+    /// `completed`, `cancelled` or `duplicate`), so the inbox shows which tasks are done.
+    pub task_status_name: Option<String>,
+    pub task_status_color: Option<String>,
+    pub task_status_category: Option<String>,
     #[schema(value_type = Option<String>, format = DateTime)]
     pub read_at: Option<TimestampMillis>,
     #[schema(value_type = String, format = DateTime)]
@@ -4038,10 +4043,9 @@ impl TaskRepository {
             ProjectScope::of(&require_access(self.database.pool(), workspace_id, actor_id).await?);
         let fingerprint = format!("notifications:{actor_id}:{}", unread_only);
         let after = cursor_i64_pair(cursor, &fingerprint)?;
-        let mut query = SqlBuilder::new(
-            "SELECT id, workspace_id, recipient_user_id, actor_user_id, kind, task_id, comment_id, page_id, \
-             page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, chat_report_id, read_at, created_at FROM notifications WHERE workspace_id = ",
-        );
+        let mut query = SqlBuilder::new(format!(
+            "SELECT {NOTIFICATION_COLUMNS} FROM notifications WHERE workspace_id = "
+        ));
         query
             .push_bind(workspace_id.to_string())
             .push(" AND recipient_user_id = ")
@@ -4118,10 +4122,11 @@ impl TaskRepository {
         .bind(actor_id.to_string())
         .execute(&mut *tx)
         .await?;
-        let row = sqlx::query(
-            "SELECT id, workspace_id, recipient_user_id, actor_user_id, kind, task_id, comment_id, page_id, \
-             page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, chat_report_id, read_at, created_at FROM notifications WHERE id = $1 AND workspace_id = $2 AND recipient_user_id = $3",
-        )
+        // a constant column list: no user input in the SQL
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SELECT {NOTIFICATION_COLUMNS} FROM notifications \
+             WHERE id = $1 AND workspace_id = $2 AND recipient_user_id = $3"
+        )))
         .bind(notification_id.to_string())
         .bind(workspace_id.to_string())
         .bind(actor_id.to_string())
@@ -6227,6 +6232,15 @@ fn optional_id(value: Option<String>) -> Result<Option<Id>, TaskError> {
     value.map(parse_id).transpose()
 }
 
+/// The columns `notification_from_row` reads, with the current status of a task notification's task.
+const NOTIFICATION_COLUMNS: &str = "id, workspace_id, recipient_user_id, actor_user_id, kind, task_id, comment_id, \
+     page_id, page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, \
+     import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, \
+     chat_report_id, read_at, created_at, \
+     (SELECT s.name FROM tasks t JOIN task_statuses s ON s.id = t.status_id WHERE t.id = notifications.task_id) AS task_status_name, \
+     (SELECT s.color FROM tasks t JOIN task_statuses s ON s.id = t.status_id WHERE t.id = notifications.task_id) AS task_status_color, \
+     (SELECT s.category FROM tasks t JOIN task_statuses s ON s.id = t.status_id WHERE t.id = notifications.task_id) AS task_status_category";
+
 fn notification_from_row(row: sqlx::any::AnyRow) -> Result<NotificationRecord, TaskError> {
     Ok(NotificationRecord {
         id: parse_id(row.get("id"))?,
@@ -6250,6 +6264,9 @@ fn notification_from_row(row: sqlx::any::AnyRow) -> Result<NotificationRecord, T
         github_actor_login: row.get("github_actor_login"),
         github_review_state: row.get("github_review_state"),
         chat_report_id: optional_id(row.get("chat_report_id"))?,
+        task_status_name: row.get("task_status_name"),
+        task_status_color: row.get("task_status_color"),
+        task_status_category: row.get("task_status_category"),
         read_at: row
             .get::<Option<i64>, _>("read_at")
             .map(TimestampMillis::from_millis),

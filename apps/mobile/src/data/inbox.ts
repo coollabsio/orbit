@@ -26,6 +26,14 @@ export function notificationLine(notification: NotificationRecord, body: string,
   return `${actorName} · ${body}`
 }
 
+/** The current status of a task notification's task (the web's `notificationTaskStatus`); `done` when the task is
+ *  completed, cancelled or a duplicate. */
+export function notificationTaskStatus(notification: NotificationRecord) {
+  const { task_status_name: name, task_status_color: color, task_status_category: category } = notification
+  if (!name || !color || !category) return undefined
+  return { name, color, category, done: category === 'completed' || category === 'cancelled' || category === 'duplicate' }
+}
+
 /** The Activity "Mentions" tab. */
 export const isMention = (notification: NotificationRecord) =>
   ['comment_mentioned', 'description_mentioned', 'page_comment_mentioned', 'page_mentioned', 'chat_mentioned'].includes(notification.kind)

@@ -6541,6 +6541,13 @@ export type NotificationRecord = {
      * Set for task notifications.
      */
     task_id?: string | null;
+    task_status_category?: string | null;
+    task_status_color?: string | null;
+    /**
+     * The current status of a task notification's task (name, color and category: `unstarted`, `started`,
+     * `completed`, `cancelled` or `duplicate`), so the inbox shows which tasks are done.
+     */
+    task_status_name?: string | null;
     workspace_id: string;
 };
 
@@ -7725,6 +7732,13 @@ export type PageNotificationRecord = {
          * Set for task notifications.
          */
         task_id?: string | null;
+        task_status_category?: string | null;
+        task_status_color?: string | null;
+        /**
+         * The current status of a task notification's task (name, color and category: `unstarted`, `started`,
+         * `completed`, `cancelled` or `duplicate`), so the inbox shows which tasks are done.
+         */
+        task_status_name?: string | null;
         workspace_id: string;
     }>;
     next_cursor?: string | null;

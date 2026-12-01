@@ -4,13 +4,13 @@ import { useState } from 'react'
 import { Alert, FlatList, Pressable, View } from 'react-native'
 
 import { relativeTime } from '../../data/format'
-import { isMention, notificationCopy, notificationLine, notificationTarget } from '../../data/inbox'
+import { isMention, notificationCopy, notificationLine, notificationTarget, notificationTaskStatus } from '../../data/inbox'
 import * as api from '../../data/orbit'
 import type { NotificationRecord } from '../../data/orbit'
 import { useOrbit } from '../../orbit-context'
 import { useNotifications, usePages, usePeople } from '../../queries'
 import { errorMessage } from '../../session-context'
-import { Button, CountBadge, EmptyState, ErrorView, HeaderTitle, Icon, LoadingView, PaneHeader, PullRefresh, SafeAreaView, Text } from '../../ui'
+import { Button, CountBadge, EmptyState, ErrorView, HeaderTitle, Icon, LoadingView, PaneHeader, PullRefresh, SafeAreaView, StatusIcon, Text } from '../../ui'
 import { useTheme } from '../../theme'
 
 type Tab = 'all' | 'unread' | 'mentions'
@@ -99,10 +99,11 @@ export default function ActivityScreen() {
             const page = item.page_id ? pages.data?.find((entry) => entry.id === item.page_id) : undefined
             const copy = notificationCopy(item, page?.title, actor?.name)
             const unread = !item.read_at
+            const status = notificationTaskStatus(item)
             return (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${unread ? 'Unread. ' : ''}${copy.title}`}
+                accessibilityLabel={`${unread ? 'Unread. ' : ''}${copy.title}${status ? `. Status: ${status.name}` : ''}`}
                 onPress={() => {
                   if (unread) markRead.mutate(item.id)
                   const target = notificationTarget(item)
@@ -123,9 +124,13 @@ export default function ActivityScreen() {
                   )}
                 </View>
                 <View className="flex-1 min-w-0 gap-0.5">
-                  <Text numberOfLines={1} className={`text-[13px] leading-[18.5px] ${unread ? 'font-noto-semibold' : ''}`}>
-                    {copy.title}
-                  </Text>
+                  <View className="flex-row items-center gap-1.5">
+                    {/* the task's status now: a done task's notice reads muted */}
+                    {status ? <StatusIcon status={status} size={12} /> : null}
+                    <Text numberOfLines={1} className={`flex-1 text-[13px] leading-[18.5px] ${unread ? 'font-noto-semibold' : ''} ${status?.done ? 'text-muted-foreground' : ''}`}>
+                      {copy.title}
+                    </Text>
+                  </View>
                   <Text numberOfLines={1} className="text-[12px] leading-[16px] text-muted-foreground/70">
                     {notificationLine(item, copy.body, actor?.name)}
                   </Text>
