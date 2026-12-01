@@ -4,6 +4,9 @@ import {
   adminActionBlocked,
   adminActions,
   adminBadges,
+  alertCountLabel,
+  alertRoute,
+  alertTitle,
   type AdminUser,
   auditActor,
   type BackupItem,
@@ -195,4 +198,13 @@ test('restoredRoute opens the copy by id, only in a workspace the viewer belongs
   expect(restoredRoute({ kind: 'page', id: 'p9' }, 'w1', memberOf)).toBe('/docs/p9')
   expect(restoredRoute({ kind: 'task', id: 't9' }, 'w1', memberOf)).toBe('/tasks/t9')
   expect(restoredRoute({ kind: 'page', id: 'p9' }, 'w2', memberOf)).toBeNull()
+})
+
+test('an alert opens the app screen for its web link, or none', () => {
+  expect(alertRoute('/admin/mail/server')).toBe('/settings/admin/mail')
+  expect(alertRoute('/admin/backups')).toBe('/settings/admin/backups')
+  expect(alertRoute('/admin/unknown')).toBeNull()
+  expect(alertTitle('dns_record_left')).toBe('DNS record left at Cloudflare')
+  expect(alertCountLabel(1)).toBe('1 alert')
+  expect(alertCountLabel(3)).toBe('3 alerts')
 })

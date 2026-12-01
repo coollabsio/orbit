@@ -217,7 +217,11 @@ export function useCreateDomain() {
           })
         ).data,
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: mailKeys.domains(workspaceId) }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: mailKeys.domains(workspaceId) }),
+        queryClient.invalidateQueries({ queryKey: mailKeys.sendPolicy(workspaceId) }),
+      ]),
   })
 }
 
@@ -238,7 +242,11 @@ export function useDeleteDomain() {
     mutationFn: async (domainId: string) => {
       await deleteMailDomain({ client: apiClient, path: { workspace_id: workspaceId, domain_id: domainId }, throwOnError: true })
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: mailKeys.domains(workspaceId) }),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: mailKeys.domains(workspaceId) }),
+        queryClient.invalidateQueries({ queryKey: mailKeys.sendPolicy(workspaceId) }),
+      ]),
   })
 }
 
@@ -1043,6 +1051,8 @@ export function useSetDomainSendRoute() {
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: mailKeys.domains(workspaceId) })
       void queryClient.invalidateQueries({ queryKey: mailKeys.sendRoutes(workspaceId) })
+      // the Sending page shows limits only while a domain sends through a shared route
+      void queryClient.invalidateQueries({ queryKey: mailKeys.sendPolicy(workspaceId) })
       // the From picker says whether an address can send
       void queryClient.invalidateQueries({ queryKey: mailKeys.fromAddresses(workspaceId).slice(0, 3) })
     },

@@ -88,6 +88,29 @@ export type AddMailSuppressionRequest = {
     detail?: string | null;
 };
 
+/**
+ * An open alert.
+ */
+export type AdminAlert = {
+    /**
+     * When the alert opened (Unix milliseconds).
+     */
+    created_at: number;
+    kind: AlertKind;
+    /**
+     * The web app path where the admin fixes it.
+     */
+    link: string;
+    /**
+     * What happened, for the admin.
+     */
+    message: string;
+    /**
+     * When the problem was seen last (Unix milliseconds).
+     */
+    updated_at: number;
+};
+
 export type AdminEmailBody = {
     /**
      * The new address.
@@ -144,6 +167,8 @@ export type AdminUserSummary = {
      */
     users: number;
 };
+
+export type AlertKind = 'certificate_renewal_failed' | 'certificate_expiring' | 'dns_record_left' | 'backup_failed';
 
 export type ApiTokenRecord = {
     /**
@@ -27349,6 +27374,116 @@ export type PublicFavoriteViewResponses = {
 };
 
 export type PublicFavoriteViewResponse = PublicFavoriteViewResponses[keyof PublicFavoriteViewResponses];
+
+export type ListAdminAlertsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/alerts';
+};
+
+export type ListAdminAlertsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * installation_admin_required
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListAdminAlertsError = ListAdminAlertsErrors[keyof ListAdminAlertsErrors];
+
+export type ListAdminAlertsResponses = {
+    200: Array<AdminAlert>;
+};
+
+export type ListAdminAlertsResponse = ListAdminAlertsResponses[keyof ListAdminAlertsResponses];
+
+export type DismissAdminAlertData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        kind: AlertKind;
+    };
+    query?: never;
+    url: '/api/v1/admin/alerts/{kind}/dismiss';
+};
+
+export type DismissAdminAlertErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: WorkspaceProblem;
+    /**
+     * alert_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DismissAdminAlertError = DismissAdminAlertErrors[keyof DismissAdminAlertErrors];
+
+export type DismissAdminAlertResponses = {
+    204: void;
+};
+
+export type DismissAdminAlertResponse = DismissAdminAlertResponses[keyof DismissAdminAlertResponses];
 
 export type StartImageCompressionData = {
     body?: never;

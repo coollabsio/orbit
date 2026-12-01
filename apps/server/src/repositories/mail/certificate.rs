@@ -197,7 +197,8 @@ impl MailRepository {
         })
     }
 
-    /// Stores the DNS provider for automatic DNS-01 (it replaces an earlier one).
+    /// Stores the DNS provider for automatic DNS-01 (it replaces an earlier one), and forgets a TXT record of the
+    /// old provider.
     pub async fn set_dns_provider(
         &self,
         provider: &DnsProvider,
@@ -210,7 +211,7 @@ impl MailRepository {
         let mut transaction = self.database.immediate_transaction().await?;
         sqlx::query(
             "UPDATE mail_certificate SET dns_provider = $1, dns_zone_id = $2, dns_zone_name = $3, \
-             dns_token_sealed = $4 WHERE id = 1",
+             dns_token_sealed = $4, dns_record_id = NULL WHERE id = 1",
         )
         .bind(provider.kind.as_str())
         .bind(&provider.zone_id)
@@ -329,6 +330,19 @@ impl MailRepository {
             .bind(record_id)
             .execute(&mut *transaction)
             .await?;
+        transaction.commit().await?;
+        Ok(())
+    }
+
+    /// Forgets a deleted TXT record, unless a newer order stored its own record since.
+    pub async fn forget_dns_record_id(&self, record_id: &str) -> Result<(), MailError> {
+        let mut transaction = self.database.immediate_transaction().await?;
+        sqlx::query(
+            "UPDATE mail_certificate SET dns_record_id = NULL WHERE id = 1 AND dns_record_id = $1",
+        )
+        .bind(record_id)
+        .execute(&mut *transaction)
+        .await?;
         transaction.commit().await?;
         Ok(())
     }

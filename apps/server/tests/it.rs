@@ -14,6 +14,7 @@ mod fake_github;
 mod shared_postgres;
 
 mod account_api;
+mod admin_alerts_api;
 mod api_tokens_backends;
 mod app_smoke;
 mod asana_client;

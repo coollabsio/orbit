@@ -27,6 +27,7 @@ use orbit_mail::{TlsAcceptorHandle, pem_cert_info};
 use orbit_platform::{Id, MailConfig, TimestampMillis};
 use tokio_util::sync::CancellationToken;
 
+use crate::admin_alerts::{AdminAlerts, AlertKind};
 use crate::mail_dns::{DnsLookup, ZoneLookup};
 use crate::mail_hostname::{HostnameSource, MailHostname, parse_hostname};
 use crate::repositories::mail::{
@@ -48,7 +49,12 @@ const PENDING_ORDER_KEEP_MS: i64 = 24 * 60 * 60 * 1000;
 /// How long Orbit waits for a TXT record it created to show in DNS, and how often it looks.
 const DNS_WAIT: Duration = Duration::from_secs(120);
 const DNS_POLL: Duration = Duration::from_secs(5);
+/// How long an order through the DNS provider can run on some server: the TXT wait, then validation and issue.
+const PROVIDER_ORDER_RUNS_MS: i64 =
+    (DNS_WAIT.as_secs() + 2 * VALIDATION_TIMEOUT.as_secs() + 60) as i64 * 1000;
 const RENEW_BEFORE_EXPIRY_SECS: i64 = 30 * 24 * 60 * 60;
+/// The admins get an alert when the certificate expires in fewer days.
+const EXPIRY_ALERT_DAYS: i64 = 14;
 /// The daily renewal job.
 pub const RENEW_JOB: &str = "mail.certificate.renew";
 
@@ -113,6 +119,7 @@ pub struct MailCertificates {
     loaded: AtomicI64,
     /// One certificate request at a time on this server.
     busy: Arc<tokio::sync::Mutex<()>>,
+    alerts: Option<AdminAlerts>,
 }
 
 impl MailCertificates {
@@ -148,7 +155,16 @@ impl MailCertificates {
             tls,
             loaded: AtomicI64::new(-1),
             busy: Arc::default(),
+            alerts: None,
         })
+    }
+
+    /// Tells the instance admins about a failed renewal, a certificate that soon expires and a TXT record that
+    /// Orbit could not delete.
+    #[must_use]
+    pub fn with_alerts(mut self, alerts: AdminAlerts) -> Self {
+        self.alerts = Some(alerts);
+        self
     }
 
     /// Tests send the Cloudflare calls to a local server.
@@ -198,6 +214,7 @@ impl MailCertificates {
         let busy = Arc::clone(&self.busy)
             .try_lock_owned()
             .map_err(|_| CertificateError::Busy)?;
+        refuse_running_provider_order(&self.mail.certificate_state().await?)?;
         let this = Arc::clone(self);
         let request_id = request_id.to_owned();
         Self::finish(tokio::spawn(async move {
@@ -205,6 +222,20 @@ impl MailCertificates {
             let outcome = this
                 .run_start(method, &hostname, actor_id, &request_id)
                 .await;
+            // no actor: the daily renewal, which no admin watches
+            if actor_id.is_none()
+                && let Err(failure) = &outcome
+            {
+                let reason = match failure {
+                    Failure::Acme(message) => message.clone(),
+                    Failure::Mail(error) => error.to_string(),
+                };
+                this.alert(
+                    AlertKind::CertificateRenewalFailed,
+                    &format!("The renewal of the mail certificate for {hostname} failed: {reason}"),
+                )
+                .await;
+            }
             this.record(outcome).await
         }))
         .await
@@ -301,10 +332,14 @@ impl MailCertificates {
                 "The API token is not valid.".to_owned(),
             ));
         }
+        let _busy = self.busy.try_lock().map_err(|_| CertificateError::Busy)?;
+        let state = self.mail.certificate_state().await?;
+        refuse_running_provider_order(&state)?;
         self.cloudflare
             .check(token, zone_id, &challenge_name(&hostname))
             .await
             .map_err(CertificateError::DnsProviderRejected)?;
+        self.delete_leftover_before_change(&state).await;
         let zone_name = ZoneLookup::new(self.dns.as_ref(), &hostname)
             .await
             .zone
@@ -342,6 +377,7 @@ impl MailCertificates {
         };
         let _busy = self.busy.try_lock().map_err(|_| CertificateError::Busy)?;
         let state = self.mail.certificate_state().await?;
+        refuse_running_provider_order(&state)?;
         if let (Some(provider), Some(host)) = (&state.dns, &hostname) {
             self.cloudflare
                 .check(&provider.token, &provider.zone_id, &challenge_name(host))
@@ -371,8 +407,10 @@ impl MailCertificates {
         actor_id: Option<Id>,
         request_id: &str,
     ) -> Result<(), CertificateError> {
+        let _busy = self.busy.try_lock().map_err(|_| CertificateError::Busy)?;
         let state = self.mail.certificate_state().await?;
-        self.delete_leftover_record(&state).await;
+        refuse_running_provider_order(&state)?;
+        self.delete_leftover_before_change(&state).await;
         self.mail
             .clear_dns_provider(actor_id, request_id, TimestampMillis::now())
             .await?;
@@ -407,12 +445,32 @@ impl MailCertificates {
             return Ok(());
         };
         let now = TimestampMillis::now();
+        let days_left = (issued.not_after - now.as_millis() / 1000).div_euclid(24 * 60 * 60);
+        if days_left < EXPIRY_ALERT_DAYS {
+            let when = if days_left < 0 {
+                "has expired".to_owned()
+            } else {
+                format!("expires in {days_left} day(s)")
+            };
+            self.alert(
+                AlertKind::CertificateExpiring,
+                &format!(
+                    "The mail certificate for {} {when}, and Orbit could not renew it yet.",
+                    issued.hostname
+                ),
+            )
+            .await;
+        } else if let Some(alerts) = &self.alerts {
+            alerts.resolve(AlertKind::CertificateExpiring).await;
+        }
         // A DNS order the admin started today may still be verified; an older one is abandoned.
         let recent_order = state.pending.as_ref().is_some_and(|order| {
             now.as_millis() - order.started_at().as_millis() < PENDING_ORDER_KEEP_MS
         });
-        if recent_order || now.as_millis() / 1000 < renew_after(issued.not_before, issued.not_after)
-        {
+        // A certificate for the name before a change in Admin → Mail is replaced at once.
+        let due = issued.hostname != hostname
+            || now.as_millis() / 1000 >= renew_after(issued.not_before, issued.not_after);
+        if recent_order || !due {
             return Ok(());
         }
         let method = if state.dns.is_some() {
@@ -596,7 +654,7 @@ impl MailCertificates {
             .await
             .map_err(Failure::Acme)?;
         if let Err(error) = self.mail.set_dns_record_id(Some(&record_id)).await {
-            self.delete_record(provider, &record_id).await;
+            let _ = self.delete_record(provider, &record_id).await;
             return Err(error.into());
         }
         let outcome = async {
@@ -606,7 +664,7 @@ impl MailCertificates {
                 .await
         }
         .await;
-        self.delete_record(provider, &record_id).await;
+        let _ = self.delete_record(provider, &record_id).await;
         outcome
     }
 
@@ -634,26 +692,47 @@ impl MailCertificates {
     /// Deletes the TXT record that a stopped order left at the provider.
     async fn delete_leftover_record(&self, state: &CertificateState) {
         if let (Some(provider), Some(record_id)) = (&state.dns, &state.dns_record_id) {
-            self.delete_record(provider, record_id).await;
+            let _ = self.delete_record(provider, record_id).await;
+        }
+    }
+
+    /// Before the DNS provider changes, deletes a leftover TXT record with the stored token. Orbit forgets the
+    /// record with that token, so the admins get an alert for one it cannot delete, to delete it by hand.
+    async fn delete_leftover_before_change(&self, state: &CertificateState) {
+        let (Some(provider), Some(record_id)) = (&state.dns, &state.dns_record_id) else {
+            return;
+        };
+        if let Err(reason) = self.delete_record(provider, record_id).await {
+            let zone = provider.zone_name.as_deref().unwrap_or(&provider.zone_id);
+            self.alert(
+                AlertKind::DnsRecordLeft,
+                &format!(
+                    "Orbit could not delete its _acme-challenge TXT record (ID {record_id}) in the Cloudflare \
+                     zone {zone}: {reason} Delete it there by hand, then dismiss this alert."
+                ),
+            )
+            .await;
+        }
+    }
+
+    async fn alert(&self, kind: AlertKind, message: &str) {
+        if let Some(alerts) = &self.alerts {
+            alerts.raise(kind, message).await;
         }
     }
 
     /// A failure is logged and the ID kept, so the next run or the daily job tries again.
-    async fn delete_record(&self, provider: &DnsProvider, record_id: &str) {
-        match self
-            .cloudflare
+    async fn delete_record(&self, provider: &DnsProvider, record_id: &str) -> Result<(), String> {
+        self.cloudflare
             .delete(&provider.token, &provider.zone_id, record_id)
             .await
-        {
-            Ok(()) => {
-                if let Err(error) = self.mail.set_dns_record_id(None).await {
-                    tracing::warn!(%error, "deleted DNS-01 TXT record not forgotten; deleting it again later");
-                }
-            }
-            Err(error) => {
+            .inspect_err(|error| {
                 tracing::warn!(%error, "DNS-01 TXT record not deleted; trying again later");
-            }
+            })?;
+        if let Err(error) = self.mail.forget_dns_record_id(record_id).await {
+            tracing::warn!(%error, "deleted DNS-01 TXT record not forgotten; deleting it again later");
         }
+        Ok(())
     }
 
     /// Waits for the order to be ready, finalizes it with a new key, and stores and loads the certificate.
@@ -699,6 +778,10 @@ impl MailCertificates {
             not_after = info.not_after,
             "mail TLS certificate issued"
         );
+        if let Some(alerts) = &self.alerts {
+            alerts.resolve(AlertKind::CertificateRenewalFailed).await;
+            alerts.resolve(AlertKind::CertificateExpiring).await;
+        }
         if let Err(error) = self.reload_if_changed().await {
             tracing::warn!(%error, "new mail TLS certificate stored but not loaded yet");
         }
@@ -749,6 +832,21 @@ impl MailCertificates {
             }
         }
     }
+}
+
+/// An order through the DNS provider that started a moment ago may still run on another server: its TXT
+/// record is not a leftover, and the order must not be replaced.
+fn refuse_running_provider_order(state: &CertificateState) -> Result<(), CertificateError> {
+    let running = state.dns.is_some()
+        && state.pending.as_ref().is_some_and(|order| {
+            matches!(order, PendingOrder::Dns { .. })
+                && TimestampMillis::now().as_millis() - order.started_at().as_millis()
+                    < PROVIDER_ORDER_RUNS_MS
+        });
+    if running {
+        return Err(CertificateError::Busy);
+    }
+    Ok(())
 }
 
 fn challenge_name(hostname: &str) -> String {

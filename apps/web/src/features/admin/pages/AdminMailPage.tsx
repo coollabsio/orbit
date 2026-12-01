@@ -141,6 +141,12 @@ const HOSTNAME_HELP = 'The SMTP greeting, the MX target of every domain, the nam
 function MailHostnameRow({ admin }: { admin: MailAdmin }) {
   const save = useSetMailHostname()
   const [draft, setDraft] = useState(admin.hostname ?? '')
+  // a name saved elsewhere (another admin, the other app) replaces a draft that was not edited
+  const [savedName, setSavedName] = useState(admin.hostname ?? '')
+  if (savedName !== (admin.hostname ?? '')) {
+    setSavedName(admin.hostname ?? '')
+    if (draft === savedName) setDraft(admin.hostname ?? '')
+  }
   const fromEnvironment = admin.hostname_source === 'environment'
   const value = draft.trim().toLowerCase()
   const changed = value !== (admin.hostname ?? '')

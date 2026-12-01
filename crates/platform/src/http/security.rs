@@ -76,9 +76,14 @@ impl OriginPolicy {
     }
 
     fn is_trusted_ip(&self, ip: IpAddr) -> bool {
-        self.trusted_proxies
-            .iter()
-            .any(|network| network.contains(&ip))
+        // Peers and hops are canonical IPv4, but a network can be written as `::ffff:a.b.c.d/n`.
+        let mapped = match ip {
+            IpAddr::V4(v4) => Some(IpAddr::V6(v4.to_ipv6_mapped())),
+            IpAddr::V6(_) => None,
+        };
+        self.trusted_proxies.iter().any(|network| {
+            network.contains(&ip) || mapped.is_some_and(|mapped| network.contains(&mapped))
+        })
     }
 
     pub(crate) fn permits(&self, method: &Method, uri: &Uri, headers: &HeaderMap) -> bool {
@@ -267,7 +272,13 @@ fn forwarded_for(headers: &HeaderMap) -> Result<Vec<IpAddr>, ()> {
         .collect::<Result<Vec<_>, _>>()?
         .into_iter()
         .flat_map(|value| value.split(',').map(str::trim))
-        .map(|value| value.parse().map_err(|_| ()))
+        // A dual-stack proxy writes IPv4 hops as `::ffff:a.b.c.d`, as the peer in `HttpPlatformLayer`.
+        .map(|value| {
+            value
+                .parse::<IpAddr>()
+                .map(|ip| ip.to_canonical())
+                .map_err(|_| ())
+        })
         .collect()
 }
 

@@ -137,6 +137,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         label: 'Instance',
         items: [
           { to: '/admin', label: 'General', icon: Settings, end: true },
+          { to: '/admin/alerts', label: 'Alerts', icon: TriangleAlert },
           { to: '/admin/users', label: 'Users', icon: Users },
           { to: '/admin/sign-in-providers', label: 'Sign-in providers', icon: Login },
           { to: '/admin/limits', label: 'Limits', icon: Chart },

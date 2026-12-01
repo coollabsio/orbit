@@ -31,6 +31,7 @@ use crate::asana_import_routes::AsanaImportState;
 use crate::attachment_routes::AttachmentState;
 use crate::auth_routes::{CookieMode, initialize_auth};
 use crate::chat_routes::ChatState;
+use crate::custom_page_routes::CustomPageState;
 use crate::export_routes::ExportState;
 use crate::import_people_routes::ImportPeopleState;
 use crate::import_routes::ImportState;
@@ -38,11 +39,11 @@ use crate::integration_routes::IntegrationState;
 use crate::linear::client::LinearClientConfig;
 use crate::linear::import::{LinearImportService, LinearImportSettings};
 use crate::linear_import_routes::LinearImportState;
+use crate::mail_certificate::{MailCertificates, RENEW_JOB as MAIL_CERTIFICATE_RENEW};
 use crate::mail_delivery::ProviderIntake;
 use crate::mail_dns::{DnsChecker, DnsLookup, HickoryDns};
-use crate::mail_intake::MailIntake;
-use crate::mail_certificate::{MailCertificates, RENEW_JOB as MAIL_CERTIFICATE_RENEW};
 use crate::mail_hostname::MailHostname;
+use crate::mail_intake::MailIntake;
 use crate::mail_listener::{MailListener, MailListenerStatus, TRACE_HEADROOM};
 use crate::mail_routes::{MailSettings, MailState};
 use crate::mail_send::{run_send_job, send_job_outbound};
@@ -71,7 +72,6 @@ use crate::socket_ticket::SocketTickets;
 use crate::static_assets::{Frontend, StaticAssetError, StaticAssets};
 use crate::task_routes::TaskState;
 use crate::teamspace_routes::TeamspaceState;
-use crate::custom_page_routes::CustomPageState;
 use crate::trello::client::TrelloClientConfig;
 use crate::trello::import::{TrelloImportService, TrelloImportSettings};
 use crate::trello_import_routes::TrelloImportState;
@@ -355,10 +355,8 @@ impl App {
                         .unwrap_or_else(|| config.http.public_origin.clone()),
                 ),
         );
-        let mail_hostname = MailHostname::new(
-            config.mail.hostname.clone(),
-            &config.http.public_origin,
-        );
+        let mail_hostname =
+            MailHostname::new(config.mail.hostname.clone(), &config.http.public_origin);
         if let Err(error) = mail_hostname.refresh(&mail).await {
             tracing::warn!(%error, "mail host name not loaded; retrying in the background");
         }
@@ -392,7 +390,11 @@ impl App {
                 Arc::clone(&mail_dns),
                 mail_listener.as_ref().and_then(MailListener::tls_handle),
             )
-            .map_err(|error| AppError::Config(format!("mail certificate: {error}")))?,
+            .map_err(|error| AppError::Config(format!("mail certificate: {error}")))?
+            .with_alerts(crate::admin_alerts::AdminAlerts::new(
+                database.clone(),
+                Some(mailer.clone()),
+            )),
         );
         if let Err(error) = mail_certificates.reload_if_changed().await {
             tracing::warn!(%error, "stored mail TLS certificate not loaded; retrying in the background");
@@ -548,6 +550,7 @@ impl App {
                 config.environment == orbit_platform::EnvironmentMode::Development,
             ),
             config.jobs.concurrency,
+            crate::admin_alerts::AdminAlerts::new(database.clone(), Some(mailer.clone())),
         )
         .await?;
 
@@ -644,11 +647,9 @@ impl App {
                 )
                 .with_mailer(mailer)
                 // Orbit Cloud runs the newest build: only a self-hosted server asks for updates
-                .with_update_check(
-                    (!config.no_update_check && billing.is_none()).then(|| {
-                        crate::update_check::UpdateCheck::new(crate::update_check::VERSION_URL)
-                    }),
-                )
+                .with_update_check((!config.no_update_check && billing.is_none()).then(|| {
+                    crate::update_check::UpdateCheck::new(crate::update_check::VERSION_URL)
+                }))
                 .with_rate_limits(config.rate_limits)
                 .with_object_storage(object_storage.clone(), blob_store.clone())
                 .with_uploads(attachment_state.uploads.clone())
@@ -1315,6 +1316,7 @@ async fn initialize_production_services(
     billing: Option<crate::billing::Billing>,
     webhooks: crate::webhooks::Deliverer,
     concurrency: usize,
+    alerts: crate::admin_alerts::AdminAlerts,
 ) -> Result<ProductionServices, AppError> {
     let store = JobStore::new(database.clone());
     let scheduler = Scheduler::new(store.clone());
@@ -1420,8 +1422,9 @@ async fn initialize_production_services(
             worker.with_handler(maintenance_kind(SCHEDULED_BACKUP), move |_| {
                 let database = database.clone();
                 let backups = backups.clone();
+                let alerts = alerts.clone();
                 async move {
-                    crate::object_storage::run_scheduled_backup(&database, &backups)
+                    crate::object_storage::run_scheduled_backup(&database, &backups, &alerts)
                         .await
                         .map_err(JobError::Retryable)
                 }

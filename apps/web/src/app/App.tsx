@@ -21,6 +21,7 @@ import { LinearImportPage } from '@/features/tasks/pages/LinearImportPage'
 import { TrelloImportPage } from '@/features/tasks/pages/TrelloImportPage'
 import { DocsPage } from '@/features/docs/pages/DocsPage'
 import { AccountLayout, AdminLayout, SettingsLayout } from '@/features/settings/pages/SettingsLayout'
+import { AdminAlertsPage } from '@/features/admin/pages/AdminAlertsPage'
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage'
 import { AdminBackupsPage } from '@/features/admin/pages/AdminBackupsPage'
 import { AdminEmailPage } from '@/features/admin/pages/AdminEmailPage'
@@ -181,6 +182,7 @@ export default function App() {
                 <Route path="admin" element={<AdminLayout />}>
                   <Route index element={<AdminSettingsPage />} />
                   <Route path="general" element={<AdminSettingsPage />} />
+                  <Route path="alerts" element={<AdminAlertsPage />} />
                   <Route path="users" element={<AdminUsersPage />} />
                   <Route path="email" element={<AdminEmailPage />} />
                   <Route path="sign-in-providers" element={<AdminSignInProvidersPage />} />

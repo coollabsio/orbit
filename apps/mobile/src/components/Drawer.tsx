@@ -13,13 +13,14 @@ import { type MailTab, parseTab, shownTabs, TAB_INFO } from '../data/mail'
 import { useChatBadge, useProjects } from '../queries'
 import { splitAlpha } from '../data/color'
 import { customSidebarTheme } from '../data/custom-theme'
-import { alpha, cssColors, mix, useButtonStyle, useCustomTheme, useTheme } from '../theme'
+import { alpha, cssColors, mix, presenceColors, useButtonStyle, useCustomTheme, useTheme } from '../theme'
 import { ColorScope } from '../theme/ColorScope'
 import { Button, CountBadge, Icon, type IconName, useReduceMotion } from '../ui'
 import { NewProjectSheet } from './NewProjectSheet'
 import { ActionSheet } from './settings/Dialog'
 import { useProjectOrder } from '../hooks/tasks'
-import { useUpdateStatus } from '../hooks/admin'
+import { useAdminAlerts, useUpdateStatus } from '../hooks/admin'
+import { alertCountLabel } from '../data/admin-api'
 import * as WebBrowser from 'expo-web-browser'
 import { moveProject, orderProjects } from '@orbit/api/projectOrder'
 import { DRAWER_AREA_TITLES, type DrawerArea, drawerAreaOf, drawerSections, TASK_PRESETS, tasksHref } from './drawerAreas'
@@ -278,6 +279,7 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
                 <>
                   <View className="flex-1" />
                   <NavRow link={{ label: 'Admin', icon: 'admin', href: '/settings/admin', active: onAdmin }} tone="neutral" onPress={() => go('/settings/admin')} />
+                  <AlertsRow go={go} />
                   <UpdateRow />
                 </>
               ) : null}
@@ -297,6 +299,7 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
                   {/* the installation, not the workspace: it sits apart at the bottom */}
                   <View className="flex-1" />
                   <NavRow link={{ label: 'Admin', icon: 'admin', href: '/settings/admin', active: onAdmin }} tone="neutral" onPress={() => setOpenedArea('admin')} />
+                  <AlertsRow go={go} />
                   <UpdateRow />
                 </>
               ) : null}
@@ -484,11 +487,24 @@ function UpdateRow() {
   return <NavRow accent link={{ label: `Update to v${update.latest_version}`, icon: 'download', href: url as Href, active: false }} onPress={() => void WebBrowser.openBrowserAsync(url).catch(() => undefined)} />
 }
 
-/** `accent`: a pink row with the pink tile, for something the user must notice (an Orbit update). */
-function NavRow({ link, onPress, onLongPress, tone = 'brand', accent = false }: { link: NavLink; onPress?: () => void; onLongPress?: () => void; tone?: TileTone; accent?: boolean }) {
-  const { colors } = useTheme()
+/** Installation admins only, on Orbit Cloud too: `N alerts` while an instance problem is open. Opens Admin → Alerts. */
+function AlertsRow({ go }: { go: (href: Href) => void }) {
+  const count = useAdminAlerts().data?.length ?? 0
+  if (count === 0) return null
+  return <NavRow warning link={{ label: alertCountLabel(count), icon: 'warning', href: '/settings/admin/alerts', active: false }} onPress={() => go('/settings/admin/alerts')} />
+}
+
+/**
+ * `accent`: a pink row with the pink tile, for something the user must notice (an Orbit update). `warning`: an amber
+ * row with an amber icon, for an instance problem (open admin alerts).
+ */
+function NavRow({ link, onPress, onLongPress, tone = 'brand', accent = false, warning = false }: { link: NavLink; onPress?: () => void; onLongPress?: () => void; tone?: TileTone; accent?: boolean; warning?: boolean }) {
+  const { colors, scheme } = useTheme()
   const flat = useButtonStyle() === 'flat'
-  const shape = accent
+  const warningText = scheme === 'dark' ? 'text-amber-400' : 'text-amber-700'
+  const shape = warning
+    ? `${flat ? 'h-8' : 'h-9'} mt-1 rounded-md border border-amber-500/30 bg-amber-500/10 pl-1 active:bg-amber-500/16`
+    : accent
     ? `${flat ? 'h-8' : 'h-9'} mt-1 rounded-md border border-primary/30 bg-primary/10 pl-1 active:bg-primary/16`
     : flat ? `h-8 rounded-md pl-2.5 ${link.active ? 'bg-black/5 dark:bg-white/6' : 'active:bg-black/4 dark:active:bg-white/5'}` : 'h-9 pl-1'
   return (
@@ -513,12 +529,16 @@ function NavRow({ link, onPress, onLongPress, tone = 'brand', accent = false }: 
             <View className={`items-center justify-center ${flat ? 'w-[18px]' : 'w-[30px]'}`}>
               <ProjectMark project={link.project} className="size-2.5 rounded-[3px]" />
             </View>
+          ) : warning ? (
+            <View className={`items-center justify-center ${flat ? 'w-[18px]' : 'w-[30px]'}`}>
+              <Icon name="warning" size={18} color={presenceColors.idle} />
+            </View>
           ) : flat && !accent ? (
             <Icon name={link.icon} size={18} color={alpha(link.active || pressed ? colors.sidebarNavActive : colors.sidebarNav, 0.9)} />
           ) : (
             <Tile icon={link.icon} active={link.active || accent} pressed={pressed} tone={tone} />
           )}
-          <RNText numberOfLines={1} className={`flex-1 font-noto-medium text-[13px] ${accent ? 'text-primary' : link.active || pressed ? 'text-sidebar-nav-active' : 'text-sidebar-nav'}`}>
+          <RNText numberOfLines={1} className={`flex-1 font-noto-medium text-[13px] ${warning ? warningText : accent ? 'text-primary' : link.active || pressed ? 'text-sidebar-nav-active' : 'text-sidebar-nav'}`}>
             {link.label}
           </RNText>
           {link.locked ? <Icon name="lock" size={12} color={alpha(colors.sidebarNav, 0.7)} /> : null}

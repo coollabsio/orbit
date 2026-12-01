@@ -120,6 +120,8 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::workspace_routes::list_admin_users,
         crate::workspace_routes::get_admin_user_summary,
         crate::workspace_routes::get_update_status,
+        crate::workspace_routes::list_admin_alerts,
+        crate::workspace_routes::dismiss_admin_alert,
         crate::workspace_routes::get_instance_settings,
         crate::workspace_routes::set_registration,
         crate::workspace_routes::set_oidc_provision,
@@ -1704,7 +1706,9 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
             add_code(&mut responses, "429", "github_rate_limited");
             add_code(&mut responses, "502", "github_unavailable");
             match operation_id {
-                "create_github_review_comment" | "reply_github_review_thread" | "update_github_review_comment" => {
+                "create_github_review_comment"
+                | "reply_github_review_thread"
+                | "update_github_review_comment" => {
                     add_code(&mut responses, "422", "invalid_review_comment");
                     if operation_id == "create_github_review_comment" {
                         add_code(&mut responses, "409", "pull_head_changed");
@@ -1721,7 +1725,9 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
                     add_code(&mut responses, "422", "invalid_merge");
                     add_code(&mut responses, "422", "merge_blocked");
                 }
-                "delete_github_pull_branch" => add_code(&mut responses, "422", "branch_not_deletable"),
+                "delete_github_pull_branch" => {
+                    add_code(&mut responses, "422", "branch_not_deletable")
+                }
                 _ => {}
             }
         }
@@ -1916,8 +1922,15 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
             add_code(&mut responses, "422", "invalid_email");
             add_code(&mut responses, "422", "same_email");
         }
-        "list_admin_users" | "get_admin_user_summary" | "get_update_status" => {
+        "list_admin_users"
+        | "get_admin_user_summary"
+        | "get_update_status"
+        | "list_admin_alerts" => {
             add_code(&mut responses, "403", "installation_admin_required");
+        }
+        "dismiss_admin_alert" => {
+            add_code(&mut responses, "403", "installation_admin_required");
+            add_code(&mut responses, "404", "alert_not_found");
         }
         "list_global_audit" | "export_global_audit" => {
             add_code(&mut responses, "403", "installation_admin_required");
@@ -2005,7 +2018,8 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
         id if page_operation(id) => page_errors(id, &mut responses),
         id if database_operation(id) => database_errors(id, &mut responses),
         id if teamspace_operation(id) => teamspace_errors(id, &mut responses),
-        "list_custom_pages" | "create_custom_page" | "update_custom_page" | "delete_custom_page" => {
+        "list_custom_pages" | "create_custom_page" | "update_custom_page"
+        | "delete_custom_page" => {
             add_code(&mut responses, "404", "custom_page_not_found");
             if operation_id != "list_custom_pages" {
                 add_code(&mut responses, "403", "workspace_action_forbidden");

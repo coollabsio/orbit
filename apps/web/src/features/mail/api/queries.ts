@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/api/client'
 import {
   checkMailDraft,
@@ -303,9 +303,16 @@ export function useAdminMail() {
  * 3 s while an HTTP check or a DNS check through Cloudflare runs (both can outlast the request that started them).
  */
 export function useMailCertificate() {
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: queryKeys.adminMailCertificate,
-    queryFn: async () => required((await getMailCertificate({ client: apiClient, throwOnError: true })).data),
+    queryFn: async () => {
+      const certificate = required((await getMailCertificate({ client: apiClient, throwOnError: true })).data)
+      // a check that ended in the background changes the Health badge too
+      const before = queryClient.getQueryData<typeof certificate>(queryKeys.adminMailCertificate)
+      if (before?.pending && !certificate.pending) void queryClient.invalidateQueries({ queryKey: queryKeys.adminMail, exact: true })
+      return certificate
+    },
     refetchInterval: ({ state: { data } }) => (data?.pending && (data.pending.method === 'http' || data.dns_provider) ? TEST_POLL_MS : false),
   })
 }

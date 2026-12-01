@@ -1,3 +1,4 @@
+pub mod admin_alerts;
 pub mod app;
 pub mod asana;
 pub mod asana_import_routes;

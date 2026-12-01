@@ -30,9 +30,16 @@ export function useSetAdminMail() {
 /** Asked for every 3 s while an HTTP check runs (it can outlast the request that started it). */
 export function useMailCertificate() {
   const { client } = useOrbit()
+  const queryClient = useQueryClient()
   return useQuery({
     queryKey: api.adminMailKeys.certificate,
-    queryFn: () => api.mailCertificate(client),
+    queryFn: async () => {
+      const certificate = await api.mailCertificate(client)
+      // a check that ended in the background changes the health too
+      const before = queryClient.getQueryData<api.MailCertificate>(api.adminMailKeys.certificate)
+      if (before?.pending && !certificate.pending) void queryClient.invalidateQueries({ queryKey: api.adminMailKeys.admin, exact: true })
+      return certificate
+    },
     refetchInterval: ({ state: { data } }) => (data?.pending && (data.pending.method === 'http' || data.dns_provider) ? api.POLL_MS : false),
   })
 }

@@ -46,7 +46,7 @@ RUN apk add --no-cache bash ca-certificates tzdata postgresql-client sqlite \
     && chown -R 65532:65532 /var/lib/orbit /var/backups/orbit
 COPY --from=server /orbit /orbit
 # No ORBIT_TRUSTED_PROXIES default: production refuses to start until it lists the reverse proxy addresses.
-# Include 127.0.0.1/32 so the HEALTHCHECK (from inside the container) counts as HTTPS.
+# The HEALTHCHECK works without it: the health probes answer over plain HTTP.
 ENV ORBIT_ENV=production \
     ORBIT_BIND=0.0.0.0 \
     ORBIT_DATABASE_PATH=/var/lib/orbit/orbit.sqlite \

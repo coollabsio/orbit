@@ -12,6 +12,8 @@ pub const VERSION_URL: &str = "https://cdn.coollabs.io/orbit/version.json";
 const CACHE_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 /// A failure (CDN down, timeout) is kept for a shorter time, so one error does not hide an update for a day.
 const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
+/// `version.json` has a few dozen bytes: a larger answer is refused before it fills the memory.
+const MAX_ANSWER_BYTES: usize = 4 * 1024;
 
 pub struct UpdateCheck {
     url: String,
@@ -63,15 +65,25 @@ impl UpdateCheck {
 
     async fn fetch(&self) -> Option<semver::Version> {
         let answer = async {
-            let file: VersionFile = self
+            let mut response = self
                 .client
                 .get(&self.url)
                 .send()
-                .await?
-                .error_for_status()?
-                .json()
-                .await?;
-            Ok::<_, reqwest::Error>(file.version)
+                .await
+                .and_then(reqwest::Response::error_for_status)
+                .map_err(|error| error.to_string())?;
+            let mut body = Vec::new();
+            while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
+                body.extend_from_slice(&chunk);
+                if body.len() > MAX_ANSWER_BYTES {
+                    return Err(format!(
+                        "the answer is larger than {MAX_ANSWER_BYTES} bytes"
+                    ));
+                }
+            }
+            serde_json::from_slice::<VersionFile>(&body)
+                .map(|file| file.version)
+                .map_err(|error| error.to_string())
         }
         .await;
         match answer {
@@ -99,7 +111,25 @@ fn newer_than_running(latest: semver::Version) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::newer_than_running;
+    use super::{UpdateCheck, newer_than_running};
+
+    /// A local `version.json` with `body`; the URL to ask.
+    async fn serve(body: String) -> String {
+        let app = axum::Router::new().fallback(move || async move { body });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        format!("http://{address}/version.json")
+    }
+
+    #[tokio::test]
+    async fn an_answer_larger_than_a_version_file_is_refused() {
+        let small = UpdateCheck::new(serve(r#"{"version": "v9.1.0"}"#.to_owned()).await);
+        assert_eq!(small.fetch().await, Some("9.1.0".parse().unwrap()));
+        let padding = " ".repeat(1024 * 1024);
+        let large = UpdateCheck::new(serve(format!(r#"{{"version": "9.1.0"}}{padding}"#)).await);
+        assert_eq!(large.fetch().await, None);
+    }
 
     #[test]
     fn only_a_newer_release_is_an_update() {

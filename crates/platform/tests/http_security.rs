@@ -1046,6 +1046,71 @@ async fn ipv4_mapped_peer_matches_an_ipv4_trusted_proxy() {
     );
 }
 
+/// A dual-stack proxy writes IPv4 hops as `::ffff:a.b.c.d`: they must count as IPv4, so a
+/// mapped trusted hop is skipped and IPv4 clients do not share one rate-limit key.
+#[tokio::test]
+async fn ipv4_mapped_forwarded_for_addresses_are_read_as_ipv4() {
+    let app = Router::new()
+        .route(
+            "/",
+            get(|Extension(ip): Extension<ClientIp>| async move { ip.0.to_string() }),
+        )
+        .layer(HttpPlatformLayer::new(
+            OriginPolicy::new("https://orbit.test")
+                .trust_proxy(IpNet::from_str("172.18.0.0/16").unwrap()),
+        ));
+    let response = app
+        .oneshot(
+            Request::get("/")
+                .header("x-forwarded-for", "::ffff:203.0.113.7, ::ffff:172.18.0.9")
+                .extension(ConnectInfo(SocketAddr::from((
+                    Ipv4Addr::new(172, 18, 0, 3),
+                    4567,
+                ))))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        to_bytes(response.into_body(), usize::MAX).await.unwrap(),
+        "203.0.113.7"
+    );
+}
+
+/// A proxy that `ORBIT_TRUSTED_PROXIES` lists in mapped form (`::ffff:172.18.0.3`) stays trusted
+/// now that IPv4 peers are read as IPv4.
+#[tokio::test]
+async fn ipv4_mapped_trusted_proxy_matches_an_ipv4_peer() {
+    let app = Router::new()
+        .route(
+            "/",
+            get(|Extension(ip): Extension<ClientIp>| async move { ip.0.to_string() }),
+        )
+        .layer(HttpPlatformLayer::new(
+            OriginPolicy::new("https://orbit.test")
+                .trust_proxy(IpNet::from_str("::ffff:172.18.0.3/128").unwrap()),
+        ));
+    let mapped = "::ffff:172.18.0.3".parse::<std::net::IpAddr>().unwrap();
+    let response = app
+        .oneshot(
+            Request::get("/")
+                .header("x-forwarded-for", "203.0.113.7")
+                .extension(ConnectInfo(SocketAddr::new(mapped, 4567)))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        to_bytes(response.into_body(), usize::MAX).await.unwrap(),
+        "203.0.113.7"
+    );
+}
+
 #[tokio::test]
 async fn production_transport_ignores_absolute_https_targets_from_cleartext_peers() {
     let app = Router::new()

@@ -12,6 +12,7 @@ use orbit_platform::{
     AttachmentMutationCoordinator, LocalBlobStore, MailConfig, MailMode, PasswordService,
     TestDatabase, TimestampMillis, UploadLimits, UploadService,
 };
+use orbit_server::admin_alerts::{AdminAlerts, AlertKind};
 use orbit_server::auth_routes::CookieMode;
 use orbit_server::mail_certificate::{MailCertificates, renew_after};
 use orbit_server::mail_dns::FakeDns;
@@ -95,6 +96,7 @@ struct Fixture {
     dns: FakeDns,
     app: axum::Router,
     certificates: Arc<MailCertificates>,
+    alerts: AdminAlerts,
     tls: Arc<TlsAcceptorHandle>,
     cookie: String,
 }
@@ -153,6 +155,7 @@ impl Fixture {
         };
         let tls = Arc::new(TlsAcceptorHandle::empty());
         let cloudflare = FakeCloudflare::default();
+        let alerts = AdminAlerts::new((*database).clone(), None);
         let certificates = Arc::new(
             MailCertificates::new(
                 Arc::clone(&mail),
@@ -162,7 +165,8 @@ impl Fixture {
                 (!files).then(|| Arc::clone(&tls)),
             )
             .unwrap()
-            .with_cloudflare_api(cloudflare.start().await),
+            .with_cloudflare_api(cloudflare.start().await)
+            .with_alerts(alerts.clone()),
         );
         if hostname.get().is_none() {
             certificates
@@ -195,6 +199,7 @@ impl Fixture {
             dns,
             app,
             certificates,
+            alerts,
             tls,
             cookie: format!("__Host-orbit_session={}", setup.session.token),
         }
@@ -652,6 +657,232 @@ async fn a_txt_record_a_stopped_order_left_is_deleted_until_cloudflare_confirms(
     assert_eq!(fixture.cloudflare.requests().last(), Some(&delete));
     let state = fixture.mail.certificate_state().await.unwrap();
     assert!(state.dns.is_none() && state.dns_record_id.is_none());
+}
+
+/// Another server's Cloudflare order is still running: its TXT record is not a leftover, so a new
+/// request, a host name save or removing Cloudflare waits instead of deleting it.
+#[tokio::test]
+async fn a_running_cloudflare_order_keeps_its_txt_record() {
+    let fixture = Fixture::new(false).await;
+    let (status, _) = fixture
+        .send(
+            "PUT",
+            "/api/v1/admin/mail/certificate/dns-provider",
+            Some(json!({ "provider": "cloudflare", "zone_id": ZONE_ID, "api_token": TOKEN })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    fixture
+        .mail
+        .set_pending_order(&PendingOrder::Dns {
+            url: "https://ca.test/order/1".to_owned(),
+            hostname: HOSTNAME.to_owned(),
+            name: format!("_acme-challenge.{HOSTNAME}"),
+            value: "txt-value".to_owned(),
+            started_at: TimestampMillis::now(),
+        })
+        .await
+        .unwrap();
+    fixture
+        .mail
+        .set_dns_record_id(Some(RECORD_ID))
+        .await
+        .unwrap();
+    let requests = fixture.cloudflare.requests().len();
+
+    for (method, path, body) in [
+        (
+            "POST",
+            "/api/v1/admin/mail/certificate",
+            Some(json!({ "method": "dns" })),
+        ),
+        (
+            "PUT",
+            "/api/v1/admin/mail/hostname",
+            Some(json!({ "hostname": "mx2.orbit.test" })),
+        ),
+        (
+            "DELETE",
+            "/api/v1/admin/mail/certificate/dns-provider",
+            None,
+        ),
+    ] {
+        let (status, body) = fixture.send(method, path, body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{method} {path}");
+        assert_eq!(body["code"], "certificate_busy", "{method} {path}");
+    }
+    assert_eq!(fixture.cloudflare.requests().len(), requests);
+    let state = fixture.mail.certificate_state().await.unwrap();
+    assert_eq!(state.dns_record_id.as_deref(), Some(RECORD_ID));
+    assert!(state.dns.is_some() && state.pending.is_some());
+}
+
+/// A certificate for the old host name is replaced at once after the name changes, not when it is due.
+#[tokio::test]
+async fn a_certificate_for_another_host_name_is_renewed_at_once() {
+    let fixture = Fixture::new(false).await;
+    let now = TimestampMillis::now().as_millis() / 1000;
+    let (cert, key) = self_signed(&[HOSTNAME]);
+    fixture
+        .mail
+        .store_certificate(
+            &NewCert {
+                cert_pem: &cert,
+                key_pem: &key,
+                hostname: HOSTNAME,
+                not_before: now,
+                not_after: now + 90 * DAY,
+                method: ChallengeMethod::Http,
+            },
+            None,
+            "test",
+            TimestampMillis::now(),
+        )
+        .await
+        .unwrap();
+
+    fixture.certificates.renew_if_due().await.unwrap();
+    let state = fixture.mail.certificate_state().await.unwrap();
+    assert!(state.last_error.is_none(), "a fresh certificate is kept");
+
+    let (status, _) = fixture
+        .send(
+            "PUT",
+            "/api/v1/admin/mail/hostname",
+            Some(json!({ "hostname": "mx2.orbit.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    fixture.certificates.renew_if_due().await.unwrap();
+    // The fixture's CA does not answer, so the attempt fails, but it was made, and the admins hear of it.
+    let state = fixture.mail.certificate_state().await.unwrap();
+    assert!(state.last_error.is_some());
+    let alerts = fixture.alerts.open().await.unwrap();
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].kind, AlertKind::CertificateRenewalFailed);
+    assert!(
+        alerts[0].message.contains("mx2.orbit.test"),
+        "{}",
+        alerts[0].message
+    );
+}
+
+/// A certificate that expires within 14 days opens an alert; a renewed one ends it.
+#[tokio::test]
+async fn a_certificate_that_soon_expires_opens_an_alert() {
+    let fixture = Fixture::new(false).await;
+    let now = TimestampMillis::now().as_millis() / 1000;
+    let (cert, key) = self_signed(&[HOSTNAME]);
+    let store = |not_before: i64, not_after: i64| {
+        let (mail, cert, key) = (Arc::clone(&fixture.mail), cert.clone(), key.clone());
+        async move {
+            mail.store_certificate(
+                &NewCert {
+                    cert_pem: &cert,
+                    key_pem: &key,
+                    hostname: HOSTNAME,
+                    not_before,
+                    not_after,
+                    method: ChallengeMethod::Http,
+                },
+                None,
+                "test",
+                TimestampMillis::now(),
+            )
+            .await
+            .unwrap();
+        }
+    };
+    store(now - 80 * DAY, now + 5 * DAY).await;
+
+    fixture.certificates.renew_if_due().await.unwrap();
+    let kinds: Vec<AlertKind> = fixture
+        .alerts
+        .open()
+        .await
+        .unwrap()
+        .iter()
+        .map(|alert| alert.kind)
+        .collect();
+    assert!(kinds.contains(&AlertKind::CertificateExpiring), "{kinds:?}");
+
+    store(now, now + 90 * DAY).await;
+    fixture.certificates.renew_if_due().await.unwrap();
+    let kinds: Vec<AlertKind> = fixture
+        .alerts
+        .open()
+        .await
+        .unwrap()
+        .iter()
+        .map(|alert| alert.kind)
+        .collect();
+    assert!(
+        !kinds.contains(&AlertKind::CertificateExpiring),
+        "{kinds:?}"
+    );
+}
+
+/// Replacing or removing Cloudflare deletes a leftover TXT record with the stored token first. A record
+/// that Cloudflare does not let Orbit delete is named in the card's error, so the admin can delete it by hand.
+#[tokio::test]
+async fn a_txt_record_left_when_cloudflare_changes_is_deleted_or_named() {
+    let fixture = Fixture::new(false).await;
+    let connect = |token: &'static str| {
+        let fixture = &fixture;
+        async move {
+            let (status, _) = fixture
+                .send(
+                    "PUT",
+                    "/api/v1/admin/mail/certificate/dns-provider",
+                    Some(
+                        json!({ "provider": "cloudflare", "zone_id": ZONE_ID, "api_token": token }),
+                    ),
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK);
+        }
+    };
+    let old_delete =
+        format!("DELETE /client/v4/zones/{ZONE_ID}/dns_records/{RECORD_ID} Bearer {TOKEN}");
+    connect(TOKEN).await;
+    fixture
+        .mail
+        .set_dns_record_id(Some(RECORD_ID))
+        .await
+        .unwrap();
+
+    // A new token: the record is deleted with the old one.
+    connect("cf-new-token_0123456789").await;
+    assert!(fixture.cloudflare.requests().contains(&old_delete));
+    let state = fixture.mail.certificate_state().await.unwrap();
+    assert_eq!(state.dns_record_id, None);
+    assert!(fixture.alerts.open().await.unwrap().is_empty());
+
+    // The token was revoked: the record cannot be deleted, so removing Cloudflare names it.
+    fixture
+        .mail
+        .set_dns_record_id(Some(RECORD_ID))
+        .await
+        .unwrap();
+    fixture.cloudflare.answer("DELETE", StatusCode::FORBIDDEN);
+    let (status, _) = fixture
+        .send(
+            "DELETE",
+            "/api/v1/admin/mail/certificate/dns-provider",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let state = fixture.mail.certificate_state().await.unwrap();
+    assert!(state.dns.is_none() && state.dns_record_id.is_none());
+    let alerts = fixture.alerts.open().await.unwrap();
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].kind, AlertKind::DnsRecordLeft);
+    assert!(
+        alerts[0].message.contains(RECORD_ID),
+        "{}",
+        alerts[0].message
+    );
 }
 
 #[tokio::test]

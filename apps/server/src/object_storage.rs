@@ -12,6 +12,7 @@ use orbit_platform::{
 };
 use tokio_util::sync::CancellationToken;
 
+use crate::admin_alerts::{AdminAlerts, AlertKind};
 use crate::repositories::environment_settings::EnvironmentSettings;
 use crate::repositories::instance_settings::{
     BackupSchedule, BucketLocation, InstanceSettingsRepository, S3Settings, StorageSettings,
@@ -399,10 +400,12 @@ pub async fn move_images_to_blobs(
     Ok(moved)
 }
 
-/// Runs every hour: creates a backup when the newest one is older than the saved schedule's period.
+/// Runs every hour: creates a backup when the newest one is older than the saved schedule's period. A failed
+/// backup opens an admin alert (and emails the admins), the next good one ends it.
 pub async fn run_scheduled_backup(
     database: &Database,
     backups: &BackupService,
+    alerts: &AdminAlerts,
 ) -> Result<(), String> {
     let schedule = InstanceSettingsRepository::new(database.clone())
         .storage()
@@ -424,11 +427,23 @@ pub async fn run_scheduled_backup(
     if newest.is_some_and(|created_at| now - created_at < period - SCHEDULE_SLACK_MILLIS) {
         return Ok(());
     }
-    backups
-        .create(database)
-        .await
-        .map(drop)
-        .map_err(|error| error.to_string())
+    match backups.create(database).await {
+        Ok(_) => {
+            alerts.resolve(AlertKind::BackupFailed).await;
+            Ok(())
+        }
+        Err(error) => {
+            let message = match &error {
+                orbit_platform::BackupError::ObjectStorage(storage) => format!(
+                    "The scheduled backup was saved on this server, but the upload to S3 failed: {}",
+                    storage.summary()
+                ),
+                _ => format!("The scheduled backup failed: {error}"),
+            };
+            alerts.raise(AlertKind::BackupFailed, &message).await;
+            Err(error.to_string())
+        }
+    }
 }
 
 /// The bucket for `orbit backup …` from `ORBIT_BACKUP_S3_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID`,

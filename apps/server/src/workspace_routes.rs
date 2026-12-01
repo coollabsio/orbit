@@ -312,6 +312,11 @@ pub fn workspace_router(state: WorkspaceState) -> Router {
         .route("/api/v1/admin/users", get(list_admin_users))
         .route("/api/v1/admin/users/summary", get(get_admin_user_summary))
         .route("/api/v1/admin/update", get(get_update_status))
+        .route("/api/v1/admin/alerts", get(list_admin_alerts))
+        .route(
+            "/api/v1/admin/alerts/{kind}/dismiss",
+            post(dismiss_admin_alert),
+        )
         .route(
             "/api/v1/admin/users/{user_id}/suspension",
             post(set_account_suspension),
@@ -1902,6 +1907,62 @@ async fn get_update_status(
             .map(|version| format!("https://github.com/coollabsio/orbit/releases/tag/v{version}")),
         latest_version,
     }))
+}
+
+fn admin_alerts(state: &WorkspaceState) -> crate::admin_alerts::AdminAlerts {
+    crate::admin_alerts::AdminAlerts::new(state.identity.database().clone(), state.mailer.clone())
+}
+
+/// The open alerts of this server (a failed certificate renewal or backup, …), newest first. Installation
+/// admins only.
+#[utoipa::path(get, path = "/api/v1/admin/alerts", responses((status = 200, body = Vec<crate::admin_alerts::AdminAlert>)))]
+async fn list_admin_alerts(
+    State(state): State<WorkspaceState>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<Json<Vec<crate::admin_alerts::AdminAlert>>, ApiError> {
+    let instance = "/api/v1/admin/alerts";
+    let session = authenticate(&state, &headers, instance, request_id.as_ref()).await?;
+    require_installation_admin(&state, session.user.id, instance, request_id.as_ref()).await?;
+    admin_alerts(&state)
+        .open()
+        .await
+        .map(Json)
+        .map_err(|error| internal(instance, request_id.as_ref()).cause(error))
+}
+
+/// Ends an open alert, for example after the admin deleted a DNS record by hand. A problem that is still
+/// there opens it again. Installation admins only.
+#[utoipa::path(post, path = "/api/v1/admin/alerts/{kind}/dismiss", params(("kind" = crate::admin_alerts::AlertKind, Path)), responses((status = 204), (status = 404, description = "alert_not_found")))]
+async fn dismiss_admin_alert(
+    State(state): State<WorkspaceState>,
+    Path(kind): Path<String>,
+    headers: HeaderMap,
+    request_id: Option<Extension<RequestId>>,
+) -> Result<StatusCode, ApiError> {
+    let instance = "/api/v1/admin/alerts/dismiss";
+    let session = authenticate(&state, &headers, instance, request_id.as_ref()).await?;
+    require_installation_admin(&state, session.user.id, instance, request_id.as_ref()).await?;
+    let not_found = || {
+        ApiError::new(
+            StatusCode::NOT_FOUND,
+            "alert_not_found",
+            "Alert not found",
+            "No open alert of this kind.",
+            instance,
+            request_id.as_ref(),
+        )
+    };
+    let kind = crate::admin_alerts::AlertKind::parse(&kind).ok_or_else(not_found)?;
+    if admin_alerts(&state)
+        .try_resolve(kind)
+        .await
+        .map_err(|error| internal(instance, request_id.as_ref()).cause(error))?
+    {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(not_found())
+    }
 }
 
 #[derive(Deserialize, ToSchema)]

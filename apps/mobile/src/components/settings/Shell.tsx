@@ -75,6 +75,7 @@ export const ACCOUNT_NAV: readonly SettingsNavItem[] = [
 /** The web's Admin pages in its order; General is the area's first page, as `/admin` is on the web. */
 export const ADMIN_NAV: readonly SettingsNavItem[] = [
   { href: '/settings/admin', label: 'General', icon: 'settings' },
+  { href: '/settings/admin/alerts', label: 'Alerts', icon: 'warning' },
   { href: '/settings/admin/users', label: 'Users', icon: 'people' },
   { href: '/settings/admin/sign-in-providers', label: 'Sign-in providers', icon: 'login' },
   { href: '/settings/admin/limits', label: 'Limits', icon: 'chart' },
