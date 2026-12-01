@@ -155,7 +155,8 @@ rm -rf /root/orbit-release-v0.4.0
 
 ## Style rules (from the maintainer)
 
-- No music. A synthesized soundtrack was rejected.
+- No music in the release video. A synthesized soundtrack was rejected. (Feature reels have music: see
+  [`../feature-reel/GUIDE.md`](../feature-reel/GUIDE.md).)
 - One short title for each slide, no description lines. People cannot read long text in 5 seconds.
 - The app's font, Noto Sans (`slides.mjs` embeds it). Fallback fonts make letters collide.
 - Screenshots at 2x scale and dark theme (`shoot.mjs` does this). Low-resolution screenshots are blurry after zoom.
