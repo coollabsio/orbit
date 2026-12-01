@@ -163,7 +163,10 @@ scripts/change.sh --notes   # the entries of the next release
   file. Put UI names and settings in code spans, do not use bold, and link fixed issues at the end of the summary.
   No exploit details in a change file.
 
-## Release video
+## Marketing videos
 
 To make the product update video or release-note screenshots of a release, follow
 [`marketing/release-video/GUIDE.md`](marketing/release-video/GUIDE.md).
+
+To make a short motion graphics video with music that announces one feature, follow
+[`marketing/feature-reel/GUIDE.md`](marketing/feature-reel/GUIDE.md).
