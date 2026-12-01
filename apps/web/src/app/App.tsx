@@ -13,6 +13,7 @@ import { PullListPage } from '@/features/pulls/pages/PullListPage'
 import { PullRedirect } from '@/features/pulls/PullOverlay'
 import { TasksPage } from '@/features/tasks/pages/TasksPage'
 import { HomePage } from '@/features/home/pages/HomePage'
+import { NotFoundPage } from '@/features/not-found/NotFoundPage'
 import { TaskTrashPage } from '@/features/tasks/pages/TaskTrashPage'
 import { TrashedProjectPage, TrashedTaskPage } from '@/features/tasks/pages/TaskTrashPreviewPage'
 import { AsanaImportPage } from '@/features/tasks/pages/AsanaImportPage'
@@ -192,8 +193,11 @@ export default function App() {
                   <Route path="storage" element={<AdminStoragePage />} />
                   <Route path="backups" element={<AdminBackupsPage />} />
                   <Route path="jobs" element={<AdminJobsPage />} />
-                  <Route path="mail" element={<AdminMailPage />} />
-                  <Route path="mail/providers" element={<AdminMailProvidersPage />} />
+                  <Route path="mail">
+                    <Route index element={<Navigate to="server" replace />} />
+                    <Route path="server" element={<AdminMailPage />} />
+                    <Route path="providers" element={<AdminMailProvidersPage />} />
+                  </Route>
                 </Route>
                 <Route path="settings" element={<SettingsLayout />}>
                   <Route index element={<GeneralPage />} />
@@ -234,7 +238,7 @@ export default function App() {
                   <Route path="custom-pages" element={<CustomPagesPage />} />
                   <Route path="file-storage" element={<FileStoragePage />} />
                 </Route>
-                <Route path="*" element={<Navigate to="/tasks" replace />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>
           </Route>
