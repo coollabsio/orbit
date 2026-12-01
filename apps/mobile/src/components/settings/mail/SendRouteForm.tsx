@@ -49,7 +49,7 @@ const newRouteId = () => uuidV7(Date.now(), getRandomBytes(10))
 /** The help of the Kind field for the chosen kind. */
 function kindHelp(kind: SendRouteKind): string | null {
   if (kind === 'direct') {
-    return 'Orbit delivers to each recipient’s mail server on port 25. This server must be allowed to send on port 25, and the PTR record of its address must name the mail hostname, or receivers mark the mail as spam. The Health button on Admin → Mail checks it.'
+    return 'Orbit delivers to each recipient’s mail server on port 25. This server must be allowed to send on port 25, and the PTR record of its address must name the mail hostname, or receivers mark the mail as spam. The reverse DNS step on Admin → Mail → Server checks it.'
   }
   const made = generatedSecrets(kind).map((name) => (SECRET_LABELS[name] ?? name).toLowerCase())
   if (made.length === 0) return null

@@ -68,7 +68,7 @@ const requestCallbacks = {
 }
 
 /**
- * The Health dialog's shortcut to the card's request: through Cloudflare when it is connected, else the HTTP check.
+ * The setup step's shortcut to the card's request: through Cloudflare when it is connected, else the HTTP check.
  * Hidden when the files from the environment win, when there is no hostname, or while a DNS request runs (the card
  * shows that step).
  */

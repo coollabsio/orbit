@@ -308,7 +308,7 @@ export function useMailCertificate() {
     queryKey: queryKeys.adminMailCertificate,
     queryFn: async () => {
       const certificate = required((await getMailCertificate({ client: apiClient, throwOnError: true })).data)
-      // a check that ended in the background changes the Health badge too
+      // a check that ended in the background changes the certificate step too
       const before = queryClient.getQueryData<typeof certificate>(queryKeys.adminMailCertificate)
       if (before?.pending && !certificate.pending) void queryClient.invalidateQueries({ queryKey: queryKeys.adminMail, exact: true })
       return certificate
