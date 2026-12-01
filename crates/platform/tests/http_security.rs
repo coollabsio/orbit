@@ -971,6 +971,81 @@ async fn production_boundary_serves_only_acme_challenges_over_plain_http() {
     assert_eq!(body_json(response).await["code"], "https_required");
 }
 
+/// `orbit healthcheck` with `ORBIT_BIND=::` connects from `::1`, which the trusted proxies may not
+/// list: the probes still answer, other paths still need HTTPS.
+#[tokio::test]
+async fn production_boundary_serves_health_probes_to_an_untrusted_peer() {
+    let app = Router::new()
+        .route("/health/live", get(|| async { StatusCode::OK }))
+        .route("/health/ready", get(|| async { StatusCode::OK }))
+        .route("/health/other", get(|| async { StatusCode::OK }))
+        .layer(
+            HttpPlatformLayer::new(
+                OriginPolicy::new("https://orbit.test")
+                    .trust_proxy(IpNet::from_str("127.0.0.1/32").unwrap()),
+            )
+            .require_secure_transport(),
+        );
+    let from_ipv6_loopback = |path: &str| {
+        Request::get(path)
+            .header("host", "localhost")
+            .header("x-forwarded-proto", "https")
+            .extension(ConnectInfo(SocketAddr::from((
+                std::net::Ipv6Addr::LOCALHOST,
+                4567,
+            ))))
+            .body(Body::empty())
+            .unwrap()
+    };
+
+    for path in ["/health/live", "/health/ready"] {
+        let response = app.clone().oneshot(from_ipv6_loopback(path)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+    }
+    let response = app
+        .oneshot(from_ipv6_loopback("/health/other"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(body_json(response).await["code"], "https_required");
+}
+
+/// With `ORBIT_BIND=::`, a proxy at `172.18.0.3` connects as `::ffff:172.18.0.3`: it is still
+/// the trusted proxy, and the client address comes from its header.
+#[tokio::test]
+async fn ipv4_mapped_peer_matches_an_ipv4_trusted_proxy() {
+    let app = Router::new()
+        .route(
+            "/",
+            get(|Extension(ip): Extension<ClientIp>| async move { ip.0.to_string() }),
+        )
+        .layer(
+            HttpPlatformLayer::new(
+                OriginPolicy::new("https://orbit.test")
+                    .trust_proxy(IpNet::from_str("172.18.0.0/16").unwrap()),
+            )
+            .require_secure_transport(),
+        );
+    let mapped = "::ffff:172.18.0.3".parse::<std::net::IpAddr>().unwrap();
+    let response = app
+        .oneshot(
+            Request::get("/")
+                .header("x-forwarded-proto", "https")
+                .header("x-forwarded-for", "203.0.113.7")
+                .extension(ConnectInfo(SocketAddr::new(mapped, 4567)))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        to_bytes(response.into_body(), usize::MAX).await.unwrap(),
+        "203.0.113.7"
+    );
+}
+
 #[tokio::test]
 async fn production_transport_ignores_absolute_https_targets_from_cleartext_peers() {
     let app = Router::new()
