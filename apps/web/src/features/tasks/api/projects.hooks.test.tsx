@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { queryKeys } from '@/api/queryKeys'
-import type { ProjectRecord, WorkspaceRecord } from '@orbit/api/generated/types.gen'
+import type { ProjectPermissions, ProjectRecord, WorkspaceRecord } from '@orbit/api/generated/types.gen'
 import { workspacesQueryOptions } from '@/features/workspaces/api'
 import { canIn } from '@/features/workspaces/permissions'
 import { testWorkspace } from '@/test/workspace'
@@ -57,7 +57,7 @@ test('creating a project refetches the workspace, so the creator manages the new
       return Response.json(project, { status: 201 })
     }
     if (path.endsWith('/projects')) return Response.json({ items: created ? [project] : [], next_cursor: null })
-    const grants = created ? [{ project_id: project.id, permissions: ['projects.manage'] }] : []
+    const grants: ProjectPermissions[] = created ? [{ project_id: project.id, permissions: ['projects.manage'] }] : []
     return Response.json([testWorkspace('member', { project_permissions: grants })])
   }) as unknown as typeof fetch
 
