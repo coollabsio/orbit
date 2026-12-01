@@ -705,7 +705,7 @@ On the domain page, managers click **Rotate key**. Orbit makes a new key with th
 
 The container runs without capabilities, so the listener uses port 2525. The Compose file maps host port 25 to it (`ports: ['25:2525']`, commented out in [`deploy/compose.yaml`](../deploy/compose.yaml)).
 
-Orbit must see the real client address: relay mode, SPF and the connection limits use it. Docker keeps the address of IPv4 clients. An IPv6 client of a container that has no IPv6 address goes through `docker-proxy`, and Orbit sees the Docker gateway address. Connections from the host itself to a published port also come from the gateway; you can ignore those.
+Orbit must see the real client address: relay mode, SPF and the connection limits use it. Docker keeps the address of IPv4 clients. An IPv6 client of a container that has no IPv6 address goes through `docker-proxy`, and Orbit sees the Docker gateway address. Connections from the host itself to a published port also come from the gateway, and so do messages that Orbit sends to its own domains (for example a test message sent from Orbit to its own MX); you can ignore those.
 
 If the mail hostname has an AAAA record, do one of these:
 

@@ -199,7 +199,7 @@ export function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem
       label: 'Client address',
       state: 'error',
       detail: `${listener.bridge_peers} ${listener.bridge_peers === 1 ? 'connection' : 'connections'} came from a Docker bridge address, so the real client address is lost.`,
-      fix: 'IPv6 clients reach a container without an IPv6 address through docker-proxy, which hides their address. Turn on IPv6 on Orbit\'s Docker network (enable_ipv6: true), or run Orbit with network_mode: host. Behind a load balancer, use PROXY protocol v2 and ORBIT_MAIL_PROXY_CIDRS. Connections from this host itself always show the gateway.',
+      fix: 'Tests sent from Orbit or this server always show this: ignore them. For real senders, turn on IPv6 on Orbit\'s Docker network. Behind a load balancer, use PROXY protocol v2 and ORBIT_MAIL_PROXY_CIDRS.',
     })
   } else if (listener.loopback_peers > 0) {
     items.push({
