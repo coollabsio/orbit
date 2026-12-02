@@ -7,11 +7,13 @@ import { cardFace, galleryOf, type CardFace } from '@orbit/database/gallery'
 import { PAGE_ROWS, rowWindow, windowRows, type Pin } from '@orbit/database/pages'
 import type { Database, Row, ViewConfig, ViewContext } from '@orbit/database/types'
 import { filledProperties } from '@orbit/database/values'
+import { proxiedImageUrl } from '@orbit/editor/outsideUrl'
 import { router } from 'expo-router'
 import type { ReactElement } from 'react'
 import { FlatList, Image, Pressable, View } from 'react-native'
 
 import { withPageRelations, type ViewRequest } from '../../data/database-rows'
+import { useServerImage } from '../../hooks/chat'
 import { loadNext, useRowPages } from '../../hooks/database'
 import { useOrbit } from '../../orbit-context'
 import { Text } from '../../ui'
@@ -79,11 +81,13 @@ export function Gallery({ databaseId, database, config, request, pins, created, 
 
 function Preview({ face, fitImage }: { face: CardFace; fitImage: boolean }) {
   const { session } = useOrbit()
+  const image = useServerImage()
   return (
     <View className="aspect-[3/2] w-full overflow-hidden border-b border-border bg-muted">
       {face.kind === 'image' ? (
         <Image
-          source={/^https?:/.test(face.url) ? { uri: face.url } : { uri: `${session.server}${face.url}`, headers: { Authorization: `Bearer ${session.token}` } }}
+          // an image on another server loads through Orbit, which hides the reader from it
+          source={image(proxiedImageUrl(face.url, new URL(session.server).origin))}
           resizeMode={fitImage ? 'contain' : 'cover'}
           className="size-full"
           accessibilityIgnoresInvertColors

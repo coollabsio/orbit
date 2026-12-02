@@ -31,6 +31,7 @@ pub use content::{ViewGrant, ViewKey, ViewPurpose};
 use crate::auth_routes::CookieMode;
 use crate::mail_certificate::MailCertificates;
 use crate::mail_delivery::ProviderIntake;
+use crate::mail_hostname::MailHostname;
 use crate::mail_dns::{DnsLookup, HickoryDns};
 use crate::mail_image_proxy::ImageProxy;
 use crate::mail_listener::MailListenerStatus;
@@ -44,8 +45,8 @@ use crate::task_routes::{ApiError, authenticate_session, request_id_value, valid
 pub struct MailSettings {
     /// `ORBIT_MAIL_ENABLED`: this server runs the SMTP listener.
     pub enabled: bool,
-    /// `ORBIT_MAIL_HOSTNAME`: the MX target.
-    pub hostname: Option<String>,
+    /// The mail host name: the MX target.
+    pub hostname: MailHostname,
     pub mode: MailMode,
 }
 
@@ -371,7 +372,8 @@ pub fn mail_router(state: MailState) -> Router {
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/mail/suppressions",
-            get(suppressions::list_mail_suppressions),
+            get(suppressions::list_mail_suppressions)
+                .post(suppressions::add_mail_suppression),
         )
         .route(
             "/api/v1/workspaces/{workspace_id}/mail/suppressions/{address}",
@@ -489,6 +491,14 @@ pub fn mail_router(state: MailState) -> Router {
         .route(
             "/api/v1/admin/mail/certificate/order",
             delete(certificate::cancel_mail_certificate_order),
+        )
+        .route(
+            "/api/v1/admin/mail/hostname",
+            put(certificate::set_mail_hostname),
+        )
+        .route(
+            "/api/v1/admin/mail/certificate/dns-provider",
+            put(certificate::set_mail_dns_provider).delete(certificate::clear_mail_dns_provider),
         )
         .route(
             "/.well-known/acme-challenge/{token}",
@@ -632,8 +642,11 @@ pub(crate) fn detail(code: &'static str) -> &'static str {
         }
         "route_is_default" => "Choose another default route, or clear it, first.",
         "route_in_use" => "Use another route on the domains that use this one first.",
+        "direct_not_available" => {
+            "Orbit Cloud does not send mail directly. Use an SMTP relay or an email API route."
+        }
         "hostname_required" => {
-            "Sending directly needs the mail server's host name (ORBIT_MAIL_HOSTNAME)."
+            "Sending directly needs the mail server's host name. Set it in Admin → Mail."
         }
         "private_host_refused" => {
             "This host is on a private network or is not a public address. A workspace route can only use a public mail server."
@@ -643,6 +656,8 @@ pub(crate) fn detail(code: &'static str) -> &'static str {
         }
         "draft_conflict" => "The draft changed after it was read. Refresh and try again.",
         "draft_files_limit" => "A draft can have up to 50 files.",
+        "suppression_exists" => "This address is on the suppression list already.",
+        "suppression_invalid_address" => "This is not a valid email address.",
         "sending_paused" => {
             "Sending is paused for this workspace because of bounces or complaints. The root user can resume it."
         }

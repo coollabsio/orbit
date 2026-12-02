@@ -296,7 +296,7 @@ async fn send(
     outcomes
 }
 
-/// The `EHLO` name: `ORBIT_MAIL_HOSTNAME`, or the machine's name.
+/// The `EHLO` name: the mail host name, or the machine's name.
 pub(super) fn hello_name(hostname: Option<&str>) -> ClientId {
     hostname
         .filter(|name| !name.trim().is_empty())
@@ -397,7 +397,7 @@ impl Relay {
             mode,
             credentials,
             mechanisms,
-            hello: hello_name(ctx.hostname.as_deref()),
+            hello: hello_name(ctx.hostname.get().as_deref()),
             resolver: ctx.resolver.clone(),
             allow_private: ctx.allow_private,
         })

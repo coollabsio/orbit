@@ -35,6 +35,7 @@ const JOBS_CONCURRENCY_ENV: &str = "ORBIT_JOBS_CONCURRENCY";
 const UPLOADS_MAX_FILE_BYTES_ENV: &str = "ORBIT_UPLOAD_MAX_FILE_BYTES";
 const UPLOADS_MAX_REQUEST_BYTES_ENV: &str = "ORBIT_UPLOAD_MAX_REQUEST_BYTES";
 const METRICS_LISTEN_ENV: &str = "ORBIT_METRICS_LISTEN";
+const UPDATE_CHECK_ENV: &str = "ORBIT_UPDATE_CHECK";
 const RATE_LIMITS_ENV_PREFIX: &str = "ORBIT_RATE_LIMIT_";
 const APP_KEY_ENV: &str = "ORBIT_APP_KEY";
 const APP_KEY_FILE_ENV: &str = "ORBIT_APP_KEY_FILE";
@@ -104,6 +105,8 @@ pub struct Config {
     /// Instance settings from the environment (`ORBIT_SMTP_*`, `ORBIT_S3_*`, …): each one replaces the value
     /// saved in Admin.
     pub instance: InstanceConfig,
+    /// `ORBIT_UPDATE_CHECK=false`: the server does not ask the coolLabs CDN for the latest Orbit version.
+    pub no_update_check: bool,
 }
 
 /// The server's identity towards APNs: a token signing key (`.p8`) of the Apple developer team.
@@ -323,7 +326,7 @@ pub struct MetricsConfig {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MailConfig {
     pub enabled: bool,
-    /// The name for `EHLO`, the MX target and the certificate check. Required when enabled.
+    /// The name for `EHLO`, the MX target and the certificate check. When unset, Admin → Mail sets it.
     pub hostname: Option<String>,
     pub smtp_bind: IpAddr,
     pub smtp_port: u16,
@@ -417,12 +420,6 @@ impl MailConfig {
         }
         if !self.enabled {
             return Ok(());
-        }
-        if self.hostname.as_deref().is_none_or(str::is_empty) {
-            return invalid(
-                MAIL_HOSTNAME_ENV,
-                "is required when ORBIT_MAIL_ENABLED=true",
-            );
         }
         match self.mode {
             MailMode::Relay if self.relay_cidrs.is_empty() => {
@@ -1053,6 +1050,15 @@ impl Config {
                 detail: "the delay cannot exceed 300 seconds".to_owned(),
             });
         }
+        if let Some(policy) = &self.instance.frame_policy
+            && crate::frame_origin(&self.http.public_origin)
+                .is_some_and(|own| policy.origins().contains(&own))
+        {
+            return Err(ConfigError::InvalidSetting {
+                key: "ORBIT_FRAME_ORIGINS",
+                detail: "cannot contain Orbit's own origin (ORBIT_PUBLIC_ORIGIN)".to_owned(),
+            });
+        }
         self.rate_limits.validate()?;
         self.mail.validate()?;
         match &self.billing {
@@ -1134,6 +1140,8 @@ fn apply_environment(
             config.uploads.max_request_bytes = parse_environment(key, value)?;
         } else if key == METRICS_LISTEN_ENV {
             config.metrics.listen = Some(parse_environment(key, value)?);
+        } else if key == UPDATE_CHECK_ENV {
+            config.no_update_check = !parse_environment::<bool>(key, value)?;
         } else if let Some(setting) = key
             .strip_prefix(RATE_LIMITS_ENV_PREFIX)
             .and_then(|name| config.rate_limits.setting_mut(&name.to_ascii_lowercase()))
@@ -1142,7 +1150,8 @@ fn apply_environment(
         } else if key == MAIL_ENABLED_ENV {
             config.mail.enabled = parse_environment(key, value)?;
         } else if key == MAIL_HOSTNAME_ENV {
-            config.mail.hostname = Some(value.trim().to_ascii_lowercase());
+            config.mail.hostname =
+                Some(value.trim().to_ascii_lowercase()).filter(|host| !host.is_empty());
         } else if key == MAIL_SMTP_BIND_ENV {
             config.mail.smtp_bind = parse_environment(key, value)?;
         } else if key == MAIL_SMTP_PORT_ENV {

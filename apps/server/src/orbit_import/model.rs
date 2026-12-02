@@ -2,7 +2,8 @@
 //! the layout is in its `README`). Unknown fields are ignored and missing ones default, so a
 //! newer or older minor variant of the format still reads.
 
-use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
 use crate::workspace_export::ExportMode;
@@ -58,6 +59,65 @@ pub struct Workspace {
     pub teamspaces: Vec<Teamspace>,
     #[serde(default)]
     pub projects: Vec<Project>,
+    /// The task field gallery; archives written before task fields have none.
+    #[serde(default, deserialize_with = "lenient")]
+    pub task_fields: Vec<TaskField>,
+    #[serde(default)]
+    pub custom_pages: Vec<CustomPage>,
+}
+
+/// A list whose malformed entries (or a value that is not a list) are left out instead of
+/// failing the whole record.
+fn lenient<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    Ok(match Value::deserialize(deserializer)? {
+        Value::Array(items) => items
+            .into_iter()
+            .filter_map(|item| serde_json::from_value(item).ok())
+            .collect(),
+        _ => Vec::new(),
+    })
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TaskField {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    #[serde(default, deserialize_with = "lenient")]
+    pub options: Vec<TaskFieldOption>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TaskFieldOption {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub color: String,
+}
+
+/// One of a task's `field_values`.
+#[derive(Debug, Deserialize)]
+pub struct FieldValue {
+    pub field_id: String,
+    pub value: Value,
+}
+
+/// A custom page of the sidebar. The fields are checked again before it is created.
+#[derive(Clone, Debug, Deserialize)]
+pub struct CustomPage {
+    #[serde(default)]
+    pub slug: String,
+    #[serde(default)]
+    pub name: String,
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub url: String,
+    #[serde(default)]
+    pub admins_only: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -97,6 +157,9 @@ pub struct Project {
     pub milestones: Vec<Milestone>,
     #[serde(default)]
     pub cycles: Vec<Cycle>,
+    /// Ids of the gallery fields the project shows, in its order.
+    #[serde(default, deserialize_with = "lenient")]
+    pub fields: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -182,6 +245,34 @@ pub struct Task {
     pub attachments: Vec<File>,
     #[serde(default)]
     pub comments: Vec<Comment>,
+    #[serde(default)]
+    pub time_entries: Vec<TimeEntry>,
+    #[serde(default, deserialize_with = "lenient")]
+    pub field_values: Vec<FieldValue>,
+}
+
+/// Time logged on a task.
+#[derive(Debug, Deserialize)]
+pub struct TimeEntry {
+    #[serde(default)]
+    pub id: String,
+    pub user: Option<Person>,
+    #[serde(default)]
+    pub minutes: i64,
+    #[serde(default)]
+    pub worked_on: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub billable: bool,
+    pub created_by: Option<Person>,
+    /// The source comment it was logged with (`/spend`).
+    #[serde(default)]
+    pub comment_id: Option<String>,
+    #[serde(default)]
+    pub created_at: String,
+    #[serde(default)]
+    pub updated_at: String,
 }
 
 #[derive(Debug, Default, Deserialize)]

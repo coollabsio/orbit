@@ -26,6 +26,28 @@ export function useAdminUserSummary() {
   return useQuery({ queryKey: admin.adminKeys.userSummary, queryFn: () => admin.adminUserSummary(client) })
 }
 
+/** The drawer's "Update available" row. Admins only: pass `enabled` false for other users. */
+export function useUpdateStatus(enabled: boolean) {
+  const { client } = useOrbit()
+  // the server asks the CDN at most once a day; an hour here keeps the requests few
+  return useQuery({ queryKey: admin.adminKeys.update, queryFn: () => admin.updateStatus(client), enabled, staleTime: 60 * 60 * 1000, retry: false })
+}
+
+/** The open instance alerts: the drawer's "N alerts" row and Admin → Alerts. Admins only: pass `enabled` false for other users. */
+export function useAdminAlerts(enabled = true) {
+  const { client } = useOrbit()
+  return useQuery({ queryKey: admin.adminKeys.alerts, queryFn: () => admin.adminAlerts(client), enabled, staleTime: 5 * 60 * 1000, refetchInterval: 5 * 60 * 1000, retry: false })
+}
+
+export function useDismissAdminAlert() {
+  const { client } = useOrbit()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (kind: admin.AlertKind) => admin.dismissAdminAlert(client, kind),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: admin.adminKeys.alerts }),
+  })
+}
+
 export function useAuditEvents() {
   const { client } = useOrbit()
   return useInfiniteQuery({
@@ -135,12 +157,15 @@ function useSettingsWrite<T>(write: (client: ReturnType<typeof useOrbit>['client
     onSuccess: (settings) => {
       queryClient.setQueryData(admin.adminKeys.settings, settings)
       void queryClient.invalidateQueries({ queryKey: accountKeys.authOptions })
+      // the custom page lists carry the custom page policy
+      void queryClient.invalidateQueries({ queryKey: ['custom-pages'] })
     },
   })
 }
 
 export const useSetRegistration = () => useSettingsWrite(admin.setRegistration)
 export const useSetOidcProvision = () => useSettingsWrite(admin.setOidcProvision)
+export const useSetCustomPagePolicy = () => useSettingsWrite(admin.setCustomPagePolicy)
 export const useSaveSmtp = () => useSettingsWrite(admin.saveSmtp)
 export const useRemoveSmtp = () => useSettingsWrite((client, _: void) => admin.removeSmtp(client))
 export const useSaveSignInProvider = () => useSettingsWrite(admin.saveSignInProvider)

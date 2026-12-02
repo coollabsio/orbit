@@ -27,7 +27,7 @@ fn openapi_generation_is_byte_stable_and_covers_public_routes() {
 
     let document: serde_json::Value = serde_json::from_str(&first).unwrap();
     assert_eq!(document["info"]["version"], CONTRACT_ID);
-    assert_eq!(document["paths"].as_object().unwrap().len(), 531);
+    assert_eq!(document["paths"].as_object().unwrap().len(), 555);
     let operation_count: usize = document["paths"]
         .as_object()
         .unwrap()
@@ -42,7 +42,7 @@ fn openapi_generation_is_byte_stable_and_covers_public_routes() {
                 .count()
         })
         .sum();
-    assert_eq!(operation_count, 703);
+    assert_eq!(operation_count, 741);
     for path in [
         "/api/v1/setup/status",
         "/api/v1/auth/me",
@@ -53,6 +53,8 @@ fn openapi_generation_is_byte_stable_and_covers_public_routes() {
         "/api/v1/admin/backups",
         "/api/v1/admin/users",
         "/api/v1/admin/users/summary",
+        "/api/v1/admin/update",
+        "/api/v1/admin/alerts",
         "/api/v1/admin/users/{user_id}/recovery-link",
         "/api/v1/workspaces",
         "/api/v1/workspaces/invitations/preview",
@@ -85,6 +87,8 @@ fn openapi_generation_is_byte_stable_and_covers_public_routes() {
         "/api/v1/workspaces/{workspace_id}/teamspaces",
         "/api/v1/workspaces/{workspace_id}/teamspaces/{teamspace_id}",
         "/api/v1/workspaces/{workspace_id}/teamspaces/{teamspace_id}/move",
+        "/api/v1/workspaces/{workspace_id}/custom-pages",
+        "/api/v1/workspaces/{workspace_id}/custom-pages/{page_id}",
         "/api/v1/workspaces/{workspace_id}/imports/notion",
         "/api/v1/workspaces/{workspace_id}/imports/notion/{import_id}",
         "/api/v1/workspaces/{workspace_id}/imports/notion/{import_id}/start",
@@ -1211,7 +1215,9 @@ fn task_query_route_is_documented() {
             "before",
             "after",
             "between",
-            "contains"
+            "contains",
+            "less_than",
+            "greater_than"
         ])
     );
     assert_eq!(
@@ -1527,6 +1533,7 @@ fn public_api_router_routes() -> BTreeSet<(String, String)> {
         ),
         ("views", include_str!("../src/public_api/views.rs")),
         ("files", include_str!("../src/public_api/files.rs")),
+        ("fields", include_str!("../src/public_api/fields.rs")),
     ];
     let mut blocks = vec![
         ("/api/public/v1/workspaces/{workspace_id}", workspace),

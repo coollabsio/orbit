@@ -36,6 +36,7 @@ export function drawerAreaOf(pathname: string, areas: Record<SettingsArea, reado
 const SECTIONS: Record<SettingsArea, { label: string; hrefs?: readonly string[] }[]> = {
   workspace: [
     { label: 'Workspace' },
+    { label: 'Tasks', hrefs: ['/settings/task-fields'] },
     { label: 'Chat', hrefs: ['/settings/emoji', '/settings/stickers', '/settings/reports'] },
     {
       label: 'Mail',
@@ -51,7 +52,7 @@ const SECTIONS: Record<SettingsArea, { label: string; hrefs?: readonly string[] 
   ],
   admin: [
     { label: 'Instance' },
-    { label: 'Apps', hrefs: ['/settings/admin/mail'] },
+    { label: 'Mail', hrefs: ['/settings/admin/mail', '/settings/admin/mail/providers', '/settings/admin/email'] },
     { label: 'Data', hrefs: ['/settings/admin/storage', '/settings/admin/backups'] },
     { label: 'Monitoring', hrefs: ['/settings/admin/audit', '/settings/admin/jobs'] },
   ],

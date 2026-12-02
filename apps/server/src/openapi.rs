@@ -90,6 +90,7 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::workspace_routes::save_workspace_bucket,
         crate::workspace_routes::remove_workspace_bucket,
         crate::workspace_routes::rename_workspace,
+        crate::workspace_routes::set_task_properties,
         crate::workspace_routes::list_members,
         crate::workspace_routes::get_member_profile,
         crate::workspace_routes::put_member_note,
@@ -118,9 +119,13 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::workspace_routes::revoke_api_token,
         crate::workspace_routes::list_admin_users,
         crate::workspace_routes::get_admin_user_summary,
+        crate::workspace_routes::get_update_status,
+        crate::workspace_routes::list_admin_alerts,
+        crate::workspace_routes::dismiss_admin_alert,
         crate::workspace_routes::get_instance_settings,
         crate::workspace_routes::set_registration,
         crate::workspace_routes::set_oidc_provision,
+        crate::workspace_routes::set_custom_page_policy,
         crate::workspace_routes::save_smtp,
         crate::workspace_routes::remove_smtp,
         crate::workspace_routes::send_test_email,
@@ -185,6 +190,10 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::public_api::relations::relations,
         crate::public_api::relations::create_relation,
         crate::public_api::relations::delete_relation,
+        crate::public_api::time_entries::time_entries,
+        crate::public_api::time_entries::log_time,
+        crate::public_api::time_entries::update_time_entry,
+        crate::public_api::time_entries::delete_time_entry,
         crate::public_api::docs,
         crate::public_api::doc,
         crate::public_api::create_doc,
@@ -309,6 +318,14 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::public_api::views::favorite_view,
         crate::public_api::views::unfavorite_view,
         crate::public_api::views::reorder_view_favorites,
+        crate::public_api::fields::task_fields,
+        crate::public_api::fields::create_task_field,
+        crate::public_api::fields::update_task_field,
+        crate::public_api::fields::delete_task_field,
+        crate::public_api::fields::project_task_fields,
+        crate::public_api::fields::set_project_task_fields,
+        crate::public_api::fields::task_field_values,
+        crate::public_api::fields::set_task_field_value,
         crate::public_api::files::task_attachments,
         crate::public_api::files::upload_task_attachment,
         crate::public_api::files::delete_task_attachment,
@@ -385,6 +402,14 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::task_routes::update_milestone,
         crate::task_routes::delete_milestone,
         crate::task_routes::reorder_milestones,
+        crate::task_field_routes::list_task_fields,
+        crate::task_field_routes::create_task_field,
+        crate::task_field_routes::update_task_field,
+        crate::task_field_routes::delete_task_field,
+        crate::task_field_routes::list_project_task_fields,
+        crate::task_field_routes::set_project_task_fields,
+        crate::task_field_routes::list_task_field_values,
+        crate::task_field_routes::set_task_field_value,
         crate::task_routes::list_cycles,
         crate::task_routes::create_cycle,
         crate::task_routes::update_cycle,
@@ -396,6 +421,10 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::task_routes::list_task_relations,
         crate::task_routes::create_task_relation,
         crate::task_routes::delete_task_relation,
+        crate::task_routes::list_time_entries,
+        crate::task_routes::create_time_entry,
+        crate::task_routes::update_time_entry,
+        crate::task_routes::delete_time_entry,
         crate::task_routes::list_github_links,
         crate::task_routes::list_task_activity,
         crate::task_routes::create_task,
@@ -507,6 +536,10 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::teamspace_routes::update_teamspace,
         crate::teamspace_routes::delete_teamspace,
         crate::teamspace_routes::move_teamspace,
+        crate::custom_page_routes::list_custom_pages,
+        crate::custom_page_routes::create_custom_page,
+        crate::custom_page_routes::update_custom_page,
+        crate::custom_page_routes::delete_custom_page,
         crate::import_routes::create_notion_import,
         crate::import_routes::list_notion_imports,
         crate::import_routes::get_notion_import,
@@ -587,6 +620,7 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::chat_routes::files::list_chat_files,
         crate::chat_routes::messages::list_chat_search,
         crate::chat_routes::links::get_chat_link_preview,
+        crate::chat_routes::links::get_content_image,
         crate::chat_routes::emoji::list_chat_emoji,
         crate::chat_routes::emoji::create_chat_emoji,
         crate::chat_routes::emoji::delete_chat_emoji,
@@ -678,6 +712,7 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::mail_routes::admin::get_mail_send_policy,
         crate::mail_routes::suppressions::retry_mail_recipient,
         crate::mail_routes::suppressions::list_mail_suppressions,
+        crate::mail_routes::suppressions::add_mail_suppression,
         crate::mail_routes::suppressions::delete_mail_suppression,
         crate::mail_routes::labels::list_mail_labels,
         crate::mail_routes::labels::create_mail_label,
@@ -705,6 +740,9 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::mail_routes::certificate::start_mail_certificate,
         crate::mail_routes::certificate::verify_mail_certificate,
         crate::mail_routes::certificate::cancel_mail_certificate_order,
+        crate::mail_routes::certificate::set_mail_hostname,
+        crate::mail_routes::certificate::set_mail_dns_provider,
+        crate::mail_routes::certificate::clear_mail_dns_provider,
         crate::mail_routes::admin::create_mail_test_address,
         crate::mail_routes::admin::get_mail_test_address,
         crate::mail_routes::admin::list_failed_mail_receipts,
@@ -1004,6 +1042,9 @@ fn public_api_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
             | "public_delete_cycle"
             | "public_delete_status"
             | "public_delete_label"
+            | "public_log_time"
+            | "public_update_time_entry"
+            | "public_delete_time_entry"
     );
     if write {
         add_code(&mut responses, "400", "invalid_request");
@@ -1042,6 +1083,8 @@ fn public_api_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
             | "public_create_database_view"
             | "public_update_database_view"
             | "public_create_database_link"
+            | "public_log_time"
+            | "public_update_time_entry"
     ) {
         add_code(&mut responses, "422", "validation_failed");
     }
@@ -1062,6 +1105,7 @@ fn public_api_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
             | "public_delete_cycle"
             | "public_delete_status"
             | "public_delete_label"
+            | "public_update_time_entry"
     ) {
         add_code(&mut responses, "409", "conflict");
     }
@@ -1072,6 +1116,7 @@ fn public_api_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
             | "public_delete_task"
             | "public_create_comment"
             | "public_restore_task"
+            | "public_update_time_entry"
     ) {
         add_code(&mut responses, "409", "task_conflict");
     }
@@ -1664,7 +1709,9 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
             add_code(&mut responses, "429", "github_rate_limited");
             add_code(&mut responses, "502", "github_unavailable");
             match operation_id {
-                "create_github_review_comment" | "reply_github_review_thread" | "update_github_review_comment" => {
+                "create_github_review_comment"
+                | "reply_github_review_thread"
+                | "update_github_review_comment" => {
                     add_code(&mut responses, "422", "invalid_review_comment");
                     if operation_id == "create_github_review_comment" {
                         add_code(&mut responses, "409", "pull_head_changed");
@@ -1681,7 +1728,9 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
                     add_code(&mut responses, "422", "invalid_merge");
                     add_code(&mut responses, "422", "merge_blocked");
                 }
-                "delete_github_pull_branch" => add_code(&mut responses, "422", "branch_not_deletable"),
+                "delete_github_pull_branch" => {
+                    add_code(&mut responses, "422", "branch_not_deletable")
+                }
                 _ => {}
             }
         }
@@ -1768,6 +1817,11 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
         "set_registration" => {
             add_code(&mut responses, "403", "installation_admin_required");
             add_code(&mut responses, "409", "email_not_configured");
+        }
+        "set_custom_page_policy" => {
+            add_code(&mut responses, "403", "installation_admin_required");
+            add_code(&mut responses, "409", "set_by_environment");
+            add_code(&mut responses, "422", "invalid_frame_origin");
         }
         "set_oidc_provision" => {
             add_code(&mut responses, "403", "installation_admin_required");
@@ -1871,8 +1925,15 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
             add_code(&mut responses, "422", "invalid_email");
             add_code(&mut responses, "422", "same_email");
         }
-        "list_admin_users" | "get_admin_user_summary" => {
+        "list_admin_users"
+        | "get_admin_user_summary"
+        | "get_update_status"
+        | "list_admin_alerts" => {
             add_code(&mut responses, "403", "installation_admin_required");
+        }
+        "dismiss_admin_alert" => {
+            add_code(&mut responses, "403", "installation_admin_required");
+            add_code(&mut responses, "404", "alert_not_found");
         }
         "list_global_audit" | "export_global_audit" => {
             add_code(&mut responses, "403", "installation_admin_required");
@@ -1960,6 +2021,24 @@ fn problem_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
         id if page_operation(id) => page_errors(id, &mut responses),
         id if database_operation(id) => database_errors(id, &mut responses),
         id if teamspace_operation(id) => teamspace_errors(id, &mut responses),
+        "list_custom_pages" | "create_custom_page" | "update_custom_page"
+        | "delete_custom_page" => {
+            add_code(&mut responses, "404", "custom_page_not_found");
+            if operation_id != "list_custom_pages" {
+                add_code(&mut responses, "403", "workspace_action_forbidden");
+            }
+            if matches!(operation_id, "create_custom_page" | "update_custom_page") {
+                add_code(&mut responses, "409", "custom_page_slug_taken");
+                if operation_id == "create_custom_page" {
+                    add_code(&mut responses, "409", "custom_page_limit");
+                }
+                add_code(&mut responses, "422", "validation_failed");
+                add_code(&mut responses, "422", "custom_page_origin_not_allowed");
+            }
+            if matches!(operation_id, "update_custom_page" | "delete_custom_page") {
+                add_code(&mut responses, "409", "conflict");
+            }
+        }
         id if id.contains("chat") => chat_errors(id, &mut responses),
         id if id.contains("send_route") || id == "set_mail_send_default" => {
             mail_send_route_errors(id, &mut responses);
@@ -2041,6 +2120,7 @@ fn invalid_request_operation(operation_id: &str) -> bool {
             | "registration_complete"
             | "set_registration"
             | "set_oidc_provision"
+            | "set_custom_page_policy"
             | "save_smtp"
             | "save_s3"
             | "save_sign_in_provider"
@@ -2461,6 +2541,10 @@ fn task_operation(operation_id: &str) -> bool {
             | "create_comment"
             | "update_comment"
             | "delete_comment"
+            | "list_time_entries"
+            | "create_time_entry"
+            | "update_time_entry"
+            | "delete_time_entry"
     )
 }
 
@@ -2504,6 +2588,8 @@ fn task_errors(operation_id: &str, responses: &mut BTreeMap<&'static str, Vec<&'
             | "update_comment"
             | "create_task_relation"
             | "delete_task_relation"
+            | "create_time_entry"
+            | "update_time_entry"
     ) || operation_id == "list_tasks"
     {
         add_code(responses, "422", "validation_failed");
@@ -2553,6 +2639,7 @@ fn task_errors(operation_id: &str, responses: &mut BTreeMap<&'static str, Vec<&'
             | "delete_task"
             | "update_comment"
             | "delete_comment"
+            | "update_time_entry"
     ) {
         add_code(responses, "409", "task_conflict");
         add_code(responses, "409", "conflict");
@@ -2566,7 +2653,14 @@ fn task_errors(operation_id: &str, responses: &mut BTreeMap<&'static str, Vec<&'
         add_code(responses, "409", "github_content_read_only");
         add_code(responses, "409", "github_linked_move");
     }
-    if matches!(operation_id, "update_comment" | "delete_comment") {
+    if matches!(
+        operation_id,
+        "update_comment"
+            | "delete_comment"
+            | "create_time_entry"
+            | "update_time_entry"
+            | "delete_time_entry"
+    ) {
         add_code(responses, "403", "task_action_forbidden");
     }
     if matches!(
@@ -2991,6 +3085,7 @@ fn mail_send_route_errors(
     }
     if operation_id.starts_with("create_") || operation_id.starts_with("update_") {
         add_code(responses, "422", "hostname_required");
+        add_code(responses, "422", "direct_not_available");
         add_code(responses, "422", "private_host_refused");
         add_code(responses, "422", "plain_smtp_refused");
     }

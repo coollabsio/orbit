@@ -1,9 +1,10 @@
 import { useCommand } from '@/shortcuts/useCommand'
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 import { useQueryClient } from '@tanstack/react-query'
 import { confirmAction } from '@/components/common/confirmAction'
 import { recurrenceLabel } from '@orbit/api/recurrence'
+import { showsTaskProperty } from '@orbit/api/taskProperties'
 import { Add as Plus, ArrowLeft, Calendar, Diamonds, Hierarchy2, Link2, RefreshCircle, Repeat, Tag, TaskSquare as SquareCheck, Triangle, User as UserIcon, Xmark as X } from 'reicon-react'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -57,6 +58,10 @@ import { LabelPicker, LabelPill } from './TaskLabels'
 import { TaskDescriptionEditor, type TaskDescriptionHandle } from './TaskDescriptionEditor'
 import { TaskTextFields } from './TaskTextFields'
 import { RecurrenceEditor } from './RecurrenceEditor'
+import { TimeEntryDialog } from './TimeEntryDialog'
+import { PropertyButton, PropertyGroup } from './TaskPropertyParts'
+import { TaskFieldProperties } from './TaskFieldProperties'
+import { useTimeTrackingField } from '@/features/tasks/api/fields'
 
 interface TaskDetailProps {
   task: Task | undefined
@@ -75,7 +80,8 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
   const { workspace } = useWorkspace()
   const updateTask = useUpdateTask(workspace.id)
   const deleteAttachment = useDeleteTaskAttachment(workspace.id, task?.id ?? '')
-  const createComment = useCreateTaskComment(workspace.id, task?.id ?? '')
+  const timeTracking = useTimeTrackingField(workspace.id, task?.projectId)
+  const createComment = useCreateTaskComment(workspace.id, task?.id ?? '', Boolean(timeTracking))
   const deleteTask = useDeleteTask(workspace.id)
   const githubLinks = useTaskGithubLinks(workspace.id, task?.id)
   const workspaceReadOnly = useWorkspaceReadOnly()
@@ -164,6 +170,8 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
   useCommand('task.addSubIssue', task ? () => setComposingSubIssue(true) : null)
   const [relationMenuOpen, setRelationMenuOpen] = useState(false)
   useCommand('task.addRelation', task ? () => setRelationMenuOpen(true) : null)
+  const [loggingTime, setLoggingTime] = useState(false)
+  useCommand('task.logTime', task && timeTracking ? () => setLoggingTime(true) : null)
 
   return (
     <Pane>
@@ -342,7 +350,7 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                   </PropertyButton>
                 }
               />
-              <MilestonePicker
+              {showsTaskProperty(workspace, 'milestone') ? <MilestonePicker
                 milestones={milestones}
                 value={task.milestoneId ?? null}
                 onChange={(milestoneId) => updateTask.mutate({ taskId: task.id, body: { expected_version: task.version, milestone_id: milestoneId } })}
@@ -352,8 +360,8 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                     <span className="truncate">{milestone?.name ?? 'Set milestone'}</span>
                   </PropertyButton>
                 }
-              />
-              <CyclePicker
+              /> : null}
+              {showsTaskProperty(workspace, 'cycle') ? <CyclePicker
                 cycles={cycles}
                 value={task.cycleId ?? null}
                 onChange={(cycleId) => updateTask.mutate({ taskId: task.id, body: { expected_version: task.version, cycle_id: cycleId } })}
@@ -363,8 +371,8 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                     <span className="truncate">{cycle ? cycleName(cycle) : 'Set cycle'}</span>
                   </PropertyButton>
                 }
-              />
-              <EstimatePicker
+              /> : null}
+              {showsTaskProperty(workspace, 'estimate') ? <EstimatePicker
                 value={task.estimate ?? null}
                 onChange={(estimate) => updateTask.mutate({ taskId: task.id, body: { expected_version: task.version, estimate } })}
                 trigger={
@@ -373,7 +381,7 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                     {task.estimate == null ? 'Set estimate' : estimateLabel(task.estimate)}
                   </PropertyButton>
                 }
-              />
+              /> : null}
               {task.parent ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger render={
@@ -419,6 +427,8 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
                 )}
               />
             </PropertyGroup>
+
+            <TaskFieldProperties workspaceId={workspace.id} taskId={task.id} projectId={task.projectId} readOnly={workspaceReadOnly} onLogTime={() => setLoggingTime(true)} />
 
             <PropertyGroup title="Project">
               {githubIssueLinked ? (
@@ -549,6 +559,7 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
               onSelect={choose}
             />
           ) : null}
+          {loggingTime ? <TimeEntryDialog task={task} users={users} currentUserId={state.currentUserId} onClose={() => setLoggingTime(false)} /> : null}
           {parentPicker ? (
             <TaskPickerDialog
               open
@@ -568,26 +579,5 @@ export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenPr
         </div>
       )}
     </Pane>
-  )
-}
-
-/** A titled block of the properties sidebar; on phones the sidebar becomes a two-column grid of these. */
-function PropertyGroup({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
-  return (
-    <div data-slot="property-group" className={cn('mb-6 flex flex-col items-start gap-0.5 max-[899px]:mb-0 max-[899px]:min-w-0', className)}>
-      <h4 data-slot="property-heading" className="mb-1.5 text-xs font-medium text-muted-foreground/70">{title}</h4>
-      {children}
-    </div>
-  )
-}
-
-/** A sidebar property value that opens its editor: a ghost button pulled left so its text lines up with the heading. */
-function PropertyButton({ className, ...props }: ComponentProps<typeof Button>) {
-  return (
-    <Button
-      variant="ghost"
-      className={cn('-ml-2 text-[0.8125rem] max-[899px]:h-7 max-[899px]:max-w-full max-[899px]:px-1.5 max-[899px]:text-xs', className)}
-      {...props}
-    />
   )
 }

@@ -1,7 +1,7 @@
 /**
  * The web's `MailConnections` (`MailProvidersPage.tsx`): one card for the providers of a scope. Incoming providers
  * receive a domain's mail and pass it to Orbit; outgoing routes send it. Settings → Mail → Providers uses the
- * `workspace` scope, Admin → Mail the `instance` one.
+ * `workspace` scope, Admin → Mail → Providers the `instance` one.
  */
 import { useState } from 'react'
 import { View } from 'react-native'
@@ -43,7 +43,7 @@ export function ProviderConnections({ scope, hostname }: { scope: ProviderScope;
         title="Providers"
         description={
           scope === 'instance'
-            ? 'Incoming providers receive mail for the domains and pass it to Orbit: use one when this server cannot receive on port 25. Outgoing providers send mail: directly from this server, through an SMTP relay or through a provider. Every workspace can pick these for its domains. Domains without an outgoing provider send through the default one; without a default, they cannot send.'
+            ? 'Shared with all workspaces: every workspace sees these providers and can pick them for its domains, but cannot change them. Incoming providers receive mail for the domains and pass it to Orbit: use one when this server cannot receive on port 25. Outgoing providers send mail: directly from this server, through an SMTP relay or through a provider. Domains without an outgoing provider send through the default one; without a default, they cannot send.'
             : 'Incoming providers receive mail for your domains through your own account, when this server cannot receive on port 25. Outgoing providers send it. Pick them for each domain on its card in Domains; without an outgoing one, a domain uses the server’s default.'
         }
         actions={canAdd ? <Button label="Add provider" icon="plus" size="sm" onPress={() => setMenu(true)} /> : undefined}
@@ -168,7 +168,7 @@ function ProviderRow({ scope, provider, onEdit, onNewSecret }: { scope: Provider
         <View className="flex-row flex-wrap items-center gap-2">
           <Text className="font-noto-medium text-[13px] text-foreground">{provider.name}</Text>
           <Badge label={PROVIDER_LABELS[provider.kind]} tone="outline" />
-          {scope === 'workspace' && provider.scope === 'instance' ? <Badge label="Server" tone="secondary" /> : null}
+          {scope === 'workspace' && provider.scope === 'instance' ? <Badge label="Shared by server" tone="secondary" /> : null}
         </View>
         <Text className="text-[12px] leading-[17px] text-muted-foreground">
           {count(provider.domain_count, 'domain', 'domains')}

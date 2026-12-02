@@ -620,7 +620,7 @@ async fn direct_domain_without_address_bounces_and_dns_failure_defers() {
 #[tokio::test]
 async fn direct_without_hostname_defers() {
     let mut ctx = context(&FakeDns::new(), false);
-    ctx.hostname = None;
+    ctx.hostname = None.into();
     let to = recipients(&["a@x.test"]);
     let outcomes = deliver(
         &direct_route(),
@@ -630,7 +630,7 @@ async fn direct_without_hostname_defers() {
         &to,
     )
     .await;
-    assert!(deferred_with(&outcomes["a@x.test"], "ORBIT_MAIL_HOSTNAME"));
+    assert!(deferred_with(&outcomes["a@x.test"], "No mail host name"));
 }
 
 // ---------------------------------------------------------------- HTTP fakes

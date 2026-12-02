@@ -118,8 +118,39 @@ async fn assigning_a_member_creates_one_notification_and_retries_do_not_duplicat
         .await
         .unwrap();
     assert_eq!(retry.status(), StatusCode::OK);
+    let task = response_json(retry).await;
     let inbox = list_notifications(&fixture, &member_cookie, false).await;
     assert_eq!(inbox["items"].as_array().unwrap().len(), 1);
+    assert_eq!(inbox["items"][0]["task_status_category"], "unstarted");
+
+    // the notice follows the task: done once the task is done
+    let (done_id, done_name): (String, String) = sqlx::query_as(
+        "SELECT id, name FROM task_statuses WHERE project_id = $1 AND category = 'completed' LIMIT 1",
+    )
+    .bind(&fixture.project_id)
+    .fetch_one(fixture.database.pool())
+    .await
+    .unwrap();
+    let done = fixture
+        .app
+        .clone()
+        .oneshot(json_request(
+            "PATCH",
+            &format!(
+                "/api/v1/workspaces/{}/tasks/{}",
+                fixture.workspace_id,
+                task["id"].as_str().unwrap()
+            ),
+            &fixture.owner_cookie,
+            json!({ "expected_version": task["version"], "status_id": done_id }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(done.status(), StatusCode::OK);
+    let inbox = list_notifications(&fixture, &member_cookie, false).await;
+    assert_eq!(inbox["items"][0]["task_status_category"], "completed");
+    assert_eq!(inbox["items"][0]["task_status_name"], done_name);
+    assert!(inbox["items"][0]["task_status_color"].is_string());
 }
 
 #[tokio::test]

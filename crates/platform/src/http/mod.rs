@@ -76,7 +76,7 @@ impl HttpPlatformLayer {
     /// Lets the app frame pages of `origin` (the mail view documents' own origin, when they have one).
     #[must_use]
     pub fn with_csp_frame_source(mut self, origin: impl Into<String>) -> Self {
-        self.csp.frame_source = Some(origin.into());
+        self.csp.frame_sources.push(origin.into());
         self
     }
 
@@ -108,8 +108,11 @@ impl HttpPlatformLayer {
     }
 }
 
-/// HTTP-01 challenge answers: the only path served without HTTPS in production.
+/// HTTP-01 challenge answers: served without HTTPS in production.
 const ACME_CHALLENGE_PREFIX: &str = "/.well-known/acme-challenge/";
+/// Health probes: served without HTTPS in production, so `orbit healthcheck` works whatever the
+/// bind address and the trusted proxies are. They return nothing that is not public.
+const HEALTH_PATHS: [&str; 2] = ["/health/live", "/health/ready"];
 
 impl<S> Layer<S> for HttpPlatformLayer {
     type Service = HttpPlatformService<S>;
@@ -204,7 +207,8 @@ where
             let peer = request
                 .extensions()
                 .get::<ConnectInfo<SocketAddr>>()
-                .map(|connect| connect.0.ip());
+                // A dual-stack listener (`ORBIT_BIND=::`) gives IPv4 peers as `::ffff:a.b.c.d`.
+                .map(|connect| connect.0.ip().to_canonical());
             let inspected = inspect_request(request.headers(), peer, &policy);
             let (request_id, client_ip, transport) = match inspected {
                 Ok(values) => (values.request_id, values.client_ip, values.transport),
@@ -230,6 +234,7 @@ where
             if secure_transport_required
                 && !transport.is_secure()
                 && !request.uri().path().starts_with(ACME_CHALLENGE_PREFIX)
+                && !HEALTH_PATHS.contains(&request.uri().path())
             {
                 return Ok(finish_response(
                     problem_response(
@@ -525,7 +530,13 @@ fn finish_response(
     response
         .headers_mut()
         .insert(HeaderName::from_static("x-request-id"), request_id);
-    add_security_headers(response.headers_mut(), secure, csp);
+    let custom = response.extensions_mut().remove::<crate::CspFrameSources>();
+    add_security_headers(
+        response.headers_mut(),
+        secure,
+        csp,
+        custom.as_ref().map_or(&[], |sources| sources.0.as_slice()),
+    );
     response
 }
 

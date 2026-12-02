@@ -8,9 +8,12 @@ import {
   createBackup as createBackupRequest,
   createRecoveryLink,
   deleteBackup as deleteBackupRequest,
+  dismissAdminAlert as dismissAdminAlertRequest,
   getAdminUserSummary,
+  getUpdateStatus,
   getInstanceSettings,
   getJobLimits,
+  listAdminAlerts,
   listAdminUsers,
   listBackupItems,
   listBackups,
@@ -31,12 +34,16 @@ import {
   setAccountSuspension,
   setInstanceAdmin,
   setOidcProvision as setOidcProvisionRequest,
+  setCustomPagePolicy as setCustomPagePolicyRequest,
   setRegistration as setRegistrationRequest,
   startImageCompression as startImageCompressionRequest,
 } from '@orbit/api/generated/sdk.gen'
 import type {
+  AdminAlert,
   AdminUser,
+  AlertKind,
   AdminUserSummary,
+  UpdateStatus,
   AuthOptions,
   BackupCreated,
   BackupItem,
@@ -46,9 +53,11 @@ import type {
   BackupSummary,
   CompressionStatus,
   EnvironmentView,
+  CustomPagePolicyBody,
   InstanceSettingsView,
   JobLimitsBody,
   JobLimitView,
+  LimitsBody,
   LimitsView,
   PageAuditEvent,
   Provider,
@@ -69,7 +78,7 @@ import type {
 import { formatBytes } from './account-api'
 import type { OrbitClient } from './orbit'
 
-export type { AdminUser, AdminUserSummary, BackupItem, BackupItemKind, BackupSchedule, BackupSummary, BackupWorkspace, CompressionStatus, EnvironmentView, InstanceSettingsView, JobLimitView, LimitsView, RecoveryLink, RestoredItem, S3View, SignInProviderView, SmtpSecurity, SmtpView, StorageView }
+export type { AdminAlert, AdminUser, AlertKind, AdminUserSummary, BackupItem, BackupItemKind, BackupSchedule, BackupSummary, BackupWorkspace, CompressionStatus, EnvironmentView, InstanceSettingsView, JobLimitView, LimitsView, RecoveryLink, RestoredItem, S3View, SignInProviderView, SmtpSecurity, SmtpView, StorageView }
 export type AuditEvent = PageAuditEvent['items'][number]
 
 export interface Page<T> {
@@ -80,6 +89,8 @@ export interface Page<T> {
 export const adminKeys = {
   users: (search: string) => ['admin', 'users', search] as const,
   userSummary: ['admin', 'users-summary'] as const,
+  update: ['admin', 'update'] as const,
+  alerts: ['admin', 'alerts'] as const,
   audit: ['admin', 'audit'] as const,
   backups: ['admin', 'backups'] as const,
   backupWorkspaces: (backupId: string) => ['admin', 'backups', backupId, 'workspaces'] as const,
@@ -100,6 +111,40 @@ export async function adminUsers(client: OrbitClient, search: string, cursor?: s
 export async function adminUserSummary(client: OrbitClient): Promise<AdminUserSummary> {
   return (await getAdminUserSummary({ client, throwOnError: true })).data
 }
+
+/** A newer Orbit release (`latest_version`, `release_url`), when the server found one. */
+export async function updateStatus(client: OrbitClient): Promise<UpdateStatus> {
+  return (await getUpdateStatus({ client, throwOnError: true })).data
+}
+
+/** The open instance alerts (failed certificate renewal, expiring certificate, DNS record left, failed backup), newest first. */
+export async function adminAlerts(client: OrbitClient): Promise<AdminAlert[]> {
+  return (await listAdminAlerts({ client, throwOnError: true })).data
+}
+
+/** Ends an alert now; it opens again if the problem comes back. */
+export async function dismissAdminAlert(client: OrbitClient, kind: AlertKind): Promise<void> {
+  await dismissAdminAlertRequest({ client, path: { kind }, throwOnError: true })
+}
+
+const ALERT_TITLES: Record<AlertKind, string> = {
+  certificate_renewal_failed: 'Mail certificate renewal failed',
+  certificate_expiring: 'Mail certificate expires soon',
+  dns_record_left: 'DNS record left at Cloudflare',
+  backup_failed: 'Backup failed',
+}
+export const alertTitle = (kind: AlertKind) => ALERT_TITLES[kind] ?? kind
+
+/** The web paths an alert links to, as the app's screens. */
+const ALERT_ROUTES: Record<string, '/settings/admin/mail' | '/settings/admin/backups'> = {
+  '/admin/mail/server': '/settings/admin/mail',
+  '/admin/backups': '/settings/admin/backups',
+}
+/** The app's screen for an alert's web `link`, or null when the app has none. */
+export const alertRoute = (link: string) => ALERT_ROUTES[link.split(/[?#]/)[0] ?? ''] ?? null
+
+/** `1 alert`, `3 alerts`: the drawer row. */
+export const alertCountLabel = (count: number) => `${count} ${count === 1 ? 'alert' : 'alerts'}`
 
 export async function auditEvents(client: OrbitClient, cursor?: string): Promise<Page<AuditEvent>> {
   const { data } = await listGlobalAudit({ client, query: { cursor, limit: 50 }, throwOnError: true })
@@ -188,6 +233,11 @@ export async function setRegistration(client: OrbitClient, open: boolean): Promi
   return (await setRegistrationRequest({ client, body: { open }, throwOnError: true })).data
 }
 
+/** Which sites workspaces may show as custom pages (Admin → General): any https site, listed origins, or none. */
+export async function setCustomPagePolicy(client: OrbitClient, body: CustomPagePolicyBody): Promise<InstanceSettingsView> {
+  return (await setCustomPagePolicyRequest({ client, body, throwOnError: true })).data
+}
+
 export async function setOidcProvision(client: OrbitClient, on: boolean): Promise<InstanceSettingsView> {
   return (await setOidcProvisionRequest({ client, body: { on }, throwOnError: true })).data
 }
@@ -213,7 +263,7 @@ export async function sendTestEmail(client: OrbitClient): Promise<void> {
   await sendTestEmailRequest({ client, throwOnError: true })
 }
 
-export async function saveLimits(client: OrbitClient, body: LimitsView): Promise<InstanceSettingsView> {
+export async function saveLimits(client: OrbitClient, body: LimitsBody): Promise<InstanceSettingsView> {
   return (await saveLimitsRequest({ client, body, throwOnError: true })).data
 }
 
@@ -366,20 +416,42 @@ export function parseLimit(value: string, scale = 1): number | null | undefined 
   return number === 0 ? null : Math.round(number * scale)
 }
 
-/** The Limits form's fields: workspaces per account, and storage per workspace in GB. */
-export function limitsDraft(limits: LimitsView): { workspaces: string; storageGb: string } {
+export const CHAT_CHARS_MIN = 100
+export const CHAT_CHARS_MAX = 40_000
+
+export interface LimitsDraft {
+  workspaces: string
+  storageGb: string
+  chatChars: string
+}
+
+/** The Limits form's fields: workspaces per account, storage per workspace in GB, and chat message length. */
+export function limitsDraft(limits: LimitsView): LimitsDraft {
   return {
     workspaces: limits.max_owned_workspaces ? String(limits.max_owned_workspaces) : '',
     storageGb: limits.workspace_storage_quota_bytes ? String(limits.workspace_storage_quota_bytes / BYTES_PER_GB) : '',
+    chatChars: String(limits.chat_message_max_chars),
   }
 }
 
-/** What the Limits form saves, or `null` when a field is not a number. */
-export function limitsBody(draft: { workspaces: string; storageGb: string }): LimitsView | null {
+/** What the Limits form saves, or `null` when a field is not a number (the chat length always has a limit). */
+export function limitsBody(draft: LimitsDraft): LimitsBody | null {
   const workspaces = parseLimit(draft.workspaces)
   const storage = parseLimit(draft.storageGb, BYTES_PER_GB)
-  if (workspaces === undefined || storage === undefined) return null
-  return { max_owned_workspaces: workspaces, workspace_storage_quota_bytes: storage }
+  const chat = Number(draft.chatChars)
+  const chatValid = draft.chatChars.trim() !== '' && Number.isInteger(chat) && chat >= CHAT_CHARS_MIN && chat <= CHAT_CHARS_MAX
+  if (workspaces === undefined || storage === undefined || !chatValid) return null
+  return { max_owned_workspaces: workspaces, workspace_storage_quota_bytes: storage, chat_message_max_chars: chat }
+}
+
+/**
+ * What the outside image card saves: `fetches` (a whole number from 1 to 256) with the other limits unchanged, as a
+ * save sets all of them. `null` when the field is not such a number.
+ */
+export function imageFetchesBody(limits: LimitsView, fetches: string): LimitsBody | null {
+  const value = Number(fetches.trim())
+  if (!fetches.trim() || !Number.isInteger(value) || value < 1 || value > 256) return null
+  return { max_owned_workspaces: limits.max_owned_workspaces, workspace_storage_quota_bytes: limits.workspace_storage_quota_bytes, image_proxy_fetches: value }
 }
 
 export interface S3Draft {

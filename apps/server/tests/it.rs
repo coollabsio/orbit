@@ -3,6 +3,10 @@
 
 #![recursion_limit = "256"]
 
+/// `apps/web/dist`, as the `orbit` binary embeds it.
+pub static FRONTEND: include_dir::Dir<'static> =
+    include_dir::include_dir!("$CARGO_MANIFEST_DIR/../web/dist");
+
 mod collab_support;
 mod database_fixture;
 mod db_fixture;
@@ -10,6 +14,7 @@ mod fake_github;
 mod shared_postgres;
 
 mod account_api;
+mod admin_alerts_api;
 mod api_tokens_backends;
 mod app_smoke;
 mod asana_client;
@@ -25,6 +30,7 @@ mod cloud_limits;
 mod collab_api;
 mod collab_convert;
 mod collab_reconcile;
+mod custom_pages_api;
 mod database_api_fixes;
 mod database_api_tools;
 mod database_buttons;
@@ -116,8 +122,10 @@ mod shortcuts_api;
 mod sign_in_providers_api;
 mod storage_api;
 mod task_collab_api;
+mod task_fields_tokens;
 mod tasks_api;
 mod teamspaces_api;
+mod time_entries_api;
 mod trello_client;
 mod trello_import_api;
 mod two_factor_api;

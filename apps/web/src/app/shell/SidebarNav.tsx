@@ -4,7 +4,7 @@ import { useBindings } from '@/shortcuts/useCommand'
 import { createContext, Fragment, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, useLocation, useMatch, useNavigate, useResolvedPath, type LinkProps } from 'react-router'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { Calendar, ChevronDown, CalendarTick, Danger, SecurityUser, Home2 as Home, Layer, Message as MessageSquare, DocumentText as FileText, Search4 as Search, Setting2 as Settings, Sms as Mail, Star, TaskSquare as SquareCheck, Timer, Folder, Add as Plus, Trash } from 'reicon-react'
+import { Calendar, ChevronDown, CalendarTick, Danger, SecurityUser, Home2 as Home, Layer, Message as MessageSquare, DocumentText as FileText, Search4 as Search, Setting2 as Settings, Sms as Mail, Star, TaskSquare as SquareCheck, Timer, Folder, Add as Plus, Trash, Monitor, Download } from 'reicon-react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -20,20 +20,22 @@ import { ProviderMark } from '@/components/common/icons/ProviderMark'
 import { NewProjectModal } from '@/features/tasks/components/NewProjectModal'
 import { savedViewsQueryOptions } from '@/features/views/api/views'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
+import { useCustomPages } from '@/features/pages/api'
 import { useIsGuest } from '@/features/workspaces/permissions'
+import { useAdminAlerts, useUpdateStatus } from '@/features/admin/api'
+import { useAuthOptions } from '@/features/auth/api'
 import { isAdminLimitsPath, phonePath, settingsAreaOf, useAdminLimitsItems, useSettingsArea, type SettingsAreaName } from '@/features/settings/settingsNav'
 import { useIsPhone } from '@/features/chat/pages/useChatViewport'
 import { chatEnabled, docsHidden } from './productNavigation'
 import { hostsPageList } from './sidebarSlot'
-import { PROJECT_SETTINGS_GROUPS, projectSettingsPath, projectSettingsProjectOf } from '@/features/tasks/projectSettingsNav'
+import { projectSettingsGroups, projectSettingsPath, projectSettingsProjectOf } from '@/features/tasks/projectSettingsNav'
 
 const WORKSPACE_LINKS = [
   { to: '/', label: 'Home', icon: Home, enabled: true },
   { to: '/tasks', label: 'Tasks', icon: SquareCheck, enabled: true },
   { to: '/docs', label: 'Docs', icon: FileText, enabled: true },
   { to: '/chat', label: 'Chat', icon: MessageSquare, enabled: false },
-  // slice 1 receives and reads mail; sending comes later
-  { to: '/mail', label: 'Mail', icon: Mail, enabled: true, tag: 'Beta' },
+  { to: '/mail', label: 'Mail', icon: Mail, enabled: true },
 ].filter((link) => !(docsHidden && link.to === '/docs'))
 
 // Coolify tile navigation: the row never fills; the icon sits in a 3D tile and the current row shows a pink tile.
@@ -72,6 +74,58 @@ export function SidebarNavTile({ icon: Icon, tone, children }: { icon?: SidebarN
 
 const SidebarNavCollapsed = createContext(false)
 
+/** Installation admins of a self-hosted server only: a newer Orbit release is out. Opens its GitHub release page. */
+function UpdateAvailableItem() {
+  const collapsed = useContext(SidebarNavCollapsed)
+  // Orbit Cloud does not check for updates: ask only a self-hosted server
+  const options = useAuthOptions().data
+  const update = useUpdateStatus(options !== undefined && !options.billing_enabled).data
+  if (!update?.latest_version || !update.release_url) return null
+  const label = `Update to v${update.latest_version}`
+  return (
+    <Tip label={collapsed ? label : undefined} side="right">
+      {/* pink like the current page's tile, on a pink row, so an admin notices it */}
+      <a
+        data-slot="sidebar-nav-item"
+        data-active="true"
+        className={cn(sidebarNavItemClass, 'mt-1 rounded-md bg-primary/10! pl-1 text-primary! inset-ring inset-ring-primary/30 hover:bg-primary/16! flat:pl-1 group-data-[collapsed=true]/sidebar-nav:bg-transparent! group-data-[collapsed=true]/sidebar-nav:inset-ring-0')}
+        href={update.release_url}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <SidebarNavTile icon={Download} />
+        <SidebarNavLabel>{label}</SidebarNavLabel>
+        <span aria-hidden="true" className="relative flex size-2 shrink-0 group-data-[collapsed=true]/sidebar-nav:absolute group-data-[collapsed=true]/sidebar-nav:top-0.5 group-data-[collapsed=true]/sidebar-nav:right-0.5 group-data-[collapsed=true]/sidebar-nav:size-2.5">
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75 motion-reduce:hidden" />
+          <span className="relative inline-flex size-full rounded-full bg-primary group-data-[collapsed=true]/sidebar-nav:ring-2 group-data-[collapsed=true]/sidebar-nav:ring-sidebar" />
+        </span>
+      </a>
+    </Tip>
+  )
+}
+
+/** Installation admins only, self-hosted or Orbit Cloud: open instance problems. Opens Admin → Alerts. */
+function AdminAlertsItem({ onNavigate }: { onNavigate?: () => void }) {
+  const collapsed = useContext(SidebarNavCollapsed)
+  const count = useAdminAlerts(true).data?.length ?? 0
+  if (count === 0) return null
+  const label = count === 1 ? '1 alert' : `${count} alerts`
+  return (
+    <Tip label={collapsed ? label : undefined} side="right">
+      {/* red on a red row, so an admin notices it */}
+      <Link
+        to="/admin/alerts"
+        data-slot="sidebar-nav-item"
+        className={cn(sidebarNavItemClass, 'mt-1 rounded-md bg-destructive/10! pl-1 text-destructive! inset-ring inset-ring-destructive/30 hover:bg-destructive/16! flat:pl-1 group-data-[collapsed=true]/sidebar-nav:bg-transparent! group-data-[collapsed=true]/sidebar-nav:inset-ring-0')}
+        onClick={onNavigate}
+      >
+        <SidebarNavTile tone="neutral"><Danger className="text-destructive" /></SidebarNavTile>
+        <SidebarNavLabel>{label}</SidebarNavLabel>
+      </Link>
+    </Tip>
+  )
+}
+
 type SidebarNavIcon = ComponentType<{ className?: string }>
 
 function SidebarNavLabel({ children }: { children: ReactNode }) {
@@ -88,7 +142,6 @@ function SidebarNavItem({
   active,
   badge = 0,
   unread = false,
-  tag,
   tone,
   className,
   trailing,
@@ -103,8 +156,6 @@ function SidebarNavItem({
   badge?: number
   /** Something waits for the user, but there is no count: a dot shows. */
   unread?: boolean
-  /** A short note after the label, e.g. "Beta". Hidden while collapsed. */
-  tag?: string
   /** A mark right after the label, hidden with the label when the sidebar is collapsed. */
   trailing?: ReactNode
 }) {
@@ -125,11 +176,6 @@ function SidebarNavItem({
       >
         <SidebarNavTile icon={Icon} tone={tone} />
         <SidebarNavLabel>{label}</SidebarNavLabel>
-        {tag ? (
-          <span data-slot="sidebar-nav-tag" aria-hidden="true" className="shrink-0 text-[0.625rem] text-muted-foreground/70 group-data-[collapsed=true]/sidebar-nav:hidden">
-            {tag}
-          </span>
-        ) : null}
         {trailing ? <span aria-hidden="true" className="flex shrink-0 group-data-[collapsed=true]/sidebar-nav:hidden">{trailing}</span> : null}
         {badge > 0 ? (
           <span
@@ -220,6 +266,36 @@ function projectIcon({ color, icon_url }: Pick<ProjectRecord, 'color' | 'icon_ur
     projectIcons.set(key, icon)
   }
   return icon
+}
+
+// One icon component per emoji, so a custom page's tile keeps its identity between renders.
+const emojiIcons = new Map<string, SidebarNavIcon>()
+function emojiIcon(emoji: string | null): SidebarNavIcon {
+  if (!emoji) return Monitor
+  let icon = emojiIcons.get(emoji)
+  if (!icon) {
+    icon = ({ className }) => <span aria-hidden="true" className={cn('text-sm leading-none', className)}>{emoji}</span>
+    emojiIcons.set(emoji, icon)
+  }
+  return icon
+}
+
+/** The workspace's custom pages (#94), below the built-in apps. Nothing shows while there are none. */
+function CustomPageLinks({ onNavigate }: { onNavigate?: () => void }) {
+  const workspaceId = useContext(WorkspaceContext)?.workspace.id
+  return workspaceId ? <CustomPageList workspaceId={workspaceId} onNavigate={onNavigate} /> : null
+}
+
+function CustomPageList({ workspaceId, onNavigate }: { workspaceId: string; onNavigate?: () => void }) {
+  const collapsed = useContext(SidebarNavCollapsed)
+  const pages = useCustomPages(workspaceId).data?.items ?? []
+  if (pages.length === 0) return null
+  return (
+    <>
+      <SidebarSection label="Pages" collapsed={collapsed} />
+      {pages.map((page) => <SidebarNavItem key={page.id} to={`/pages/${page.slug}`} icon={emojiIcon(page.icon)} label={page.name} onClick={onNavigate} />)}
+    </>
+  )
 }
 
 /**
@@ -447,12 +523,13 @@ function BackToApp({ label, fallback = '/', onNavigate, onBack }: { label: strin
 function ProjectSettingsAreaNav({ onNavigate, onBack }: { onNavigate?: () => void; onBack?: () => void }) {
   const collapsed = useContext(SidebarNavCollapsed)
   const projectId = projectSettingsProjectOf(useLocation().pathname) ?? ''
-  const workspaceId = useContext(WorkspaceContext)?.workspace.id ?? ''
+  const workspace = useContext(WorkspaceContext)?.workspace
+  const workspaceId = workspace?.id ?? ''
   const project = useProjects(workspaceId, workspaceId !== '').data?.find((item) => item.id === projectId)
   return (
     <>
       <BackToApp label={project?.name ?? 'Project settings'} fallback={`/tasks?project=${projectId}`} onNavigate={onNavigate} onBack={onBack} />
-      {PROJECT_SETTINGS_GROUPS.map((group) => (
+      {projectSettingsGroups(workspace).map((group) => (
         <Fragment key={group.label}>
           <SidebarSection label={group.label} collapsed={collapsed} />
           {group.items.map((item) => (
@@ -627,6 +704,8 @@ export function SidebarNav({
                     <>
                       <div className="flex-1" aria-hidden="true" />
                       <SidebarNavItem to="/admin" icon={SecurityUser} tone="neutral" label="Admin" onClick={onNavigate} />
+                      <AdminAlertsItem onNavigate={onNavigate} />
+                      <UpdateAvailableItem />
                     </>
                   ) : null}
                 </>
@@ -640,7 +719,6 @@ export function SidebarNav({
                       end={link.to === '/'}
                       icon={link.icon}
                       label={link.label}
-                      tag={link.tag}
                       badge={link.to === '/chat' ? chatBadge : link.to === '/mail' ? mailBadge : undefined}
                       unread={link.to === '/chat' ? chatUnread : undefined}
                       onClick={onNavigate}
@@ -648,6 +726,7 @@ export function SidebarNav({
                   ) : (
                     <SidebarNavComingSoon key={link.to} icon={link.icon} label={link.label} />
                   ))}
+                  <CustomPageLinks onNavigate={onNavigate} />
                   <SidebarSection label="Manage" collapsed={collapsed} />
                   <SidebarNavItem to="/settings" icon={Settings} label="Settings" onClick={onNavigate} />
                   {isRoot ? (
@@ -655,6 +734,8 @@ export function SidebarNav({
                       {/* the installation, not the workspace: it sits apart at the bottom */}
                       <div className="flex-1" aria-hidden="true" />
                       <SidebarNavItem to="/admin" icon={SecurityUser} tone="neutral" label="Admin" onClick={onNavigate} />
+                      <AdminAlertsItem onNavigate={onNavigate} />
+                      <UpdateAvailableItem />
                     </>
                   ) : null}
                 </>

@@ -281,6 +281,24 @@ pub mod templates {
         }
     }
 
+    /// A problem the instance admins must fix. `message` comes from Orbit and the services it calls (the CA's
+    /// answer), so it is cleaned up and cut as a chat message is.
+    #[must_use]
+    pub fn admin_alert(to: &str, subject: &str, message: &str, url: &str) -> OutgoingEmail {
+        OutgoingEmail {
+            to: to.to_owned(),
+            subject: subject.to_owned(),
+            body: format!(
+                "{subject}.\n\n\
+                 {}\n\n\
+                 Open Orbit to fix it:\n{url}\n\n\
+                 You get this email because you are an admin of this Orbit server. Orbit sends it again only \
+                 after the problem ended and came back.\n",
+                quoted(message, 600)
+            ),
+        }
+    }
+
     #[must_use]
     pub fn registration(to: &str, url: &str) -> OutgoingEmail {
         OutgoingEmail {

@@ -53,14 +53,17 @@ function SendLimitsCard() {
       title="Limits"
       description={
         cloud
-          ? 'Recipients are counted, not messages. A new workspace starts on New and moves to Standard after two weeks of good sending.'
-          : 'Recipients are counted, not messages. Your server admin sets the limits of each workspace.'
+          ? 'Limits apply only to mail sent through a shared route: the server’s default route or Direct. Your own relay or email API has no Orbit limits. Recipients are counted, not messages.'
+          : 'Limits apply only to mail sent through a shared route: the server’s default route or Direct. Your own relay or email API has no Orbit limits. A workspace has no limits until your server admin sets them.'
       }
       flush
     >
       {policy.isPending ? <p role="status" className="m-0 p-4 text-sm text-muted-foreground">Loading limits…</p> : null}
       {policy.isError ? <p role="alert" className="m-0 p-4 text-sm text-destructive">{mailProblem(policy.error, 'The limits could not be loaded.')}</p> : null}
-      {policy.data ? <PolicyRows policy={policy.data} /> : null}
+      {policy.data && policy.data.shared_domains === 0 ? (
+        <p className="m-0 p-4 text-sm text-muted-foreground">No limits: all your domains send through your own relay or email API.</p>
+      ) : null}
+      {policy.data && policy.data.shared_domains > 0 ? <PolicyRows policy={policy.data} /> : null}
     </SettingsCard>
   )
 }
@@ -88,7 +91,7 @@ export function PolicyRows({ policy }: { policy: MailSendPolicy }) {
       <SettingsRow className="flex-nowrap">
         <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem] font-medium text-foreground">
           Last 7 days
-          <InfoTip text="Sending pauses when, over at least 100 recipients in 7 days, more than 5 % bounce hard or more than 0.3 % complain." />
+          <InfoTip text="Sending through a shared route pauses when, over at least 100 of its recipients in 7 days, more than 5 % bounce hard or more than 0.3 % complain." />
         </span>
         <span className="text-[0.8125rem] text-muted-foreground">
           {count(policy.recipients_7d, 'recipient', 'recipients')} · {percent(policy.hard_bounce_rate_7d)} bounced · {percent(policy.complaint_rate_7d)} complained
@@ -167,7 +170,7 @@ function SendRouteRow({ scope, route, hostname, onEdit }: { scope: ProviderScope
     })
   }
 
-  // only the server's own routes can be the default, and only Admin → Mail sets it
+  // only the server's own routes can be the default, and only Admin → Mail → Providers sets it
   const canSetDefault = own && scope === 'instance' && route.scope === 'instance'
   function saveDefault(routeId: string | null) {
     setDefault.mutate(routeId, {
@@ -183,7 +186,7 @@ function SendRouteRow({ scope, route, hostname, onEdit }: { scope: ProviderScope
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[0.8125rem] font-medium text-foreground">{route.name}</span>
             <Badge variant="outline">{routeLabel(route.kind)}</Badge>
-            {scope === 'workspace' && route.scope === 'instance' ? <Badge variant="secondary">Server</Badge> : null}
+            {scope === 'workspace' && route.scope === 'instance' ? <Badge variant="secondary">Shared by server</Badge> : null}
             {route.is_default ? <Badge variant="secondary">Default</Badge> : null}
           </div>
           {own ? (

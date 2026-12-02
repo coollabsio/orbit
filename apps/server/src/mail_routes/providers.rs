@@ -148,14 +148,14 @@ pub(crate) struct MailProviderList {
 pub(crate) struct MailListenerSummary {
     /// It accepts connections now.
     running: bool,
-    /// `ORBIT_MAIL_HOSTNAME`: the MX target of the domains.
+    /// The mail host name: the MX target of the domains.
     hostname: Option<String>,
 }
 
 fn listener_summary(state: &MailState) -> MailListenerSummary {
     MailListenerSummary {
         running: state.listener.running(),
-        hostname: state.settings.hostname.clone(),
+        hostname: state.settings.hostname.get(),
     }
 }
 

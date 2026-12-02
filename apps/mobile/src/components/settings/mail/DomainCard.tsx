@@ -181,8 +181,7 @@ export function DomainCard({ listed, mailboxes, providers, sendRoutes, defaultOp
   const blocked: Partial<Record<StepKey, ReactNode>> = {
     receive: (
       <StepNote>
-        This Orbit server has no mail host name, so Orbit cannot say which MX record to publish. An instance administrator sets{' '}
-        <Text className="font-mono text-[12px] text-muted-foreground">ORBIT_MAIL_HOSTNAME</Text>
+        This Orbit server has no mail host name, so Orbit cannot say which MX record to publish. An instance administrator sets it in Admin → Mail
         {providers.length > 0 ? ', or you can receive through a provider above.' : '.'}
       </StepNote>
     ),
