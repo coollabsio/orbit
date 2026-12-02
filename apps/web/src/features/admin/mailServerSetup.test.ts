@@ -58,7 +58,7 @@ test('a missing A record, a wrong certificate and a hidden client address are th
 })
 
 test('reverse DNS is a recommended step only when a route sends directly', () => {
-  const steps = serverSteps({ ...ready, direct_sending: true, ptr: { status: 'mismatch', addresses: [{ ip: '198.51.100.1', names: [] }] } }, false)
+  const steps = serverSteps({ ...ready, direct_sending: true, ptr: { status: 'mismatch', addresses: [{ ip: '198.51.100.1', names: [], matches: false }] } }, false)
   const ptr = steps.at(-1)!
   expect([ptr.key, ptr.state, ptr.optional, ptr.summary]).toEqual(['ptr', 'todo', true, '198.51.100.1 → no PTR'])
   expect(firstOpenServerStep(steps)).toBeNull()
