@@ -1,7 +1,6 @@
 // One function per screenshot. Add the scenes for a new release here, and remove the ones that
 // are no longer news. A scene calls shot(name) one time; `name` is the scene's key.
-// The v0.4.0 scenes need the demo data of seed-demo.sh and a server started with ORBIT_OIDC_*
-// (for the login page's OpenID Connect button).
+// The v0.5.0 scenes need the demo data of seed-demo.sh (mail on acme.dev, admin alerts, a demo certificate).
 const dismissDonation = (page) => page.getByRole('button', { name: 'Maybe next time' }).click({ timeout: 2000 }).catch(() => {})
 
 const route = (path, prepare) => async ({ page, shot, base, name }) => {
@@ -31,54 +30,46 @@ const projectSettings = (projectName, section, prepare) => async ({ page, shot, 
 }
 
 export const scenes = {
-  // v0.4.0
+  // v0.5.0: Orbit Mail first
   'mail': route('/mail', async (page) => {
     await page.getByText('Can we move our workspace').click()
     await page.waitForTimeout(1000)
   }),
-  'milestones': async ({ page, shot, base, name }) => {
-    await page.goto(base + '/tasks')
-    await dismissDonation(page)
-    await page.goto(`${base}/tasks?project=${await projectId(page, 'Orbit Web')}`)
-    await page.waitForTimeout(1500)
-    await page.getByRole('button', { name: 'Display' }).click()
-    await page.getByText('Milestone timeline').click()
-    await page.keyboard.press('Escape')
-    await shot(name, { wait: 1500 })
-  },
-  'cycles': projectSettings('Orbit Web', 'cycles'),
-  'recurring': route('/tasks/WEB-11', (page) => page.getByRole('button', { name: 'Repeat', exact: true }).click()),
-  'private-project': projectSettings('Security review', 'access'),
-  'roles': route('/settings/roles'),
-  'oidc-login': async ({ page, shot, base, name }) => {
-    const cookies = await page.context().cookies()
-    await page.context().clearCookies()
-    await page.goto(base + '/login')
-    await page.waitForTimeout(1500)
-    await shot(name)
-    await page.context().addCookies(cookies)
-  },
-  'search': route('/tasks', async (page) => {
-    await page.keyboard.press('Control+k')
+  'mail-label': route('/mail', async (page) => {
+    await page.getByRole('navigation', { name: 'Mail folders' }).getByText('Customers').click()
+    await page.waitForTimeout(1000)
+  }),
+  'mail-domain': route('/settings/mail/domains'), // the domain opens by itself
+  'mail-providers': route('/settings/mail/providers'),
+  'mail-sending': route('/settings/mail/sending'),
+  'mail-mailboxes': route('/settings/mail/mailboxes'),
+  'admin-mail-server': route('/admin/mail/server'),
+  'admin-mail-certificate': route('/admin/mail/server', async (page) => {
+    await page.getByText('Certificate', { exact: true }).first().scrollIntoViewIfNeeded()
     await page.waitForTimeout(400)
-    await page.keyboard.type('beta', { delay: 60 })
-    await page.waitForTimeout(1200)
   }),
-  'task-refs': route('/chat', async (page) => {
-    await page.getByRole('textbox').last().click()
-    await page.keyboard.type('Can you pick up ', { delay: 20 })
-    await page.keyboard.type('#beta', { delay: 120 })
-    await page.waitForTimeout(1200)
+  'admin-mail-health': route('/admin/mail/server', async (page) => {
+    await page.getByRole('button', { name: /Health/ }).first().click()
+    await page.waitForTimeout(1500)
   }),
+  'admin-mail-providers': route('/admin/mail/providers'),
+  'admin-alerts': route('/admin/alerts'),
   'notifications': route('/tasks', async (page) => {
     await page.getByRole('button', { name: /^Activity/ }).click()
     await page.waitForTimeout(1200)
   }),
-  'appearance': route('/profile/appearance'),
-  'font-size': route('/profile/appearance', async (page) => {
-    await page.getByText('Text size').first().scrollIntoViewIfNeeded()
-    await page.mouse.wheel(0, 300)
-    await page.waitForTimeout(500)
+  'not-found': route('/roadmap-2027'),
+  // last: the composer dock stays open on the next pages
+  'mail-reply': route('/mail', async (page) => {
+    await page.getByText('Partnership: Orbit for agencies').click()
+    await page.waitForTimeout(1000)
+    await page.getByRole('button', { name: /^Reply$/ }).first().click()
+    await page.waitForTimeout(600)
+    await page.keyboard.type('Hi Lukas,\n\nThanks for using Orbit! Tuesday at 10:00 works for us. I will send an invite.\n\nBest,\nOrbit Developer', { delay: 5 })
+    await page.waitForTimeout(600)
   }),
-  'webhooks': route('/settings/webhooks'),
+  'mail-compose': route('/mail', async (page) => {
+    await page.keyboard.press('c')
+    await page.waitForTimeout(1000)
+  }),
 }

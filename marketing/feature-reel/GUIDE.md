@@ -51,7 +51,9 @@ All files stay local. Do not commit or upload them unless the user asks.
 
 ### 1. Learn the feature
 
-- Read the feature's code and take screenshots of the real app at 2x, in the dark theme.
+- Read the feature's code and take screenshots of the real app at 2x, in the dark theme. Use a clean build of the
+  release tag with demo data (`../release-video/build-tag.sh`, `seed-demo.sh`), not the dev server. Take a screenshot of
+  every app screen that the story shows, also the screens of other apps (for example Tasks, Docs and Chat).
 - Find out if the feature has shipped. Ask the user if you do not know.
 - Check: you can say what a customer can do now in one sentence, with no internals (for calls: no Relay, no P2P).
 
@@ -67,13 +69,22 @@ All files stay local. Do not commit or upload them unless the user asks.
 
 ### 3. Make the picture
 
-- Rebuild the feature's interface from the app's code, so that it stays sharp when the camera zooms. Use the
-  screenshots for other screens.
+- Every app screen in the video comes from the real app. Never draw a screen of Orbit by hand or invent one: a
+  hand-made copy looks almost right and shows a product that does not exist (the first Mail reel had invented Tasks,
+  Docs and Chat panels, and text symbols in place of Orbit's icons).
+- Use screenshots as layers. Take a clip of each part that moves by itself (a list row, a sidebar, a dialog) with
+  Playwright (`page.screenshot({ clip })` with the box of the element), and save the boxes, so the composition puts
+  each layer at its place in the page. Hide the moving parts (`visibility: hidden`) before you take the clip of what is
+  behind them. For a change of state (a label added, text typed, a check that turns green), take a screenshot of each
+  real state and cut between them on the beat. Make the states with the API or the demo database.
+- A 2x screenshot stays sharp up to about 1.5x zoom in a 1920x1080 video. For a closer zoom, take the screenshots at
+  3x. Rebuild a part from the app's code only when even that is not sharp enough, and then compare the rebuild with
+  a screenshot of the same state, side by side, before you render.
 - A move must arrive on the beat, not start on it. The first word wipes of the calls reel landed about 0.15 s late.
 - Use JPEG sequences for footage: the video decoder fails at the frame rate of the final render.
 - Make a 30 fps composition of the same component for previews and stills.
 - Check: look at stills of every scene and at the frames around each transition. Fix cut-off text, half-visible
-  interface and late moves.
+  interface and late moves. Each app screen must be a screenshot of the real app, or match one side by side.
 
 ### 4. Render the picture
 

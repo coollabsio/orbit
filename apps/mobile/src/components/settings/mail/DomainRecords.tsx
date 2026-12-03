@@ -6,7 +6,7 @@ import { Pressable, View } from 'react-native'
 import type { MailDnsRecord } from '@orbit/api/generated/types.gen'
 import { relativeHost, type SetupStep, type StepState } from '../../../data/mail-domain-setup'
 import { presenceColors, useTheme } from '../../../theme'
-import { Icon, LabelTip, Text } from '../../../ui'
+import { HelpTip, Icon, LabelTip, Text } from '../../../ui'
 
 /** How long a copy button shows its check. */
 const COPIED_MS = 1500
@@ -154,33 +154,42 @@ function StepIcon({ state, index }: { state: StepState; index: number }) {
  * One setup step: a header that opens and closes it, then its records. `extra` goes above the records (the route
  * select, a note); `blocked` replaces them when Orbit cannot say what to publish.
  */
-export function SetupStepRow({ step, index, open, onToggle, zone, checked, extra, blocked, first }: { step: SetupStep; index: number; open: boolean; onToggle: () => void; zone: string; checked: boolean; extra?: ReactNode; blocked?: ReactNode; first: boolean }) {
+export function SetupStepRow({ step, index, open, onToggle, zone, checked, extra, blocked, first }: { step: Omit<SetupStep, 'key'>; index: number; open: boolean; onToggle: () => void; zone: string; checked: boolean; extra?: ReactNode; blocked?: ReactNode; first: boolean }) {
   const { colors, scheme } = useTheme()
   const okText = useOkText()
   const tone = step.state === 'done' ? okText : step.state === 'problem' ? 'text-destructive' : step.state === 'blocked' ? (scheme === 'dark' ? 'text-amber-400' : 'text-amber-600') : 'text-muted-foreground'
   return (
     <View className={first ? '' : 'border-t border-border'}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${step.title}: ${step.summary}`}
-        onPress={onToggle}
-        className="min-h-11 flex-row flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-2 active:bg-muted/40"
-      >
-        <StepIcon state={step.state} index={index} />
-        <View className="min-w-0 shrink">
-          <LabelTip label={step.title} text={step.help} className="font-noto-medium text-[13px] text-foreground" />
+      {/* the toggle lies behind the row, so the title's tip is a sibling and not a button inside a button */}
+      <View className="min-h-11 flex-row flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-2">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={`${step.title}: ${step.summary}`}
+          onPress={onToggle}
+          className="absolute inset-0 active:bg-muted/40"
+        />
+        <View pointerEvents="none">
+          <StepIcon state={step.state} index={index} />
+        </View>
+        <View pointerEvents="box-none" className="min-w-0 shrink flex-row items-center gap-1.5">
+          <View pointerEvents="none" className="min-w-0 shrink">
+            <Text className="font-noto-medium text-[13px] text-foreground">{step.title}</Text>
+          </View>
+          <HelpTip text={step.help} label={`About ${step.title}`}>
+            <Icon name="infoCircle" size={14} color={colors.mutedForeground} />
+          </HelpTip>
         </View>
         {step.optional ? (
-          <View className="rounded-sm bg-muted px-1.5 py-px">
+          <View pointerEvents="none" className="rounded-sm bg-muted px-1.5 py-px">
             <Text className="font-noto-medium text-[10px] text-muted-foreground">Recommended</Text>
           </View>
         ) : null}
-        <View className="ml-auto flex-row items-center gap-1.5">
+        <View pointerEvents="none" className="ml-auto flex-row items-center gap-1.5">
           <Text className={`text-[12px] ${tone}`}>{step.summary}</Text>
           <Icon name={open ? 'chevronUp' : 'chevronDown'} size={14} color={colors.mutedForeground} />
         </View>
-      </Pressable>
+      </View>
       {open ? (
         <View className="gap-2 px-3 pb-3 pt-1">
           {extra}
