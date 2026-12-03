@@ -148,7 +148,7 @@ Migration 0066 puts the scopes of each API token in one `scopes` column and remo
 
 - Before it applies migration 0066, Orbit creates a pre-migration backup and verifies it. If the backup or its check fails, Orbit does not migrate. Pre-migration backups stay local, in `ORBIT_BACKUPS_PATH`.
 - Keep that backup. An older version cannot use the migrated database. To go back to an older version, stop Orbit, restore that backup (`orbit backup restore <id>`), then start the older version. Data written after the upgrade is lost.
-- If several servers share one Postgres database, stop all of them before the upgrade. Then start the new servers. An old server that still runs after migration 0066 fails each request with an API token (public API, MCP with an API token, the Discord integration) and the **Settings → API tokens** page.
+- If several servers share one Postgres database, stop all of them before the upgrade. Then start the new servers. An old server that still runs after migration 0066 fails each request with an API token (public API, MCP with an API token, the Discord integration) and the **Settings → API & MCP** page.
 
 ## Startup fails before HTTP binds
 

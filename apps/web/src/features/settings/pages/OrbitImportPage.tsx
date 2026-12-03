@@ -112,7 +112,7 @@ function ConnectStep({ workspaceId }: { workspaceId: string }) {
       <SettingsCard title={TITLE} description="Copy projects, pages and chats from another Orbit instance into this workspace. Nobody is notified.">
         <div className="flex flex-col gap-4 text-sm">
           <p className="text-muted-foreground">
-            On the other instance, open <span className="font-medium text-foreground">Settings → API tokens</span> and create a token
+            On the other instance, open <span className="font-medium text-foreground">Settings → API & MCP</span> and create a token
             with <span className="font-medium text-foreground">Workspace export</span> (owners and administrators: the whole
             workspace) or <span className="font-medium text-foreground">Personal export</span> (any member: your private pages,
             channels and direct messages). Orbit keeps the token encrypted only until the export is downloaded.

@@ -11,7 +11,7 @@ scripts.
 
 ## Authentication
 
-1. As a workspace owner or administrator, open **Settings → API tokens**. Other
+1. As a workspace owner or administrator, open **Settings → API & MCP**. Other
    members (not guests) can create only a personal export token there (see
    [Exports](#exports)).
 2. Select the projects, the permissions and an expiry. Then create the token.
@@ -66,11 +66,11 @@ service-account token shows the service account as the actor.
 ## Scopes
 
 API tokens and MCP OAuth connections use the same seven resource scopes. In
-**Settings → API tokens**, set the access for each resource to **No access**,
+**Settings → API & MCP**, set the access for each resource to **No access**,
 **Read** or **Write**. API tokens also have an import scope and two export
 scopes, which MCP does not use.
 
-| Scope | Access in **Settings → API tokens** | Public API endpoints |
+| Scope | Access in **Settings → API & MCP** | Public API endpoints |
 | --- | --- | --- |
 | `tasks:read` | Tasks: **Read** | `GET` projects, statuses, labels, milestones, cycles, members, tasks, comments, relations, time entries, task activity, the task trash, custom task fields and their values |
 | `tasks:write` | Tasks: **Write** | Create, update and delete tasks, restore them from the trash, add, edit and delete comments, log, edit and delete time, link tasks, create and change projects, create, change and delete statuses, labels, milestones and cycles, add, change and delete custom task fields, set a project's fields and a task's values, `POST /integrations/discord/events` |
@@ -680,7 +680,7 @@ Comment edits and deletes act as the token's creator, so a service-account token
 
 ### Import from another tool
 
-A token with `tasks:write` and `tasks:import` (**Import mode** in **Settings → API tokens**)
+A token with `tasks:write` and `tasks:import` (**Import mode** in **Settings → API & MCP**)
 copies tasks from another tool, such as Plane, Jira or a tool of your own, as the built-in
 importers do:
 

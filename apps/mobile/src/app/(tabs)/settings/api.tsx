@@ -3,12 +3,14 @@ import * as Clipboard from 'expo-clipboard'
 import { type ReactNode, useState } from 'react'
 import { Pressable, View } from 'react-native'
 
-import { ConfirmDialog, type ConfirmRequest } from '../../../components/settings/Dialog'
+import { McpCards, ConnectedApps } from '../../../components/settings/Agentic'
+import { ConfirmDialog, type ConfirmRequest, Dialog } from '../../../components/settings/Dialog'
 import { Checkbox, CheckRow, ProjectPicker } from '../../../components/settings/ProjectPicker'
 import { Badge, FieldLabel, RowIcon, Select, SettingsCard, SettingsRow, SettingsShell, WORKSPACE_NAV } from '../../../components/settings/Shell'
 import { Toggles } from '../../../components/settings/Toggles'
 import { relativeTime, shortDate } from '../../../data/format'
 import { type AccessLevel, accessLevel, EXPIRATION_OPTIONS, type ExpirationValue, isExpired, levelEnabled, type ScopeResource, TOKEN_KINDS, type TokenKind, tokenResources, tokenSummary, withAccessLevel } from '../../../data/workspace-settings-api'
+import { useOAuthConnections } from '../../../hooks/account'
 import { useApiTokens, useApiTokenWrites } from '../../../hooks/workspace-settings'
 import { useOrbit } from '../../../orbit-context'
 import { useProjects } from '../../../queries'
@@ -20,32 +22,99 @@ const LEVELS: { value: AccessLevel; label: string }[] = [
   { value: 'write', label: 'Write' },
 ]
 
-/** Personal and service account tokens for integrations: create one (its secret shows once), list and revoke them. */
-export default function ApiTokensScreen() {
+/** Workspace settings → API & MCP: the MCP address, client setup, this workspace's API tokens and the connected apps. */
+export default function ApiMcpScreen() {
   const { workspace } = useOrbit()
   const canManage = workspace.permissions.includes('api_tokens.manage')
   const canCreate = canManage || workspace.permissions.includes('workspace.export_personal')
   const tokens = useApiTokens(canCreate)
+  const connections = useOAuthConnections()
   return (
-    <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={canCreate ? () => tokens.refetch() : undefined}>
+    <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={() => Promise.all([connections.refetch(), ...(canCreate ? [tokens.refetch()] : [])])}>
+      <McpCards tokens="A client that cannot sign in with OAuth can send an API token with selected permissions instead. Create one under API tokens below." />
       {canCreate ? (
-        <>
-          <CreateToken canManage={canManage} />
-          <ActiveTokens />
-        </>
+        <ApiTokens canManage={canManage} />
       ) : (
         <SettingsCard title="API tokens">
           <Text className="text-[14px] leading-[20px] text-muted-foreground">Only workspace owners and administrators can manage API tokens.</Text>
         </SettingsCard>
       )}
+      <ConnectedApps />
     </SettingsShell>
   )
 }
 
-function CreateToken({ canManage }: { canManage: boolean }) {
-  const { create } = useApiTokenWrites()
+/** Personal and service account tokens: Create token opens the form in a dialog, the new secret shows once above the list. */
+function ApiTokens({ canManage }: { canManage: boolean }) {
+  const tokens = useApiTokens(true)
   const projectsQuery = useProjects()
   const projects = projectsQuery.data ?? []
+  const projectNames = new Map(projects.map((project) => [project.id, project.name]))
+  const { revoke } = useApiTokenWrites()
+  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [issuedToken, setIssuedToken] = useState<string>()
+  const [copied, setCopied] = useState(false)
+  const status = tokens.isPending ? 'Loading API tokens…' : tokens.isError ? 'API tokens could not be loaded.' : tokens.data.length === 0 ? 'No active API tokens.' : null
+  return (
+    <SettingsCard
+      title="API tokens"
+      description={canManage ? 'Personal tokens, and tokens of non-login service accounts for integrations. A secret is shown only once.' : 'Personal export tokens let another Orbit instance import your private docs, private channels and DMs. A secret is shown only once.'}
+      actions={<Button label="Create token" onPress={() => setCreating(true)} />}
+      flush
+    >
+      {issuedToken ? (
+        <View accessibilityLiveRegion="polite" className="m-4 gap-2.5 rounded-lg border border-primary bg-primary/10 p-3">
+          <Text className="font-noto-semibold text-[12px] leading-[16px]">Copy this token now. You cannot see it again.</Text>
+          <View className="flex-row items-center gap-2">
+            <Text selectable className="min-w-0 flex-1 font-mono text-[12px] leading-[16px]">
+              {issuedToken}
+            </Text>
+            <Button
+              label={copied ? 'Copied' : 'Copy'}
+              icon="copy"
+              variant="outline"
+              onPress={() => void Clipboard.setStringAsync(issuedToken).then((done) => setCopied(done), () => setCopied(false))}
+            />
+          </View>
+        </View>
+      ) : null}
+      <View className={issuedToken ? 'border-t border-border' : ''}>
+        {status ? (
+          <SettingsRow first>
+            <Text className={`text-[14px] leading-[20px] ${tokens.isError ? 'text-destructive' : 'text-foreground'}`}>{status}</Text>
+          </SettingsRow>
+        ) : null}
+        {tokens.data?.map((token, index) => (
+          <TokenRow
+            key={token.id}
+            token={token}
+            first={index === 0}
+            projectNames={projectNames}
+            disabled={revoke.isPending}
+            onRevoke={() => setConfirm({ title: `Revoke ${token.name}?`, description: 'The integration will lose access immediately.', confirmLabel: 'Revoke', danger: true, onConfirm: () => revoke.mutate(token.id) })}
+          />
+        ))}
+      </View>
+      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
+      {creating ? (
+        <CreateTokenDialog
+          canManage={canManage}
+          projects={projects}
+          projectsLoading={projectsQuery.isPending}
+          onClose={() => setCreating(false)}
+          onCreated={(token) => {
+            setIssuedToken(token)
+            setCopied(false)
+          }}
+        />
+      ) : null}
+    </SettingsCard>
+  )
+}
+
+function CreateTokenDialog({ canManage, projects, projectsLoading, onClose, onCreated }: { canManage: boolean; projects: { id: string; name: string }[]; projectsLoading: boolean; onClose: () => void; onCreated: (token: string) => void }) {
+  const { create } = useApiTokenWrites()
   const [name, setName] = useState('')
   const [projectIds, setProjectIds] = useState<string[]>([])
   const [allProjects, setAllProjects] = useState(false)
@@ -57,8 +126,6 @@ function CreateToken({ canManage }: { canManage: boolean }) {
   const kindDescription = TOKEN_KINDS.find((option) => option.value === kind)?.description
   const [serviceAccount, setServiceAccount] = useState(false)
   const [expiration, setExpiration] = useState<ExpirationValue>('never')
-  const [issuedToken, setIssuedToken] = useState<string>()
-  const [copied, setCopied] = useState(false)
 
   // projects only limit task access, so a token without a task scope needs none
   const taskScope = access && scopes.some((scope) => scope.startsWith('tasks:'))
@@ -78,9 +145,8 @@ function CreateToken({ canManage }: { canManage: boolean }) {
       { name: name.trim(), projectIds: taskScope && !allProjects ? projectIds : [], allProjects: taskScope && allProjects, scopes: access ? scopes : [kind], serviceAccount: access && serviceAccount, expiresInDays: expiration === 'never' ? null : Number(expiration) },
       {
         onSuccess: (issued) => {
-          setIssuedToken(issued.token)
-          setName('')
-          setCopied(false)
+          onCreated(issued.token)
+          onClose()
         },
       },
     )
@@ -93,7 +159,7 @@ function CreateToken({ canManage }: { canManage: boolean }) {
       onChange={setProjectIds}
       all={allProjects}
       onAllChange={setAllProjects}
-      empty={projectsQuery.isPending ? 'Loading projects…' : projects.length ? undefined : 'This workspace has no active projects.'}
+      empty={projectsLoading ? 'Loading projects…' : projects.length ? undefined : 'This workspace has no active projects.'}
     />
   ) : null
 
@@ -107,7 +173,18 @@ function CreateToken({ canManage }: { canManage: boolean }) {
   ) : null
 
   return (
-    <SettingsCard title="Create API token" description={canManage ? 'Create a personal token, or select a non-login service account for an integration. The secret is shown only once.' : `${kindDescription} Paste it with this workspace's URL in the other instance. The secret is shown only once.`}>
+    <Dialog
+      visible
+      title="Create API token"
+      description={canManage ? 'Create a personal token, or select a non-login service account for an integration. The secret is shown only once.' : `${kindDescription} Paste it with this workspace's URL in the other instance. The secret is shown only once.`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button label="Cancel" variant="outline" onPress={onClose} />
+          <Button label="Create token" disabled={create.isPending || !ready} onPress={submit} />
+        </>
+      }
+    >
       <View className="gap-4">
         <Input label="Name" required value={name} maxLength={100} onChangeText={setName} placeholder={access ? 'Discord bot' : 'Orbit import'} autoCorrect={false} returnKeyType="done" onSubmitEditing={submit} />
         <View className="gap-2">
@@ -140,57 +217,9 @@ function CreateToken({ canManage }: { canManage: boolean }) {
             <AccessPicker resources={tokenResources(serviceAccount)} scopes={scopes} onChange={(next) => setScopes(next.includes('tasks:write') ? next : next.filter((scope) => scope !== 'tasks:import'))} details={{ Tasks: projectPicker || importMode ? <View className="gap-3">{projectPicker}{importMode}</View> : null }} />
           </>
         ) : null}
-        <View className="items-start">
-          <Button label="Create token" disabled={create.isPending || !ready} onPress={submit} />
-        </View>
         {create.isError ? <Text className="text-[14px] leading-[20px] text-destructive">The API token could not be created.</Text> : null}
       </View>
-      {issuedToken ? (
-        <View accessibilityLiveRegion="polite" className="mt-[18px] gap-2.5 rounded-lg border border-primary bg-primary/10 p-3">
-          <Text className="font-noto-semibold text-[12px] leading-[16px]">Copy this token now. You cannot see it again.</Text>
-          <View className="flex-row items-center gap-2">
-            <Text selectable className="min-w-0 flex-1 font-mono text-[12px] leading-[16px]">
-              {issuedToken}
-            </Text>
-            <Button
-              label={copied ? 'Copied' : 'Copy'}
-              icon="copy"
-              variant="outline"
-              onPress={() => void Clipboard.setStringAsync(issuedToken).then((done) => setCopied(done), () => setCopied(false))}
-            />
-          </View>
-        </View>
-      ) : null}
-    </SettingsCard>
-  )
-}
-
-function ActiveTokens() {
-  const tokens = useApiTokens(true)
-  const projects = useProjects().data ?? []
-  const projectNames = new Map(projects.map((project) => [project.id, project.name]))
-  const { revoke } = useApiTokenWrites()
-  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
-  const status = tokens.isPending ? 'Loading API tokens…' : tokens.isError ? 'API tokens could not be loaded.' : tokens.data.length === 0 ? 'No active API tokens.' : null
-  return (
-    <SettingsCard title="Active API tokens" flush>
-      {status ? (
-        <SettingsRow first>
-          <Text className={`text-[14px] leading-[20px] ${tokens.isError ? 'text-destructive' : 'text-foreground'}`}>{status}</Text>
-        </SettingsRow>
-      ) : null}
-      {tokens.data?.map((token, index) => (
-        <TokenRow
-          key={token.id}
-          token={token}
-          first={index === 0}
-          projectNames={projectNames}
-          disabled={revoke.isPending}
-          onRevoke={() => setConfirm({ title: `Revoke ${token.name}?`, description: 'The integration will lose access immediately.', confirmLabel: 'Revoke', danger: true, onConfirm: () => revoke.mutate(token.id) })}
-        />
-      ))}
-      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
-    </SettingsCard>
+    </Dialog>
   )
 }
 

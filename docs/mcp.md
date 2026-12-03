@@ -195,7 +195,7 @@ internet without separate access controls. Production still requires HTTPS.
 ## API-token alternative
 
 API tokens remain supported for scripts or clients with custom HTTP headers.
-As a workspace owner or administrator, open **Settings → API tokens**, set
+As a workspace owner or administrator, open **Settings → API & MCP**, set
 Tasks to **Read**, select projects, and set an expiry. Configure
 `Authorization: Bearer <token>` on the MCP client. Never put the token in a URL
 or a repository. A personal token stops working when its creator leaves the

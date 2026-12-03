@@ -53,7 +53,7 @@ import { BlockedPeoplePage } from '@/features/settings/pages/BlockedPeoplePage'
 import { ReportsPage } from '@/features/settings/pages/ReportsPage'
 import { StoragePage } from '@/features/settings/pages/StoragePage'
 import { NotificationsPage } from '@/features/settings/pages/NotificationsPage'
-import { ApiTokensPage } from '@/features/settings/pages/ApiTokensPage'
+import { ApiMcpPage } from '@/features/settings/pages/ApiMcpPage'
 import { MailDomainsPage } from '@/features/settings/pages/mail/MailDomainsPage'
 import { MailProvidersPage } from '@/features/settings/pages/mail/MailProvidersPage'
 import { MailMailboxesPage } from '@/features/settings/pages/mail/MailMailboxesPage'
@@ -210,7 +210,10 @@ export default function App() {
                   <Route path="stickers" element={<StickersPage />} />
                   <Route path="reports" element={<ReportsPage />} />
                   <Route path="github" element={<GithubPage />} />
-                  <Route path="agentic" element={<AgenticPage />} />
+                  <Route path="api" element={<ApiMcpPage />} />
+                  {/* merged into API & MCP; old links and bookmarks still work */}
+                  <Route path="agentic" element={<Navigate to="/settings/api" replace />} />
+                  <Route path="api-tokens" element={<Navigate to="/settings/api" replace />} />
                   <Route path="billing" element={<BillingPage />} />
                   <Route path="import" element={<ImportPage />} />
                   <Route path="import/orbit/:importId?" element={<OrbitImportPage />} />
@@ -224,7 +227,6 @@ export default function App() {
                   <Route path="sessions" element={<MovedTo path="/profile/sessions" />} />
                   <Route path="shortcuts" element={<MovedTo path="/profile/shortcuts" />} />
                   <Route path="notifications" element={<MovedTo path="/profile/notifications" />} />
-                  <Route path="api-tokens" element={<ApiTokensPage />} />
                   <Route element={<MailGate fallback="/settings" />}>
                     <Route path="mail" element={<Navigate to="/settings/mail/domains" replace />} />
                     <Route path="mail/domains" element={<MailDomainsPage />} />

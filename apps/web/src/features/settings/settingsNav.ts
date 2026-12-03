@@ -79,9 +79,8 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         items: [
           { to: '/settings/file-storage', label: 'File storage', icon: CloudConnection },
           { to: '/settings/github', label: 'GitHub', icon: Link2 },
-          { to: '/settings/agentic', label: 'Agentic', icon: RobotIcon },
-          // every member but a guest may create a personal export token there
-          { to: '/settings/api-tokens', label: 'API tokens', icon: Key, permission: 'workspace.export_personal' },
+          // MCP setup, API tokens (every member but a guest may create a personal export token) and connected apps
+          { to: '/settings/api', label: 'API & MCP', icon: Key },
           { to: '/settings/webhooks', label: 'Webhooks', icon: Global, permission: 'integrations.manage' },
           { to: '/settings/custom-pages', label: 'Custom pages', icon: Monitor, permission: 'workspace.update' },
         ],

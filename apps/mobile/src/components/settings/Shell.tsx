@@ -21,8 +21,7 @@ export interface SettingsNavItem {
 }
 
 /**
- * The web's workspace settings in its order; `drawerAreas.ts` groups them under the web's section labels. Agentic
- * lives at `/settings/workspace-agentic` because `/settings/agentic` is the account's.
+ * The web's workspace settings in its order; `drawerAreas.ts` groups them under the web's section labels.
  */
 export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
   { href: '/settings', label: 'General', icon: 'settings' },
@@ -44,9 +43,7 @@ export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
   { href: '/settings/mail/me', label: 'Mail preferences', icon: 'mail', mail: true },
   { href: '/settings/file-storage', label: 'File storage', icon: 'cloudConnection' },
   { href: '/settings/github', label: 'GitHub', icon: 'link2' },
-  { href: '/settings/workspace-agentic', label: 'Agentic', icon: 'robot' },
-  // every member but a guest may create a personal export token there
-  { href: '/settings/api-tokens', label: 'API tokens', icon: 'key', permission: 'workspace.export_personal' },
+  { href: '/settings/api', label: 'API & MCP', icon: 'key' },
   { href: '/settings/webhooks', label: 'Webhooks', icon: 'global', permission: 'integrations.manage' },
   { href: '/settings/import', label: 'Import', icon: 'import' },
   { href: '/settings/export', label: 'Export', icon: 'documentDownload', permission: 'workspace.export' },
