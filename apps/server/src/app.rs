@@ -586,6 +586,12 @@ impl App {
         );
         // One image proxy for mail and content images, so its limit on fetches at once is global.
         let image_proxy = Arc::new(crate::mail_image_proxy::ImageProxy::new());
+        let webhooks = crate::webhooks::routes::WebhookState::new(
+            Arc::clone(&identity),
+            cookie_mode,
+            app_key,
+            config.environment == orbit_platform::EnvironmentMode::Development,
+        );
         let router = metrics.instrument(production_router(
             ApiRoutes {
                 billing: billing.clone(),
@@ -622,6 +628,7 @@ impl App {
                         attachment_state.uploads.clone(),
                     )))
                     .with_exports(workspace_exports.clone())
+                    .with_webhooks(webhooks.clone())
                     .with_mail(Arc::clone(&mail))
                     .with_uploads(attachment_state.uploads.clone()),
                 ),
@@ -764,12 +771,7 @@ impl App {
                 .with_certificates(Arc::clone(&mail_certificates))
                 .with_inbound_opt(provider_intake)
                 .with_image_proxy(Arc::clone(&image_proxy)),
-                webhooks: crate::webhooks::routes::WebhookState::new(
-                    Arc::clone(&identity),
-                    cookie_mode,
-                    app_key,
-                    config.environment == orbit_platform::EnvironmentMode::Development,
-                ),
+                webhooks,
             },
             health,
             assets,

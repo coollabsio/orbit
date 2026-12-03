@@ -1133,3 +1133,100 @@ async fn check_lists_only_suppressed_recipients_of_the_draft() {
         .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+/// The MCP draft file tools: a base64 upload of at most 1 MiB, then the link switch.
+#[tokio::test]
+async fn mcp_uploads_a_draft_file_and_sends_it_as_a_link() {
+    use orbit_server::mcp::{McpState, router};
+    use orbit_server::repositories::api_tokens::{ApiTokenRepository, ApiTokenScope};
+    use orbit_server::repositories::tasks::TaskRepository;
+
+    let f = Fixture::new().await;
+    let draft = f.new_draft(&f.ann, f.ann_primary).await;
+    // Only owners and admins create tokens; Ann keeps her mailboxes.
+    sqlx::query("UPDATE memberships SET role = 'admin' WHERE id = $1")
+        .bind(f.ann.membership.to_string())
+        .execute(f.database.pool())
+        .await
+        .unwrap();
+    let tokens = ApiTokenRepository::new((*f.database).clone());
+    let token = tokens
+        .create(
+            f.workspace,
+            user_of(&f, &f.ann).await,
+            "mail agent".into(),
+            vec![],
+            &[ApiTokenScope::MailWrite],
+            false,
+            None,
+            "test",
+            TimestampMillis::now(),
+        )
+        .await
+        .unwrap()
+        .token;
+    let app = router(
+        McpState::new(
+            Arc::new(tokens),
+            Arc::new(TaskRepository::new((*f.database).clone())),
+        )
+        .with_mail(Arc::clone(&f.mail)),
+        "https://orbit.test",
+    );
+    let tool = |name: &'static str, arguments: Value| {
+        let (app, token) = (app.clone(), token.clone());
+        async move {
+            let request = Request::builder()
+                .method("POST")
+                .uri("/mcp")
+                .header(header::HOST, "orbit.test")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::ACCEPT, "application/json, text/event-stream")
+                .header("mcp-protocol-version", "2025-11-25")
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::from(
+                    json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                        "params": {"name": name, "arguments": arguments}})
+                    .to_string(),
+                ))
+                .unwrap();
+            let response = app.oneshot(request).await.unwrap();
+            let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            serde_json::from_slice::<Value>(&body).unwrap()
+        }
+    };
+
+    let uploaded = tool(
+        "upload_draft_attachment",
+        json!({"draft_id": draft, "filename": "notes.txt", "content_base64": "aGVsbG8gbm90ZXM="}),
+    )
+    .await;
+    let file = &uploaded["result"]["structuredContent"];
+    assert_eq!(file["filename"], "notes.txt", "{uploaded}");
+    assert_eq!(file["size"], 11);
+    let linked = tool(
+        "update_draft_attachment",
+        json!({"draft_id": draft, "file_id": file["id"], "as_link": true}),
+    )
+    .await;
+    assert_eq!(
+        linked["result"]["structuredContent"]["as_link"], true,
+        "{linked}"
+    );
+    let (_, got) = f
+        .call(&f.ann, "GET", &format!("/drafts/{draft}"), None)
+        .await;
+    assert_eq!(got["files"][0]["as_link"], true, "{got}");
+
+    // An inline file must be an image; the staged bytes are not kept.
+    let refused = tool(
+        "upload_draft_attachment",
+        json!({"draft_id": draft, "filename": "x.txt", "content_base64": "aGVsbG8=", "inline": true}),
+    )
+    .await;
+    assert_eq!(refused["result"]["isError"], true, "{refused}");
+    let (_, got) = f
+        .call(&f.ann, "GET", &format!("/drafts/{draft}"), None)
+        .await;
+    assert_eq!(got["files"].as_array().unwrap().len(), 1, "{got}");
+}

@@ -48,6 +48,7 @@ pub struct PublicApiState {
     tokens: Arc<ApiTokenRepository>,
     api: TokenApi,
     exports: Option<WorkspaceExportService>,
+    webhooks: Option<crate::webhooks::routes::WebhookState>,
 }
 
 impl PublicApiState {
@@ -62,12 +63,20 @@ impl PublicApiState {
             tokens,
             api: TokenApi::new(tasks).with_web_origin(web_origin),
             exports: None,
+            webhooks: None,
         }
     }
 
     #[must_use]
     pub fn with_exports(mut self, exports: WorkspaceExportService) -> Self {
         self.exports = Some(exports);
+        self
+    }
+
+    /// The web app's webhook management, for `webhooks:manage` tokens.
+    #[must_use]
+    pub fn with_webhooks(mut self, webhooks: crate::webhooks::routes::WebhookState) -> Self {
+        self.webhooks = Some(webhooks);
         self
     }
 
@@ -242,6 +251,7 @@ pub fn router(state: PublicApiState) -> Router {
         .merge(notifications::routes())
         .merge(views::routes())
         .merge(fields::routes())
+        .merge(webhooks::routes(state.webhooks.clone()))
         .merge(files::routes(&state));
     // Exports belong to the token's only workspace, which the token already names.
     let routes = Router::new()
@@ -1093,6 +1103,12 @@ fn default_priority() -> String {
 struct UpdateTaskBody {
     /// The `version` that you read: an opaque number below 2^53. Compare it for equality only.
     expected_version: u64,
+    /// Moves the task to another approved project. `status_id`, if sent, must be a status of
+    /// that project; without it the task takes the status with the same name and category, else
+    /// one of the same category. Labels and the milestone move to the ones with the same name,
+    /// and the cycle is cleared.
+    #[schema(value_type = Option<String>)]
+    project_id: Option<Id>,
     /// 1 to 500 characters.
     title: Option<String>,
     /// Markdown, up to 50,000 bytes.
@@ -1171,6 +1187,12 @@ struct CommentBody {
     /// A comment of the same task: the new comment is its reply.
     #[schema(value_type = Option<String>)]
     parent_id: Option<Id>,
+    /// Members to notify of the comment (user IDs from `GET /members`, no duplicates). Members
+    /// who cannot see the task are skipped. Write `@Display Name` in `body` to show the mention.
+    /// Refused for service accounts and `tasks:import` tokens, which notify nobody.
+    #[serde(default)]
+    #[schema(value_type = Vec<String>)]
+    mentioned_user_ids: Vec<Id>,
     /// `tasks:import`: the source tool's ID, unique in the workspace. A second create with the
     /// same ID answers `200` with the comment that the first one made. Up to 200 characters.
     external_id: Option<String>,
@@ -1328,6 +1350,7 @@ pub(crate) mod setup;
 pub(crate) mod time_entries;
 pub(crate) mod trash;
 pub(crate) mod views;
+pub(crate) mod webhooks;
 
 #[utoipa::path(
     get,
@@ -1761,6 +1784,7 @@ async fn update_task(
             .authorize(&ctx.principal, ApiTokenScope::TasksWrite, &ctx.request_id)
             .await?;
         let patch = TaskPatch {
+            project_id: body.project_id,
             title: body.title,
             description: body.description,
             status_id: body.status_id,
@@ -2159,6 +2183,7 @@ async fn create_comment(
         let comment = NewComment {
             body: body.body,
             parent_id: body.parent_id,
+            mentioned_user_ids: body.mentioned_user_ids,
             import,
         };
         api.create_comment(&task, comment).await

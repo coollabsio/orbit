@@ -766,6 +766,14 @@ pub const CONTRACT_ID: &str = "orbit-api-v1";
         crate::webhooks::routes::rotate_webhook_secret,
         crate::webhooks::routes::list_webhook_deliveries,
         crate::webhooks::routes::retry_webhook_delivery,
+        crate::public_api::webhooks::list_webhooks,
+        crate::public_api::webhooks::create_webhook,
+        crate::public_api::webhooks::get_webhook,
+        crate::public_api::webhooks::update_webhook,
+        crate::public_api::webhooks::delete_webhook,
+        crate::public_api::webhooks::rotate_webhook_secret,
+        crate::public_api::webhooks::list_webhook_deliveries,
+        crate::public_api::webhooks::retry_webhook_delivery,
     )
 )]
 struct ApiDocument;
@@ -989,6 +997,27 @@ fn public_api_responses(operation_id: &str) -> BTreeMap<&'static str, String> {
     ) {
         // The token's creator is no longer an owner or admin (a full export).
         add_code(&mut responses, "403", "workspace_action_forbidden");
+    }
+    // Webhooks run the web app's handlers (`crate::webhooks::routes`), with its codes.
+    if operation_id.starts_with("public_") && operation_id.contains("webhook") {
+        add_code(&mut responses, "403", "webhook_manager_required");
+        add_code(&mut responses, "404", "webhook_not_found");
+        match operation_id {
+            "public_create_webhook" | "public_update_webhook" => {
+                add_code(&mut responses, "400", "invalid_request");
+                add_code(&mut responses, "422", "validation_failed");
+            }
+            "public_retry_webhook_delivery" => {
+                add_code(&mut responses, "409", "webhook_delivery_not_retryable");
+            }
+            _ => {}
+        }
+        if matches!(
+            operation_id,
+            "public_create_webhook" | "public_rotate_webhook_secret"
+        ) {
+            add_code(&mut responses, "503", "app_key_missing");
+        }
     }
     match operation_id {
         "public_create_export" => add_code(&mut responses, "403", "origin_forbidden"),

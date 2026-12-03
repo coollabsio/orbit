@@ -126,7 +126,7 @@ function CreateTokenDialog({ canManage, projects, projectsLoading, onClose, onCr
   const taskScope = access && scopes.some((scope) => scope.startsWith('tasks:'))
   const ready = name.trim() !== '' && (!access || (scopes.length > 0 && (!taskScope || allProjects || projectIds.length > 0)))
 
-  // A service account has task access only, so selecting it drops the docs, chat and mail scopes.
+  // A service account has task access only, so selecting it drops the docs, chat, mail and webhook scopes.
   function selectServiceAccount(checked: boolean) {
     setServiceAccount(checked)
     if (!checked) return
@@ -192,6 +192,10 @@ function CreateTokenDialog({ canManage, projects, projectsLoading, onClose, onCr
               <span className="grid gap-0.5">Import mode<span className="text-xs font-normal text-muted-foreground">Keeps original dates, numbers and authors. Sends no notifications.</span></span>
             </Label> : null}
           </> : null)} scopes={scopes} onChange={(next) => setScopes(next.includes('tasks:write') ? next : next.filter((scope) => scope !== 'tasks:import'))} />
+          {serviceAccount ? null : <Label className="mt-3 flex items-center gap-2">
+            <Checkbox checked={scopes.includes('webhooks:manage')} onCheckedChange={(checked) => setScopes(checked ? [...scopes, 'webhooks:manage'] : scopes.filter((scope) => scope !== 'webhooks:manage'))} />
+            Manage webhooks <InfoTip text="Lists, creates, changes and deletes the workspace's outgoing webhooks through the REST API. Works only while you are a workspace owner or admin." />
+          </Label>}
         </div>
         </> : null}
         {createToken.isError ? <p className="m-0 text-destructive min-[900px]:col-span-2" role="alert">The API token could not be created.</p> : null}

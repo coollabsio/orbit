@@ -91,6 +91,7 @@ impl Authorized<'_> {
                 id: self.task(&item.task).await?.id,
                 expected_version: item.expected_version,
                 changes: TaskChanges {
+                    project_id: patch.project_id,
                     title: patch.title,
                     description: patch.description,
                     status_id: patch.status_id,

@@ -44,7 +44,7 @@ pub struct IssuedApiToken {
 /// What a credential may do. API tokens and OAuth grants use the same names; `tasks:write`
 /// includes `tasks:read`, `docs:write` includes `docs:read`, and `mail:write` includes
 /// `mail:read`. The two export scopes are for personal API tokens only, each as the token's only
-/// scope (see [`ApiTokenScope::export_mode`]).
+/// scope (see [`ApiTokenScope::export_mode`]). `webhooks:manage` is for personal tokens only.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 pub enum ApiTokenScope {
     #[serde(rename = "tasks:read")]
@@ -73,10 +73,14 @@ pub enum ApiTokenScope {
     /// Export the creator's private pages, private channels and DMs; any member but a guest.
     #[serde(rename = "workspace:export:personal")]
     WorkspaceExportPersonal,
+    /// Manage the workspace's outgoing webhooks (public REST API only). The creator must keep
+    /// `integrations.manage` (owners and admins).
+    #[serde(rename = "webhooks:manage")]
+    WebhooksManage,
 }
 
 impl ApiTokenScope {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::TasksRead,
         Self::TasksWrite,
         Self::TasksImport,
@@ -87,6 +91,7 @@ impl ApiTokenScope {
         Self::MailWrite,
         Self::WorkspaceExport,
         Self::WorkspaceExportPersonal,
+        Self::WebhooksManage,
     ];
 
     #[must_use]
@@ -102,6 +107,7 @@ impl ApiTokenScope {
             Self::MailWrite => "mail:write",
             Self::WorkspaceExport => "workspace:export",
             Self::WorkspaceExportPersonal => "workspace:export:personal",
+            Self::WebhooksManage => "webhooks:manage",
         }
     }
 
@@ -120,23 +126,22 @@ impl ApiTokenScope {
     }
 
     /// Whether a token may hold these scopes: an export scope stands alone on a personal token,
-    /// a service account (which acts as the workspace owner) gets tasks only (no docs, chat or
-    /// mail), and `tasks:import` comes with `tasks:write`.
+    /// a service account (which acts as the workspace owner) gets tasks only (no docs, chat,
+    /// mail or webhooks), and `tasks:import` comes with `tasks:write`.
     #[must_use]
     pub fn valid_combination(scopes: &[Self], service_account: bool) -> bool {
         let export = scopes.iter().any(|scope| scope.is_export());
-        let content = scopes
-            .iter()
-            .any(|scope| {
-                matches!(
-                    scope,
-                    Self::DocsRead
-                        | Self::DocsWrite
-                        | Self::ChatRead
-                        | Self::MailRead
-                        | Self::MailWrite
-                )
-            });
+        let content = scopes.iter().any(|scope| {
+            matches!(
+                scope,
+                Self::DocsRead
+                    | Self::DocsWrite
+                    | Self::ChatRead
+                    | Self::MailRead
+                    | Self::MailWrite
+                    | Self::WebhooksManage
+            )
+        });
         !scopes.is_empty()
             && !(export && (service_account || scopes.len() > 1))
             && !(service_account && content)
@@ -303,7 +308,12 @@ impl ApiTokenRepository {
             Some(ExportMode::Full) => {
                 actor.can(Permission::ApiTokensManage) && actor.can(Permission::WorkspaceExport)
             }
-            None => actor.can(Permission::ApiTokensManage),
+            // Webhook URLs receive task data, so the creator must manage integrations too.
+            None => {
+                actor.can(Permission::ApiTokensManage)
+                    && (!scopes.contains(&ApiTokenScope::WebhooksManage)
+                        || actor.can(Permission::IntegrationsManage))
+            }
         };
         if !allowed {
             return Err(ApiTokenError::Forbidden);

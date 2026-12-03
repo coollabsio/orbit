@@ -1,7 +1,7 @@
 //! Custom task fields (#87): list the gallery or a project's fields, read and set a task's
-//! values, add a field and choose a project's fields. Renaming a field, replacing its options and
-//! deleting it are not tools: they change or delete values in every project that shows the field,
-//! so they stay with people (the web app) and the REST API.
+//! values, add, rename, re-option or delete a field and choose a project's fields. A rename or
+//! delete changes every project that shows the field, so it needs an all-projects connection, as
+//! in the REST API.
 use rmcp::ErrorData;
 use rmcp::model::{CallToolRequestParams, Tool};
 use schemars::JsonSchema;
@@ -96,6 +96,39 @@ struct CreateFieldArgs {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct UpdateOptionArgs {
+    /// The id of an option to keep (from list_task_fields), with the values that use it. Leave it
+    /// out for a new option.
+    id: Option<String>,
+    /// 1 to 100 characters, unique in the field.
+    name: String,
+    /// `#rrggbb`.
+    color: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct UpdateFieldArgs {
+    field_id: String,
+    /// The `version` that you read from list_task_fields.
+    expected_version: u64,
+    /// 1 to 100 characters, unique in the workspace (case-insensitive).
+    name: Option<String>,
+    /// Replaces every option of a select or multi_select field. Values of an option left out
+    /// stop showing it.
+    options: Option<Vec<UpdateOptionArgs>>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct DeleteFieldArgs {
+    field_id: String,
+    /// The `version` that you read from list_task_fields.
+    expected_version: u64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct ProjectFieldsArgs {
     project_id: String,
     /// Every gallery field the project shows, in order; a field left out leaves the project
@@ -106,9 +139,11 @@ struct ProjectFieldsArgs {
 pub(super) fn scope(name: &str) -> Option<ApiTokenScope> {
     match name {
         "list_task_fields" | "get_task_field_values" => Some(ApiTokenScope::TasksRead),
-        "set_task_field_value" | "create_task_field" | "set_project_task_fields" => {
-            Some(ApiTokenScope::TasksWrite)
-        }
+        "set_task_field_value"
+        | "create_task_field"
+        | "update_task_field"
+        | "delete_task_field"
+        | "set_project_task_fields" => Some(ApiTokenScope::TasksWrite),
         _ => None,
     }
 }
@@ -128,6 +163,16 @@ pub(super) fn tools() -> Vec<Tool> {
             "create_task_field",
             "Add a custom field to the workspace's gallery. No project shows it until set_project_task_fields adds it. Check list_task_fields first: names are unique in the workspace, and a workspace has at most one time_tracking field. Returns the field.",
             false,
+        ),
+        write_definition::<UpdateFieldArgs>(
+            "update_task_field",
+            "Rename a custom field or replace its options, using its current version. The kind never changes. options replaces every option: send an option's id to keep it and the values that use it. Changes the field in every project that shows it, so it needs a connection for all projects, and the field's creator or a workspace owner or admin. Returns the field.",
+            true,
+        ),
+        write_definition::<DeleteFieldArgs>(
+            "delete_task_field",
+            "Delete a custom field, using its current version: it leaves every project and every task's value of it is deleted. This cannot be undone. Needs a connection for all projects, and the field's creator or a workspace owner or admin.",
+            true,
         ),
         write_definition::<ProjectFieldsArgs>(
             "set_project_task_fields",
@@ -187,6 +232,38 @@ pub(super) async fn call(
                     .create_task_field(&a.name, a.kind.into(), options)
                     .await
                     .map(|field| json!(field)))
+            };
+            run.await
+        }
+        "update_task_field" => {
+            let run = async {
+                let a: UpdateFieldArgs = arguments(request)?;
+                let field = parse_id(&a.field_id)?;
+                let options = a.options.map(|options| {
+                    options
+                        .into_iter()
+                        .map(|option| TaskFieldOptionInput {
+                            id: option.id,
+                            name: option.name,
+                            color: option.color,
+                        })
+                        .collect()
+                });
+                Ok(api
+                    .update_task_field(field, a.expected_version, a.name, options)
+                    .await
+                    .map(|field| json!(field)))
+            };
+            run.await
+        }
+        "delete_task_field" => {
+            let run = async {
+                let a: DeleteFieldArgs = arguments(request)?;
+                let field = parse_id(&a.field_id)?;
+                Ok(api
+                    .delete_task_field(field, a.expected_version)
+                    .await
+                    .map(|()| json!({"deleted": true})))
             };
             run.await
         }

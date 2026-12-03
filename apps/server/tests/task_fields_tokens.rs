@@ -642,12 +642,52 @@ async fn mcp_tools_list_read_and_set_values() {
     for tool in [
         "set_task_field_value",
         "create_task_field",
+        "update_task_field",
+        "delete_task_field",
         "set_project_task_fields",
     ] {
         assert!(write_tools.contains(&tool.to_owned()), "{tool}");
     }
-    // Changing or deleting a gallery field is not a tool.
-    assert!(!write_tools.iter().any(|name| name == "delete_task_field"));
+    // Changing or deleting a gallery field changes every project: not with a project-limited token.
+    let limited = f
+        .tool(
+            &writer,
+            "delete_task_field",
+            json!({"field_id": f.stage, "expected_version": 0}),
+        )
+        .await;
+    assert_eq!(limited["result"]["isError"], true, "{limited}");
+    let all = f.token(WRITE, true, false).await;
+    let gallery = f.tool(&all, "list_task_fields", json!({})).await;
+    let stage = gallery["result"]["structuredContent"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|field| field["id"] == f.stage.to_string())
+        .unwrap()
+        .clone();
+    let renamed = f
+        .tool(
+            &all,
+            "update_task_field",
+            json!({"field_id": f.stage, "expected_version": stage["version"], "name": "Phase"}),
+        )
+        .await;
+    assert_eq!(
+        renamed["result"]["structuredContent"]["name"], "Phase",
+        "{renamed}"
+    );
+    let restored = f
+        .tool(
+            &all,
+            "update_task_field",
+            json!({"field_id": f.stage, "expected_version": renamed["result"]["structuredContent"]["version"], "name": "Stage"}),
+        )
+        .await;
+    assert_eq!(
+        restored["result"]["structuredContent"]["name"], "Stage",
+        "{restored}"
+    );
     let set_tool = listing["result"]["tools"]
         .as_array()
         .unwrap()

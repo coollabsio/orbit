@@ -27,7 +27,7 @@ fn openapi_generation_is_byte_stable_and_covers_public_routes() {
 
     let document: serde_json::Value = serde_json::from_str(&first).unwrap();
     assert_eq!(document["info"]["version"], CONTRACT_ID);
-    assert_eq!(document["paths"].as_object().unwrap().len(), 553);
+    assert_eq!(document["paths"].as_object().unwrap().len(), 558);
     let operation_count: usize = document["paths"]
         .as_object()
         .unwrap()
@@ -42,7 +42,7 @@ fn openapi_generation_is_byte_stable_and_covers_public_routes() {
                 .count()
         })
         .sum();
-    assert_eq!(operation_count, 739);
+    assert_eq!(operation_count, 747);
     for path in [
         "/api/v1/setup/status",
         "/api/v1/auth/me",
@@ -1534,6 +1534,7 @@ fn public_api_router_routes() -> BTreeSet<(String, String)> {
         ("views", include_str!("../src/public_api/views.rs")),
         ("files", include_str!("../src/public_api/files.rs")),
         ("fields", include_str!("../src/public_api/fields.rs")),
+        ("webhooks", include_str!("../src/public_api/webhooks.rs")),
     ];
     let mut blocks = vec![
         ("/api/public/v1/workspaces/{workspace_id}", workspace),

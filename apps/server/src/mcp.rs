@@ -32,7 +32,7 @@ use crate::repositories::pages::PageError;
 use crate::repositories::task_recurrences::TaskRecurrence;
 use crate::repositories::task_relations::NewTaskRelationType;
 use crate::repositories::tasks::{TaskError, TaskRepository};
-use crate::repositories::time_entries::NewTimeEntry;
+use crate::repositories::time_entries::{NewTimeEntry, TimeEntryChanges};
 use crate::token_api::{
     DOC_TOO_LARGE_DETAIL, DocMove, DocPatch, NewComment, NewDoc, NewTask, StatusPatch, TaskPatch,
     TaskQuery, TokenApi, TokenApiError, parse_cycle_filter, parse_milestone_filter,
@@ -270,6 +270,11 @@ fn default_priority() -> String {
 struct UpdateArgs {
     task_id: String,
     expected_version: u64,
+    /// Moves the task to another approved project (from list_projects). status_id, if sent,
+    /// must be a status of that project; without it the task takes the status with the same name
+    /// and category, else one of the same category. Labels and the milestone move to the ones
+    /// with the same name; the cycle is cleared.
+    project_id: Option<String>,
     title: Option<String>,
     description: Option<String>,
     status_id: Option<String>,
@@ -401,8 +406,14 @@ struct CreateProjectArgs {
 struct CreateCommentArgs {
     /// Task id, or its identifier such as ENG-12.
     task_id: String,
-    /// The comment as Markdown.
+    /// The comment as Markdown. Write `@Display Name` to show a mention.
     body: String,
+    /// A comment of the same task (from list_comments): the new comment is its reply.
+    parent_id: Option<String>,
+    /// Members to notify (user IDs from list_members, no duplicates); those who cannot see the
+    /// task are skipped. Not for service accounts or tasks:import connections.
+    #[serde(default)]
+    mentioned_user_ids: Vec<String>,
 }
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -438,6 +449,29 @@ struct LogTimeArgs {
     /// The member who did the work, from list_members. Default: you. Logging for someone else
     /// needs the time.manage permission.
     user_id: Option<String>,
+}
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct UpdateTimeEntryArgs {
+    /// An entry id from list_time_entries.
+    entry_id: String,
+    /// The entry's version as read; the edit fails when it changed since.
+    expected_version: Option<u64>,
+    /// Whole minutes, 1 to 1440.
+    minutes: Option<u32>,
+    /// The day of the work, YYYY-MM-DD.
+    worked_on: Option<String>,
+    /// What was done, as Markdown.
+    note: Option<String>,
+    billable: Option<bool>,
+    /// Gives the entry to another member, from list_members; needs time.manage.
+    user_id: Option<String>,
+}
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct DeleteTimeEntryArgs {
+    /// An entry id from list_time_entries.
+    entry_id: String,
 }
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -565,6 +599,8 @@ struct CreateDocArgs {
     teamspace_id: Option<String>,
     /// Root documents only: `true` creates the document in the connected user's private space.
     private: Option<bool>,
+    /// An emoji or short text shown before the title, up to 64 characters.
+    icon: Option<String>,
 }
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -572,6 +608,9 @@ struct UpdateDocArgs {
     page_id: String,
     expected_version: u64,
     title: Option<String>,
+    /// An emoji or short text shown before the title, up to 64 characters; `null` clears it.
+    #[serde(default, deserialize_with = "present")]
+    icon: Option<Option<String>>,
     /// The new content as Markdown: send what get_doc returned, with your edits. Blocks left as
     /// read stay exactly as they are; edited blocks keep what Markdown cannot show. The doc can
     /// have at most 4,000 blocks before and after the update.
@@ -648,6 +687,8 @@ fn required_scope(name: &str) -> Option<ApiTokenScope> {
         | "create_task_relation"
         | "delete_task_relation"
         | "log_time"
+        | "update_time_entry"
+        | "delete_time_entry"
         | "update_project"
         | "create_task_status"
         | "update_task_status"
@@ -672,7 +713,7 @@ fn tools() -> Vec<Tool> {
         ),
         write_definition::<UpdateArgs>(
             "update_task",
-            "Update a task using its current version. parent_task_id moves the task under another task; null detaches it. Related task projects must also be approved. assignee_ids replaces the assignees: add your get_me user id to claim a task, send [] to unassign everyone. label_ids replaces the labels with label IDs of the task's project (from list_labels); [] removes all labels. recurrence makes the task repeat, e.g. {\"frequency\": \"weekly\", \"interval\": 1, \"weekdays\": [\"mon\", \"wed\"], \"base\": \"due\"}; base \"completion\" counts from the day it is completed (no weekdays); null stops repeating. milestone_id, cycle_id and estimate set the plan; null clears each. due_at sets the deadline (YYYY-MM-DD for a day, or an RFC 3339 time); due_start_at makes it a range; null clears each. duplicate_of_id marks the task as a duplicate of another task and moves it to the Duplicate status; null unmarks it.",
+            "Update a task using its current version. project_id moves the task to another approved project; its status maps to one of that project. parent_task_id moves the task under another task; null detaches it. Related task projects must also be approved. assignee_ids replaces the assignees: add your get_me user id to claim a task, send [] to unassign everyone. label_ids replaces the labels with label IDs of the task's project (from list_labels); [] removes all labels. recurrence makes the task repeat, e.g. {\"frequency\": \"weekly\", \"interval\": 1, \"weekdays\": [\"mon\", \"wed\"], \"base\": \"due\"}; base \"completion\" counts from the day it is completed (no weekdays); null stops repeating. milestone_id, cycle_id and estimate set the plan; null clears each. due_at sets the deadline (YYYY-MM-DD for a day, or an RFC 3339 time); due_start_at makes it a range; null clears each. duplicate_of_id marks the task as a duplicate of another task and moves it to the Duplicate status; null unmarks it.",
             true,
         ),
         write_definition::<DeleteArgs>(
@@ -749,7 +790,7 @@ fn tools() -> Vec<Tool> {
         ),
         write_definition::<CreateCommentArgs>(
             "create_comment",
-            "Comment on a live task in an approved project, as Markdown.",
+            "Comment on a live task in an approved project, as Markdown. parent_id makes it a reply to a comment of the task. mentioned_user_ids notifies those members (from list_members); write @Display Name in the body to show the mention.",
             false,
         ),
         write_definition::<CreateProjectArgs>(
@@ -808,6 +849,16 @@ fn tools() -> Vec<Tool> {
             "log_time",
             "Log time spent on a live task in an approved project: minutes (1 to 1440), the day worked (today by default) and a Markdown note on what was done. user_id logs the time for another member and needs the time.manage permission. The project must show the workspace's time_tracking field (list_task_fields with project_id); else add it with set_project_task_fields.",
             false,
+        ),
+        write_definition::<UpdateTimeEntryArgs>(
+            "update_time_entry",
+            "Change a time entry (an id from list_time_entries): your own, or any entry with the time.manage permission. A missing field keeps its value; expected_version makes the edit fail when the entry changed since you read it.",
+            false,
+        ),
+        write_definition::<DeleteTimeEntryArgs>(
+            "delete_time_entry",
+            "Delete a time entry (an id from list_time_entries): your own, or any entry with the time.manage permission. This cannot be undone.",
+            true,
         ),
         write_definition::<DeleteRelationArgs>(
             "delete_task_relation",
@@ -1069,6 +1120,7 @@ impl TaskTools {
             }
             "update_task" => {
                 let a: UpdateArgs = arguments(&request)?;
+                let project_id = a.project_id.as_deref().map(parse_id).transpose()?;
                 let status_id = a.status_id.as_deref().map(parse_id).transpose()?;
                 let assignee_ids = a.assignee_ids.as_deref().map(parse_ids).transpose()?;
                 let label_ids = a.label_ids.as_deref().map(parse_ids).transpose()?;
@@ -1089,6 +1141,7 @@ impl TaskTools {
                         None => None,
                     };
                     let patch = TaskPatch {
+                        project_id,
                         title: a.title,
                         description: a.description,
                         status_id,
@@ -1132,7 +1185,7 @@ impl TaskTools {
                     teamspace_id: a.teamspace_id.as_deref().map(parse_id).transpose()?,
                     private: a.private,
                     title: a.title,
-                    icon: None,
+                    icon: a.icon,
                     markdown: a.markdown,
                 })
                 .await
@@ -1142,8 +1195,8 @@ impl TaskTools {
                 let a: UpdateDocArgs = arguments(&request)?;
                 let patch = DocPatch {
                     title: a.title,
+                    icon: a.icon,
                     markdown: a.markdown,
-                    ..Default::default()
                 };
                 api.update_doc(parse_id(&a.page_id)?, a.expected_version, patch)
                     .await
@@ -1254,7 +1307,8 @@ impl TaskTools {
                 let a: CreateCommentArgs = arguments(&request)?;
                 let comment = NewComment {
                     body: a.body,
-                    parent_id: None,
+                    parent_id: a.parent_id.as_deref().map(parse_id).transpose()?,
+                    mentioned_user_ids: parse_ids(&a.mentioned_user_ids)?,
                     import: None,
                 };
                 api.create_comment(&a.task_id, comment)
@@ -1400,6 +1454,25 @@ impl TaskTools {
                 )
                 .await
                 .map(|entry| json!(entry))
+            }
+            "update_time_entry" => {
+                let a: UpdateTimeEntryArgs = arguments(&request)?;
+                let changes = TimeEntryChanges {
+                    user_id: a.user_id.as_deref().map(parse_id).transpose()?,
+                    minutes: a.minutes,
+                    worked_on: a.worked_on,
+                    note: a.note,
+                    billable: a.billable,
+                };
+                api.update_time_entry(parse_id(&a.entry_id)?, changes, a.expected_version)
+                    .await
+                    .map(|entry| json!(entry))
+            }
+            "delete_time_entry" => {
+                let a: DeleteTimeEntryArgs = arguments(&request)?;
+                api.delete_time_entry(parse_id(&a.entry_id)?)
+                    .await
+                    .map(|()| json!({"deleted": true}))
             }
             "delete_task_relation" => {
                 let a: DeleteRelationArgs = arguments(&request)?;

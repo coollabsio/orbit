@@ -12,7 +12,6 @@ use super::{Ctx, PublicApiState, problem_response};
 use crate::repositories::api_tokens::ApiTokenScope;
 use crate::repositories::databases::{
     AgentDatabase, AgentPropertySpec, AgentViewChanges, AgentViewDetail, AgentViewSpec,
-    DatabaseError,
 };
 use crate::token_api::{LinkedDatabase, NewDatabase, TokenApiError};
 
@@ -163,11 +162,7 @@ pub(super) async fn view(
             .api
             .authorize(&ctx.principal, ApiTokenScope::DocsRead, &ctx.request_id)
             .await?;
-        api.database_views(page, query.link_id)
-            .await?
-            .into_iter()
-            .find(|candidate| candidate.id == view)
-            .ok_or_else(|| DatabaseError::ViewNotFound.into())
+        api.database_view(page, view, query.link_id).await
     }
     .await;
     ctx.reply(StatusCode::OK, result)

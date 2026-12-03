@@ -661,6 +661,28 @@ impl Authorized<'_> {
         .map_err(mail_error)
     }
 
+    /// Stages `bytes` and adds them to the creator's draft, as [`Self::add_mail_draft_file`];
+    /// for clients that send the bytes inline (MCP).
+    pub async fn upload_mail_draft_file(
+        &self,
+        draft_id: Id,
+        file_name: &str,
+        bytes: &[u8],
+        inline: bool,
+    ) -> Result<MailDraftFileView> {
+        let uploads = self.mail_draft_uploads(draft_id).await?;
+        let p = self.principal;
+        // Boxed like the task attachment upload: staging is a large future.
+        let staged = Box::pin(uploads.stage(p.workspace_id, p.actor_id, file_name, bytes))
+            .await
+            .map_err(super::files::upload_error)?;
+        let result = self.add_mail_draft_file(draft_id, &staged, inline).await;
+        if result.is_err() {
+            let _ = uploads.discard(&staged).await;
+        }
+        result
+    }
+
     pub async fn set_mail_draft_file_link(
         &self,
         draft_id: Id,

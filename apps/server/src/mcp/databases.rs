@@ -173,6 +173,16 @@ struct ListViewsArgs {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct GetViewArgs {
+    database_id: String,
+    /// A view id from list_database_views.
+    view_id: String,
+    /// The `link_id` of a linked view block; omitted: one of the database's own views.
+    link_id: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct CreateViewArgs {
     database_id: String,
     /// Adds the view to this linked view block instead of the database's own views.
@@ -246,7 +256,9 @@ struct DeleteLinkArgs {
 
 pub(super) fn scope(name: &str) -> Option<ApiTokenScope> {
     match name {
-        "get_database" | "query_database" | "list_database_views" => Some(ApiTokenScope::DocsRead),
+        "get_database" | "query_database" | "list_database_views" | "get_database_view" => {
+            Some(ApiTokenScope::DocsRead)
+        }
         "create_database_row"
         | "update_database_row"
         | "trash_database_rows"
@@ -311,6 +323,10 @@ pub(super) fn tools() -> Vec<Tool> {
         definition::<ListViewsArgs>(
             "list_database_views",
             "List the views of a database, or of one of its linked view blocks, with each view's type, filter, sorts and visible columns by name.",
+        ),
+        definition::<GetViewArgs>(
+            "get_database_view",
+            "Read one view of a database, or of one of its linked view blocks: its type, filter, sorts and visible columns by name.",
         ),
         write_definition::<CreateViewArgs>(
             "create_database_view",
@@ -487,6 +503,17 @@ pub(super) async fn call(
                     .database_views(parse_id(&a.database_id)?, link)
                     .await
                     .map(|views| json!({ "items": views })))
+            };
+            run.await
+        }
+        "get_database_view" => {
+            let run = async {
+                let a: GetViewArgs = arguments(request)?;
+                let link = a.link_id.as_deref().map(parse_id).transpose()?;
+                Ok(api
+                    .database_view(parse_id(&a.database_id)?, parse_id(&a.view_id)?, link)
+                    .await
+                    .map(|view| json!(view)))
             };
             run.await
         }

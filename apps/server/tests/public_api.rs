@@ -8,12 +8,14 @@ use orbit_platform::{
     AttachmentMutationCoordinator, HttpPlatformLayer, Id, LocalBlobStore, OriginPolicy,
     PasswordService, TestDatabase, TimestampMillis, UploadLimits, UploadService,
 };
+use orbit_server::auth_routes::CookieMode;
 use orbit_server::public_api::{PublicApiState, router};
 use orbit_server::repositories::api_tokens::{ApiTokenError, ApiTokenRepository, ApiTokenScope};
 use orbit_server::repositories::chat::ChatRepository;
 use orbit_server::repositories::identity::{IdentityRepository, SetupRequest};
 use orbit_server::repositories::pages::{CreatePage, PageChanges, PageRepository, SpaceRequest};
 use orbit_server::repositories::tasks::{CreateTask, TaskRepository};
+use orbit_server::webhooks::routes::WebhookState;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -113,7 +115,13 @@ impl Fixture {
                 "https://orbit.test",
             )
             .with_pages(Arc::clone(&pages))
-            .with_chat(Arc::new(ChatRepository::new((*database).clone(), uploads))),
+            .with_chat(Arc::new(ChatRepository::new((*database).clone(), uploads)))
+            .with_webhooks(WebhookState::new(
+                Arc::new(identity.clone()),
+                CookieMode::secure(),
+                Some([7; 32]),
+                false,
+            )),
         )
         .layer(HttpPlatformLayer::new(OriginPolicy::new(
             "https://orbit.test",
@@ -3889,4 +3897,403 @@ async fn a_dry_run_move_counts_the_values_it_would_drop_and_changes_nothing() {
     assert_eq!(moved["dropped_values"], 1, "{moved}");
     assert_eq!(moved["parent_id"], Value::Null, "{moved}");
     assert_ne!(moved["version"], row["version"], "{moved}");
+}
+
+/// A token approved for `projects` with `scopes`, made by `creator`.
+async fn token_for(
+    f: &Fixture,
+    creator: Id,
+    projects: Vec<Id>,
+    scopes: &[ApiTokenScope],
+    service_account: bool,
+) -> String {
+    f.tokens
+        .create(
+            f.workspace,
+            creator,
+            format!("cli-{}", Id::new_v7()),
+            projects,
+            scopes,
+            service_account,
+            None,
+            "test",
+            TimestampMillis::now(),
+        )
+        .await
+        .unwrap()
+        .token
+}
+
+#[tokio::test]
+async fn comment_mentions_notify_members_who_see_the_task() {
+    let f = Fixture::new().await;
+    let member = add_member(&f, "mia@example.com", "member").await;
+    sqlx::query("UPDATE users SET display_name = 'Mia Member' WHERE id = $1")
+        .bind(member.to_string())
+        .execute(f.database.pool())
+        .await
+        .unwrap();
+    // The owner made this project private, so the member does not see its tasks.
+    let hidden = f
+        .tasks
+        .create_project(
+            f.workspace,
+            f.user,
+            "Hidden".into(),
+            "HID".into(),
+            "#00ff00".into(),
+            true,
+            "test",
+            TimestampMillis::now(),
+        )
+        .await
+        .unwrap();
+    let hidden_task = create_task(
+        &f.tasks,
+        &f.database,
+        f.workspace,
+        f.user,
+        hidden.id,
+        "Hidden task",
+        None,
+    )
+    .await;
+    let projects = vec![f.project, hidden.id];
+    let token = token_for(
+        &f,
+        f.user,
+        projects.clone(),
+        &[ApiTokenScope::TasksWrite],
+        false,
+    )
+    .await;
+    let mention = json!({"body": "@Mia Member please look", "mentioned_user_ids": [member]});
+
+    let (code, comment) = f
+        .call(
+            Some(&token),
+            "POST",
+            &format!("/tasks/{}/comments", f.task),
+            Some(mention.clone()),
+        )
+        .await;
+    assert_eq!(code, StatusCode::CREATED, "{comment}");
+    assert_eq!(notifications_for(&f, member).await, 1);
+    // The Markdown mention is a real mention node of the comment.
+    let blocks: String = sqlx::query_scalar("SELECT body_json FROM task_comments WHERE id = $1")
+        .bind(comment["id"].as_str().unwrap())
+        .fetch_one(f.database.pool())
+        .await
+        .unwrap();
+    assert!(
+        blocks.contains("\"mention\"") && blocks.contains(&member.to_string()),
+        "{blocks}"
+    );
+
+    // A member who cannot see the task is skipped, and the comment is still written.
+    let (code, _) = f
+        .call(
+            Some(&token),
+            "POST",
+            &format!("/tasks/{hidden_task}/comments"),
+            Some(mention.clone()),
+        )
+        .await;
+    assert_eq!(code, StatusCode::CREATED);
+    assert_eq!(notifications_for(&f, member).await, 1);
+
+    // Import and service-account tokens notify nobody, so they cannot ask for it.
+    let import = token_for(
+        &f,
+        f.user,
+        projects.clone(),
+        &[ApiTokenScope::TasksWrite, ApiTokenScope::TasksImport],
+        false,
+    )
+    .await;
+    let robot = token_for(&f, f.user, projects, &[ApiTokenScope::TasksWrite], true).await;
+    for refused in [&import, &robot] {
+        let (code, problem) = f
+            .call(
+                Some(refused),
+                "POST",
+                &format!("/tasks/{}/comments", f.task),
+                Some(mention.clone()),
+            )
+            .await;
+        assert_eq!(code, StatusCode::BAD_REQUEST, "{problem}");
+        assert_eq!(problem["code"], "invalid_request", "{problem}");
+    }
+    assert_eq!(notifications_for(&f, member).await, 1);
+
+    // An edit that adds a mention notifies, except in import mode.
+    for (writer, expected) in [(&token, 2), (&import, 2)] {
+        let (code, plain) = f
+            .call(
+                Some(writer),
+                "POST",
+                &format!("/tasks/{}/comments", f.task),
+                Some(json!({"body": "Plain"})),
+            )
+            .await;
+        assert_eq!(code, StatusCode::CREATED, "{plain}");
+        let (code, edited) = f
+            .call(
+                Some(writer),
+                "PATCH",
+                &format!(
+                    "/tasks/{}/comments/{}",
+                    f.task,
+                    plain["id"].as_str().unwrap()
+                ),
+                Some(json!({"body": "@Mia Member see this", "expected_version": plain["version"]})),
+            )
+            .await;
+        assert_eq!(code, StatusCode::OK, "{edited}");
+        assert_eq!(notifications_for(&f, member).await, expected);
+    }
+}
+
+#[tokio::test]
+async fn tasks_move_only_between_approved_projects() {
+    let f = Fixture::new().await;
+    let target = f
+        .tasks
+        .create_project(
+            f.workspace,
+            f.user,
+            "Target".into(),
+            "TGT".into(),
+            "#0000ff".into(),
+            false,
+            "test",
+            TimestampMillis::now(),
+        )
+        .await
+        .unwrap();
+    let token = token_for(
+        &f,
+        f.user,
+        vec![f.project, target.id],
+        &[ApiTokenScope::TasksWrite],
+        false,
+    )
+    .await;
+    let (_, task) = f
+        .call(Some(&token), "GET", &format!("/tasks/{}", f.task), None)
+        .await;
+    let version = task["version"].clone();
+
+    // The source and the target must both be approved: other_project is not.
+    let (code, _) = f
+        .call(
+            Some(&token),
+            "PATCH",
+            &format!("/tasks/{}", f.task),
+            Some(json!({"expected_version": version, "project_id": f.other_project})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+    let (code, _) = f
+        .call(
+            Some(&token),
+            "POST",
+            "/tasks/bulk",
+            Some(json!({"updates": [{"task": f.task, "expected_version": version, "project_id": f.other_project}]})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+    let stored = f.tasks.get_task(f.workspace, f.task, f.user).await.unwrap();
+    assert_eq!(stored.project_id, f.project);
+
+    let (code, moved) = f
+        .call(
+            Some(&token),
+            "PATCH",
+            &format!("/tasks/{}", f.task),
+            Some(json!({"expected_version": version, "project_id": target.id})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{moved}");
+    assert_eq!(moved["project_id"], target.id.to_string());
+    assert!(
+        moved["identifier"].as_str().unwrap().starts_with("TGT-"),
+        "{moved}"
+    );
+    // The status maps to the target's status of the same name.
+    let status_project: String =
+        sqlx::query_scalar("SELECT project_id FROM task_statuses WHERE id = $1")
+            .bind(moved["status_id"].as_str().unwrap())
+            .fetch_one(f.database.pool())
+            .await
+            .unwrap();
+    assert_eq!(status_project, target.id.to_string());
+
+    // Bulk items move too.
+    let (code, bulk) = f
+        .call(
+            Some(&token),
+            "POST",
+            "/tasks/bulk",
+            Some(json!({"updates": [{"task": f.task, "expected_version": moved["version"], "project_id": f.project}]})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{bulk}");
+    assert_eq!(bulk["items"][0]["project_id"], f.project.to_string());
+}
+
+#[tokio::test]
+async fn webhooks_manage_tokens_run_the_web_app_s_webhook_management() {
+    let f = Fixture::new().await;
+    let admin = add_member(&f, "admin@example.com", "admin").await;
+    let scope = [ApiTokenScope::WebhooksManage];
+    let token = token_for(&f, admin, vec![], &scope, false).await;
+    let body = json!({
+        "name": "CI",
+        "url": "https://hooks.example.com/orbit",
+        "event_types": ["task.created"],
+        "project_ids": [f.project],
+    });
+
+    let (code, created) = f
+        .call(Some(&token), "POST", "/webhooks", Some(body.clone()))
+        .await;
+    assert_eq!(code, StatusCode::CREATED, "{created}");
+    assert!(
+        created["signing_secret"]
+            .as_str()
+            .unwrap()
+            .starts_with("whsec_")
+    );
+    let webhook = created["id"].as_str().unwrap().to_owned();
+    let (code, list) = f.call(Some(&token), "GET", "/webhooks", None).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(list.as_array().unwrap().len(), 1, "{list}");
+    let (code, updated) = f
+        .call(
+            Some(&token),
+            "PATCH",
+            &format!("/webhooks/{webhook}"),
+            Some(json!({"name": "CI 2", "enabled": false})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{updated}");
+    assert_eq!(updated["name"], "CI 2");
+    assert_eq!(updated["enabled"], false);
+    let (code, got) = f
+        .call(Some(&token), "GET", &format!("/webhooks/{webhook}"), None)
+        .await;
+    assert_eq!((code, got["name"].clone()), (StatusCode::OK, json!("CI 2")));
+    let (code, secret) = f
+        .call(
+            Some(&token),
+            "POST",
+            &format!("/webhooks/{webhook}/rotate-secret"),
+            None,
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{secret}");
+    assert_ne!(secret["signing_secret"], created["signing_secret"]);
+    let (code, deliveries) = f
+        .call(
+            Some(&token),
+            "GET",
+            &format!("/webhooks/{webhook}/deliveries"),
+            None,
+        )
+        .await;
+    assert_eq!((code, deliveries), (StatusCode::OK, json!([])));
+    let (code, _) = f
+        .call(
+            Some(&token),
+            "POST",
+            &format!("/webhooks/{webhook}/deliveries/{}/retry", Id::new_v7()),
+            None,
+        )
+        .await;
+    assert_eq!(code, StatusCode::NOT_FOUND);
+    // The SSRF guard of the web app still applies.
+    let (code, problem) = f
+        .call(
+            Some(&token),
+            "PATCH",
+            &format!("/webhooks/{webhook}"),
+            Some(json!({"url": "http://127.0.0.1/internal"})),
+        )
+        .await;
+    assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{problem}");
+    let (code, _) = f
+        .call(
+            Some(&token),
+            "DELETE",
+            &format!("/webhooks/{webhook}"),
+            None,
+        )
+        .await;
+    assert_eq!(code, StatusCode::NO_CONTENT);
+    assert_eq!(
+        audit_of(&f, &webhook, "webhook.deleted").await.0,
+        Some(admin.to_string())
+    );
+
+    // Without the scope: refused. A service account cannot hold it.
+    let tasks_token = token_for(
+        &f,
+        admin,
+        vec![f.project],
+        &[ApiTokenScope::TasksWrite],
+        false,
+    )
+    .await;
+    let (code, problem) = f.call(Some(&tasks_token), "GET", "/webhooks", None).await;
+    assert_eq!(
+        (code, problem["code"].clone()),
+        (StatusCode::FORBIDDEN, json!("insufficient_scope"))
+    );
+    let robot = f
+        .tokens
+        .create(
+            f.workspace,
+            f.user,
+            "robot".into(),
+            vec![],
+            &scope,
+            true,
+            None,
+            "test",
+            TimestampMillis::now(),
+        )
+        .await;
+    assert!(matches!(robot, Err(ApiTokenError::NotFound)), "{robot:?}");
+
+    // A member who is not an admin cannot make one, and a creator who stops being an admin
+    // loses it on the next call.
+    let member = add_member(&f, "member@example.com", "member").await;
+    let refused = f
+        .tokens
+        .create(
+            f.workspace,
+            member,
+            "hooks".into(),
+            vec![],
+            &scope,
+            false,
+            None,
+            "test",
+            TimestampMillis::now(),
+        )
+        .await;
+    assert!(
+        matches!(refused, Err(ApiTokenError::Forbidden)),
+        "{refused:?}"
+    );
+    sqlx::query("UPDATE memberships SET role = 'member' WHERE workspace_id = $1 AND user_id = $2")
+        .bind(f.workspace.to_string())
+        .bind(admin.to_string())
+        .execute(f.database.pool())
+        .await
+        .unwrap();
+    let (code, problem) = f.call(Some(&token), "POST", "/webhooks", Some(body)).await;
+    assert_eq!(code, StatusCode::FORBIDDEN, "{problem}");
+    assert_eq!(problem["code"], "webhook_manager_required");
 }

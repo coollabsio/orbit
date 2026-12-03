@@ -66,6 +66,9 @@ pub(super) struct BulkTaskItem {
     task: String,
     /// The task's `version` that you read.
     expected_version: u64,
+    /// Moves the task to another approved project, as `PATCH /tasks/{task}` does.
+    #[schema(value_type = Option<String>)]
+    project_id: Option<Id>,
     /// 1 to 500 characters.
     title: Option<String>,
     /// Markdown, up to 50,000 bytes.
@@ -252,6 +255,7 @@ async fn patch(api: &Authorized<'_>, item: BulkTaskItem) -> Result<BulkTaskUpdat
         task: item.task,
         expected_version: item.expected_version,
         patch: TaskPatch {
+            project_id: item.project_id,
             title: item.title,
             description: item.description,
             status_id: item.status_id,

@@ -131,7 +131,7 @@ function CreateTokenDialog({ canManage, projects, projectsLoading, onClose, onCr
   const taskScope = access && scopes.some((scope) => scope.startsWith('tasks:'))
   const ready = name.trim() !== '' && (!access || (scopes.length > 0 && (!taskScope || allProjects || projectIds.length > 0)))
 
-  // a service account has task access only, so selecting it drops the docs, chat and mail scopes
+  // a service account has task access only, so selecting it drops the docs, chat, mail and webhook scopes
   const selectServiceAccount = (checked: boolean) => {
     setServiceAccount(checked)
     if (!checked) return
@@ -215,6 +215,20 @@ function CreateTokenDialog({ canManage, projects, projectsLoading, onClose, onCr
               </View>
             </Pressable>
             <AccessPicker resources={tokenResources(serviceAccount)} scopes={scopes} onChange={(next) => setScopes(next.includes('tasks:write') ? next : next.filter((scope) => scope !== 'tasks:import'))} details={{ Tasks: projectPicker || importMode ? <View className="gap-3">{projectPicker}{importMode}</View> : null }} />
+            {serviceAccount ? null : (
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityLabel="Manage webhooks"
+                accessibilityState={{ checked: scopes.includes('webhooks:manage') }}
+                onPress={() => setScopes(scopes.includes('webhooks:manage') ? scopes.filter((scope) => scope !== 'webhooks:manage') : [...scopes, 'webhooks:manage'])}
+                className="flex-row items-center gap-2"
+              >
+                <Checkbox checked={scopes.includes('webhooks:manage')} />
+                <View className="flex-1">
+                  <LabelTip label="Manage webhooks" text="Lists, creates, changes and deletes the workspace's outgoing webhooks through the REST API. Works only while you are a workspace owner or admin." />
+                </View>
+              </Pressable>
+            )}
           </>
         ) : null}
         {create.isError ? <Text className="text-[14px] leading-[20px] text-destructive">The API token could not be created.</Text> : null}

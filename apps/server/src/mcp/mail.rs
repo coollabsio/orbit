@@ -1,7 +1,7 @@
 //! Mail tools (`mail:read`, `mail:write`) as the connection's user: mailboxes, threads, drafts,
 //! sending, labels, contacts, signatures, snippets, settings and vacation replies. Draft files
-//! cannot be uploaded here (the REST API's multipart upload can); a forward copies the
-//! message's attachments into its draft.
+//! are uploaded as base64, at most 1 MiB like task attachments (the REST API's multipart upload
+//! takes larger ones); a forward copies the message's attachments into its draft.
 use std::sync::Arc;
 
 use rmcp::ErrorData;
@@ -139,6 +139,33 @@ struct MailboxFilterArgs {
 struct DraftArgs {
     /// A draft id from list_mail_drafts or create_mail_draft.
     draft_id: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct UploadDraftFileArgs {
+    /// A draft id from list_mail_drafts or create_mail_draft.
+    draft_id: String,
+    /// The file name with its extension, 1 to 255 bytes, such as `invoice.pdf`.
+    filename: String,
+    /// The file's bytes, base64 (standard alphabet, with padding); at most 1 MiB decoded.
+    content_base64: String,
+    /// Put the image in the body: the file gets a content_id to use as `<img src="cid:...">`.
+    /// Only a PNG, JPEG, GIF or WebP image.
+    #[serde(default)]
+    inline: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct UpdateDraftFileArgs {
+    /// A draft id from list_mail_drafts or create_mail_draft.
+    draft_id: String,
+    /// A file id from the draft's files.
+    file_id: String,
+    /// `true` sends the file as a download link instead of an attachment; `false` attaches it
+    /// again.
+    as_link: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -355,6 +382,8 @@ pub(super) fn scope(name: &str) -> Option<ApiTokenScope> {
         | "update_mail_draft"
         | "delete_mail_draft"
         | "delete_mail_draft_file"
+        | "upload_draft_attachment"
+        | "update_draft_attachment"
         | "send_mail_draft"
         | "cancel_mail_outbound"
         | "create_mail_label"
@@ -482,6 +511,16 @@ pub(super) fn tools() -> Vec<Tool> {
             "delete_mail_draft_file",
             "Remove a file from a draft of yours, such as an attachment that a forward copied.",
             true,
+        ),
+        write_definition::<UploadDraftFileArgs>(
+            "upload_draft_attachment",
+            "Attach a file to a draft of yours: the bytes as content_base64, at most 1 MiB (larger files go through the REST API's multipart upload). A draft has up to 50 files. With inline: true the file must be an image and gets a content_id to put in the body as <img src=\"cid:...\">. Returns the file.",
+            false,
+        ),
+        write_definition::<UpdateDraftFileArgs>(
+            "update_draft_attachment",
+            "Send a file of a draft of yours as a download link (as_link: true) or as an attachment again (false). Returns the file.",
+            false,
         ),
         outward_definition::<SendArgs>(
             "send_mail_draft",
@@ -778,6 +817,19 @@ async fn run(
             api.delete_mail_draft_file(parse_id(&a.draft_id)?, parse_id(&a.file_id)?)
                 .await
                 .map(|()| json!({ "deleted": true }))
+        }
+        "upload_draft_attachment" => {
+            let a: UploadDraftFileArgs = arguments(request)?;
+            let bytes = super::files::decode(&a.content_base64)?;
+            api.upload_mail_draft_file(parse_id(&a.draft_id)?, &a.filename, &bytes, a.inline)
+                .await
+                .map(|file| json!(file))
+        }
+        "update_draft_attachment" => {
+            let a: UpdateDraftFileArgs = arguments(request)?;
+            api.set_mail_draft_file_link(parse_id(&a.draft_id)?, parse_id(&a.file_id)?, a.as_link)
+                .await
+                .map(|file| json!(file))
         }
         "send_mail_draft" => {
             let a: SendArgs = arguments(request)?;

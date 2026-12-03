@@ -1,10 +1,12 @@
 //! `/api/v1/workspaces/{workspace_id}/webhooks`: workspace owners and admins
-//! (`integrations.manage`) manage subscriptions and look at their deliveries.
+//! (`integrations.manage`) manage subscriptions and look at their deliveries. The public API
+//! serves the same handlers to personal tokens with `webhooks:manage` (see [`Call`]).
 
 use std::sync::Arc;
 
-use axum::extract::{Extension, Path, State};
-use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::extract::{Extension, FromRequestParts, OriginalUri, Path, RawPathParams};
+use axum::http::StatusCode;
+use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -20,6 +22,7 @@ use super::delivery::new_secret;
 use super::store::{self, Delivery, NewSubscription, Subscription};
 use crate::audit::{self, AuditOutcome};
 use crate::auth_routes::CookieMode;
+use crate::repositories::api_tokens::{ApiTokenPrincipal, ApiTokenScope};
 use crate::repositories::chat::clean_request_url;
 use crate::repositories::identity::IdentityRepository;
 use crate::repositories::membership;
@@ -130,39 +133,76 @@ pub(crate) struct SigningSecret {
     signing_secret: String,
 }
 
-/// One authorized request: the caller manages integrations of the workspace.
-struct Call<'a> {
-    state: &'a WebhookState,
+/// One authorized request: the caller manages integrations of the workspace. The caller is the
+/// signed-in member, or, on the public API (whose middleware put the token's principal in the
+/// request), the creator of a personal token with `webhooks:manage`. Both are checked for
+/// `integrations.manage` on every request, so a creator who lost it is refused.
+pub(crate) struct Call {
+    state: WebhookState,
     workspace_id: Id,
     actor_id: Id,
     instance: String,
-    request_id: Option<&'a Extension<RequestId>>,
+    request_id: Option<Extension<RequestId>>,
 }
 
-impl<'a> Call<'a> {
-    async fn enter(
-        state: &'a WebhookState,
-        headers: &HeaderMap,
-        uri: &Uri,
-        workspace: &str,
-        request_id: Option<&'a Extension<RequestId>>,
-    ) -> Result<Self, ApiError> {
-        let instance = uri.path().to_owned();
-        let session = authenticate_session(
-            &state.identity,
-            state.cookie_mode,
-            headers,
-            &instance,
-            request_id,
-        )
-        .await?;
-        let workspace_id = workspace
-            .parse()
-            .map_err(|_| not_found(&instance, request_id))?;
+impl FromRequestParts<WebhookState> for Call {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &WebhookState) -> Result<Self, ApiError> {
+        let request_id = parts.extensions.get::<RequestId>().cloned().map(Extension);
+        let request_id_ref = request_id.as_ref();
+        let instance = parts
+            .extensions
+            .get::<OriginalUri>()
+            .map_or(&parts.uri, |original| &original.0)
+            .path()
+            .to_owned();
+        let token = parts.extensions.get::<ApiTokenPrincipal>().cloned();
+        let actor_id = match &token {
+            Some(principal) => {
+                // Service accounts act as the workspace owner, so they never manage webhooks.
+                if !principal.allows(ApiTokenScope::WebhooksManage)
+                    || principal.service_account.is_some()
+                {
+                    return Err(ApiError::new(
+                        StatusCode::FORBIDDEN,
+                        "insufficient_scope",
+                        "Insufficient scope",
+                        "The API token does not have the scope that this request needs.",
+                        &instance,
+                        request_id_ref,
+                    ));
+                }
+                principal.actor_id
+            }
+            None => {
+                authenticate_session(
+                    &state.identity,
+                    state.cookie_mode,
+                    &parts.headers,
+                    &instance,
+                    request_id_ref,
+                )
+                .await?
+                .user
+                .id
+            }
+        };
+        let workspace_id = RawPathParams::from_request_parts(parts, state)
+            .await
+            .ok()
+            .and_then(|params| {
+                params
+                    .iter()
+                    .find(|(name, _)| *name == "workspace_id")
+                    .and_then(|(_, value)| value.parse::<Id>().ok())
+            })
+            .filter(|id| token.as_ref().is_none_or(|p| p.workspace_id == *id))
+            .ok_or_else(|| not_found(&instance, request_id_ref))?;
         let call = Self {
-            state,
+            state: state.clone(),
             workspace_id,
-            actor_id: session.user.id,
+            actor_id,
             instance,
             request_id,
         };
@@ -181,18 +221,20 @@ impl<'a> Call<'a> {
                 "Manager required",
                 "Only workspace owners and admins can manage webhooks.",
                 &call.instance,
-                request_id,
+                call.request_id.as_ref(),
             ));
         }
         Ok(call)
     }
+}
 
+impl Call {
     fn id(&self, value: &str) -> Result<Id, ApiError> {
         value.parse().map_err(|_| self.not_found())
     }
 
     fn not_found(&self) -> ApiError {
-        not_found(&self.instance, self.request_id)
+        not_found(&self.instance, self.request_id.as_ref())
     }
 
     fn internal(&self) -> ApiError {
@@ -202,12 +244,12 @@ impl<'a> Call<'a> {
             "Internal server error",
             "An unexpected error occurred. Use the request ID when contacting support.",
             &self.instance,
-            self.request_id,
+            self.request_id.as_ref(),
         )
     }
 
     fn invalid(&self, field: &'static str) -> ApiError {
-        validation(field, &self.instance, self.request_id)
+        validation(field, &self.instance, self.request_id.as_ref())
     }
 
     fn app_key(&self) -> Result<[u8; 32], ApiError> {
@@ -218,7 +260,7 @@ impl<'a> Call<'a> {
                 "App key missing",
                 "Webhook signing secrets need the server's app key (ORBIT_APP_KEY).",
                 &self.instance,
-                self.request_id,
+                self.request_id.as_ref(),
             )
         })
     }
@@ -273,7 +315,7 @@ impl<'a> Call<'a> {
             AuditOutcome::Success,
             "webhook",
             Some(webhook_id),
-            request_id_value(self.request_id),
+            request_id_value(self.request_id.as_ref()),
             metadata,
             now,
         )
@@ -333,14 +375,7 @@ fn not_found(instance: &str, request_id: Option<&Extension<RequestId>>) -> ApiEr
 
 /// The workspace's webhook subscriptions, oldest first.
 #[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/webhooks", params(("workspace_id" = String, Path)), responses((status = 200, body = Vec<Subscription>)))]
-pub(crate) async fn list_webhooks(
-    State(state): State<WebhookState>,
-    Path(workspace): Path<String>,
-    headers: HeaderMap,
-    uri: Uri,
-    request_id: Option<Extension<RequestId>>,
-) -> Result<Json<Vec<Subscription>>, ApiError> {
-    let call = Call::enter(&state, &headers, &uri, &workspace, request_id.as_ref()).await?;
+pub(crate) async fn list_webhooks(call: Call) -> Result<Json<Vec<Subscription>>, ApiError> {
     let mut transaction = call.read().await?;
     store::list(&mut transaction, call.workspace_id)
         .await
@@ -351,14 +386,9 @@ pub(crate) async fn list_webhooks(
 /// Subscribes a URL to task events of some projects. The answer holds the signing secret, once.
 #[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/webhooks", params(("workspace_id" = String, Path)), request_body = CreateBody, responses((status = 201, body = Created)))]
 pub(crate) async fn create_webhook(
-    State(state): State<WebhookState>,
-    Path(workspace): Path<String>,
-    headers: HeaderMap,
-    uri: Uri,
-    request_id: Option<Extension<RequestId>>,
+    call: Call,
     ApiJson(body): ApiJson<CreateBody>,
 ) -> Result<Response, ApiError> {
-    let call = Call::enter(&state, &headers, &uri, &workspace, request_id.as_ref()).await?;
     let signing_secret = new_secret();
     let sealed = call.seal(&signing_secret)?;
     let now = TimestampMillis::now();
@@ -417,13 +447,9 @@ pub(crate) async fn create_webhook(
 
 #[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/webhooks/{webhook_id}", params(("workspace_id" = String, Path), ("webhook_id" = String, Path)), responses((status = 200, body = Subscription)))]
 pub(crate) async fn get_webhook(
-    State(state): State<WebhookState>,
-    Path((workspace, webhook)): Path<(String, String)>,
-    headers: HeaderMap,
-    uri: Uri,
-    request_id: Option<Extension<RequestId>>,
+    call: Call,
+    Path((_workspace, webhook)): Path<(String, String)>,
 ) -> Result<Json<Subscription>, ApiError> {
-    let call = Call::enter(&state, &headers, &uri, &workspace, request_id.as_ref()).await?;
     let mut transaction = call.read().await?;
     call.subscription(&mut transaction, &webhook)
         .await
@@ -433,14 +459,10 @@ pub(crate) async fn get_webhook(
 /// Changes a subscription. Turning it off cancels its pending deliveries.
 #[utoipa::path(patch, path = "/api/v1/workspaces/{workspace_id}/webhooks/{webhook_id}", params(("workspace_id" = String, Path), ("webhook_id" = String, Path)), request_body = UpdateBody, responses((status = 200, body = Subscription)))]
 pub(crate) async fn update_webhook(
-    State(state): State<WebhookState>,
-    Path((workspace, webhook)): Path<(String, String)>,
-    headers: HeaderMap,
-    uri: Uri,
-    request_id: Option<Extension<RequestId>>,
+    call: Call,
+    Path((_workspace, webhook)): Path<(String, String)>,
     ApiJson(body): ApiJson<UpdateBody>,
 ) -> Result<Json<Subscription>, ApiError> {
-    let call = Call::enter(&state, &headers, &uri, &workspace, request_id.as_ref()).await?;
     let now = TimestampMillis::now();
     let mut transaction = call.write().await?;
     let current = call.subscription(&mut transaction, &webhook).await?;
@@ -491,13 +513,9 @@ pub(crate) async fn update_webhook(
 /// Deletes a subscription with its deliveries; pending ones are not sent.
 #[utoipa::path(delete, path = "/api/v1/workspaces/{workspace_id}/webhooks/{webhook_id}", params(("workspace_id" = String, Path), ("webhook_id" = String, Path)), responses((status = 204)))]
 pub(crate) async fn delete_webhook(
-    State(state): State<WebhookState>,
-    Path((workspace, webhook)): Path<(String, String)>,
-    headers: HeaderMap,
-    uri: Uri,
-    request_id: Option<Extension<RequestId>>,
+    call: Call,
+    Path((_workspace, webhook)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
-    let call = Call::enter(&state, &headers, &uri, &workspace, request_id.as_ref()).await?;
     let now = TimestampMillis::now();
     let mut transaction = call.write().await?;
     let current = call.subscription(&mut transaction, &webhook).await?;
@@ -522,13 +540,9 @@ pub(crate) async fn delete_webhook(
 /// Replaces the signing secret. Deliveries sent from now on, retries included, use the new one.
 #[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/webhooks/{webhook_id}/rotate-secret", params(("workspace_id" = String, Path), ("webhook_id" = String, Path)), responses((status = 200, body = SigningSecret)))]
 pub(crate) async fn rotate_webhook_secret(
-    State(state): State<WebhookState>,
-    Path((workspace, webhook)): Path<(String, String)>,
-    headers: HeaderMap,
-    uri: Uri,
-    request_id: Option<Extension<RequestId>>,
+    call: Call,
+    Path((_workspace, webhook)): Path<(String, String)>,
 ) -> Result<Json<SigningSecret>, ApiError> {
-    let call = Call::enter(&state, &headers, &uri, &workspace, request_id.as_ref()).await?;
     let signing_secret = new_secret();
     let sealed = call.seal(&signing_secret)?;
     let now = TimestampMillis::now();
@@ -555,13 +569,9 @@ pub(crate) async fn rotate_webhook_secret(
 /// The subscription's newest 50 deliveries. Finished ones are kept for 30 days.
 #[utoipa::path(get, path = "/api/v1/workspaces/{workspace_id}/webhooks/{webhook_id}/deliveries", params(("workspace_id" = String, Path), ("webhook_id" = String, Path)), responses((status = 200, body = Vec<Delivery>)))]
 pub(crate) async fn list_webhook_deliveries(
-    State(state): State<WebhookState>,
-    Path((workspace, webhook)): Path<(String, String)>,
-    headers: HeaderMap,
-    uri: Uri,
-    request_id: Option<Extension<RequestId>>,
+    call: Call,
+    Path((_workspace, webhook)): Path<(String, String)>,
 ) -> Result<Json<Vec<Delivery>>, ApiError> {
-    let call = Call::enter(&state, &headers, &uri, &workspace, request_id.as_ref()).await?;
     let mut transaction = call.read().await?;
     let current = call.subscription(&mut transaction, &webhook).await?;
     store::deliveries(&mut transaction, current.id)
@@ -574,13 +584,9 @@ pub(crate) async fn list_webhook_deliveries(
 /// set of retries. 409 for a pending or delivered one.
 #[utoipa::path(post, path = "/api/v1/workspaces/{workspace_id}/webhooks/{webhook_id}/deliveries/{delivery_id}/retry", params(("workspace_id" = String, Path), ("webhook_id" = String, Path), ("delivery_id" = String, Path)), responses((status = 200, body = Delivery)))]
 pub(crate) async fn retry_webhook_delivery(
-    State(state): State<WebhookState>,
-    Path((workspace, webhook, delivery)): Path<(String, String, String)>,
-    headers: HeaderMap,
-    uri: Uri,
-    request_id: Option<Extension<RequestId>>,
+    call: Call,
+    Path((_workspace, webhook, delivery)): Path<(String, String, String)>,
 ) -> Result<Json<Delivery>, ApiError> {
-    let call = Call::enter(&state, &headers, &uri, &workspace, request_id.as_ref()).await?;
     let delivery_id = call.id(&delivery)?;
     let now = TimestampMillis::now();
     let mut transaction = call.write().await?;
@@ -596,7 +602,7 @@ pub(crate) async fn retry_webhook_delivery(
             "Delivery not retryable",
             "Only a failed or cancelled delivery can be sent again.",
             &call.instance,
-            call.request_id,
+            call.request_id.as_ref(),
         ));
     }
     store::reset_delivery(&mut transaction, delivery_id, now)

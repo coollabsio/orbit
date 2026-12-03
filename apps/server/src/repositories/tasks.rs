@@ -776,6 +776,14 @@ impl TaskRepository {
         .await?;
         Ok(())
     }
+    /// A project move must land in one of the token's projects too.
+    fn check_target_grant(&self, changes: &TaskChanges) -> Result<(), TaskError> {
+        match (&self.project_grant, changes.project_id) {
+            (Some(grant), Some(target)) if !grant.contains(&target) => Err(TaskError::NotFound),
+            _ => Ok(()),
+        }
+    }
+
     async fn check_project_grant(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Any>,
@@ -2855,6 +2863,7 @@ impl TaskRepository {
         let scope = ProjectScope::of(&require_access_tx(&mut tx, workspace_id, actor_id).await?);
         self.check_project_grant(&mut tx, workspace_id, update.id)
             .await?;
+        self.check_target_grant(&update.changes)?;
         // A new parent joins its tree to the task's tree.
         if let Some(Some(parent_id)) = update.changes.parent_task_id {
             self.check_project_grant(&mut tx, workspace_id, parent_id)
@@ -3066,6 +3075,7 @@ impl TaskRepository {
             // As in `update_task`: an API token writes only trees of its projects.
             self.check_project_grant(&mut tx, workspace_id, update.id)
                 .await?;
+            self.check_target_grant(&update.changes)?;
             if let Some(Some(parent_id)) = update.changes.parent_task_id {
                 self.check_project_grant(&mut tx, workspace_id, parent_id)
                     .await?;
@@ -3963,19 +3973,21 @@ impl TaskRepository {
         let added = mentionable(&mut tx, workspace_id, added, actor_id).await?;
         sqlx::query("UPDATE task_comments SET body = $1, body_json = $2, version = version + 1, updated_at = $3 WHERE id = $4 AND workspace_id = $5 AND task_id = $6 AND version = $7")
             .bind(&body).bind(Value::Array(blocks.clone()).to_string()).bind(now.as_millis()).bind(comment_id.to_string()).bind(workspace_id.to_string()).bind(task_id.to_string()).bind(expected_version as i64).execute(&mut *tx).await?;
-        notify_users(
-            &mut tx,
-            workspace_id,
-            actor_id,
-            NotificationRequest {
-                kind: "comment_mentioned",
-                task_id,
-                comment_id: Some(comment_id),
-                recipients: &added,
-            },
-            now,
-        )
-        .await?;
+        if self.notifies() {
+            notify_users(
+                &mut tx,
+                workspace_id,
+                actor_id,
+                NotificationRequest {
+                    kind: "comment_mentioned",
+                    task_id,
+                    comment_id: Some(comment_id),
+                    recipients: &added,
+                },
+                now,
+            )
+            .await?;
+        }
         record_mutation(
             &mut tx,
             workspace_id,

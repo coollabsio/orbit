@@ -196,7 +196,8 @@ pub(super) async fn call(
     Some(result)
 }
 
-fn decode(raw: &str) -> Result<Vec<u8>, ErrorData> {
+/// The bytes of a `content_base64` argument, at most [`MAX_UPLOAD_BYTES`].
+pub(super) fn decode(raw: &str) -> Result<Vec<u8>, ErrorData> {
     let too_large = || {
         ErrorData::invalid_params(
             "content_base64 holds more than 1 MiB; upload larger files through the public REST API (multipart)",

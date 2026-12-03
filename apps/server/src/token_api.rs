@@ -524,6 +524,9 @@ pub struct NewComment {
     pub body: String,
     /// A comment of the same task: the new comment is its reply.
     pub parent_id: Option<Id>,
+    /// Members to notify, as the web app's `@` mentions do. Not for a service account or a
+    /// `tasks:import` token, whose writes notify nobody.
+    pub mentioned_user_ids: Vec<Id>,
     /// What the source tool kept; needs `tasks:import`.
     pub import: Option<CommentImport>,
 }
@@ -656,6 +659,8 @@ pub struct DocPatch {
 
 #[derive(Debug, Default)]
 pub struct TaskPatch {
+    /// Moves the task to this approved project; the status maps as in the web app.
+    pub project_id: Option<Id>,
     pub title: Option<String>,
     pub description: Option<String>,
     pub status_id: Option<Id>,
@@ -1440,6 +1445,7 @@ impl Authorized<'_> {
                     id,
                     expected_version,
                     changes: TaskChanges {
+                        project_id: patch.project_id,
                         title: patch.title,
                         description: patch.description,
                         status_id: patch.status_id,
@@ -1573,6 +1579,13 @@ impl Authorized<'_> {
         if body.trim().is_empty() || body.chars().count() > 100_000 || body.len() > 100_000 {
             return Err(TokenApiError::Invalid("Invalid comment body"));
         }
+        if !comment.mentioned_user_ids.is_empty()
+            && (self.importing() || self.principal.service_account.is_some())
+        {
+            return Err(TokenApiError::Invalid(
+                "mentioned_user_ids needs a personal token without tasks:import: other tokens notify nobody",
+            ));
+        }
         let task = self.task(task_ref).await?;
         let p = self.principal;
         let mut source = ImportedComment::default();
@@ -1621,7 +1634,7 @@ impl Authorized<'_> {
                 comment.parent_id,
                 CommentContent::Markdown {
                     body,
-                    mentioned_user_ids: Vec::new(),
+                    mentioned_user_ids: comment.mentioned_user_ids,
                 },
                 source,
                 self.request_id,

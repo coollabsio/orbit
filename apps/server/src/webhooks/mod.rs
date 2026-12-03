@@ -5,7 +5,7 @@
 
 pub(crate) mod delivery;
 pub mod routes;
-mod store;
+pub(crate) mod store;
 
 use orbit_platform::{Id, Job, JobKind, JobStore, JobStoreError, Row, TimestampMillis};
 use serde::{Deserialize, Serialize};

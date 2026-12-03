@@ -1785,3 +1785,94 @@ async fn agents_upload_doc_images_and_locked_or_hidden_docs_store_nothing() {
     assert!(oversized.get("error").is_some(), "{oversized}");
     assert_eq!(files().await, 1);
 }
+
+#[tokio::test]
+async fn comments_reply_and_mention_and_tasks_move_only_within_the_grant() {
+    let f = Fixture::new().await;
+    let target = f
+        .tasks
+        .create_project(
+            f.workspace,
+            f.user,
+            "Target".into(),
+            "TGT".into(),
+            "#0000ff".into(),
+            false,
+            "test",
+            TimestampMillis::now(),
+        )
+        .await
+        .unwrap();
+    let member = Id::new_v7();
+    sqlx::query("INSERT INTO users (id, email, normalized_email, display_name, password_hash, created_at, updated_at) VALUES ($1, 'mia@example.com', 'mia@example.com', 'Mia', 'x', 1, 1)")
+        .bind(member.to_string()).execute(f.database.pool()).await.unwrap();
+    sqlx::query("INSERT INTO memberships (id, workspace_id, user_id, role, created_at, updated_at) VALUES ($1, $2, $3, 'member', 1, 1)")
+        .bind(Id::new_v7().to_string()).bind(f.workspace.to_string()).bind(member.to_string())
+        .execute(f.database.pool()).await.unwrap();
+    let token = f
+        .tokens
+        .create(
+            f.workspace,
+            f.user,
+            "Mover".into(),
+            vec![f.project, target.id],
+            &[ApiTokenScope::TasksWrite],
+            false,
+            None,
+            "test",
+            TimestampMillis::now(),
+        )
+        .await
+        .unwrap()
+        .token;
+    let tool = |name: &'static str, arguments: Value| {
+        let (app, token) = (f.app.clone(), token.clone());
+        async move {
+            rpc(
+                &app,
+                &token,
+                "tools/call",
+                json!({"name": name, "arguments": arguments}),
+            )
+            .await
+        }
+    };
+
+    let root = tool("create_comment", json!({"task_id": f.task, "body": "Root"})).await;
+    let root_id = root["result"]["structuredContent"]["id"].clone();
+    let reply = tool(
+        "create_comment",
+        json!({"task_id": f.task, "body": "@Mia see this", "parent_id": root_id, "mentioned_user_ids": [member]}),
+    )
+    .await;
+    assert_eq!(
+        reply["result"]["structuredContent"]["parent_id"], root_id,
+        "{reply}"
+    );
+    let notified: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM notifications WHERE recipient_user_id = $1 AND kind = 'comment_mentioned'",
+    )
+    .bind(member.to_string())
+    .fetch_one(f.database.pool())
+    .await
+    .unwrap();
+    assert_eq!(notified, 1);
+
+    let current = f.tasks.get_task(f.workspace, f.task, f.user).await.unwrap();
+    let refused = tool(
+        "update_task",
+        json!({"task_id": f.task, "expected_version": token_version(&current), "project_id": f.other_project}),
+    )
+    .await;
+    assert_eq!(refused["result"]["isError"], true, "{refused}");
+    let moved = tool(
+        "update_task",
+        json!({"task_id": f.task, "expected_version": token_version(&current), "project_id": target.id}),
+    )
+    .await;
+    assert_eq!(
+        moved["result"]["structuredContent"]["project_id"],
+        target.id.to_string(),
+        "{moved}"
+    );
+}

@@ -368,6 +368,7 @@ async fn bulk_item(
     api: &Authorized<'_>,
     a: UpdateArgs,
 ) -> Result<Result<BulkTaskUpdate, TokenApiError>, ErrorData> {
+    let project_id = a.project_id.as_deref().map(parse_id).transpose()?;
     let status_id = a.status_id.as_deref().map(parse_id).transpose()?;
     let assignee_ids = a.assignee_ids.as_deref().map(parse_ids).transpose()?;
     let label_ids = a.label_ids.as_deref().map(parse_ids).transpose()?;
@@ -391,6 +392,7 @@ async fn bulk_item(
             task: a.task_id,
             expected_version: a.expected_version,
             patch: TaskPatch {
+                project_id,
                 title: a.title,
                 description: a.description,
                 status_id,
