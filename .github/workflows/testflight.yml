@@ -7,11 +7,15 @@ name: TestFlight
 #   IOS_PROVISIONING_PROFILE base64 of the App Store provisioning profile for io.coollabs.orbit
 #   ASC_API_KEY_P8, ASC_KEY_ID, ASC_ISSUER_ID  App Store Connect API key (App Manager)
 #   ASC_APP_ID               App Store Connect → App Information → Apple ID
-# Each build goes to the external group "Public" (the one with the public link) and to Beta App Review. Fill in
-# TestFlight → Test Information first, or the review submission fails.
+# Fill in TestFlight → Test Information first, or the review submission fails.
 # The certificate and the profile expire after one year: renew them and update the secrets.
 on:
   workflow_dispatch:
+    inputs:
+      external:
+        description: Also add this build to the external group Public and submit it for Beta App Review
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -146,12 +150,14 @@ jobs:
             --apiKey "$ASC_KEY_ID" \
             --apiIssuer "$ASC_ISSUER_ID"
 
-      - name: Give the build to the public TestFlight group
+      - name: Give the build to TestFlight testers
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_APP_ID: ${{ secrets.ASC_APP_ID }}
-          TESTFLIGHT_GROUP: Public
+          TESTFLIGHT_INTERNAL_GROUP: coolLabs Team
+          TESTFLIGHT_EXTERNAL_GROUP: Public
+          DISTRIBUTE_EXTERNAL: ${{ github.event_name == 'workflow_dispatch' && inputs.external }}
           WHAT_TO_TEST: ${{ github.event.head_commit.message }}
         run: |
           export ASC_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
