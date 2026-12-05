@@ -1,0 +1,757 @@
+{
+ "version": 1,
+ "name": "d9a-notion",
+ "description": "Hand-written: Notion import routes. Base: d9a-prep.sh (pass its --var flags).",
+ "origin": "https://orbit.test",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}"
+   },
+   "name": "no session list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "owner list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_member}"
+   },
+   "name": "member list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "name": "admin list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "name": "guest list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "name": "outsider list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${foreign}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "name": "outsider list in own workspace"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "ready"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1?include=tree",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "ready with tree"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1?include=nope",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "ready with unknown include"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1?other=1",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "ready with an unknown query"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a2",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "completed"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a2?include=tree",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "completed with tree"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a3",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "failed"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a5",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "importing with progress"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a4",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "member's import as owner"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a4",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_member}"
+   },
+   "name": "member's import as member"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "name": "owner's import as admin"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-0000000000ff",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "unknown import"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/not-a-uuid",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "malformed import id"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1",
+   "header": {
+    "origin": "${origin}"
+   },
+   "name": "no session get"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "create empty token",
+   "json": {
+    "token": ""
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "create token with a space",
+   "json": {
+    "token": "has space"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "create token too long",
+   "json": {
+    "token": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "create token with a control char",
+   "json": {
+    "token": "ntn_\u0001"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "name": "create without body",
+   "text": ""
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "name": "create with broken json",
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "create with wrong type",
+   "json": {
+    "token": 5
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "create with an unknown field",
+   "json": {
+    "token": "",
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "name": "create as guest",
+   "json": {
+    "token": ""
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}"
+   },
+   "name": "create without session",
+   "json": {
+    "token": ""
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start with nothing selected",
+   "json": {
+    "selection": {
+     "notion_ids": []
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start with all false",
+   "json": {
+    "selection": {
+     "all": false
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start with all and ids",
+   "json": {
+    "selection": {
+     "all": true,
+     "notion_ids": [
+      "11111111-1111-4111-8111-111111111111"
+     ]
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start with an unknown id",
+   "json": {
+    "selection": {
+     "notion_ids": [
+      "missing"
+     ]
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "name": "start with broken json",
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start without destination",
+   "json": {
+    "selection": {
+     "all": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start with private and teamspace",
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "private": true,
+     "teamspace_id": "01a23dc1-0000-7000-8000-0000000000ff"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start into an unknown teamspace",
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "teamspace_id": "01a23dc1-0000-7000-8000-0000000000ff"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start under an unknown parent page",
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "parent_page_id": "01a23dc1-0000-7000-8000-0000000000ff"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start with a malformed parent",
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "parent_page_id": "x"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a2/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start a completed import",
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a5/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start the running import",
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a4/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start the member's import as owner",
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "name": "start as guest",
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}"
+   },
+   "name": "start without session",
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/cancel",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_member}"
+   },
+   "name": "cancel the owner's import as member"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a4/cancel",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_member}"
+   },
+   "name": "cancel own import as member"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a2/cancel",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "cancel a completed import"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a3/cancel",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "cancel a failed import"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a5/cancel",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "cancel the running import"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a5",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "running after cancel"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/cancel",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "cancel ready"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/cancel",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "cancel ready again"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start after cancel",
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-00000d9a00a1",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "cancelled"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-0000000000ff/cancel",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "cancel unknown"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-0000000000ff/start",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "start unknown",
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion",
+   "header": {
+    "origin": "${origin}",
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "owner list after"
+  }
+ ]
+}

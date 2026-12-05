@@ -1,0 +1,576 @@
+{
+ "version": 1,
+ "name": "d1-auth",
+ "description": "Hand-written: sign-in, session, profile, two-factor setup errors, password, sessions, recovery and registration requests, sign-out, with error cases. Needs a dev seed base (--snapshot data/orbit.sqlite).",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "email": "test@example.com",
+  "password": "password"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/options"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/setup/status"
+  },
+  {
+   "kind": "http",
+   "name": "me without session",
+   "method": "GET",
+   "path": "/api/v1/auth/me"
+  },
+  {
+   "kind": "http",
+   "name": "logout without session",
+   "method": "POST",
+   "path": "/api/v1/auth/logout",
+   "header": {
+    "origin": "${origin}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "login bad json",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "header": {
+    "origin": "${origin}",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "name": "login missing field",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "${email}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "login unknown email",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "nobody@example.com",
+    "password": "password"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "login wrong password",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "${email}",
+    "password": "wrong-password"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "native login",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "json": {
+    "email": "${email}",
+    "password": "${password}"
+   },
+   "capture": {
+    "native": "/session_token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "me by bearer",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${native}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "native session id",
+   "method": "GET",
+   "path": "/api/v1/auth/sessions",
+   "header": {
+    "authorization": "Bearer ${native}"
+   },
+   "capture": {
+    "other": "/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "sign in",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "${email}",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me"
+  },
+  {
+   "kind": "http",
+   "name": "sessions",
+   "method": "GET",
+   "path": "/api/v1/auth/sessions"
+  },
+  {
+   "kind": "http",
+   "name": "revoke unknown session",
+   "method": "DELETE",
+   "path": "/api/v1/auth/sessions/0190f3a0-0000-7000-8000-000000000000",
+   "header": {
+    "origin": "${origin}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "revoke bad id",
+   "method": "DELETE",
+   "path": "/api/v1/auth/sessions/not-an-id",
+   "header": {
+    "origin": "${origin}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "revoke other session",
+   "method": "DELETE",
+   "path": "/api/v1/auth/sessions/${other}",
+   "header": {
+    "origin": "${origin}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "revoked bearer",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${native}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch me empty name",
+   "method": "PATCH",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "display_name": "  "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch me unknown field",
+   "method": "PATCH",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "nope": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch me",
+   "method": "PATCH",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "display_name": "Harness User",
+    "pronouns": "they/them",
+    "timezone": "Europe/Budapest"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch me bad zone",
+   "method": "PATCH",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "display_name": "Harness User",
+    "timezone": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "status",
+   "method": "PUT",
+   "path": "/api/v1/auth/status",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "emoji": "🌴",
+    "text": "On holiday",
+    "presence": "dnd",
+    "expires_at": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "status bad presence",
+   "method": "PUT",
+   "path": "/api/v1/auth/status",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "emoji": null,
+    "text": null,
+    "presence": "sleeping",
+    "expires_at": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/shortcuts"
+  },
+  {
+   "kind": "http",
+   "name": "put shortcuts",
+   "method": "PUT",
+   "path": "/api/v1/auth/shortcuts",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "bindings": {
+     "search": "mod+k"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "put shortcuts bad",
+   "method": "PUT",
+   "path": "/api/v1/auth/shortcuts",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "bindings": 3
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/shortcuts"
+  },
+  {
+   "kind": "http",
+   "name": "socket ticket bad",
+   "method": "POST",
+   "path": "/api/v1/auth/socket-ticket",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/two-factor"
+  },
+  {
+   "kind": "http",
+   "name": "enable without setup",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/enable",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "code": "123456"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "disable wrong password",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/disable",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "password": "wrong"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery codes off",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/recovery-codes",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "second factor bad token",
+   "method": "POST",
+   "path": "/api/v1/auth/login/two-factor",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "two_factor_token": "nope",
+    "code": "123456"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "password wrong current",
+   "method": "POST",
+   "path": "/api/v1/auth/password",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "current_password": "wrong",
+    "new_password": "a-long-new-password-1"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "password too short",
+   "method": "POST",
+   "path": "/api/v1/auth/password",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "current_password": "${password}",
+    "new_password": "short"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery request",
+   "method": "POST",
+   "path": "/api/v1/auth/recovery/request",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "nobody@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery complete bad",
+   "method": "POST",
+   "path": "/api/v1/auth/recovery/complete",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "token": "nope",
+    "password": "a-long-new-password-1"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "register request",
+   "method": "POST",
+   "path": "/api/v1/auth/register/request",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "harness-new@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "register complete bad",
+   "method": "POST",
+   "path": "/api/v1/auth/register/complete",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "token": "nope",
+    "display_name": "X",
+    "password": "a-long-new-password-1"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "setup complete done",
+   "method": "POST",
+   "path": "/api/v1/setup/complete",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "token": "nope",
+    "email": "a@example.com",
+    "display_name": "A",
+    "password": "a-long-new-password-1"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email change same",
+   "method": "POST",
+   "path": "/api/v1/auth/me/email",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "${email}",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email change invalid",
+   "method": "POST",
+   "path": "/api/v1/auth/me/email",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "not-an-email",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email change wrong password",
+   "method": "POST",
+   "path": "/api/v1/auth/me/email",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "harness-other@example.com",
+    "password": "wrong"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email change unknown field",
+   "method": "POST",
+   "path": "/api/v1/auth/me/email",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "harness-other@example.com",
+    "nope": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email confirm bad token",
+   "method": "POST",
+   "path": "/api/v1/auth/email-change/confirm",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "token": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete mismatch",
+   "method": "DELETE",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "other@example.com",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete wrong password",
+   "method": "DELETE",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "${email}",
+    "password": "wrong"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete root or owner",
+   "method": "DELETE",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "${email}",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "logout",
+   "method": "POST",
+   "path": "/api/v1/auth/logout",
+   "header": {
+    "origin": "${origin}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "me after logout",
+   "method": "GET",
+   "path": "/api/v1/auth/me"
+  }
+ ]
+}

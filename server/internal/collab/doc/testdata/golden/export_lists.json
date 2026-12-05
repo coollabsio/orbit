@@ -1,0 +1,375 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "children": [
+     {
+      "content": "zero",
+      "props": {
+       "start": 0
+      },
+      "type": "numberedListItem"
+     },
+     {
+      "content": "next",
+      "type": "numberedListItem"
+     },
+     {
+      "content": "para child",
+      "type": "paragraph"
+     },
+     {
+      "content": "# box",
+      "props": {
+       "checked": "true"
+      },
+      "type": "checkListItem"
+     }
+    ],
+    "content": "- dash start",
+    "type": "bulletListItem"
+   },
+   {
+    "children": [
+     {
+      "content": "under empty",
+      "type": "bulletListItem"
+     }
+    ],
+    "content": "",
+    "type": "bulletListItem"
+   },
+   {
+    "children": [],
+    "content": "",
+    "type": "bulletListItem"
+   },
+   {
+    "children": [
+     {
+      "content": "seven",
+      "props": {
+       "start": 7
+      },
+      "type": "numberedListItem"
+     }
+    ],
+    "content": "first\n2. second line",
+    "type": "toggleListItem"
+   },
+   {
+    "content": "five",
+    "props": {
+     "start": 5
+    },
+    "type": "numberedListItem"
+   },
+   {
+    "content": "restart ignored",
+    "props": {
+     "start": 1
+    },
+    "type": "numberedListItem"
+   },
+   {
+    "content": "bullet",
+    "type": "bulletListItem"
+   },
+   {
+    "content": "one",
+    "props": {
+     "start": 1
+    },
+    "type": "numberedListItem"
+   },
+   {
+    "content": "bad start",
+    "props": {
+     "start": "x"
+    },
+    "type": "numberedListItem"
+   },
+   {
+    "children": [
+     {
+      "content": "q",
+      "type": "quote"
+     }
+    ],
+    "content": [],
+    "props": {
+     "checked": false
+    },
+    "type": "checkListItem"
+   },
+   {
+    "children": [
+     {
+      "content": "   ",
+      "type": "bulletListItem"
+     }
+    ],
+    "content": "1234567890. long number",
+    "type": "bulletListItem"
+   },
+   {
+    "children": [
+     {
+      "content": "two",
+      "props": {
+       "start": 2
+      },
+      "type": "numberedListItem"
+     }
+    ],
+    "content": "x",
+    "type": "numberedListItem"
+   }
+  ],
+  "op": "blocks_to_markdown"
+ },
+ "rust": {
+  "ok": {
+   "markdown": "- \\- dash start\n\n  1. zero\n  2. next\n\n  para child\n\n  - [x] # box\n- \n  - under empty\n-\n- first\\\n  2\\. second line\n\n  7. seven\n\n5. five\n6. restart ignored\n- bullet\n1. one\n2. bad start\n- [ ] \n\n  > q\n- 1234567890. long number\n\n  -\n1. x\n\n   2. two\n",
+   "spans": [
+    {
+     "children": [
+      {
+       "children": [],
+       "full": [
+        2,
+        3
+       ],
+       "head": [
+        2,
+        3
+       ]
+      },
+      {
+       "children": [],
+       "full": [
+        3,
+        4
+       ],
+       "head": [
+        3,
+        4
+       ]
+      },
+      {
+       "children": [],
+       "full": [
+        5,
+        6
+       ],
+       "head": [
+        5,
+        6
+       ]
+      },
+      {
+       "children": [],
+       "full": [
+        7,
+        8
+       ],
+       "head": [
+        7,
+        8
+       ]
+      }
+     ],
+     "full": [
+      0,
+      8
+     ],
+     "head": [
+      0,
+      1
+     ]
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "full": [
+        9,
+        10
+       ],
+       "head": [
+        9,
+        10
+       ]
+      }
+     ],
+     "full": [
+      8,
+      10
+     ],
+     "head": [
+      8,
+      9
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      10,
+      11
+     ],
+     "head": [
+      10,
+      11
+     ]
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "full": [
+        14,
+        15
+       ],
+       "head": [
+        14,
+        15
+       ]
+      }
+     ],
+     "full": [
+      11,
+      15
+     ],
+     "head": [
+      11,
+      13
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      16,
+      17
+     ],
+     "head": [
+      16,
+      17
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      17,
+      18
+     ],
+     "head": [
+      17,
+      18
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      18,
+      19
+     ],
+     "head": [
+      18,
+      19
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      19,
+      20
+     ],
+     "head": [
+      19,
+      20
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      20,
+      21
+     ],
+     "head": [
+      20,
+      21
+     ]
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "full": [
+        23,
+        24
+       ],
+       "head": [
+        23,
+        24
+       ]
+      }
+     ],
+     "full": [
+      21,
+      24
+     ],
+     "head": [
+      21,
+      22
+     ]
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "full": [
+        26,
+        27
+       ],
+       "head": [
+        26,
+        27
+       ]
+      }
+     ],
+     "full": [
+      24,
+      27
+     ],
+     "head": [
+      24,
+      25
+     ]
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "full": [
+        29,
+        30
+       ],
+       "head": [
+        29,
+        30
+       ]
+      }
+     ],
+     "full": [
+      27,
+      30
+     ],
+     "head": [
+      27,
+      28
+     ]
+    }
+   ]
+  }
+ }
+}

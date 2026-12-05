@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "mailto:",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": "mailto:"
+ }
+}

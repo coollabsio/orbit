@@ -1,0 +1,2243 @@
+{
+ "version": 1,
+ "name": "d3-tasks-read",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/rd-3",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/Rd-4",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/%20rd-2%20",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/GEN-77",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/gen-77",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/GEN-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-10",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/HID-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e113",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-99",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-0",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-01",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/NOPE-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/not-a-task",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-6",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/GONE-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e106",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e112",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e109",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01A23DC1-0000-7000-8000-00000000E101",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-9223372036854775808",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-4",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/HID-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-10",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-4",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/HID-1",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-10",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-4",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/HID-1",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-10",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-4",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/HID-1",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-10",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-4",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/HID-1",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-10",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-4"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/HID-1"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-10"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/tasks/RD-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?limit=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "trash_1": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?limit=2&cursor=${trash_1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "trash_2": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?limit=2&cursor=${trash_2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?limit=1&cursor=${trash_1}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?limit=0",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?limit=1000",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?limit=-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?limit=abc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?cursor=zz",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?cursor=00",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?other=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash?limit=1&limit=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/tasks/trash",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e106",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e107",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e108",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e111",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e112",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e101",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e109",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e113",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e106",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e111",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e106",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e111",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e106",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e111",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e106",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e111",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e106",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e111",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e106"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/01a23dc1-0000-7000-8000-00000000e111"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/RD-6",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?limit=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "act_1": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?limit=2&cursor=${act_1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e102/activity?cursor=${act_1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?limit=0",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?limit=500",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?cursor=nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?cursor=0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?limit=x",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?page=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e110/activity",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e110/activity",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e110/activity",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e110/activity",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e110/activity",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e110/activity"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e101/activity?limit=1"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/RD-1/activity",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e106/activity",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-00000000e112/activity",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d/activity",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/nope/activity",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&limit=3",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c1": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&limit=3&cursor=${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c2": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&limit=3&cursor=${c2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=priority&order=desc&limit=3",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c1": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=priority&order=desc&limit=3&cursor=${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c2": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=priority&order=desc&limit=3&cursor=${c2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=due_date&limit=3",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c1": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=due_date&limit=3&cursor=${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c2": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=due_date&limit=3&cursor=${c2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=due_date&order=desc&limit=3",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c1": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=due_date&order=desc&limit=3&cursor=${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c2": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=due_date&order=desc&limit=3&cursor=${c2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=estimate&limit=3",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c1": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=estimate&limit=3&cursor=${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c2": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=estimate&limit=3&cursor=${c2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=estimate&order=desc&limit=3",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c1": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=estimate&order=desc&limit=3&cursor=${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c2": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=estimate&order=desc&limit=3&cursor=${c2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=created_at&order=desc&limit=3",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c1": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=created_at&order=desc&limit=3&cursor=${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c2": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=created_at&order=desc&limit=3&cursor=${c2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=updated_at&limit=3",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c1": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=updated_at&limit=3&cursor=${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c2": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=updated_at&limit=3&cursor=${c2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?limit=3",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c1": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?limit=3&cursor=${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "c2": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?limit=3&cursor=${c2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&limit=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "title_cur": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&order=desc&cursor=${title_cur}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&priority=low&cursor=${title_cur}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&parent_task_id=01a23dc1-0000-7000-8000-00000000e103&cursor=${title_cur}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?cursor=${title_cur}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&limit=2&cursor=${title_cur}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&limit=2&cursor=${title_cur}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&limit=2&cursor=${trash_1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=01a23dc1-0000-7000-8000-00000000e001",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=01a23dc1-0000-7000-8000-00000000e004",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=01a23dc1-0000-7000-8000-00000000e006",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?status_id=01a23dc1-0000-7000-8000-00000000e003",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?parent_task_id=01a23dc1-0000-7000-8000-00000000e103",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?parent_task_id=01a23dc1-0000-7000-8000-00000000e110",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?parent_task_id=01a23dc1-0000-7000-8000-00000000e106",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?label_id=01a23dc1-0000-7000-8000-00000000e008",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?search=rd-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?search=RD-10",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?search=Trashed",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?search=%25",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?search=_",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=overdue",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=due_soon",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=current_week",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=my_week",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=mine",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?assignee_id=0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?unassigned=true&project_id=01a23dc1-0000-7000-8000-00000000e001",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?unassigned=false",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?limit=0",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?limit=101",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?limit=18446744073709551616",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?status_id=0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?limit=1&limit=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?parent_task_id=",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?search=%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?search=%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9%C3%A9",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=mine",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=my_week&assignee_id=0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=mine",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=my_week&assignee_id=0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=mine",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=my_week&assignee_id=0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=mine",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=my_week&assignee_id=0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=mine",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=my_week&assignee_id=0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=mine"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=my_week&assignee_id=0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "hidden"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "flat",
+    "parent_task_id": "01a23dc1-0000-7000-8000-00000000e110"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "hidden"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "flat",
+    "parent_task_id": "01a23dc1-0000-7000-8000-00000000e110"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "hidden"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "flat",
+    "parent_task_id": "01a23dc1-0000-7000-8000-00000000e110"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "hidden"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "flat",
+    "parent_task_id": "01a23dc1-0000-7000-8000-00000000e110"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "hidden"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "flat",
+    "parent_task_id": "01a23dc1-0000-7000-8000-00000000e110"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "hidden"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "flat",
+    "parent_task_id": "01a23dc1-0000-7000-8000-00000000e110"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "parent_task_id": "01a23dc1-0000-7000-8000-00000000e103",
+    "sub_issues": "hidden"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "none",
+    "limit": 3
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "limit": 2
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "limit": 2
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "limit": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "limit": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "cursor": null,
+    "parent_task_id": null,
+    "order_field_id": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "cursor": "${title_cur}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": null,
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": [],
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "xor",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "project",
+       "operator": "is",
+       "value": [
+        "nope"
+       ]
+      }
+     ]
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "deep"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "limit": -1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "limit": 1.5
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "bogus": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  }
+ ]
+}

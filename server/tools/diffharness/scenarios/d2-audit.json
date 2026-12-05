@@ -1,0 +1,367 @@
+{
+ "version": 1,
+ "name": "d2-audit",
+ "description": "Hand-written (D2): workspace audit log, installation audit log and its CSV export, with filters, pages, CSV quoting and role errors. Base: d2-prep.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "audited rename",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Audit=\"1\",x",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "audited denial",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "x",
+    "expected_version": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "audited invite",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "email": "=cmd@example.com",
+    "role": "member",
+    "delivery": "manual"
+   },
+   "capture": {
+    "cmd_token": "/url|after:token="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "audited create",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Outsider two"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/audit",
+   "name": "audit without session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/audit",
+   "name": "owner audit",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/audit",
+   "name": "admin audit",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/audit",
+   "name": "member audit",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/audit",
+   "name": "guest audit",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/audit",
+   "name": "outsider audit",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/audit",
+   "name": "bad workspace id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/audit?limit=2",
+   "name": "first page",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "cursor": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/audit?limit=2&cursor=${cursor}",
+   "name": "second page",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/audit?limit=-2",
+   "name": "negative limit",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/audit?cursor=zz",
+   "name": "bad cursor",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/audit?action=x",
+   "name": "unknown parameter",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit",
+   "name": "global audit without session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit",
+   "name": "workspace admin is not an installation admin",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit",
+   "name": "global audit",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit?limit=3",
+   "name": "global first page",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "gcursor": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit?limit=3&cursor=${gcursor}",
+   "name": "global second page",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit?workspace_id=${ws}",
+   "name": "global audit of one workspace",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit?workspace_id=${foreign}",
+   "name": "global audit of a quiet workspace",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit?workspace_id=nope",
+   "name": "global audit, bad workspace id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit?action=workspace.rename",
+   "name": "global audit of one action",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit?action=",
+   "name": "global audit, empty action",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit?action=workspace.rename&workspace_id=${ws}&limit=1",
+   "name": "global audit, all filters",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit?cursor=nope",
+   "name": "global audit, bad cursor",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit?limit=x",
+   "name": "global audit, bad limit",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit?other=1",
+   "name": "global audit, unknown parameter",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit/export",
+   "name": "export without session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit/export",
+   "name": "member export",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit/export",
+   "name": "export",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit/export?limit=2",
+   "name": "export in pages of 2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit/export?workspace_id=${ws}&action=workspace.rename",
+   "name": "export filtered",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit/export?workspace_id=${foreign}",
+   "name": "export with no rows",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit/export?workspace_id=nope",
+   "name": "export, bad workspace id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/audit/export?cursor=${gcursor}",
+   "name": "export from a cursor",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

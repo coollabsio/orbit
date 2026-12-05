@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "hand-task-crud",
+  "description": "Hand-written: sign in as the dev seed user, create, change, read and delete a task. Needs a dev seed base (--snapshot data/orbit.sqlite or --pg-template).",
+  "origin": "http://127.0.0.1:8888",
+  "vars": {"email": "test@example.com", "password": "password"},
+  "steps": [
+    {"kind": "http", "name": "sign in", "method": "POST", "path": "/api/v1/auth/login",
+     "header": {"origin": "${origin}"}, "json": {"email": "${email}", "password": "${password}"}},
+    {"kind": "http", "method": "GET", "path": "/api/v1/workspaces", "capture": {"ws": "/0/id"}},
+    {"kind": "http", "method": "GET", "path": "/api/v1/workspaces/${ws}/projects?limit=100", "capture": {"project": "/items/0/id"}},
+    {"kind": "http", "method": "GET", "path": "/api/v1/workspaces/${ws}/projects/${project}/statuses", "capture": {"status": "/items/0/id"}},
+    {"kind": "http", "name": "create", "method": "POST", "path": "/api/v1/workspaces/${ws}/tasks",
+     "header": {"origin": "${origin}"},
+     "json": {"title": "Harness task", "project_id": "${project}", "status_id": "${status}", "priority": "none"},
+     "capture": {"task": "/id"}},
+    {"kind": "http", "name": "change priority", "method": "PATCH", "path": "/api/v1/workspaces/${ws}/tasks/${task}",
+     "header": {"origin": "${origin}"}, "json": {"expected_version": 0, "priority": "high"}},
+    {"kind": "http", "name": "stale version", "method": "PATCH", "path": "/api/v1/workspaces/${ws}/tasks/${task}",
+     "header": {"origin": "${origin}"}, "json": {"expected_version": 0, "priority": "low"}},
+    {"kind": "http", "method": "GET", "path": "/api/v1/workspaces/${ws}/tasks/${task}"},
+    {"kind": "http", "method": "GET", "path": "/api/v1/workspaces/${ws}/tasks/${task}/activity"},
+    {"kind": "http", "name": "delete", "method": "DELETE", "path": "/api/v1/workspaces/${ws}/tasks/${task}?expected_version=1",
+     "header": {"origin": "${origin}"}},
+    {"kind": "http", "name": "unknown route", "method": "GET", "path": "/api/v1/no-such-route"}
+  ]
+}

@@ -1,0 +1,695 @@
+[
+ {
+  "name": "spf pass own domain any case",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "Example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "spf pass other domain",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "mx.other.test",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "spf fail",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "spf softfail",
+  "auth": {
+   "spf": "softfail",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "spf neutral",
+  "auth": {
+   "spf": "neutral",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "spf none",
+  "auth": {
+   "spf": "none",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "dmarc pass own domain",
+  "auth": {
+   "spf": "softfail",
+   "dkim": "none",
+   "dmarc": {
+    "result": "pass"
+   },
+   "aligned_domain": "Example.org",
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": "Example.org"
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "dmarc pass subdomain from",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "result": "pass"
+   },
+   "aligned_domain": "child.example.org",
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": "child.example.org"
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "dmarc pass parent from",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "result": "pass"
+   },
+   "aligned_domain": "example.org",
+   "temp_error": false,
+   "spf_domain": "bounces.example.org",
+   "dkim_domain": null,
+   "from_domain": "example.org"
+  },
+  "envelope_domain": "bounces.example.org"
+ },
+ {
+  "name": "dmarc pass unrelated",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "result": "pass"
+   },
+   "aligned_domain": "attacker.test",
+   "temp_error": false,
+   "spf_domain": "victim.test",
+   "dkim_domain": null,
+   "from_domain": "attacker.test"
+  },
+  "envelope_domain": "victim.test"
+ },
+ {
+  "name": "dmarc fail reject",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "policy": "reject",
+    "result": "fail"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "spf domain trailing dot",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org.",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "envelope trailing dot",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org."
+ },
+ {
+  "name": "both trailing dots",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org.",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org."
+ },
+ {
+  "name": "many trailing dots",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org...",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "envelope uppercase",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "EXAMPLE.ORG"
+ },
+ {
+  "name": "empty both",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": ""
+ },
+ {
+  "name": "dot envelope empty spf domain",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "."
+ },
+ {
+  "name": "only dots",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "...",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "."
+ },
+ {
+  "name": "spf domain null",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": null,
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "empty envelope",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": ""
+ },
+ {
+  "name": "spf temperror",
+  "auth": {
+   "spf": "temperror",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "spf permerror",
+  "auth": {
+   "spf": "permerror",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "dmarc pass aligned null",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "result": "pass"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "dmarc pass aligned trailing dot upper",
+  "auth": {
+   "spf": "none",
+   "dkim": "none",
+   "dmarc": {
+    "result": "pass"
+   },
+   "aligned_domain": "Example.ORG.",
+   "temp_error": false,
+   "spf_domain": null,
+   "dkim_domain": null,
+   "from_domain": "Example.ORG."
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "dmarc fail none aligned matching",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "policy": "none",
+    "result": "fail"
+   },
+   "aligned_domain": "example.org",
+   "temp_error": false,
+   "spf_domain": "other.test",
+   "dkim_domain": null,
+   "from_domain": "example.org"
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "dmarc fail quarantine aligned matching",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "policy": "quarantine",
+    "result": "fail"
+   },
+   "aligned_domain": "example.org",
+   "temp_error": false,
+   "spf_domain": "other.test",
+   "dkim_domain": null,
+   "from_domain": "example.org"
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "dmarc fail reject aligned matching",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "policy": "reject",
+    "result": "fail"
+   },
+   "aligned_domain": "example.org",
+   "temp_error": false,
+   "spf_domain": "other.test",
+   "dkim_domain": null,
+   "from_domain": "example.org"
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "dmarc temperror aligned matching",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "result": "temperror"
+   },
+   "aligned_domain": "example.org",
+   "temp_error": false,
+   "spf_domain": null,
+   "dkim_domain": null,
+   "from_domain": "example.org"
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "dmarc none aligned matching",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": "example.org",
+   "temp_error": false,
+   "spf_domain": null,
+   "dkim_domain": null,
+   "from_domain": "example.org"
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "spf mismatch dmarc match",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "pass"
+   },
+   "aligned_domain": "example.org",
+   "temp_error": false,
+   "spf_domain": "mx.other.test",
+   "dkim_domain": null,
+   "from_domain": "example.org"
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "spf match dmarc fail",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "policy": "reject",
+    "result": "fail"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "non ascii case differs",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "BÜCHER.example",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "bücher.example"
+ },
+ {
+  "name": "non ascii same",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "bücher.example",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "bücher.example"
+ },
+ {
+  "name": "kelvin sign",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "Kexample.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "kexample.org"
+ },
+ {
+  "name": "dmarc kelvin sign",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "result": "pass"
+   },
+   "aligned_domain": "Kexample.org",
+   "temp_error": false,
+   "spf_domain": null,
+   "dkim_domain": null,
+   "from_domain": "Kexample.org"
+  },
+  "envelope_domain": "kexample.org"
+ },
+ {
+  "name": "spf domain leading space",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": " example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "envelope trailing space",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org "
+ },
+ {
+  "name": "spf domain dot only middle",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example..org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "envelope leading dot",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": ".example.org"
+ },
+ {
+  "name": "dkim pass only",
+  "auth": {
+   "spf": "none",
+   "dkim": "pass",
+   "dmarc": {
+    "result": "none"
+   },
+   "aligned_domain": null,
+   "temp_error": false,
+   "spf_domain": null,
+   "dkim_domain": "example.org",
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "spf pass with temp error",
+  "auth": {
+   "spf": "pass",
+   "dkim": "none",
+   "dmarc": {
+    "result": "temperror"
+   },
+   "aligned_domain": null,
+   "temp_error": true,
+   "spf_domain": "example.org",
+   "dkim_domain": null,
+   "from_domain": null
+  },
+  "envelope_domain": "example.org"
+ },
+ {
+  "name": "dmarc pass from domain differs from aligned",
+  "auth": {
+   "spf": "fail",
+   "dkim": "none",
+   "dmarc": {
+    "result": "pass"
+   },
+   "aligned_domain": "example.org",
+   "temp_error": false,
+   "spf_domain": null,
+   "dkim_domain": null,
+   "from_domain": "other.test"
+  },
+  "envelope_domain": "example.org"
+ }
+]

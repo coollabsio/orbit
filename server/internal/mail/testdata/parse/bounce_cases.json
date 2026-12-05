@@ -1,0 +1,476 @@
+{
+ "local_part": [
+  {
+   "name": "test id and key",
+   "recipient_id_hex": "30313233343536373839616263646566",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "test id other key",
+   "recipient_id_hex": "30313233343536373839616263646566",
+   "key_hex": "0808080808080808080808080808080808080808080808080808080808080808"
+  },
+  {
+   "name": "zero id zero key",
+   "recipient_id_hex": "00000000000000000000000000000000",
+   "key_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "ff id ff key",
+   "recipient_id_hex": "ffffffffffffffffffffffffffffffff",
+   "key_hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  {
+   "name": "derived 1",
+   "recipient_id_hex": "f3436f50b2f7f1613ad142dbce1d2480",
+   "key_hex": "8174099687a26621f4e2cdd7cc03b3dacedb3fb962255b1aafd033cabe831530"
+  },
+  {
+   "name": "derived 2",
+   "recipient_id_hex": "b459afddb3a09621ee29b78b3968e566",
+   "key_hex": "b10253764c8b233fb37542e23401c7b450e5a6f9751f3b5a014f6f67e8bc999d"
+  },
+  {
+   "name": "derived 3",
+   "recipient_id_hex": "04bb13c1ea3ff61f28bc82b921b9e307",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "uuid like",
+   "recipient_id_hex": "018f3a2b7c0070008000000000000001",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  }
+ ],
+ "parse_local_part": [
+  {
+   "name": "valid",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "uppercase",
+   "local": "BOUNCE+GAYTEMZUGU3DOOBZMFRGGZDFMYXP2G6IRYUIFICOCM",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "uppercase prefix only",
+   "local": "BOUNCE+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "mixed case",
+   "local": "Bounce+GAYTEMZUGU3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "other key",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0808080808080808080808080808080808080808080808080808080808080808"
+  },
+  {
+   "name": "flipped char 0",
+   "local": "bounce+aaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 1",
+   "local": "bounce+gbytemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 2",
+   "local": "bounce+gaatemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 3",
+   "local": "bounce+gayaemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 4",
+   "local": "bounce+gaytamzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 5",
+   "local": "bounce+gayteazugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 6",
+   "local": "bounce+gaytemaugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 7",
+   "local": "bounce+gaytemzagu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 8",
+   "local": "bounce+gaytemzuau3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 9",
+   "local": "bounce+gaytemzuga3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 10",
+   "local": "bounce+gaytemzuguadoobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 11",
+   "local": "bounce+gaytemzugu3aoobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 12",
+   "local": "bounce+gaytemzugu3daobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 13",
+   "local": "bounce+gaytemzugu3doabzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 14",
+   "local": "bounce+gaytemzugu3dooazmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 15",
+   "local": "bounce+gaytemzugu3doobamfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 16",
+   "local": "bounce+gaytemzugu3doobzafrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 17",
+   "local": "bounce+gaytemzugu3doobzmarggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 18",
+   "local": "bounce+gaytemzugu3doobzmfaggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 19",
+   "local": "bounce+gaytemzugu3doobzmfragzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 20",
+   "local": "bounce+gaytemzugu3doobzmfrgazdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 21",
+   "local": "bounce+gaytemzugu3doobzmfrggadfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 22",
+   "local": "bounce+gaytemzugu3doobzmfrggzafmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 23",
+   "local": "bounce+gaytemzugu3doobzmfrggzdamyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 24",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfayxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 25",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmaxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 26",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyap2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 27",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxa2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 28",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxpag6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 29",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2a6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 30",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2gairyuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 31",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6aryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 32",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iayuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 33",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6irauificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 34",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryaificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 35",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuaficocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 36",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuiaicocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 37",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuifacocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 38",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuifiaocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 39",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificacm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 40",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificoam",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "flipped char 41",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificoca",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "non-zero spare bits",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocn",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "non-zero spare bits high",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificoco",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "append a",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocma",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "append b",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocmb",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "append aa",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocmaa",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "append aaaaaaaa",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocmaaaaaaaa",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "truncated by one",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificoc",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "truncated by eight",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iry",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "padding",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm======",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "trailing space",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm ",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "leading space",
+   "local": " bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "with domain",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm@orbit.example",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "double plus",
+   "local": "bounce++gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "dash prefix",
+   "local": "bounce-gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "no prefix",
+   "local": "gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "other prefix",
+   "local": "other+abc",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "prefix only",
+   "local": "bounce+",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "bad chars",
+   "local": "bounce+!!",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "empty",
+   "local": "",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "bounce without plus",
+   "local": "bounce",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "digit 0",
+   "local": "bounce+gayte0zugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "digit 1",
+   "local": "bounce+gayte1zugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "digit 8",
+   "local": "bounce+gayte8zugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "fullwidth prefix",
+   "local": "ＢＯＵＮＣＥ+gaytemzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "token with nbsp",
+   "local": "bounce+gayte mzugu3doobzmfrggzdfmyxp2g6iryuificocm",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "other id valid",
+   "local": "bounce+6nbw6ufs67ywcowriln44hjeqddarozviqvhaf6dla",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "zero key valid",
+   "local": "bounce+gaytemzugu3doobzmfrggzdfmzphlsom6acenhll6q",
+   "key_hex": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "probe valid",
+   "local": "bounce+tt6hm6dtco7zekqgf467syv4gziwxxzjj7cnnureoy",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "kelvin sign for k",
+   "local": "bounce+tt6hm6dtco7zeKqgf467syv4gziwxxzjj7cnnureoy",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "kelvin sign uppercase token",
+   "local": "BOUNCE+TT6HM6DTCO7ZEKQGF467SYV4GZIWXXZJJ7CNNUREOY",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "dotted capital i for i",
+   "local": "bounce+tt6hm6dtco7zekqgf467syv4gzİwxxzjj7cnnureoy",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "long s for s",
+   "local": "bounce+tt6hm6dtco7zekqgf467ſyv4gziwxxzjj7cnnureoy",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  },
+  {
+   "name": "dotless i",
+   "local": "bounce+tt6hm6dtco7zekqgf467syv4gzıwxxzjj7cnnureoy",
+   "key_hex": "0707070707070707070707070707070707070707070707070707070707070707"
+  }
+ ],
+ "is_hard": [
+  "5.1.1",
+  "5.0.0",
+  " 5.0.0",
+  "5.1.1 ",
+  "\t5.1.1",
+  "4.4.7",
+  "2.0.0",
+  "5",
+  "5.",
+  "50.1",
+  "",
+  "  ",
+  "x5.1.1",
+  "5.1.1 (extra)",
+  "5,1,1",
+  " 5.1.1",
+  "　5.1.1",
+  "\u20285.1.1",
+  "5.1.1",
+  "​5.1.1",
+  "﻿5.1.1",
+  "᠎5.1.1",
+  "５.1.1",
+  "5.7.26",
+  "5.5",
+  "4.",
+  "5.1.1\r\n",
+  "\n5.1.1"
+ ]
+}

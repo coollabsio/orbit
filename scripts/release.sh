@@ -39,7 +39,7 @@ main() {
 	rm "$CHANGE_DIRECTORY"/*.md
 	ok "$CHANGE_DIRECTORY is empty, CHANGELOG.md lists the changes now"
 	bash scripts/version.sh "$new_version" > /dev/null
-	ok "Cargo.toml, Cargo.lock, apps/web/package.json and bun.lock set $version → $BOLD$new_version$RESET"
+	ok "apps/web/package.json, bun.lock and server/cmd/orbit/main.go set $version → $BOLD$new_version$RESET"
 	commit
 	push
 }
@@ -63,7 +63,7 @@ check_repository() {
 read_version() {
 	version="$(bash scripts/version.sh)"
 	git rev-parse --quiet --verify "refs/tags/v$version" > /dev/null \
-		|| die "Cargo.toml sets $version, which has no tag v$version yet: release it first (run the Container image workflow on main)"
+		|| die "apps/web/package.json sets $version, which has no tag v$version yet: release it first (run the Container image workflow on main)"
 	ok "Orbit $BOLD$version$RESET is the latest release"
 }
 
@@ -114,7 +114,7 @@ update_changelog() {
 }
 
 commit() {
-	git add --all -- CHANGELOG.md "$CHANGE_DIRECTORY" Cargo.toml Cargo.lock apps/web/package.json bun.lock
+	git add --all -- CHANGELOG.md "$CHANGE_DIRECTORY" apps/web/package.json bun.lock server/cmd/orbit/main.go
 	git commit --quiet --message "chore(release): $new_version"
 	ok "commit $DIM$(git rev-parse --short HEAD)$RESET $(git log -1 --format=%s)"
 }

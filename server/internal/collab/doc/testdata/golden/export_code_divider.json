@@ -1,0 +1,123 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "content": "a ```` b",
+    "props": {
+     "language": " ja va` "
+    },
+    "type": "codeBlock"
+   },
+   {
+    "content": [
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "styled",
+      "type": "text"
+     },
+     "plain"
+    ],
+    "props": {
+     "language": "text"
+    },
+    "type": "codeBlock"
+   },
+   {
+    "children": [
+     {
+      "content": "after code",
+      "type": "paragraph"
+     }
+    ],
+    "content": "line\n\nline",
+    "type": "codeBlock"
+   },
+   {
+    "children": [
+     {
+      "type": "divider"
+     }
+    ],
+    "type": "divider"
+   }
+  ],
+  "op": "blocks_to_markdown"
+ },
+ "rust": {
+  "ok": {
+   "markdown": "`````java\na ```` b\n`````\n\n```\nstyledplain\n```\n\n```\nline\n\nline\n```\n\nafter code\n\n---\n\n---\n",
+   "spans": [
+    {
+     "children": [],
+     "full": [
+      0,
+      3
+     ],
+     "head": [
+      0,
+      3
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      4,
+      7
+     ],
+     "head": [
+      4,
+      7
+     ]
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "full": [
+        14,
+        15
+       ],
+       "head": [
+        14,
+        15
+       ]
+      }
+     ],
+     "full": [
+      8,
+      15
+     ],
+     "head": [
+      8,
+      13
+     ]
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "full": [
+        18,
+        19
+       ],
+       "head": [
+        18,
+        19
+       ]
+      }
+     ],
+     "full": [
+      16,
+      19
+     ],
+     "head": [
+      16,
+      17
+     ]
+    }
+   ]
+  }
+ }
+}

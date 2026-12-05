@@ -1,0 +1,138 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "content": [
+     {
+      "styles": {
+       "bold": true,
+       "italic": true,
+       "strike": true,
+       "underline": true
+      },
+      "text": "all",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": " \tspaced\t ",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "italic": true
+      },
+      "text": "  ",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true,
+       "code": true
+      },
+      "text": "``a`",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "code": true
+      },
+      "text": " both ",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "code": true
+      },
+      "text": "   ",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": "_a_b_ é_é 1_2 _x ক_ি",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "strike": true
+      },
+      "text": "two\nlines",
+      "type": "text"
+     },
+     "bare string",
+     {
+      "content": [
+       {
+        "styles": {
+         "underline": true
+        },
+        "text": "inner",
+        "type": "text"
+       }
+      ],
+      "type": "unknownInline"
+     },
+     {
+      "styles": {
+       "code": "false"
+      },
+      "text": "no type"
+     },
+     42
+    ],
+    "type": "paragraph"
+   },
+   {
+    "content": "  # indented hash\n   12) paren\n1234567890) too long\n=== \n+\n>",
+    "type": "paragraph"
+   },
+   {
+    "content": "\\ ` * [ ] < > ~ | !",
+    "type": "paragraph"
+   }
+  ],
+  "op": "blocks_to_markdown"
+ },
+ "rust": {
+  "ok": {
+   "markdown": "***~~<u>all</u>~~*** \t**spaced**\t   **``` ``a` ```** `both`    \\_a_b\\_ é_é 1_2 \\_x ক_ি~~two~~\\\n~~lines~~bare string<u>inner</u>no type\n\n  \\# indented hash\\\n   12\\) paren\\\n1234567890) too long\\\n\\=== \\\n\\+\\\n\\>\n\n\\\\ \\` \\* \\[ \\] \\< \\> \\~ | !\n",
+   "spans": [
+    {
+     "children": [],
+     "full": [
+      0,
+      2
+     ],
+     "head": [
+      0,
+      2
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      3,
+      9
+     ],
+     "head": [
+      3,
+      9
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      10,
+      11
+     ],
+     "head": [
+      10,
+      11
+     ]
+    }
+   ]
+  }
+ }
+}

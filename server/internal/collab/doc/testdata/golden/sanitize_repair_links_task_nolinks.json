@@ -1,0 +1,270 @@
+{
+ "request": {
+  "links": false,
+  "op": "repair_document",
+  "policy": {
+   "doc_id": "0199a0b0-0000-7000-8000-00000000bbbb",
+   "kind": "task",
+   "workspace_id": "0199a0b0-0000-7000-8000-00000000aaaa"
+  },
+  "updates": [
+   "AWMHAAcBC3Byb3NlbWlycm9yAwpibG9ja0dyb3VwBwAHAAMOYmxvY2tDb250YWluZXIoAAcBAmlkAXcBcAcABwEDCXBhcmFncmFwaCgABwMPYmFja2dyb3VuZENvbG9yAXcHZGVmYXVsdCgABwMJdGV4dENvbG9yAXcHZGVmYXVsdCgABwMNdGV4dEFsaWdubWVudAF3BGxlZnQHAAcDBgYABwcEbGluax57ImhyZWYiOiJqYXZhc2NyaXB0OmFsZXJ0KDEpIn2EBwgDYmFkhgcLBGxpbmsEbnVsbIQHDAYg8J+YgCCGBxAEbGluax17ImhyZWYiOiJodHRwczovL29rLmV4YW1wbGUifYQHEQRnb29khgcVBGxpbmsEbnVsbMYHFQcWBGJvbGQCe33GBxcHFgRsaW5rGHsiaHJlZiI6ImV4YW1wbGUuY29tL3gifcQHGAcWBGJhcmXGBxwHFgRib2xkBG51bGzGBx0HFgRsaW5rHXsiaHJlZiI6Imh0dHBzOi8vb2suZXhhbXBsZSJ9xgcdBx4EbGluayF7ImhyZWYiOiIgaHR0cHM6Ly9ub2lzZS5leGFtcGxlIn3EBx8HHgVub2lzZcYHJAceBGxpbmsYeyJocmVmIjoiZXhhbXBsZS5jb20veCJ9xgckByUEbGluazV7ImhyZWYiOiIvZG9jcy8wMTk5YTBiMC0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMGJiYmIifcQHJgclBHBhZ2XGByoHJQRsaW5rIXsiaHJlZiI6IiBodHRwczovL25vaXNlLmV4YW1wbGUifcYHKgcrBGxpbmsfeyJocmVmIjoiSFRUUDovL1VwcGVyLmV4YW1wbGUifcQHLAcrBXVwcGVyxgcxBysEbGluazV7ImhyZWYiOiIvZG9jcy8wMTk5YTBiMC0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMGJiYmIifcYHMQcyBGxpbmsLeyJocmVmIjoiIn3EBzMHMgVlbXB0ecYHOAcyBGxpbmsfeyJocmVmIjoiSFRUUDovL1VwcGVyLmV4YW1wbGUifYcHAQMOYmxvY2tDb250YWluZXIoAAc6AmlkAXcBcQcABzoDB2hlYWRpbmcoAAc8D2JhY2tncm91bmRDb2xvcgF3B2RlZmF1bHQoAAc8CXRleHRDb2xvcgF3B2RlZmF1bHQoAAc8DXRleHRBbGlnbm1lbnQBdwRsZWZ0KAAHPAVsZXZlbAF9ASgABzwMaXNUb2dnbGVhYmxlAXkHAAc8BgYAB0IEbGluaxF7ImhyZWYiOiJkYXRhOngifYQHQwFohgdEBGxpbmsEbnVsbIcHPAMKYmxvY2tHcm91cAcAB0YDDmJsb2NrQ29udGFpbmVyKAAHRwJpZAF3AXIHAAdHAwlwYXJhZ3JhcGgoAAdJD2JhY2tncm91bmRDb2xvcgF3B2RlZmF1bHQoAAdJCXRleHRDb2xvcgF3B2RlZmF1bHQoAAdJDXRleHRBbGlnbm1lbnQBdwRsZWZ0BwAHSQYGAAdNBGxpbmsVeyJocmVmIjoidmJzY3JpcHQ6eCJ9hAdOBGRlZXCGB1IEbGluawRudWxshwc6Aw5ibG9ja0NvbnRhaW5lcigAB1QCaWQBdwFjBwAHVAMJY29kZUJsb2NrKAAHVghsYW5ndWFnZQF3BHRleHQHAAdWBgQAB1gEY29kZYcHVAMOYmxvY2tDb250YWluZXIoAAddAmlkAXcBdAcAB10DBXRhYmxlKAAHXwl0ZXh0Q29sb3IBdwdkZWZhdWx0BwAHXwMIdGFibGVSb3cHAAdhAwl0YWJsZUNlbGwoAAdiCXRleHRDb2xvcgF3B2RlZmF1bHQoAAdiD2JhY2tncm91bmRDb2xvcgF3B2RlZmF1bHQoAAdiDXRleHRBbGlnbm1lbnQBdwRsZWZ0KAAHYgdjb2xzcGFuAX0BKAAHYgdyb3dzcGFuAX0BBwAHYgMOdGFibGVQYXJhZ3JhcGgHAAdoBgYAB2kEbGluaxd7ImhyZWYiOiJqYXZhc2NyaXB0OngifYQHagRjZWxshgduBGxpbmsEbnVsbEUHCAd7IngiOjF9xgc4BzkEbGluaw0iaHR0cHM6Ly94LnkixAdxBzkBc8YHcgc5BGxpbmsLeyJocmVmIjoiIn3GB3IHcwRsaW5rDXsib3RoZXIiOiJ4In3EB3QHcwFtxgd1B3MEbGluaw0iaHR0cHM6Ly94Lnkixgd1B3YEbGluawp7ImhyZWYiOjV9xAd3B3YBbsYHeAd2BGxpbmsNeyJvdGhlciI6IngifcYHeAd5BGxpbmsoeyJocmVmIjoiaHR0cHM6Ly9hLmIiLCJ0YXJnZXQiOiJfYmxhbmsifcQHegd5AW/GB3sHeQRsaW5rCnsiaHJlZiI6NX3GB3sHfARib2xkAnt9xgd9B3wEbGluaxZ7ImhyZWYiOiJodHRwczovL2EuYiJ9xAd+B3wBesYHfwd8BGJvbGQEbnVsbMYHgAEHfARsaW5rKHsiaHJlZiI6Imh0dHBzOi8vYS5iIiwidGFyZ2V0IjoiX2JsYW5rIn3GB4ABB4EBBGxpbmsXeyJocmVmIjoiamF2YXNjcmlwdDpyIn3EB4IBB4EBAnIxxgeEAQeBAQRsaW5rFnsiaHJlZiI6Imh0dHBzOi8vYS5iIn3EB4QBB4UBAnIyAA=="
+  ]
+ },
+ "rust": {
+  "ok": {
+   "blocks": [
+    {
+     "children": [],
+     "content": [
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "bad",
+         "type": "text"
+        }
+       ],
+       "href": "javascript:alert(1)",
+       "type": "link"
+      },
+      {
+       "styles": {},
+       "text": " 😀 ",
+       "type": "text"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "good",
+         "type": "text"
+        }
+       ],
+       "href": "https://ok.example",
+       "type": "link"
+      },
+      {
+       "content": [
+        {
+         "styles": {
+          "bold": true
+         },
+         "text": "bare",
+         "type": "text"
+        }
+       ],
+       "href": "example.com/x",
+       "type": "link"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "noise",
+         "type": "text"
+        }
+       ],
+       "href": " https://noise.example",
+       "type": "link"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "page",
+         "type": "text"
+        }
+       ],
+       "href": "/docs/0199a0b0-0000-7000-8000-00000000bbbb",
+       "type": "link"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "upper",
+         "type": "text"
+        }
+       ],
+       "href": "HTTP://Upper.example",
+       "type": "link"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "empty",
+         "type": "text"
+        }
+       ],
+       "href": "",
+       "type": "link"
+      },
+      {
+       "styles": {},
+       "text": "sm",
+       "type": "text"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "n",
+         "type": "text"
+        }
+       ],
+       "href": "",
+       "type": "link"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "o",
+         "type": "text"
+        },
+        {
+         "styles": {
+          "bold": true
+         },
+         "text": "z",
+         "type": "text"
+        }
+       ],
+       "href": "https://a.b",
+       "type": "link"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "r1r2",
+         "type": "text"
+        }
+       ],
+       "href": "javascript:r",
+       "type": "link"
+      }
+     ],
+     "id": "p",
+     "props": {
+      "backgroundColor": "default",
+      "textAlignment": "left",
+      "textColor": "default"
+     },
+     "type": "paragraph"
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "content": [
+        {
+         "content": [
+          {
+           "styles": {},
+           "text": "deep",
+           "type": "text"
+          }
+         ],
+         "href": "vbscript:x",
+         "type": "link"
+        }
+       ],
+       "id": "r",
+       "props": {
+        "backgroundColor": "default",
+        "textAlignment": "left",
+        "textColor": "default"
+       },
+       "type": "paragraph"
+      }
+     ],
+     "content": [
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "h",
+         "type": "text"
+        }
+       ],
+       "href": "data:x",
+       "type": "link"
+      }
+     ],
+     "id": "q",
+     "props": {
+      "backgroundColor": "default",
+      "isToggleable": false,
+      "level": 1,
+      "textAlignment": "left",
+      "textColor": "default"
+     },
+     "type": "heading"
+    },
+    {
+     "children": [],
+     "content": [
+      {
+       "styles": {},
+       "text": "code",
+       "type": "text"
+      }
+     ],
+     "id": "c",
+     "props": {
+      "language": "text"
+     },
+     "type": "codeBlock"
+    },
+    {
+     "children": [],
+     "content": {
+      "columnWidths": [
+       null
+      ],
+      "rows": [
+       {
+        "cells": [
+         {
+          "content": [
+           {
+            "content": [
+             {
+              "styles": {},
+              "text": "cell",
+              "type": "text"
+             }
+            ],
+            "href": "javascript:x",
+            "type": "link"
+           }
+          ],
+          "props": {
+           "backgroundColor": "default",
+           "colspan": 1,
+           "rowspan": 1,
+           "textAlignment": "left",
+           "textColor": "default"
+          },
+          "type": "tableCell"
+         }
+        ]
+       }
+      ],
+      "type": "tableContent"
+     },
+     "id": "t",
+     "props": {
+      "textColor": "default"
+     },
+     "type": "table"
+    }
+   ],
+   "changed": false,
+   "update": "AWMHAAcBC3Byb3NlbWlycm9yAwpibG9ja0dyb3VwBwAHAAMOYmxvY2tDb250YWluZXIoAAcBAmlkAXcBcAcABwEDCXBhcmFncmFwaCgABwMPYmFja2dyb3VuZENvbG9yAXcHZGVmYXVsdCgABwMJdGV4dENvbG9yAXcHZGVmYXVsdCgABwMNdGV4dEFsaWdubWVudAF3BGxlZnQHAAcDBgYABwcEbGluax57ImhyZWYiOiJqYXZhc2NyaXB0OmFsZXJ0KDEpIn2EBwgDYmFkhgcLBGxpbmsEbnVsbIQHDAYg8J+YgCCGBxAEbGluax17ImhyZWYiOiJodHRwczovL29rLmV4YW1wbGUifYQHEQRnb29khgcVBGxpbmsEbnVsbMYHFQcWBGJvbGQCe33GBxcHFgRsaW5rGHsiaHJlZiI6ImV4YW1wbGUuY29tL3gifcQHGAcWBGJhcmXGBxwHFgRib2xkBG51bGzGBx0HFgRsaW5rHXsiaHJlZiI6Imh0dHBzOi8vb2suZXhhbXBsZSJ9xgcdBx4EbGluayF7ImhyZWYiOiIgaHR0cHM6Ly9ub2lzZS5leGFtcGxlIn3EBx8HHgVub2lzZcYHJAceBGxpbmsYeyJocmVmIjoiZXhhbXBsZS5jb20veCJ9xgckByUEbGluazV7ImhyZWYiOiIvZG9jcy8wMTk5YTBiMC0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMGJiYmIifcQHJgclBHBhZ2XGByoHJQRsaW5rIXsiaHJlZiI6IiBodHRwczovL25vaXNlLmV4YW1wbGUifcYHKgcrBGxpbmsfeyJocmVmIjoiSFRUUDovL1VwcGVyLmV4YW1wbGUifcQHLAcrBXVwcGVyxgcxBysEbGluazV7ImhyZWYiOiIvZG9jcy8wMTk5YTBiMC0wMDAwLTcwMDAtODAwMC0wMDAwMDAwMGJiYmIifcYHMQcyBGxpbmsLeyJocmVmIjoiIn3EBzMHMgVlbXB0ecYHOAcyBGxpbmsfeyJocmVmIjoiSFRUUDovL1VwcGVyLmV4YW1wbGUifYcHAQMOYmxvY2tDb250YWluZXIoAAc6AmlkAXcBcQcABzoDB2hlYWRpbmcoAAc8D2JhY2tncm91bmRDb2xvcgF3B2RlZmF1bHQoAAc8CXRleHRDb2xvcgF3B2RlZmF1bHQoAAc8DXRleHRBbGlnbm1lbnQBdwRsZWZ0KAAHPAVsZXZlbAF9ASgABzwMaXNUb2dnbGVhYmxlAXkHAAc8BgYAB0IEbGluaxF7ImhyZWYiOiJkYXRhOngifYQHQwFohgdEBGxpbmsEbnVsbIcHPAMKYmxvY2tHcm91cAcAB0YDDmJsb2NrQ29udGFpbmVyKAAHRwJpZAF3AXIHAAdHAwlwYXJhZ3JhcGgoAAdJD2JhY2tncm91bmRDb2xvcgF3B2RlZmF1bHQoAAdJCXRleHRDb2xvcgF3B2RlZmF1bHQoAAdJDXRleHRBbGlnbm1lbnQBdwRsZWZ0BwAHSQYGAAdNBGxpbmsVeyJocmVmIjoidmJzY3JpcHQ6eCJ9hAdOBGRlZXCGB1IEbGluawRudWxshwc6Aw5ibG9ja0NvbnRhaW5lcigAB1QCaWQBdwFjBwAHVAMJY29kZUJsb2NrKAAHVghsYW5ndWFnZQF3BHRleHQHAAdWBgQAB1gEY29kZYcHVAMOYmxvY2tDb250YWluZXIoAAddAmlkAXcBdAcAB10DBXRhYmxlKAAHXwl0ZXh0Q29sb3IBdwdkZWZhdWx0BwAHXwMIdGFibGVSb3cHAAdhAwl0YWJsZUNlbGwoAAdiCXRleHRDb2xvcgF3B2RlZmF1bHQoAAdiD2JhY2tncm91bmRDb2xvcgF3B2RlZmF1bHQoAAdiDXRleHRBbGlnbm1lbnQBdwRsZWZ0KAAHYgdjb2xzcGFuAX0BKAAHYgdyb3dzcGFuAX0BBwAHYgMOdGFibGVQYXJhZ3JhcGgHAAdoBgYAB2kEbGluaxd7ImhyZWYiOiJqYXZhc2NyaXB0OngifYQHagRjZWxshgduBGxpbmsEbnVsbEUHCAd7IngiOjF9xgc4BzkEbGluaw0iaHR0cHM6Ly94LnkixAdxBzkBc8YHcgc5BGxpbmsLeyJocmVmIjoiIn3GB3IHcwRsaW5rDXsib3RoZXIiOiJ4In3EB3QHcwFtxgd1B3MEbGluaw0iaHR0cHM6Ly94Lnkixgd1B3YEbGluawp7ImhyZWYiOjV9xAd3B3YBbsYHeAd2BGxpbmsNeyJvdGhlciI6IngifcYHeAd5BGxpbmsoeyJocmVmIjoiaHR0cHM6Ly9hLmIiLCJ0YXJnZXQiOiJfYmxhbmsifcQHegd5AW/GB3sHeQRsaW5rCnsiaHJlZiI6NX3GB3sHfARib2xkAnt9xgd9B3wEbGluaxZ7ImhyZWYiOiJodHRwczovL2EuYiJ9xAd+B3wBesYHfwd8BGJvbGQEbnVsbMYHgAEHfARsaW5rKHsiaHJlZiI6Imh0dHBzOi8vYS5iIiwidGFyZ2V0IjoiX2JsYW5rIn3GB4ABB4EBBGxpbmsXeyJocmVmIjoiamF2YXNjcmlwdDpyIn3EB4IBB4EBAnIxxgeEAQeBAQRsaW5rFnsiaHJlZiI6Imh0dHBzOi8vYS5iIn3EB4QBB4UBAnIyAA=="
+  }
+ }
+}

@@ -39,6 +39,11 @@ test('bounced_lists_addresses', () => {
 
 test('a bounce reason in plain words for each kind', () => {
   expect(bounceReason('hard', '550 5.1.1 no such user')).toBe('The address does not exist or refused the message')
+  expect(bounceReason('hard', '550 no such user')).toBe('The address does not exist or refused the message')
+  // a format or policy refusal is not a bad address
+  expect(bounceReason('hard', 'permanent error (552): 5.6.0 message data must use CRLF for line endings')).toBe(
+    'The receiving server refused the message',
+  )
   expect(bounceReason('gave_up', null)).toBe('Gave up after 5 days')
   expect(bounceReason('route', 'Route error: 401')).toBe('The sending route has a problem')
   expect(bounceReason('unreadable', null)).toBe('Orbit could not read the sent message')

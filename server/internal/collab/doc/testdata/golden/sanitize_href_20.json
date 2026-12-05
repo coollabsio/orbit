@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "example.com:8080",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": "https://example.com:8080"
+ }
+}

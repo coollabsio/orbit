@@ -1,0 +1,78 @@
+{
+ "request": {
+  "base": [
+   {
+    "content": [],
+    "id": "a",
+    "type": "paragraph"
+   },
+   {
+    "content": "B",
+    "id": "b",
+    "type": "paragraph"
+   },
+   {
+    "content": [],
+    "id": "c",
+    "type": "paragraph"
+   },
+   {
+    "content": "D",
+    "id": "d",
+    "type": "paragraph"
+   },
+   {
+    "content": [],
+    "id": "e",
+    "type": "paragraph"
+   },
+   {
+    "content": [],
+    "id": "f",
+    "type": "paragraph"
+   }
+  ],
+  "markdown": "D2\n",
+  "op": "merge"
+ },
+ "rust": {
+  "ok": [
+   {
+    "children": [],
+    "content": [],
+    "id": "a",
+    "type": "paragraph"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "D2",
+      "type": "text"
+     }
+    ],
+    "id": "b",
+    "type": "paragraph"
+   },
+   {
+    "children": [],
+    "content": [],
+    "id": "c",
+    "type": "paragraph"
+   },
+   {
+    "children": [],
+    "content": [],
+    "id": "e",
+    "type": "paragraph"
+   },
+   {
+    "children": [],
+    "content": [],
+    "id": "f",
+    "type": "paragraph"
+   }
+  ]
+ }
+}

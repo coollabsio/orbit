@@ -1,0 +1,1471 @@
+{
+ "version": 1,
+ "name": "d7a-drafts-compose",
+ "description": "Hand-written (D7a S3a): mail drafts and their files, from addresses, signatures, snippets, member settings and contacts, with session, id, body, permission and conflict errors. Base: /tmp/d7a/base.sqlite (dev seed with mail, sessions owner and member).",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "owner": "owner-token",
+  "member": "member-token",
+  "ws": "workspace-id"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/from-addresses",
+   "name": "owner from addresses",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "capture": {
+    "dev_addr": "/0/address_id",
+    "dev_box": "/0/mailbox_id",
+    "support_addr": "/1/address_id",
+    "support_box": "/1/mailbox_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/from-addresses",
+   "name": "member from addresses",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "capture": {
+    "member_addr": "/0/address_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?mailbox_id=${support_box}",
+   "name": "support thread",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "capture": {
+    "support_thread": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?mailbox_id=${dev_box}",
+   "name": "dev thread",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "capture": {
+    "dev_thread": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "drafts without session"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "create bad JSON without session",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/mail/drafts",
+   "name": "drafts bad workspace id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/0190f0f0-0000-7000-8000-000000000000/mail/drafts",
+   "name": "drafts other workspace",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts?x=1",
+   "name": "drafts unknown query",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts?mailbox_id=nope",
+   "name": "drafts bad mailbox id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "create unknown mode",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "draft"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "create without mode",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "subject": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "create unknown field",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "new",
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "create bad thread id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "reply",
+    "thread_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "create bad from id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "new",
+    "from_address_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "create new without from",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "new"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "create new with parent",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "new",
+    "from_address_id": "${dev_addr}",
+    "parent_message_id": "${dev_thread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "member creates as owner's address",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "mode": "new",
+    "from_address_id": "${dev_addr}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "create subject with control",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "new",
+    "from_address_id": "${dev_addr}",
+    "subject": "a\u0007b"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "create too many recipients",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "new",
+    "from_address_id": "${dev_addr}",
+    "to": [
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test",
+     "a@b.test"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "create new draft",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "new",
+    "from_address_id": "${dev_addr}",
+    "to": [
+     " Ann@Example.test ",
+     ""
+    ],
+    "subject": "  Hello  ",
+    "body_html": "<p>a</p><script>x()</script><img src=\"cid:x\">"
+   },
+   "capture": {
+    "d1": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "get draft",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "member gets owner's draft",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/nope",
+   "name": "get bad draft id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/0190f0f0-0000-7000-8000-000000000000",
+   "name": "get missing draft",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "update draft",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "version": 1,
+    "subject": "Changed",
+    "cc": [
+     "c@d.test"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "update stale version",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "version": 1,
+    "subject": "Again"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "update without version",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "subject": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "update version as text",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "version": "2"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "update bad from id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "version": 2,
+    "from_address_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "update mode of a new draft",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "version": 2,
+    "mode": "reply"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "update to with control",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "version": 2,
+    "to": [
+     "a\u0001@b.test"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "update by member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "version": 2
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "update from to support",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "version": 2,
+    "from_address_id": "${support_addr}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/check",
+   "name": "check draft",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/check",
+   "name": "check by member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files",
+   "name": "upload file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "note",
+     "text": "ignored"
+    },
+    {
+     "name": "file",
+     "filename": "Bericht über Q1.txt",
+     "content_type": "text/plain",
+     "text": "hello world"
+    }
+   ],
+   "capture": {
+    "f1": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files?inline=true",
+   "name": "upload inline image",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "dot.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgAAACAAFUok9dAAAAAElFTkSuQmCC"
+    }
+   ],
+   "capture": {
+    "f2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files/${f1}",
+   "name": "get file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files/${f2}",
+   "name": "get inline image",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files/${f1}",
+   "name": "get file by member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files/nope",
+   "name": "get file bad id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files/${f1}",
+   "name": "file as link",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "as_link": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files/${f2}",
+   "name": "inline image as link",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "as_link": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files/${f1}",
+   "name": "file as link without field",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files/${f1}",
+   "name": "file as link by member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "as_link": false
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "draft with files",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files/${f1}",
+   "name": "delete file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}/files/${f1}",
+   "name": "delete file again",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "reply",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "reply",
+    "thread_id": "${support_thread}"
+   },
+   "capture": {
+    "d2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "reply again",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "reply",
+    "thread_id": "${support_thread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "reply all changes the mode",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "reply_all",
+    "thread_id": "${support_thread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "forward changes the mode",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "forward",
+    "thread_id": "${support_thread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d2}",
+   "name": "mode change by patch",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "version": 3,
+    "mode": "forward_attached"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d2}",
+   "name": "patch to mode new",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "version": 4,
+    "mode": "new"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d2}",
+   "name": "reply from another mailbox",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "version": 4,
+    "from_address_id": "${dev_addr}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "member replies on the same thread",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "mode": "reply_all",
+    "thread_id": "${support_thread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "member replies on owner's thread",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "mode": "reply",
+    "thread_id": "${dev_thread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "reply with mode new",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "new",
+    "thread_id": "${support_thread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "reply with parent of another thread",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "reply",
+    "thread_id": "${dev_thread}",
+    "parent_message_id": "0190f0f0-0000-7000-8000-000000000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "list drafts",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts?mailbox_id=${support_box}",
+   "name": "list drafts of support",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "member list drafts",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "delete draft by member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "delete draft",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d1}",
+   "name": "get deleted draft",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d2}",
+   "name": "delete reply",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/from-addresses?thread_id=${support_thread}",
+   "name": "from addresses of thread",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/from-addresses?thread_id=nope",
+   "name": "from addresses bad thread",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/from-addresses?thread_id=${dev_thread}",
+   "name": "member from addresses of owner's thread",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/from-addresses?x=1",
+   "name": "from addresses unknown query",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/from-addresses",
+   "name": "from addresses without session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/0190f0f0-0000-7000-8000-000000000000/mail/from-addresses",
+   "name": "from addresses other workspace",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/signatures/${support_addr}",
+   "name": "signature none",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/signatures/${support_addr}",
+   "name": "put signature",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "body_html": "<b>Dev</b><script>x</script>"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/signatures/${support_addr}",
+   "name": "signature set",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/from-addresses",
+   "name": "from addresses with signature",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/signatures/${support_addr}",
+   "name": "member signature of the shared address",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/signatures/${dev_addr}",
+   "name": "member puts signature on owner's address",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "body_html": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/signatures/${support_addr}",
+   "name": "put signature without body",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/signatures/nope",
+   "name": "signature bad id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/signatures/${support_addr}",
+   "name": "delete signature",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/signatures/${dev_addr}",
+   "name": "delete signature of owner's address by member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets",
+   "name": "snippets empty",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets",
+   "name": "create snippet",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": " beta ",
+    "body_html": "<p>b</p><script>x</script>"
+   },
+   "capture": {
+    "s1": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets",
+   "name": "create snippet without body",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "Alpha"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets",
+   "name": "create snippet empty name",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "  "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets",
+   "name": "create snippet without name",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "body_html": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets",
+   "name": "create snippet long name",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets",
+   "name": "snippets by name",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets",
+   "name": "member snippets",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets/${s1}",
+   "name": "rename snippet",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "Gamma"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets/${s1}",
+   "name": "member renames snippet",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets/nope",
+   "name": "rename snippet bad id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets/${s1}",
+   "name": "rename snippet unknown field",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "title": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets/${s1}",
+   "name": "delete snippet by member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets/${s1}",
+   "name": "delete snippet",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/snippets/${s1}",
+   "name": "delete snippet again",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/settings/me",
+   "name": "settings default",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/settings/me",
+   "name": "settings bad delay",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "undo_send_seconds": 7
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/settings/me",
+   "name": "settings delay as text",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "undo_send_seconds": "20"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/settings/me",
+   "name": "settings set",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "undo_send_seconds": 20
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/settings/me",
+   "name": "settings changed",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/settings/me",
+   "name": "member settings",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/settings/me",
+   "name": "settings without session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts",
+   "name": "contacts",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts?q=sam",
+   "name": "contacts query",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts?q=a&x=1",
+   "name": "contacts unknown query",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts",
+   "name": "contacts without session"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts/sam%40customer.example",
+   "name": "delete contact",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts?q=sam",
+   "name": "contacts after delete",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts",
+   "name": "upload target draft",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mode": "new",
+    "from_address_id": "${dev_addr}"
+   },
+   "capture": {
+    "d3": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d3}/files",
+   "name": "upload without session",
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.txt",
+     "content_type": "text/plain",
+     "text": "hello"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d3}/files",
+   "name": "upload by member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.txt",
+     "content_type": "text/plain",
+     "text": "hello"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d3}/files?inline=yes",
+   "name": "upload bad inline query",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.txt",
+     "content_type": "text/plain",
+     "text": "hello"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d3}/files",
+   "name": "upload JSON body",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "file": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d3}/files",
+   "name": "upload text field only",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "note",
+     "text": "x"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d3}/files?inline=true",
+   "name": "upload inline text",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.txt",
+     "content_type": "text/plain",
+     "text": "hello"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/drafts/${d3}/files",
+   "name": "upload two files",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.txt",
+     "content_type": "text/plain",
+     "text": "a"
+    },
+    {
+     "name": "file",
+     "filename": "b.txt",
+     "content_type": "text/plain",
+     "text": "b"
+    }
+   ]
+  }
+ ]
+}

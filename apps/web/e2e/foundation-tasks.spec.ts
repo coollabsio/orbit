@@ -19,7 +19,7 @@ async function bootstrapOwner(page: Page) {
   await page.goto(setupUrl)
   await page.getByLabel('Your name').fill('Orbit Owner')
   await page.getByLabel('Email').fill('owner@orbit.test')
-  await page.getByLabel('Password').fill('correct horse battery staple')
+  await page.getByLabel('Password', { exact: true }).fill('correct horse battery staple')
   await page.getByRole('button', { name: 'Create root account' }).click()
   await expect(page).toHaveURL(/\/onboarding$/)
   await page.getByLabel('Workspace name').fill('Foundation')
@@ -29,12 +29,12 @@ async function bootstrapOwner(page: Page) {
   await expect(page).toHaveURL(/\/tasks(?:\?|$)/)
 
   await page.getByRole('button', { name: 'Account menu for Orbit Owner' }).click()
-  await page.getByRole('button', { name: 'Log out' }).click()
+  await page.getByRole('menuitem', { name: 'Log out' }).click()
   await expect(page).toHaveURL(/\/login$/)
   await page.getByLabel('Email').fill('owner@orbit.test')
-  await page.getByLabel('Password').fill('correct horse battery staple')
+  await page.getByLabel('Password', { exact: true }).fill('correct horse battery staple')
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page).toHaveURL(/\/tasks(?:\?|$)/)
+  await expect(page).toHaveURL(/\/(?:tasks)?(?:\?|$)/)
 }
 
 async function createWorkspaceAndInviteMember(page: Page, browser: Browser) {
@@ -56,7 +56,7 @@ async function createWorkspaceAndInviteMember(page: Page, browser: Browser) {
   await invitee.getByRole('button', { name: 'Accept invitation' }).click()
   await expect(invitee.getByRole('button', { name: 'Workspace: Foundation' })).toBeVisible()
   await invitee.goto(new URL('/settings/members', invitation).href)
-  await expect(invitee.locator('.data-table-row').filter({ hasText: 'member@orbit.test' })).toContainText('Member')
+  await expect(invitee.locator('[data-member-row]').filter({ hasText: 'member@orbit.test' })).toContainText('Member')
   await inviteeContext.close()
 
   const newTab = await page.context().newPage()
@@ -71,6 +71,7 @@ async function createWorkspaceAndInviteMember(page: Page, browser: Browser) {
   await page.getByLabel('New workspace').fill('Second workspace')
   await page.getByRole('button', { name: 'Create workspace' }).click()
   await expect(page.getByRole('button', { name: 'Workspace: Second workspace' })).toBeVisible()
+  await expect(page.getByLabel('New workspace')).toBeHidden()
   await page.getByRole('button', { name: 'Workspace: Second workspace' }).click()
   await page.getByRole('button', { name: 'Foundation' }).click()
   await expect(page.getByRole('button', { name: 'Workspace: Foundation' })).toBeVisible()
@@ -81,9 +82,9 @@ async function revokeAnotherOwnerSession(page: Page, browser: Browser) {
   const secondSession = await secondContext.newPage()
   await secondSession.goto('/login')
   await secondSession.getByLabel('Email').fill('owner@orbit.test')
-  await secondSession.getByLabel('Password').fill('correct horse battery staple')
+  await secondSession.getByLabel('Password', { exact: true }).fill('correct horse battery staple')
   await secondSession.getByRole('button', { name: 'Sign in' }).click()
-  await expect(secondSession).toHaveURL(/\/tasks(?:\?|$)/)
+  await expect(secondSession).toHaveURL(/\/(?:tasks)?(?:\?|$)/)
 
   await page.goto('/settings/sessions')
   const revoke = page.getByRole('button', { name: 'Revoke' })
@@ -92,7 +93,7 @@ async function revokeAnotherOwnerSession(page: Page, browser: Browser) {
   await expect(revoke).toHaveCount(0)
 
   await secondSession.goto('/settings')
-  await expect(secondSession).toHaveURL(/\/login$/)
+  await expect(secondSession).toHaveURL(/\/login(?:\?|$)/)
   await secondContext.close()
 }
 
@@ -106,56 +107,60 @@ async function createTaskWithAttachment(page: Page) {
   const title = page.getByRole('dialog').getByLabel('Task title')
   await expect(title).toBeFocused()
   await title.fill('Restored task')
-  await page.getByRole('button', { name: 'Create task' }).click()
-  await expect(page).toHaveURL(/\/tasks\/.+/)
   await page.getByLabel('Attach files').setInputFiles({
     name: 'proof.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('persisted attachment'),
   })
   await expect(page.getByText('proof.txt')).toBeVisible()
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('link', { name: /proof\.txt/ }).click(),
-  ])
-  expect(download.suggestedFilename()).toBe('proof.txt')
+  await page.getByRole('button', { name: 'Create task' }).click()
+  await expect(page).toHaveURL(/\/tasks\/.+/)
+  // the file is stored by the server and its text comes back in the inline preview
+  await expect(page.getByText('persisted attachment')).toBeVisible()
 
-  const priority = page.locator('.tasks-side-group').first().getByRole('button').nth(1)
+  const priority = page.getByRole('heading', { name: 'Properties' }).locator('..').getByRole('button').nth(1)
   await priority.click()
-  await page.getByRole('button', { name: 'Urgent' }).click()
+  await page.getByRole('menuitem', { name: 'Urgent' }).click()
   await expect(priority).toContainText('Urgent')
 
   await page.getByRole('button', { name: 'Add label' }).click()
   await page.getByRole('option', { name: 'Unused label' }).click()
-  await expect(page.locator('.tasks-label-pill').filter({ hasText: 'Unused label' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Labels' }).locator('..')).toContainText('Unused label')
 
-  const status = page.locator('.tasks-side-group').first().getByRole('button').first()
+  const status = page.getByRole('heading', { name: 'Properties' }).locator('..').getByRole('button').first()
   await status.click()
-  await page.getByRole('button', { name: 'In Progress' }).click()
+  await page.getByRole('menuitem', { name: 'In Progress' }).click()
   await expect(status).toContainText('In Progress')
 
-  const composer = page.getByPlaceholder('Leave a comment…').locator('..')
-  await page.getByPlaceholder('Leave a comment…').fill('Persisted comment')
-  await composer.getByRole('button', { name: 'Send' }).click()
+  const commentBox = page.getByRole('textbox', { name: 'Comment' })
+  await commentBox.click()
+  await page.keyboard.type('Persisted comment')
+  await page.getByRole('button', { name: 'Send' }).click()
   await expect(page.getByText('Persisted comment')).toBeVisible()
-  await composer.getByLabel('Attach comment files').setInputFiles({
+  await page.getByLabel('Attach comment files').setInputFiles({
     name: 'comment-proof.txt', mimeType: 'text/plain', buffer: Buffer.from('attachment-only comment'),
   })
-  await expect(composer.getByText('comment-proof.txt')).toBeVisible()
-  await composer.getByRole('button', { name: 'Send' }).click()
-  await expect(page.getByText('comment-proof.txt')).toBeVisible()
+  await expect(page.getByText('comment-proof.txt').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.getByText('comment-proof.txt').first()).toBeVisible()
 
   const taskId = new URL(page.url()).pathname.split('/').at(-1)!
-  const record = await api<{ version: number }>(page, `/api/v1/workspaces/${workspaceId}/tasks/${taskId}`)
-  await api(page, `/api/v1/workspaces/${workspaceId}/tasks/${taskId}`, 'PATCH', { expected_version: record.version, title: 'Server title' })
-  await expect(title).toHaveValue('Server title')
-  await title.fill('Restored task')
-  await title.press('Tab')
-  await expect(title).toHaveValue('Restored task')
+  const record = await api<{ id: string; version: number }>(page, `/api/v1/workspaces/${workspaceId}/tasks/${taskId}`)
+  await api(page, `/api/v1/workspaces/${workspaceId}/tasks/${record.id}`, 'PATCH', { expected_version: record.version, title: 'Server title' })
+  const detailTitle = page.getByRole('textbox', { name: 'Task title' })
+  await expect(detailTitle).toHaveText('Server title')
+  await detailTitle.click()
+  await expect(detailTitle).toHaveValue('Server title')
+  await detailTitle.fill('Restored task')
+  // the next step deletes the task: wait until the title save is stored so that the delete sends the new version
+  const titleSaved = page.waitForResponse((response) => response.request().method() === 'PATCH' && response.url().includes('/tasks/'))
+  await detailTitle.press('Tab')
+  await titleSaved
+  await expect(detailTitle).toHaveText('Restored task')
 }
 
 async function deleteAndRestoreTask(page: Page) {
-  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await page.getByRole('button', { name: 'Move to trash' }).click()
   await expect(page).toHaveURL(/\/tasks(?:\?|$)/)
   await page.goto('/tasks-trash')
@@ -177,6 +182,8 @@ async function deleteAndRestoreTask(page: Page) {
 }
 
 test('setup through restored task', async ({ page, browser }) => {
+  // the monthly donation card covers the bottom right corner
+  await page.addInitScript(() => window.localStorage.setItem('orbit:donation_reminder_dismissed', String(Date.now())))
   await bootstrapOwner(page)
   await createWorkspaceAndInviteMember(page, browser)
   await revokeAnotherOwnerSession(page, browser)
@@ -195,10 +202,10 @@ test('setup through restored task', async ({ page, browser }) => {
   const foundationSearch = new URL(page.url()).search
 
   await page.goto(`/settings/members${foundationSearch}`)
-  const memberRow = page.locator('.data-table-row').filter({ hasText: 'member@orbit.test' })
+  const memberRow = page.locator('[data-member-row]').filter({ hasText: 'member@orbit.test' })
   await memberRow.getByRole('button', { name: 'Manage' }).click()
-  await page.getByRole('button', { name: 'Transfer ownership' }).click()
+  await page.getByRole('menuitem', { name: 'Transfer ownership' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Transfer ownership' }).click()
-  await expect(page.locator('.data-table-row').filter({ hasText: 'owner@orbit.test' })).toContainText('Admin')
-  await expect(page.locator('.data-table-row').filter({ hasText: 'Workspace Member' })).toContainText('Owner')
+  await expect(page.locator('[data-member-row]').filter({ hasText: 'owner@orbit.test' })).toContainText('Admin')
+  await expect(page.locator('[data-member-row]').filter({ hasText: 'Workspace Member' })).toContainText('Owner')
 })

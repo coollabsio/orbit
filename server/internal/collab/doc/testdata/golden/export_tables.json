@@ -1,0 +1,185 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "content": {
+     "rows": [
+      {
+       "cells": [
+        {
+         "content": "wide",
+         "props": {
+          "colspan": 3
+         },
+         "type": "tableCell"
+        },
+        "x"
+       ]
+      },
+      {
+       "cells": [
+        {
+         "content": [
+          {
+           "props": {
+            "latex": "a|b$"
+           },
+           "type": "math"
+          }
+         ],
+         "props": {
+          "colspan": 0
+         },
+         "type": "tableCell"
+        },
+        {
+         "content": null,
+         "type": "tableCell"
+        }
+       ]
+      },
+      {
+       "cells": [
+        {
+         "content": "huge",
+         "props": {
+          "colspan": 999
+         },
+         "type": "tableCell"
+        }
+       ]
+      },
+      {
+       "cells": [
+        [
+         {
+          "content": [
+           {
+            "styles": {
+             "bold": true
+            },
+            "text": "p|q\nr",
+            "type": "text"
+           }
+          ],
+          "href": "https://e.com/?a|b",
+          "type": "link"
+         },
+         {
+          "content": "",
+          "href": "x|y",
+          "type": "link"
+         }
+        ]
+       ]
+      },
+      {},
+      {
+       "cells": [
+        {
+         "content": "obj",
+         "type": "notACell"
+        },
+        5,
+        null,
+        " | pad | "
+       ]
+      }
+     ],
+     "type": "tableContent"
+    },
+    "type": "table"
+   },
+   {
+    "content": {
+     "rows": []
+    },
+    "type": "table"
+   },
+   {
+    "content": {
+     "rows": [
+      {
+       "cells": []
+      }
+     ]
+    },
+    "type": "table"
+   },
+   {
+    "children": [
+     {
+      "content": "after table",
+      "type": "paragraph"
+     }
+    ],
+    "content": "not rows",
+    "type": "table"
+   }
+  ],
+  "op": "blocks_to_markdown"
+ },
+ "rust": {
+  "ok": {
+   "markdown": "| wide |  |  | x |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| $a\\|b\\\\$$ |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |\n| huge |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |\n| [**p\\|q**<br>**r**](https://e.com/?a%7Cb)[x\\|y](x%7Cy) |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |\n|  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |\n|  |  |  | \\| pad \\| |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |  |\n\nafter table\n",
+   "spans": [
+    {
+     "children": [],
+     "full": [
+      0,
+      7
+     ],
+     "head": [
+      0,
+      7
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      7,
+      7
+     ],
+     "head": [
+      7,
+      7
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      7,
+      7
+     ],
+     "head": [
+      7,
+      7
+     ]
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "full": [
+        8,
+        9
+       ],
+       "head": [
+        8,
+        9
+       ]
+      }
+     ],
+     "full": [
+      8,
+      9
+     ],
+     "head": [
+      8,
+      8
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,1284 @@
+{
+  "addresses": [
+    {
+      "base_local": "ann",
+      "domain": "example.com",
+      "input": "ann@example.com",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--bcher-kva.example",
+      "input": "ann@Bücher.example.",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann.example",
+      "domain": "example.com",
+      "input": "Ann.Example@example.com",
+      "local": "ann.example"
+    },
+    {
+      "base_local": "ann.example",
+      "domain": "xn--bcher-kva.example",
+      "input": "Ann.Example@Bücher.example.",
+      "local": "ann.example"
+    },
+    {
+      "base_local": "a",
+      "domain": "example.com",
+      "input": "a+tag@example.com",
+      "local": "a+tag"
+    },
+    {
+      "base_local": "a",
+      "domain": "xn--bcher-kva.example",
+      "input": "a+tag@Bücher.example.",
+      "local": "a+tag"
+    },
+    {
+      "base_local": "+tag",
+      "domain": "example.com",
+      "input": "+tag@example.com",
+      "local": "+tag"
+    },
+    {
+      "base_local": "+tag",
+      "domain": "xn--bcher-kva.example",
+      "input": "+tag@Bücher.example.",
+      "local": "+tag"
+    },
+    {
+      "base_local": "a",
+      "domain": "example.com",
+      "input": "a+b+c@example.com",
+      "local": "a+b+c"
+    },
+    {
+      "base_local": "a",
+      "domain": "xn--bcher-kva.example",
+      "input": "a+b+c@Bücher.example.",
+      "local": "a+b+c"
+    },
+    {
+      "base_local": "o'neil",
+      "domain": "example.com",
+      "input": "o'neil@example.com",
+      "local": "o'neil"
+    },
+    {
+      "base_local": "o'neil",
+      "domain": "xn--bcher-kva.example",
+      "input": "o'neil@Bücher.example.",
+      "local": "o'neil"
+    },
+    {
+      "base_local": "a.b",
+      "domain": "example.com",
+      "input": "a.b@example.com",
+      "local": "a.b"
+    },
+    {
+      "base_local": "a.b",
+      "domain": "xn--bcher-kva.example",
+      "input": "a.b@Bücher.example.",
+      "local": "a.b"
+    },
+    {
+      "base_local": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "domain": "example.com",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@example.com",
+      "local": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "base_local": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "domain": "xn--bcher-kva.example",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@Bücher.example.",
+      "local": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "jörg@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "jörg@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a b@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a b@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": ".a@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": ".a@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a.@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a.@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a..b@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a..b@Bücher.example."
+    },
+    {
+      "base_local": "a_b",
+      "domain": "example.com",
+      "input": "a_b@example.com",
+      "local": "a_b"
+    },
+    {
+      "base_local": "a_b",
+      "domain": "xn--bcher-kva.example",
+      "input": "a_b@Bücher.example.",
+      "local": "a_b"
+    },
+    {
+      "base_local": "a#$&'*",
+      "domain": "example.com",
+      "input": "A#$&'*+-/=?^_`{|}~.z@example.com",
+      "local": "a#$&'*+-/=?^_`{|}~.z"
+    },
+    {
+      "base_local": "a#$&'*",
+      "domain": "xn--bcher-kva.example",
+      "input": "A#$&'*+-/=?^_`{|}~.z@Bücher.example.",
+      "local": "a#$&'*+-/=?^_`{|}~.z"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a\\b@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a\\b@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a,b@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a,b@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a(b)@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a(b)@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a;b@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a;b@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a:b@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a:b@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a<b@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a<b@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a>b@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a>b@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a[b]@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a[b]@Bücher.example."
+    },
+    {
+      "error": "source routes are not accepted",
+      "input": "@example.com"
+    },
+    {
+      "error": "source routes are not accepted",
+      "input": "@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a\u0000b@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a\u0000b@Bücher.example."
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a\tb@example.com"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a\tb@Bücher.example."
+    },
+    {
+      "base_local": "ann",
+      "domain": "example.com",
+      "input": "ann@example.com",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "example.com",
+      "input": "ann@Example.COM.",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--bcher-kva.example",
+      "input": "ann@Bücher.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--bcher-kva.example",
+      "input": "ann@BÜCHER.example.",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--bcher-kva.example",
+      "input": "ann@xn--bcher-kva.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--bcher-kva.example",
+      "input": "ann@XN--BCHER-KVA.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--fa-hia.de",
+      "input": "ann@faß.de",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--kxa6akbbkh.gr",
+      "input": "ann@ΣΊΣΥΦΟΣ.gr",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--3xa.example",
+      "input": "ann@ς.example",
+      "local": "ann"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@a‍b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@a‌b.example"
+    },
+    {
+      "base_local": "ann",
+      "domain": "ab.example",
+      "input": "ann@a­b.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "example.com",
+      "input": "ann@ｅｘａｍｐｌｅ．ｃｏｍ",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--r8jz45g.xn--zckzah",
+      "input": "ann@例え.テスト",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--fsqu00a.xn--g6w251d",
+      "input": "ann@例子。測試",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--3e0b707e.kr",
+      "input": "ann@한국.kr",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--istanbul-o0e.tr",
+      "input": "ann@İstanbul.tr",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--stanbul-qfb.tr",
+      "input": "ann@ıstanbul.tr",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "tel.example",
+      "input": "ann@℡.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "1.example",
+      "input": "ann@①.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--e28h.example",
+      "input": "ann@😀.example",
+      "local": "ann"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@xn--.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@xn--a.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@xn--zz-zzzz.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@xn--abc-.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@xn--bcher-kva-.example"
+    },
+    {
+      "base_local": "ann",
+      "domain": "a--b.example",
+      "input": "ann@a--b.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "ab--c.example",
+      "input": "ann@ab--c.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--ls8h.example",
+      "input": "ann@xn--ls8h.example",
+      "local": "ann"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@-a.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@a-.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@a_b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@a..b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@."
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@.."
+    },
+    {
+      "base_local": "ann",
+      "domain": "a.b",
+      "input": "ann@a.b.",
+      "local": "ann"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@a.b.."
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@[192.0.2.1]"
+    },
+    {
+      "base_local": "ann",
+      "domain": "192.0.2.1",
+      "input": "ann@192.0.2.1",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "1.2.3",
+      "input": "ann@1.2.3",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "localhost",
+      "input": "ann@localhost",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+      "input": "ann@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+      "local": "ann"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+    },
+    {
+      "error": "the address is too long",
+      "input": "ann@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "error": "the address is too long",
+      "input": "ann@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    {
+      "error": "the address is too long",
+      "input": "ann@éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@́a.example"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--1ca.example",
+      "input": "ann@á.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--mgb.example",
+      "input": "ann@ا.example",
+      "local": "ann"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@aא.example"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--1-zhc.example",
+      "input": "ann@א1.example",
+      "local": "ann"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@1א.example"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--4dbc.example",
+      "input": "ann@אב.example",
+      "local": "ann"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@a/b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@a:b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@a b.example"
+    },
+    {
+      "base_local": "ann",
+      "domain": "a.example",
+      "input": "ann@A.EXAMPLE",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "iv.example",
+      "input": "ann@Ⅳ.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--d-toa.example",
+      "input": "ann@ǅ.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "fi.example",
+      "input": "ann@ﬁ.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "viii.example",
+      "input": "ann@Ⅷ.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "a.b",
+      "input": "ann@a。b",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "a.b",
+      "input": "ann@a．b",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "a.b",
+      "input": "ann@a｡b",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--nxasmq6b.example",
+      "input": "ann@xn--nxasmq6b.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--nxasmm1c.example",
+      "input": "ann@xn--nxasmm1c.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--zca.example",
+      "input": "ann@xn--zca.example",
+      "local": "ann"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@xn--ss-.example"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--0ca.example",
+      "input": "ann@xn--0ca.example",
+      "local": "ann"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@a\u0000b.example"
+    },
+    {
+      "error": "% and ! routing is not accepted",
+      "input": "ann@a%b.example"
+    },
+    {
+      "error": "the address must have exactly one @",
+      "input": "ann@a@b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "ann@*.example"
+    },
+    {
+      "base_local": "ann",
+      "domain": "a.example",
+      "input": "ann@a​.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "a.example",
+      "input": "ann@﻿a.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "a.example",
+      "input": "ann@a⁠.example",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--maana-pta.com",
+      "input": "ann@mañana.com",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--maana-pta.com",
+      "input": "ann@MAÑANA.com",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--maana-pta.com",
+      "input": "ann@xn--maana-pta.com",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--maana-pta.com",
+      "input": "ann@xn--MAANA-pta.com",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--0ca.xn--8ca",
+      "input": "ann@à.è",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--80ak6aa92e.com",
+      "input": "ann@xn--80ak6aa92e.com",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--80ak6aa92e.com",
+      "input": "ann@аррӏе.com",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--e1afmkfd.xn--p1ai",
+      "input": "ann@xn--e1afmkfd.xn--p1ai",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--e1afmkfd.xn--p1ai",
+      "input": "ann@пример.рф",
+      "local": "ann"
+    },
+    {
+      "base_local": "ann",
+      "domain": "xn--mgbcd4a2b0d2b.example",
+      "input": "ann@العربية.example",
+      "local": "ann"
+    },
+    {
+      "error": "the address must have exactly one @",
+      "input": "a@b@c"
+    },
+    {
+      "error": "quoted local parts are not accepted",
+      "input": "\"q\"@x"
+    },
+    {
+      "error": "quoted local parts are not accepted",
+      "input": "\"a@b\"@x.example"
+    },
+    {
+      "error": "source routes are not accepted",
+      "input": "@r:a@b"
+    },
+    {
+      "error": "source routes are not accepted",
+      "input": "@r1,@r2:a@b.example"
+    },
+    {
+      "error": "% and ! routing is not accepted",
+      "input": "a%b@c"
+    },
+    {
+      "error": "% and ! routing is not accepted",
+      "input": "a!b@c"
+    },
+    {
+      "error": "% and ! routing is not accepted",
+      "input": "b!a@c.example"
+    },
+    {
+      "error": "the address is empty",
+      "input": ""
+    },
+    {
+      "error": "source routes are not accepted",
+      "input": "@b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a@"
+    },
+    {
+      "error": "the address must have exactly one @",
+      "input": "a"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a b@c.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a@c .example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a@[192.0.2.1]"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": ".a@c.example"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a.@c.example"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "a..b@c.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a@-c.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a@c..example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a@c_d.example"
+    },
+    {
+      "error": "the local part is not valid",
+      "input": "jörg@c.example"
+    },
+    {
+      "base_local": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "domain": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddd.example",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddd.example",
+      "local": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "error": "the address is too long",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@eeeeeeeeeeeeeeeeeeee.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.dddddddddddddddddddddddddddddddddddddddddddddddddd.example"
+    },
+    {
+      "error": "the address is too long",
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a@éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé.example"
+    }
+  ],
+  "domains": [
+    {
+      "domain": "example.com",
+      "input": "example.com"
+    },
+    {
+      "domain": "example.com",
+      "input": "Example.COM."
+    },
+    {
+      "domain": "xn--bcher-kva.example",
+      "input": "Bücher.example"
+    },
+    {
+      "domain": "xn--bcher-kva.example",
+      "input": "BÜCHER.example."
+    },
+    {
+      "domain": "xn--bcher-kva.example",
+      "input": "xn--bcher-kva.example"
+    },
+    {
+      "domain": "xn--bcher-kva.example",
+      "input": "XN--BCHER-KVA.example"
+    },
+    {
+      "domain": "xn--fa-hia.de",
+      "input": "faß.de"
+    },
+    {
+      "domain": "xn--kxa6akbbkh.gr",
+      "input": "ΣΊΣΥΦΟΣ.gr"
+    },
+    {
+      "domain": "xn--3xa.example",
+      "input": "ς.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a‍b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a‌b.example"
+    },
+    {
+      "domain": "ab.example",
+      "input": "a­b.example"
+    },
+    {
+      "domain": "example.com",
+      "input": "ｅｘａｍｐｌｅ．ｃｏｍ"
+    },
+    {
+      "domain": "xn--r8jz45g.xn--zckzah",
+      "input": "例え.テスト"
+    },
+    {
+      "domain": "xn--fsqu00a.xn--g6w251d",
+      "input": "例子。測試"
+    },
+    {
+      "domain": "xn--3e0b707e.kr",
+      "input": "한국.kr"
+    },
+    {
+      "domain": "xn--istanbul-o0e.tr",
+      "input": "İstanbul.tr"
+    },
+    {
+      "domain": "xn--stanbul-qfb.tr",
+      "input": "ıstanbul.tr"
+    },
+    {
+      "domain": "tel.example",
+      "input": "℡.example"
+    },
+    {
+      "domain": "1.example",
+      "input": "①.example"
+    },
+    {
+      "domain": "xn--e28h.example",
+      "input": "😀.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "xn--.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "xn--a.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "xn--zz-zzzz.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "xn--abc-.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "xn--bcher-kva-.example"
+    },
+    {
+      "domain": "a--b.example",
+      "input": "a--b.example"
+    },
+    {
+      "domain": "ab--c.example",
+      "input": "ab--c.example"
+    },
+    {
+      "domain": "xn--ls8h.example",
+      "input": "xn--ls8h.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "-a.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a-.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a_b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a..b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "."
+    },
+    {
+      "error": "the domain is not valid",
+      "input": ""
+    },
+    {
+      "error": "the domain is not valid",
+      "input": ".."
+    },
+    {
+      "domain": "a.b",
+      "input": "a.b."
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a.b.."
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "[192.0.2.1]"
+    },
+    {
+      "domain": "192.0.2.1",
+      "input": "192.0.2.1"
+    },
+    {
+      "domain": "1.2.3",
+      "input": "1.2.3"
+    },
+    {
+      "domain": "localhost",
+      "input": "localhost"
+    },
+    {
+      "domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "domain": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "input": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "́a.example"
+    },
+    {
+      "domain": "xn--1ca.example",
+      "input": "á.example"
+    },
+    {
+      "domain": "xn--mgb.example",
+      "input": "ا.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "aא.example"
+    },
+    {
+      "domain": "xn--1-zhc.example",
+      "input": "א1.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "1א.example"
+    },
+    {
+      "domain": "xn--4dbc.example",
+      "input": "אב.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a/b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a:b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a b.example"
+    },
+    {
+      "domain": "a.example",
+      "input": "A.EXAMPLE"
+    },
+    {
+      "domain": "iv.example",
+      "input": "Ⅳ.example"
+    },
+    {
+      "domain": "xn--d-toa.example",
+      "input": "ǅ.example"
+    },
+    {
+      "domain": "fi.example",
+      "input": "ﬁ.example"
+    },
+    {
+      "domain": "viii.example",
+      "input": "Ⅷ.example"
+    },
+    {
+      "domain": "a.b",
+      "input": "a。b"
+    },
+    {
+      "domain": "a.b",
+      "input": "a．b"
+    },
+    {
+      "domain": "a.b",
+      "input": "a｡b"
+    },
+    {
+      "domain": "xn--nxasmq6b.example",
+      "input": "xn--nxasmq6b.example"
+    },
+    {
+      "domain": "xn--nxasmm1c.example",
+      "input": "xn--nxasmm1c.example"
+    },
+    {
+      "domain": "xn--zca.example",
+      "input": "xn--zca.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "xn--ss-.example"
+    },
+    {
+      "domain": "xn--0ca.example",
+      "input": "xn--0ca.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a\u0000b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a%b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a@b.example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "*.example"
+    },
+    {
+      "domain": "a.example",
+      "input": "a​.example"
+    },
+    {
+      "domain": "a.example",
+      "input": "﻿a.example"
+    },
+    {
+      "domain": "a.example",
+      "input": "a⁠.example"
+    },
+    {
+      "domain": "xn--maana-pta.com",
+      "input": "mañana.com"
+    },
+    {
+      "domain": "xn--maana-pta.com",
+      "input": "MAÑANA.com"
+    },
+    {
+      "domain": "xn--maana-pta.com",
+      "input": "xn--maana-pta.com"
+    },
+    {
+      "domain": "xn--maana-pta.com",
+      "input": "xn--MAANA-pta.com"
+    },
+    {
+      "domain": "xn--0ca.xn--8ca",
+      "input": "à.è"
+    },
+    {
+      "domain": "xn--80ak6aa92e.com",
+      "input": "xn--80ak6aa92e.com"
+    },
+    {
+      "domain": "xn--80ak6aa92e.com",
+      "input": "аррӏе.com"
+    },
+    {
+      "domain": "xn--e1afmkfd.xn--p1ai",
+      "input": "xn--e1afmkfd.xn--p1ai"
+    },
+    {
+      "domain": "xn--e1afmkfd.xn--p1ai",
+      "input": "пример.рф"
+    },
+    {
+      "domain": "xn--mgbcd4a2b0d2b.example",
+      "input": "العربية.example"
+    },
+    {
+      "domain": "ann",
+      "input": "ann"
+    },
+    {
+      "domain": "ann.example",
+      "input": "Ann.Example"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a+tag"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "+tag"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a+b+c"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "o'neil"
+    },
+    {
+      "domain": "a.b",
+      "input": "a.b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "domain": "xn--jrg-sna",
+      "input": "jörg"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": ".a"
+    },
+    {
+      "domain": "a",
+      "input": "a."
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a..b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a_b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "A#$&'*+-/=?^_`{|}~.z"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a\\b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a,b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a(b)"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a;b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a:b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a<b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a>b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a[b]"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": ""
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a\u0000b"
+    },
+    {
+      "error": "the domain is not valid",
+      "input": "a\tb"
+    }
+  ]
+}

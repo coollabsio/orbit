@@ -1,0 +1,266 @@
+{
+ "version": 1,
+ "name": "w5-w5c-auth",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "name": "sign in pw",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "w5c-pw@example.com",
+    "password": "password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/password",
+   "name": "change password",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "current_password": "password",
+    "new_password": "a-long-new-password-1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "name": "sign in with the new password",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "w5c-pw@example.com",
+    "password": "a-long-new-password-1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "name": "sign in em",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "w5c-em@example.com",
+    "password": "password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/me/email",
+   "name": "email change request",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "w5c-em-new@example.com",
+    "password": "password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/email-change/confirm",
+   "name": "email change confirm",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "token": "${email_token}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/recovery/complete",
+   "name": "recovery complete",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "token": "${recovery_token}",
+    "password": "a-recovered-password-1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "name": "sign in after recovery",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "w5c-rec@example.com",
+    "password": "a-recovered-password-1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/register/complete",
+   "name": "registration complete",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "token": "${register_token}",
+    "display_name": "W5c New",
+    "password": "a-new-account-password-1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "name": "new account"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "name": "sign in tfa",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "w5c-tfa@example.com",
+    "password": "password"
+   },
+   "capture": {
+    "tft": "/two_factor_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login/two-factor",
+   "name": "second factor with a recovery code",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "two_factor_token": "${tft}",
+    "code": "${code_1}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/recovery-codes",
+   "name": "new recovery codes",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "password": "password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/disable",
+   "name": "two-factor off",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "password": "password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/two-factor",
+   "name": "two-factor state"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "name": "sign in totp",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "w5c-totp@example.com",
+    "password": "password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/enable",
+   "name": "authenticator on",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "code": "${totp_code}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/two-factor",
+   "name": "two-factor state after enable"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "name": "sign in del",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "w5c-del@example.com",
+    "password": "password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/socket-ticket",
+   "name": "socket ticket",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${page}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/me",
+   "name": "delete account",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "email": "w5c-del@example.com",
+    "password": "password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "name": "after delete"
+  }
+ ]
+}

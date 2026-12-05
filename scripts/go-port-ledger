@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Lists the Rust backend commits on main that the Go rewrite has not ported yet.
+#
+# Usage:
+#   scripts/go-port-ledger            # open commits (exit 1 when there is one)
+#   scripts/go-port-ledger done <sha> # mark a commit as ported
+#
+# The rewrite started at FORK_BASE. A commit after it that changes the Rust server must get the same
+# change in server/ before the cutover. Migration files need no port: the Go server reads the same files.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+FORK_BASE=221e650c
+LEDGER=server/ported-commits.txt
+touch "$LEDGER"
+
+if [[ "${1:-}" == done ]]; then
+    sha=$(git rev-parse --short=12 "${2:?commit sha}")
+    grep -q "^$sha" "$LEDGER" || echo "$sha $(git log -1 --format=%s "$sha")" >>"$LEDGER"
+    exit 0
+fi
+
+git fetch -q origin main
+open=0
+while read -r sha subject; do
+    grep -q "^${sha:0:12}" "$LEDGER" && continue
+    echo "$sha $subject"
+    open=$((open + 1))
+done < <(git log --reverse --format='%h %s' --abbrev=12 "$FORK_BASE..origin/main" -- apps/server/src crates apps/server/Cargo.toml Cargo.toml)
+echo "open: $open"
+[[ $open -eq 0 ]]

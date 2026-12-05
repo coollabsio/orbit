@@ -1,0 +1,555 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "props": {
+     "name": "0",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "1",
+     "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/pages/0199a0b0-0000-7000-8000-00000000bbbb/files/0199a0b0-0000-7000-8000-0000000000a1"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "2",
+     "url": "/API/V1/WORKSPACES/0199A0B0-0000-7000-8000-00000000AAAA/PAGES/0199A0B0-0000-7000-8000-00000000BBBB/FILES/0199A0B0-0000-7000-8000-0000000000A1"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "3",
+     "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/pages/0199a0b0-0000-7000-8000-00000000bbbb/files/0199a0b0-0000-7000-8000-0000000000a1/x"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "4",
+     "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/pages/0199a0b0-0000-7000-8000-00000000bbbb/files/0199a0b0-0000-7000-8000-0000000000a1?x"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "5",
+     "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/tasks/0199a0b0-0000-7000-8000-00000000bbbb/files/0199a0b0-0000-7000-8000-0000000000a1"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "6",
+     "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/tasks/0199a0b0-0000-7000-8000-00000000cccc/attachments/0199a0b0-0000-7000-8000-0000000000a1/download"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "7",
+     "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000cccc/tasks/0199a0b0-0000-7000-8000-00000000cccc/attachments/0199a0b0-0000-7000-8000-0000000000a1/download"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "8",
+     "url": "/api/v1/workspaces/0199A0B0-0000-7000-8000-00000000AAAA/tasks/0199a0b0-0000-7000-8000-00000000cccc/attachments/0199a0b0-0000-7000-8000-0000000000a1/download"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "9",
+     "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/tasks/0199a0b0-0000-7000-8000-00000000cccc/attachments/0199a0b0-0000-7000-8000-0000000000a1"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "10",
+     "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/tasks/0199a0b0-0000-7000-8000-00000000cccc/attachments/0199a0b0-0000-7000-8000-0000000000a1/download/x"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "11",
+     "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/tasks/not-a-uuid/attachments/0199a0b0-0000-7000-8000-0000000000a1/download"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "12",
+     "url": "https://cdn.example.com/a.png"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "13",
+     "url": "HTTP://cdn.example.com/a.png"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "14",
+     "url": "http://x"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "15",
+     "url": "https://"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "16",
+     "url": "http:///x"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "17",
+     "url": "https:///x"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "18",
+     "url": "https:\\\\x"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "19",
+     "url": "https://a b"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "20",
+     "url": " https://a.b"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "21",
+     "url": "https://a.b​"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "22",
+     "url": "javascript:alert(1)"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "23",
+     "url": "data:image/png;base64,AA"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "24",
+     "url": "/api/v1/other"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "25",
+     "url": "cdn.example.com/a.png"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "26",
+     "url": "ftp://x.y/a"
+    },
+    "type": "image"
+   },
+   {
+    "children": [
+     {
+      "props": {
+       "name": "0",
+       "url": ""
+      },
+      "type": "image"
+     },
+     {
+      "props": {
+       "name": "1",
+       "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/pages/0199a0b0-0000-7000-8000-00000000bbbb/files/0199a0b0-0000-7000-8000-0000000000a1"
+      },
+      "type": "file"
+     },
+     {
+      "props": {
+       "name": "2",
+       "url": "/API/V1/WORKSPACES/0199A0B0-0000-7000-8000-00000000AAAA/PAGES/0199A0B0-0000-7000-8000-00000000BBBB/FILES/0199A0B0-0000-7000-8000-0000000000A1"
+      },
+      "type": "image"
+     },
+     {
+      "props": {
+       "name": "3",
+       "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/pages/0199a0b0-0000-7000-8000-00000000bbbb/files/0199a0b0-0000-7000-8000-0000000000a1/x"
+      },
+      "type": "file"
+     },
+     {
+      "props": {
+       "name": "4",
+       "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/pages/0199a0b0-0000-7000-8000-00000000bbbb/files/0199a0b0-0000-7000-8000-0000000000a1?x"
+      },
+      "type": "image"
+     },
+     {
+      "props": {
+       "name": "5",
+       "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/tasks/0199a0b0-0000-7000-8000-00000000bbbb/files/0199a0b0-0000-7000-8000-0000000000a1"
+      },
+      "type": "file"
+     },
+     {
+      "props": {
+       "name": "6",
+       "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/tasks/0199a0b0-0000-7000-8000-00000000cccc/attachments/0199a0b0-0000-7000-8000-0000000000a1/download"
+      },
+      "type": "image"
+     },
+     {
+      "props": {
+       "name": "7",
+       "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000cccc/tasks/0199a0b0-0000-7000-8000-00000000cccc/attachments/0199a0b0-0000-7000-8000-0000000000a1/download"
+      },
+      "type": "file"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "props": {
+     "url": 5
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "no url"
+    },
+    "type": "image"
+   },
+   {
+    "props": "not an object",
+    "type": "file"
+   },
+   {
+    "type": "image"
+   }
+  ],
+  "op": "sanitize_blocks_for",
+  "policy": {
+   "doc_id": "0199a0b0-0000-7000-8000-00000000bbbb",
+   "kind": "task",
+   "workspace_id": "0199a0b0-0000-7000-8000-00000000aaaa"
+  }
+ },
+ "rust": {
+  "ok": [
+   {
+    "props": {
+     "name": "0",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "1",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "2",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "3",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "4",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "5",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "6",
+     "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/tasks/0199a0b0-0000-7000-8000-00000000cccc/attachments/0199a0b0-0000-7000-8000-0000000000a1/download"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "7",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "8",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "9",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "10",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "11",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "12",
+     "url": "https://cdn.example.com/a.png"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "13",
+     "url": "HTTP://cdn.example.com/a.png"
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "14",
+     "url": "http://x"
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "15",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "16",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "17",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "18",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "19",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "20",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "21",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "22",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "23",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "24",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "25",
+     "url": ""
+    },
+    "type": "file"
+   },
+   {
+    "props": {
+     "name": "26",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "children": [
+     {
+      "props": {
+       "name": "0",
+       "url": ""
+      },
+      "type": "image"
+     },
+     {
+      "props": {
+       "name": "1",
+       "url": ""
+      },
+      "type": "file"
+     },
+     {
+      "props": {
+       "name": "2",
+       "url": ""
+      },
+      "type": "image"
+     },
+     {
+      "props": {
+       "name": "3",
+       "url": ""
+      },
+      "type": "file"
+     },
+     {
+      "props": {
+       "name": "4",
+       "url": ""
+      },
+      "type": "image"
+     },
+     {
+      "props": {
+       "name": "5",
+       "url": ""
+      },
+      "type": "file"
+     },
+     {
+      "props": {
+       "name": "6",
+       "url": "/api/v1/workspaces/0199a0b0-0000-7000-8000-00000000aaaa/tasks/0199a0b0-0000-7000-8000-00000000cccc/attachments/0199a0b0-0000-7000-8000-0000000000a1/download"
+      },
+      "type": "image"
+     },
+     {
+      "props": {
+       "name": "7",
+       "url": ""
+      },
+      "type": "file"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "props": {
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": {
+     "name": "no url",
+     "url": ""
+    },
+    "type": "image"
+   },
+   {
+    "props": "not an object",
+    "type": "file"
+   },
+   {
+    "type": "image"
+   }
+  ]
+ }
+}

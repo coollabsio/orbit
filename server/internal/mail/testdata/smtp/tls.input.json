@@ -1,0 +1,182 @@
+{
+ "pairs": [
+  {
+   "cert": "san_p256.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "san_p256.pem",
+   "key": "p256.sec1.key.pem"
+  },
+  {
+   "cert": "cn_rsa.pem",
+   "key": "rsa2048.key.pem"
+  },
+  {
+   "cert": "cn_rsa.pem",
+   "key": "rsa2048.pkcs1.key.pem"
+  },
+  {
+   "cert": "wildcard_p384.pem",
+   "key": "p384.key.pem"
+  },
+  {
+   "cert": "ip_only.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "two_cn.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "no_names.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "ed25519.pem",
+   "key": "ed25519.key.pem"
+  },
+  {
+   "cert": "p521.pem",
+   "key": "p521.key.pem"
+  },
+  {
+   "cert": "rsa1024.pem",
+   "key": "rsa1024.key.pem"
+  },
+  {
+   "cert": "expired.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "chain.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "leaf.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "san_p256.pem",
+   "key": "other.key.pem"
+  },
+  {
+   "cert": "san_p256.pem",
+   "key": "rsa2048.key.pem"
+  },
+  {
+   "cert": "san_p256.pem",
+   "key": "san_p256.pem"
+  },
+  {
+   "cert": "san_p256.pem",
+   "key": "key_garbage.pem"
+  },
+  {
+   "cert": "san_p256.pem",
+   "key": "key_then_cert.pem"
+  },
+  {
+   "cert": "key_then_cert.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "broken_text.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "broken_garbage.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "broken_char.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "broken_padding.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "broken_noend.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "broken_start.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "unknown_then_cert.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "cr_only.pem",
+   "key": "p256.key.pem"
+  },
+  {
+   "cert": "san_p256.pem",
+   "key": "broken_noend.pem"
+  },
+  {
+   "cert": "san_p256.pem",
+   "key": "broken_text.pem"
+  },
+  {
+   "cert": "ca.pem",
+   "key": "other.key.pem"
+  }
+ ],
+ "certs": [
+  "broken_char.pem",
+  "broken_garbage.pem",
+  "broken_noend.pem",
+  "broken_padding.pem",
+  "broken_start.pem",
+  "broken_text.pem",
+  "ca.pem",
+  "chain.pem",
+  "cn_rsa.pem",
+  "cr_only.pem",
+  "ed25519.key.pem",
+  "ed25519.pem",
+  "expired.pem",
+  "ip_only.pem",
+  "key_garbage.pem",
+  "key_then_cert.pem",
+  "leaf.pem",
+  "no_names.pem",
+  "other.key.pem",
+  "p256.key.pem",
+  "p256.sec1.key.pem",
+  "p384.key.pem",
+  "p521.key.pem",
+  "p521.pem",
+  "rsa1024.key.pem",
+  "rsa1024.pem",
+  "rsa2048.key.pem",
+  "rsa2048.pkcs1.key.pem",
+  "rsa_leaf.pem",
+  "san_p256.pem",
+  "two_cn.pem",
+  "unknown_then_cert.pem",
+  "wildcard_p384.pem"
+ ],
+ "hosts": [
+  "mx.orbit.test",
+  "MX.Orbit.Test.",
+  "mail.orbit.test",
+  "orbit.test",
+  "a.mx.orbit.test",
+  "x.orbit.test",
+  "orbit.example",
+  "mx.orbit.example",
+  ".orbit.test",
+  "ip.orbit.test",
+  "one.orbit.test",
+  "two.orbit.test",
+  "leaf.orbit.test",
+  "ed.orbit.test",
+  "x.orbit.test..",
+  "",
+  "*.orbit.test"
+ ]
+}

@@ -1,0 +1,152 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "content": [
+     {
+      "content": "spaced",
+      "href": "https://e.com/a b(c)<d>",
+      "type": "link"
+     },
+     {
+      "content": [],
+      "href": "https://e.com/empty",
+      "type": "link"
+     },
+     {
+      "content": "no href",
+      "href": "  ",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "italic": true
+        },
+        "text": "missing href",
+        "type": "text"
+       }
+      ],
+      "type": "link"
+     },
+     {
+      "content": [
+       " "
+      ],
+      "href": "https://e.com/[x]_y",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {},
+        "text": "a\nb",
+        "type": "text"
+       },
+       {
+        "props": {
+         "name": "Ignored"
+        },
+        "type": "mention"
+       }
+      ],
+      "href": "/two",
+      "type": "link"
+     },
+     {
+      "props": {
+       "userId": "u1"
+      },
+      "type": "mention"
+     },
+     {
+      "props": {
+       "name": "  ",
+       "userId": "u2"
+      },
+      "type": "mention"
+     },
+     {
+      "props": {
+       "name": "No Id_"
+      },
+      "type": "mention"
+     },
+     {
+      "type": "mention"
+     },
+     {
+      "props": {
+       "latex": "x\ny\r$\\\\|"
+      },
+      "type": "math"
+     },
+     {
+      "props": {},
+      "type": "math"
+     },
+     {
+      "type": "math"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "props": {
+       "name": "Head"
+      },
+      "type": "mention"
+     },
+     {
+      "props": {
+       "latex": "|"
+      },
+      "type": "math"
+     },
+     {
+      "content": "L\nM",
+      "href": "/h",
+      "type": "link"
+     }
+    ],
+    "props": {
+     "level": 3
+    },
+    "type": "heading"
+   }
+  ],
+  "op": "blocks_to_markdown"
+ },
+ "rust": {
+  "ok": {
+   "markdown": "[spaced](https://e.com/a%20b%28c%29%3Cd%3E)[https://e.com/empty](https://e.com/empty)no href*missing href*[https://e.com/\\[x\\]\\_y](https://e.com/[x]_y)[a b](/two)@Unknown user@Unknown user@No Id\\_@Unknown user$x y \\\\$\\\\\\\\|$\n\n### @Head$|$[L M](/h)\n",
+   "spans": [
+    {
+     "children": [],
+     "full": [
+      0,
+      1
+     ],
+     "head": [
+      0,
+      1
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      2,
+      3
+     ],
+     "head": [
+      2,
+      3
+     ]
+    }
+   ]
+  }
+ }
+}

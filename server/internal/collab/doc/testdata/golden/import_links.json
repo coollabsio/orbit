@@ -1,0 +1,197 @@
+{
+ "request": {
+  "markdown": "[a](/x \"T\") [b][r] [c][] [r] <https://auto.example> <me@mail.example> [*em* `c`](u) ![](e.png)\n\n[r]: https://ref.example\n",
+  "members": [
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996001",
+    "Ada Lovelace"
+   ],
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996002",
+    "Ada"
+   ],
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996003",
+    "Bob"
+   ],
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996004",
+    "Cy"
+   ],
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996005",
+    "Cy"
+   ],
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996006",
+    "Zoë Ünal"
+   ]
+  ],
+  "op": "markdown_to_blocks"
+ },
+ "rust": {
+  "ok": {
+   "blocks": [
+    {
+     "children": [],
+     "content": [
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "a",
+         "type": "text"
+        }
+       ],
+       "href": "/x",
+       "type": "link"
+      },
+      {
+       "styles": {},
+       "text": " ",
+       "type": "text"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "b",
+         "type": "text"
+        }
+       ],
+       "href": "https://ref.example",
+       "type": "link"
+      },
+      {
+       "styles": {},
+       "text": " [c][] ",
+       "type": "text"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "r",
+         "type": "text"
+        }
+       ],
+       "href": "https://ref.example",
+       "type": "link"
+      },
+      {
+       "styles": {},
+       "text": " ",
+       "type": "text"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "https://auto.example",
+         "type": "text"
+        }
+       ],
+       "href": "https://auto.example",
+       "type": "link"
+      },
+      {
+       "styles": {},
+       "text": " ",
+       "type": "text"
+      },
+      {
+       "content": [
+        {
+         "styles": {},
+         "text": "me@mail.example",
+         "type": "text"
+        }
+       ],
+       "href": "me@mail.example",
+       "type": "link"
+      },
+      {
+       "styles": {},
+       "text": " ",
+       "type": "text"
+      },
+      {
+       "content": [
+        {
+         "styles": {
+          "italic": true
+         },
+         "text": "em",
+         "type": "text"
+        },
+        {
+         "styles": {},
+         "text": " ",
+         "type": "text"
+        },
+        {
+         "styles": {
+          "code": true
+         },
+         "text": "c",
+         "type": "text"
+        }
+       ],
+       "href": "u",
+       "type": "link"
+      },
+      {
+       "styles": {},
+       "text": " ",
+       "type": "text"
+      }
+     ],
+     "id": "01a23df3-9473-727c-a258-4f8763673681",
+     "props": {
+      "backgroundColor": "default",
+      "textAlignment": "left",
+      "textColor": "default"
+     },
+     "type": "paragraph"
+    },
+    {
+     "children": [],
+     "id": "01a23df3-9473-727c-a258-4f86cf9455d9",
+     "props": {
+      "backgroundColor": "default",
+      "caption": "",
+      "name": "",
+      "showPreview": true,
+      "textAlignment": "left",
+      "url": "e.png"
+     },
+     "type": "image"
+    }
+   ],
+   "spans": [
+    {
+     "children": [],
+     "full": [
+      0,
+      1
+     ],
+     "head": [
+      0,
+      1
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      0,
+      1
+     ],
+     "head": [
+      0,
+      1
+     ]
+    }
+   ]
+  }
+ }
+}

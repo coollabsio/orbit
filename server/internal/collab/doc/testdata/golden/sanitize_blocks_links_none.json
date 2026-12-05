@@ -1,0 +1,1305 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "content": [
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "0",
+        "type": "text"
+       }
+      ],
+      "href": "https://example.com/a",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "1",
+        "type": "text"
+       }
+      ],
+      "href": "HTTP://x.y",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "2",
+        "type": "text"
+       }
+      ],
+      "href": "HtTpS://x.y/p?q#f",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "3",
+        "type": "text"
+       }
+      ],
+      "href": "mailto:a@b.c",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "4",
+        "type": "text"
+       }
+      ],
+      "href": "MAILTO:A@B.C",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "5",
+        "type": "text"
+       }
+      ],
+      "href": " https://x.y ",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "6",
+        "type": "text"
+       }
+      ],
+      "href": " https://x.y",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "7",
+        "type": "text"
+       }
+      ],
+      "href": "https://x​.y",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "8",
+        "type": "text"
+       }
+      ],
+      "href": "java\u0000script:alert(1)",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "9",
+        "type": "text"
+       }
+      ],
+      "href": " java\tscript:alert(1)",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "10",
+        "type": "text"
+       }
+      ],
+      "href": "javascript:alert(1)",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "11",
+        "type": "text"
+       }
+      ],
+      "href": "JaVaScRiPt:x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "12",
+        "type": "text"
+       }
+      ],
+      "href": "data:text/html,x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "13",
+        "type": "text"
+       }
+      ],
+      "href": "vbscript:x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "14",
+        "type": "text"
+       }
+      ],
+      "href": "ftp://x.y",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "15",
+        "type": "text"
+       }
+      ],
+      "href": "file:///etc/passwd",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "16",
+        "type": "text"
+       }
+      ],
+      "href": "example.com/x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "17",
+        "type": "text"
+       }
+      ],
+      "href": "example.com",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "18",
+        "type": "text"
+       }
+      ],
+      "href": "www.example.com?q=1",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "19",
+        "type": "text"
+       }
+      ],
+      "href": "example.com:8080/x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "20",
+        "type": "text"
+       }
+      ],
+      "href": "example.com:8080",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "21",
+        "type": "text"
+       }
+      ],
+      "href": "example.com:8080?x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "22",
+        "type": "text"
+       }
+      ],
+      "href": "example.com:80a",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "23",
+        "type": "text"
+       }
+      ],
+      "href": "example.com:/x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "24",
+        "type": "text"
+       }
+      ],
+      "href": "a.b:12#f",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "25",
+        "type": "text"
+       }
+      ],
+      "href": "localhost:3000",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "26",
+        "type": "text"
+       }
+      ],
+      "href": "a/b.c:1",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "27",
+        "type": "text"
+       }
+      ],
+      "href": "/relative",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "28",
+        "type": "text"
+       }
+      ],
+      "href": "//evil.com",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "29",
+        "type": "text"
+       }
+      ],
+      "href": "#frag",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "30",
+        "type": "text"
+       }
+      ],
+      "href": "?q=1",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "31",
+        "type": "text"
+       }
+      ],
+      "href": "./x.y",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "32",
+        "type": "text"
+       }
+      ],
+      "href": "..",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "33",
+        "type": "text"
+       }
+      ],
+      "href": "\\\\evil.com",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "34",
+        "type": "text"
+       }
+      ],
+      "href": "",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "35",
+        "type": "text"
+       }
+      ],
+      "href": " ",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "36",
+        "type": "text"
+       }
+      ],
+      "href": "　",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "37",
+        "type": "text"
+       }
+      ],
+      "href": "noDot",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "38",
+        "type": "text"
+       }
+      ],
+      "href": "no-dot/x.y",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "39",
+        "type": "text"
+       }
+      ],
+      "href": "x.y/a/b",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "40",
+        "type": "text"
+       }
+      ],
+      "href": "1.2.3.4",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "41",
+        "type": "text"
+       }
+      ],
+      "href": "1.2.3.4:5",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "42",
+        "type": "text"
+       }
+      ],
+      "href": "ä.com",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "43",
+        "type": "text"
+       }
+      ],
+      "href": "﻿example.com",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "44",
+        "type": "text"
+       }
+      ],
+      "href": "/docs/0199a0b0-0000-7000-8000-00000000bbbb",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "45",
+        "type": "text"
+       }
+      ],
+      "href": "/docs/0199A0B0-0000-7000-8000-00000000BBBB",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "46",
+        "type": "text"
+       }
+      ],
+      "href": "/docs/0199a0b0-0000-7000-8000-00000000bbbb/x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "47",
+        "type": "text"
+       }
+      ],
+      "href": "/docs/not-a-uuid",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "48",
+        "type": "text"
+       }
+      ],
+      "href": " /docs/0199a0b0-0000-7000-8000-00000000bbbb",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "49",
+        "type": "text"
+       }
+      ],
+      "href": "/docs/0199a0b0-0000-7000-8000-00000000bbbb​",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "50",
+        "type": "text"
+       }
+      ],
+      "href": "http:",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "51",
+        "type": "text"
+       }
+      ],
+      "href": "https:x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "52",
+        "type": "text"
+       }
+      ],
+      "href": "mailto:",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "53",
+        "type": "text"
+       }
+      ],
+      "href": "tel:123",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "54",
+        "type": "text"
+       }
+      ],
+      "href": "c:\\x.y",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "55",
+        "type": "text"
+       }
+      ],
+      "href": "a+b.c:1",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "56",
+        "type": "text"
+       }
+      ],
+      "href": "a+b:x.y",
+      "type": "link"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ],
+  "op": "sanitize_blocks"
+ },
+ "rust": {
+  "ok": [
+   {
+    "content": [
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "0",
+        "type": "text"
+       }
+      ],
+      "href": "https://example.com/a",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "1",
+        "type": "text"
+       }
+      ],
+      "href": "HTTP://x.y",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "2",
+        "type": "text"
+       }
+      ],
+      "href": "HtTpS://x.y/p?q#f",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "3",
+        "type": "text"
+       }
+      ],
+      "href": "mailto:a@b.c",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "4",
+        "type": "text"
+       }
+      ],
+      "href": "MAILTO:A@B.C",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "5",
+        "type": "text"
+       }
+      ],
+      "href": "https://x.y",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "6",
+        "type": "text"
+       }
+      ],
+      "href": "https://x.y",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "7",
+        "type": "text"
+       }
+      ],
+      "href": "https://x.y",
+      "type": "link"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "8",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "9",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "10",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "11",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "12",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "13",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "14",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "15",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "16",
+        "type": "text"
+       }
+      ],
+      "href": "https://example.com/x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "17",
+        "type": "text"
+       }
+      ],
+      "href": "https://example.com",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "18",
+        "type": "text"
+       }
+      ],
+      "href": "https://www.example.com?q=1",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "19",
+        "type": "text"
+       }
+      ],
+      "href": "https://example.com:8080/x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "20",
+        "type": "text"
+       }
+      ],
+      "href": "https://example.com:8080",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "21",
+        "type": "text"
+       }
+      ],
+      "href": "https://example.com:8080?x",
+      "type": "link"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "22",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "23",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "24",
+        "type": "text"
+       }
+      ],
+      "href": "https://a.b:12#f",
+      "type": "link"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "25",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "26",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "27",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "28",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "29",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "30",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "31",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "32",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "33",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "34",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "35",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "36",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "37",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "38",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "39",
+        "type": "text"
+       }
+      ],
+      "href": "https://x.y/a/b",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "40",
+        "type": "text"
+       }
+      ],
+      "href": "https://1.2.3.4",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "41",
+        "type": "text"
+       }
+      ],
+      "href": "https://1.2.3.4:5",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "42",
+        "type": "text"
+       }
+      ],
+      "href": "https://ä.com",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "43",
+        "type": "text"
+       }
+      ],
+      "href": "https://example.com",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "44",
+        "type": "text"
+       }
+      ],
+      "href": "/docs/0199a0b0-0000-7000-8000-00000000bbbb",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "45",
+        "type": "text"
+       }
+      ],
+      "href": "/docs/0199A0B0-0000-7000-8000-00000000BBBB",
+      "type": "link"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "46",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "47",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "48",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "49",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "50",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "51",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "52",
+        "type": "text"
+       }
+      ],
+      "href": "mailto:",
+      "type": "link"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "53",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "54",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {
+         "bold": true
+        },
+        "text": "55",
+        "type": "text"
+       }
+      ],
+      "href": "https://a+b.c:1",
+      "type": "link"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "56",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ]
+ }
+}

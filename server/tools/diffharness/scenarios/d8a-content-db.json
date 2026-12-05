@@ -1,0 +1,1507 @@
+{
+ "version": 1,
+ "name": "d8a-content-db",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/databases",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Tracker",
+    "properties": [
+     {
+      "name": "Status",
+      "type": "select",
+      "config": {
+       "options": [
+        "Open",
+        "Done"
+       ]
+      }
+     },
+     {
+      "name": "Points",
+      "type": "number"
+     }
+    ]
+   },
+   "capture": {
+    "db": "/id",
+    "view": "/views/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/databases",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Plain"
+   },
+   "capture": {
+    "plain": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/databases",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/databases",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Bad",
+    "properties": [
+     {
+      "name": "",
+      "type": "text"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/databases",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Bad",
+    "properties": [
+     {
+      "name": "Q",
+      "type": "nope"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/databases",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Bad",
+    "views": [
+     {
+      "name": "V",
+      "type": "nope"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/databases",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Bad",
+    "unknown": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/databases",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "title": "Read only"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/databases",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   },
+   "json": {
+    "title": "Bot"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/databases",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Nested",
+    "parent_id": "01a23dc1-0000-7000-8000-0000000c0ffe"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/01a23dc1-0000-7000-8000-0000000c0ffe/database",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/bad/database",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "First",
+    "values": {
+     "Status": "Open",
+     "Points": 3
+    }
+   },
+   "capture": {
+    "r1": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Second",
+    "values": {
+     "Points": 5
+    },
+    "markdown": "Row **body**"
+   },
+   "capture": {
+    "r2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Third"
+   },
+   "capture": {
+    "r3": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Bad",
+    "values": {
+     "Nope": 1
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Bad",
+    "values": {
+     "Points": "many"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Bad",
+    "values": {
+     "Status": "Unknown option"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Bad",
+    "template_id": "01a23dc1-0000-7000-8000-0000000c0ffe"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "title": "Read only"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/01a23dc1-0000-7000-8000-0000000c0ffe/rows",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Ghost"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/${r1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "values": {
+     "Points": 8
+    },
+    "title": "First!"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/${r1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/${r1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "  "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/${r1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "values": {
+     "Nope": 2
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Ghost"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${plain}/rows/${r1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Wrong db"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/${r3}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/${r3}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "after_row_id": "${r1}",
+    "values": {
+     "Status": "Done"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/${r3}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "after_row_id": "${r3}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/${r3}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "after_row_id": "01a23dc1-0000-7000-8000-0000000c0ffe"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/01a23dc1-0000-7000-8000-0000000c0ffe/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "limit": 1
+   },
+   "capture": {
+    "qcur": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "limit": 1,
+    "cursor": "${qcur}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "cursor": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "cursor": "bogus"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "filter": {
+     "property_id": "Points",
+     "op": "gt",
+     "value": 4
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "filter": {
+     "property_id": "Nope",
+     "op": "eq",
+     "value": 1
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "sorts": [
+     {
+      "property_id": "Points",
+      "direction": "desc"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "view_id": "${view}",
+    "tz": "Europe/Budapest"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "tz": "Mars/Base"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "limit": -1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "limit": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Due",
+    "type": "date"
+   },
+   "capture": {
+    "due": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Tags2",
+    "type": "multi_select",
+    "config": {
+     "options": [
+      "a",
+      "b"
+     ]
+    },
+    "position": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Due",
+    "type": "date"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Bad",
+    "type": "title"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Bad"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Calc",
+    "type": "formula",
+    "config": {
+     "expression": "prop(\"Points\") *"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Calc",
+    "type": "formula",
+    "config": {
+     "expression": "prop(\"Points\") * 2"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "name": "Read only",
+    "type": "text"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties/Status",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "add_options": [
+     "Blocked"
+    ],
+    "dry_run": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties/Status",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "add_options": [
+     "Blocked"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties/Points",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "type": "text",
+    "dry_run": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties/Points",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Score",
+    "position": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties/Name",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "type": "number"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties/Nope",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties/Status",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "config": {
+     "options": []
+    },
+    "add_options": [
+     "x"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties/Name",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties/Nope",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties/${due}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/properties/${due}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/formula/preview",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "expression": "prop(\"Score\") + 1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/formula/preview",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "expression": "prop(\"Score\") +"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/formula/preview",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "expression": "  "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/formula/preview",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "expression": "1",
+    "tz": "Nowhere/Here"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/formula/preview",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "expression": "now()",
+    "tz": "Europe/Budapest",
+    "property_id": "01a23dc1-0000-7000-8000-0000000c0ffe"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/formula/preview",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   },
+   "json": {
+    "expression": "1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Bug",
+    "from_row_id": "${r2}"
+   },
+   "capture": {
+    "tpl": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Empty"
+   },
+   "capture": {
+    "tpl2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": " "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Ghost",
+    "from_row_id": "01a23dc1-0000-7000-8000-0000000c0ffe"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "name": "Read only"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates/${tpl}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Bug report",
+    "position": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates/${tpl}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates/${tpl}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "position": -1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Ghost"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "From template",
+    "template_id": "${tpl}",
+    "markdown": "Own body"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "template_id": "${tpl}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates/${tpl2}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates/${tpl2}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/templates/${tpl2}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views?link_id=01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views?link_id=bad",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views/${view}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Board",
+    "type": "board",
+    "group_by": "Status"
+   },
+   "capture": {
+    "board": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "List",
+    "type": "list",
+    "columns": [
+     "Score"
+    ],
+    "sorts": [
+     {
+      "property_id": "Score",
+      "direction": "asc"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "",
+    "type": "table"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Bad",
+    "type": "board",
+    "group_by": "Nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Bad",
+    "extra": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "name": "Read only"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views/${board}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Kanban",
+    "position": 0,
+    "filter": {
+     "property_id": "Score",
+     "op": "is_not_empty"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views/${board}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "columns": [
+     "Nope"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Ghost"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views/${board}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views/${board}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views/${board}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Host",
+    "markdown": "Intro"
+   },
+   "capture": {
+    "host": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/links",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "host_page_id": "${host}"
+   },
+   "capture": {
+    "link": "/link_id",
+    "lview": "/views/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/links",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "host_page_id": "${db}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/links",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "host_page_id": "01a23dc1-0000-7000-8000-0000000c0ffe"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/links",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "host_page_id": "${host}",
+    "from_view_id": "01a23dc1-0000-7000-8000-0000000c0ffe"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/links",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/links",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "host_page_id": "${host}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${host}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views?link_id=${link}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views?link_id=${link}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Linked list",
+    "type": "list"
+   },
+   "capture": {
+    "lv2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views/${lv2}?link_id=${link}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Renamed linked"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views/${lv2}?link_id=${link}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/views/${lview}?link_id=${link}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/links/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/links/${link}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/links/${link}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/links/${link}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${host}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/trash",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "row_ids": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/trash",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "row_ids": [
+     "bad"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/trash",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "row_ids": [
+     "${r1}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/trash",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "row_ids": [
+     "${r1}",
+     "${r2}",
+     "01a23dc1-0000-7000-8000-0000000c0ffe"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/rows/trash",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "row_ids": [
+     "${r1}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database/query",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${db}/database",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  }
+ ]
+}

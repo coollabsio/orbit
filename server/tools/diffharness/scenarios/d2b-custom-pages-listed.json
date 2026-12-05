@@ -1,0 +1,217 @@
+{
+ "version": 1,
+ "name": "d2b-custom-pages-listed",
+ "description": "Hand-written: custom pages with the policy listed (grafana, board). Base: d2b-prep.sh sqlite listed.",
+ "origin": "https://orbit.test",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "owner list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "member list"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "listed https://grafana.example.com/d/abc?orgId=1",
+   "json": {
+    "slug": "l0",
+    "name": "L0",
+    "url": "https://grafana.example.com/d/abc?orgId=1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "listed https://board.example.com",
+   "json": {
+    "slug": "l1",
+    "name": "L1",
+    "url": "https://board.example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "listed https://BOARD.example.com:443/x",
+   "json": {
+    "slug": "l2",
+    "name": "L2",
+    "url": "https://BOARD.example.com:443/x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "not listed https://evil.example.com/",
+   "json": {
+    "slug": "x0",
+    "name": "X",
+    "url": "https://evil.example.com/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "not listed https://grafana.example.com:8443/",
+   "json": {
+    "slug": "x1",
+    "name": "X",
+    "url": "https://grafana.example.com:8443/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "not listed https://grafana.example.com.evil.test/",
+   "json": {
+    "slug": "x2",
+    "name": "X",
+    "url": "https://grafana.example.com.evil.test/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "not listed https://orbit.test/",
+   "json": {
+    "slug": "x3",
+    "name": "X",
+    "url": "https://orbit.test/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "not listed http://grafana.example.com/",
+   "json": {
+    "slug": "x4",
+    "name": "X",
+    "url": "http://grafana.example.com/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/01a23dc1-0000-7000-8000-0000002b00e1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "update to an unlisted origin",
+   "json": {
+    "expected_version": 0,
+    "url": "https://old.example.com/y"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/01a23dc1-0000-7000-8000-0000002b00e1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "rename a blocked page",
+   "json": {
+    "expected_version": 0,
+    "name": "Old page"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "owner list after"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "origin": "${origin}"
+   },
+   "name": "admin list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "document as owner"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "document as member"
+  }
+ ]
+}

@@ -1,0 +1,170 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "children": [
+     {
+      "content": [
+       {
+        "props": {
+         "name": "",
+         "userId": "x"
+        },
+        "type": "mention"
+       }
+      ],
+      "type": "paragraph"
+     }
+    ],
+    "content": [
+     {
+      "content": "x",
+      "props": {
+       "extra": 1,
+       "name": "Ann",
+       "userId": "0199A0B0-0000-7000-8000-0000000000A1"
+      },
+      "type": "mention"
+     },
+     {
+      "props": {
+       "name": "Bob",
+       "userId": "not-a-uuid"
+      },
+      "type": "mention"
+     },
+     {
+      "props": {
+       "userId": 7
+      },
+      "type": "mention"
+     },
+     {
+      "props": {
+       "name": "ññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ",
+       "userId": "0199a0b0-0000-7000-8000-0000000000a1"
+      },
+      "type": "mention"
+     },
+     {
+      "props": {
+       "name": 5,
+       "userId": "0199a0b0-0000-7000-8000-0000000000a1"
+      },
+      "type": "mention"
+     },
+     {
+      "content": "y",
+      "props": "bad",
+      "type": "mention"
+     },
+     {
+      "props": {
+       "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      },
+      "type": "mention"
+     },
+     {
+      "type": "mention"
+     },
+     {
+      "content": [
+       {
+        "props": {
+         "name": "Cy",
+         "userId": "bad"
+        },
+        "type": "mention"
+       }
+      ],
+      "href": "https://x.y",
+      "type": "link"
+     },
+     "loose",
+     3
+    ],
+    "props": {
+     "note": [
+      {
+       "props": {
+        "name": "Dee",
+        "userId": "bad"
+       },
+       "type": "mention"
+      }
+     ]
+    },
+    "type": "paragraph"
+   }
+  ],
+  "op": "sanitize_blocks"
+ },
+ "rust": {
+  "ok": [
+   {
+    "children": [
+     {
+      "content": [],
+      "type": "paragraph"
+     }
+    ],
+    "content": [
+     {
+      "props": {
+       "name": "Ann",
+       "userId": "0199a0b0-0000-7000-8000-0000000000a1"
+      },
+      "type": "mention"
+     },
+     {
+      "styles": {},
+      "text": "@Bob",
+      "type": "text"
+     },
+     {
+      "props": {
+       "name": "ññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ",
+       "userId": "0199a0b0-0000-7000-8000-0000000000a1"
+      },
+      "type": "mention"
+     },
+     {
+      "props": {
+       "name": "",
+       "userId": "0199a0b0-0000-7000-8000-0000000000a1"
+      },
+      "type": "mention"
+     },
+     {
+      "styles": {},
+      "text": "@éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {},
+        "text": "@Cy",
+        "type": "text"
+       }
+      ],
+      "href": "https://x.y",
+      "type": "link"
+     },
+     "loose",
+     3
+    ],
+    "props": {
+     "note": [
+      {
+       "styles": {},
+       "text": "@Dee",
+       "type": "text"
+      }
+     ]
+    },
+    "type": "paragraph"
+   }
+  ]
+ }
+}

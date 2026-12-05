@@ -1,0 +1,105 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "children": [],
+    "content": [],
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "  ",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "type": "paragraph"
+   },
+   {
+    "content": null,
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "\n 　hi ",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "content": [],
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "there\n",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": "\n",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": " \t",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "\n",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ],
+  "op": "trim_comment_blocks"
+ },
+ "rust": {
+  "ok": [
+   {
+    "content": [
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "hi ",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "content": [],
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "there",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ]
+ }
+}

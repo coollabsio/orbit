@@ -46,7 +46,7 @@ Core files: `TasksPage.tsx`, `components/TaskList.tsx`, `components/TaskBoard.ts
 - Rich text (migration 0052): the description and comments use the Docs BlockNote editor in a `task` profile
   (`PageEditor` `profile="task"`: no page blocks, no comments; slash menu with Callout and Mermaid; @mentions).
   `tasks.description_json` / `task_comments.body_json` hold the blocks; `description` / `body` keep a markdown copy
-  (search, MCP, GitHub, API clients that send markdown, which the server converts: `collab/markdown_import.rs`).
+  (search, MCP, GitHub, API clients that send markdown, which the server converts: `server/internal/collab/doc/markdown_import.go`).
   NULL JSON is a row written before rich text; it is converted (and stored) when first opened or edited. A task created
   with markdown (API, MCP) is converted at once, so its mentions notify. Task lists
   leave `description_json` out (null); `GET /tasks/{id}` and write responses carry it.
@@ -98,7 +98,7 @@ Core files: `TasksPage.tsx`, `components/TaskList.tsx`, `components/TaskBoard.ts
   description and comments are downloaded with the key, attached, and their URLs rewritten. Comments are written by the
   importer with author and time, replies flattened in time order. Relations: blocks, related and duplicate (similar is
   skipped); a relation Orbit cannot hold (one per pair of tasks, one duplicate per task, no chains) is checked before the
-  write, skipped and counted. Trashed issues are left out. Shared importer code: server `task_import.rs`, web
+  write, skipped and counted. Trashed issues are left out. Shared importer code: server `internal/taskimport`, web
   `api/importStatus.ts` and `components/ImportLayout.tsx`.
 - Trello import (`pages/TrelloImportPage.tsx`, `api/trelloImports.ts`; server `trello/`, routes `/imports/trello`,
   migration 0071): "Import from Trello" in the header project menu and in Settings → Import opens `/tasks-import/trello`.
@@ -115,8 +115,8 @@ Core files: `TasksPage.tsx`, `components/TaskList.tsx`, `components/TaskBoard.ts
   list become description lines; link attachments a Links section. Uploaded attachments and uploads linked from the
   description and comments are downloaded, attached, and their URLs rewritten; a download Trello refuses is counted.
   Comments are written by the importer, oldest first, with author and time.
-- Orbit import (server `orbit_import/` with `client.rs`, `archive.rs`, `tasks.rs`, `pages.rs`, `chat.rs`; routes
-  `orbit_import_routes.rs` under `/imports/orbit` (`POST {url, token}`, `POST /upload`, `GET`, `GET /{id}?include=tree`,
+- Orbit import (server `internal/orbitimport` with `client.go`, `archive.go`, `tasks.go`, `pages.go`, `chat.go`; routes
+  `routes.go` under `/imports/orbit` (`POST {url, token}`, `POST /upload`, `GET`, `GET /{id}?include=tree`,
   `POST /{id}/start {selection}`, `POST /{id}/cancel`); migration 0085: `orbit_imports`, `orbit_import_items`,
   `orbit_import_links`): copies another Orbit workspace from its export archive, pulled with an export API token
   (`orbit.fetch` job: `/me`, `POST /exports` once, poll up to 24 h, download to storage, read the manifest and tree)
@@ -132,7 +132,7 @@ Core files: `TasksPage.tsx`, `components/TaskList.tsx`, `components/TaskBoard.ts
   (counts as existing) a channel or page a full import created, and writes every message and comment as the importer
   with a name/time header, keeping only the importer's reactions. Consequence: a private channel or DM imported by a
   member before the admin's full import, or by two members, exists once per scope. Chat history is inserted directly
-  (`chat.rs`): no notifications, mention rows, push, bots, webhooks or live events; read markers end at the last
+  (`chat.go`): no notifications, mention rows, push, bots, webhooks or live events; read markers end at the last
   message; unmatched authors get a name/time header. Report: `created` counts, `skipped_existing`, `unmatched_users`,
   `failures`, `members_must_import_private`. Problem codes: `orbit_url_invalid`, `orbit_token_invalid`,
   `orbit_scope_missing`, `orbit_unreachable`, `orbit_export_too_large`, `orbit_format_unsupported`,
@@ -141,7 +141,7 @@ Core files: `TasksPage.tsx`, `components/TaskList.tsx`, `components/TaskBoard.ts
 
 ### Sub-issues
 
-Core files: `apps/server/src/repositories/sub_issues.rs` (parent checks, tree walks, auto-close), `features/views/taskTree.ts`,
+Core files: `server/internal/tasks/core_subissues.go` (parent checks, tree walks, auto-close), `features/views/taskTree.ts`,
 `components/TreeGutter.tsx`, `components/TaskSubIssues.tsx`, `useParentActions.ts`, `views/nestDrop.ts` + `useNestDrop.ts`.
 
 - `tasks.parent_task_id` (migration 0034): unlimited depth, parent may be in another project of the same workspace. Self-parent
@@ -160,7 +160,7 @@ Core files: `apps/server/src/repositories/sub_issues.rs` (parent checks, tree wa
 
 ### Milestones, cycles and estimates
 
-Core files: server `repositories/tasks/milestones.rs`, `repositories/tasks/cycles.rs` (migrations `20261111122213`,
+Core files: server `internal/tasks/meta_plans.go` (milestones and cycles; migrations `20261111122213`,
 `20261112175306`); web `ProjectMilestonesCard.tsx`, `ProjectCyclesCard.tsx`, `PlanningPickers.tsx`, `planningLib.ts`,
 `timeline/`; mobile `tasks/settings/[projectId].tsx`.
 
@@ -179,7 +179,7 @@ Core files: server `repositories/tasks/milestones.rs`, `repositories/tasks/cycle
 
 ### Custom task fields (#87)
 
-Core files: server `repositories/tasks/fields.rs`, `task_field_routes.rs` (migration `20261124132943`); shared
+Core files: server `internal/tasks/meta_fields.go`, `field_values.go`, `routes_meta.go` (migration `20261124132943`); shared
 `packages/api/src/taskFields.ts`; web `settings/pages/TaskFieldsPage.tsx`, `ProjectFieldsCard.tsx`,
 `TaskFieldProperties.tsx`, `TaskFieldForm.tsx`; mobile `components/tasks/TaskFields.tsx`.
 
@@ -201,9 +201,9 @@ Core files: server `repositories/tasks/fields.rs`, `task_field_routes.rs` (migra
   `LIKE '%"id"%'`, dates as quoted `"YYYY-MM-DD"`, numbers by `CAST … AS DOUBLE PRECISION`); only text extraction
   branches per backend. Mobile: filters, values on list rows and the Display sheet (grouping, ordering incl. fields, shown fields;
   `data/task-display.ts`, `components/tasks/DisplaySheet.tsx`).
-- Token API (`tasks:read`/`tasks:write`, `token_api/fields.rs`): gallery, project fields, task values. A project-limited
+- Token API (`tasks:read`/`tasks:write`, `internal/tokenapi/fields.go`): gallery, project fields, task values. A project-limited
   token lists the whole gallery (`project_count` counts only its projects) and may create fields, but renaming, option
-  changes and deletes need an all-projects token. MCP (`mcp/fields.rs`): `list_task_fields`, `get_task_field_values`,
+  changes and deletes need an all-projects token. MCP (`internal/mcp/tools_fields.go`): `list_task_fields`, `get_task_field_values`,
   `set_task_field_value`, `create_task_field`, `set_project_task_fields`; no field update/delete (they change values
   in every project).
 - Mobile: values in task detail, Settings → Task fields (`settings/task-fields.tsx`), project settings Fields section.
@@ -219,7 +219,7 @@ Core files: server `repositories/tasks/fields.rs`, `task_field_routes.rs` (migra
 - Workspace export / Orbit import: `workspace.json` has `task_fields` (gallery with option ids) and each project's
   `fields` (ids in order); each task file has `field_values` (`{field_id, value}` as stored, removed options left
   out); no format version bump (old archives import without fields). A personal export has none (no tasks). The
-  import (`orbit_import/fields.rs`, full mode with a project selected) brings the whole gallery before the projects:
+  import (`internal/orbitimport/fields.go`, full mode with a project selected) brings the whole gallery before the projects:
   linked field, else same name (no case) and kind (missing options appended, by name), else a new field, renamed
   `Name (2)`… when another kind holds the name; at most 200 fields and 100 options, unknown kinds and malformed
   entries skipped. Options map by name, so values keep their choice; fields append to a project's list; values go
@@ -228,7 +228,7 @@ Core files: server `repositories/tasks/fields.rs`, `task_field_routes.rs` (migra
 
 ### Time tracking (#95)
 
-Core files: server `repositories/time_entries.rs`, the time_tracking kind in `repositories/tasks/fields.rs`; shared
+Core files: server `internal/tasks/social_time_entries.go`, the time_tracking kind in `internal/tasks/meta_fields.go`; shared
 `packages/api/src/duration.ts`; web `TimeEntryDialog.tsx`, `TaskFieldProperties.tsx`, `timeLib.ts`; mobile
 `components/tasks/TimeTracking.tsx`, `data/time.ts`.
 
@@ -255,7 +255,7 @@ Core files: server `repositories/time_entries.rs`, the time_tracking kind in `re
 - Categories are Unstarted, Started, Completed, Cancelled.
 - Project settings can add, edit, delete, and reorder statuses inside a category.
 - General project settings use a local draft and bottom unsaved-changes bar.
-- Access (#37, migration 0093): a project is Workspace (every non-guest member) or Private (members listed in `project_members`, plus workspace owners and admins, who are not listed). Project settings → Access switches it and adds or removes people (anyone who sees the project may; creating or making it private lists the actor). The rule is `Policy::can_see_project`; `repositories/project_access.rs` is its only SQL form (`ProjectScope`, `user_sees_project_sql`). An unseen project and everything in it (tasks, comments, labels, statuses, files, relations, parent/duplicate data, inbox, push, collab, API tokens, OAuth/MCP grants) answers like a missing one. Assigning someone who cannot see the project is 422; web and mobile assignee and mention pickers offer only people who see it. Private projects show a lock (sidebar/drawer, pickers). Known gaps: the `blocked` flag and activity metadata can still reflect a private related task; existing assignees keep their assignment after losing access.
+- Access (#37, migration 0093): a project is Workspace (every non-guest member) or Private (members listed in `project_members`, plus workspace owners and admins, who are not listed). Project settings → Access switches it and adds or removes people (anyone who sees the project may; creating or making it private lists the actor). The rule is `policy.CanSeeProject`; `internal/access` is its only SQL form (`access.ScopeOf`, `access.UserSeesProjectSQL`). An unseen project and everything in it (tasks, comments, labels, statuses, files, relations, parent/duplicate data, inbox, push, collab, API tokens, OAuth/MCP grants) answers like a missing one. Assigning someone who cannot see the project is 422; web and mobile assignee and mention pickers offer only people who see it. Private projects show a lock (sidebar/drawer, pickers). Known gaps: the `blocked` flag and activity metadata can still reflect a private related task; existing assignees keep their assignment after losing access.
 
 ## Docs
 
@@ -328,13 +328,12 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   `exported_at`), `# Title`, the cover as an image, then the body. Links: `page` blocks and `/docs/<id>` links to exported
   pages → relative `.md` paths, page files of exported pages → relative asset paths (all percent-encoded); other visible
   pages and files → absolute URLs on the configured public origin; pages the caller cannot see → "*Missing page*" (no
-  title leak); external links unchanged. Converter (`apps/server/src/export/markdown.rs`, BlockNote JSON → GFM,
+  title leak); external links unchanged. Converter (`server/internal/collab/doc/export_markdown.go`, BlockNote JSON → GFM,
   deterministic): headings 1-6 (toggle headings too), paragraphs, bulleted/numbered (with `start`)/check lists and toggle
   lists with nesting, quotes, code fences with language (longer fences when the code has backticks), dividers, GFM tables
   (first row as header, `\|` escaped, colspans padded, newlines `<br>`), images `![name](path)` + italic caption, files
   as links, callouts as `> 💡 text` blockquotes with their children, bold/italic/strike/code/`<u>` underline, links, hard
-  breaks (`\`), Markdown punctuation escaped; colors and alignment dropped. Goldens: `apps/server/tests/fixtures/export/`
-  (`UPDATE_EXPORT_GOLDENS=1`). Web: `features/docs/pageExport.ts` (SDK blob download with progress/success/error toasts;
+  breaks (`\`), Markdown punctuation escaped; colors and alignment dropped. Goldens: `server/internal/collab/doc/testdata/golden/export_*.json`. Web: `features/docs/pageExport.ts` (SDK blob download with progress/success/error toasts;
   413 shows the server's message). PDF = `printPage`: adds `orbit-print-doc` to `<html>` and the page title as document
   title, calls `window.print()`, restores on `afterprint`; `@media print` rules in `src/index.css` keep only
   `[data-print-root]` (DocEditor's content; `[data-print-hide]` drops the add icon/cover row), full width, light theme
@@ -386,7 +385,7 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   (`{prefix, next}`, one per database) numbers existing rows by creation when added and each new row in its create
   transaction (also CSV import, template, duplicate, move-in, restore); numbers are never reused and only the Notion
   import may set them. Notion email, phone, unique ID and uploaded files import as these types.
-- Database button property (databases P2/P3 spec section 17, server `repositories/databases/buttons.rs`, shared
+- Database button property (databases P2/P3 spec section 17, server `internal/databases/buttons.go`, shared
   `@orbit/database/buttons`). Config `{label, actions (max 5), confirm}`; actions `set_values` (this row), `add_row` (this
   or another database the presser can open, appended) and `open_url` (one, client side). Values take `"me"` (person),
   `"today"`/`"now"` (date), and in `add_row` a title string and `"this_row"`. `POST /databases/{id}/rows/{row}/press/
@@ -413,7 +412,7 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   rows of a target database (any space the user can open, or the same one); each link is one `page_relations` row under
   the pair's primary property, and the synced property of a two-way pair ("Show on <database>") reads the same rows
   from the other side. `GET /databases/{id}?tz=` fills relation values (visible page ids), `hidden_links` counts and
-  `related_pages` titles, and computes rollups (`repositories/databases/computed.rs`, the shared computed-value layer
+  `related_pages` titles, and computes rollups (`internal/databases/computed.go`, the shared computed-value layer
   that formulas also use); a write replaces the cell's visible links (max 100) and keeps hidden ones. Rollup functions
   as Notion's (show, counts, percents, number, date and checkbox functions). Trashed pages are left out, permanent
   deletes and moves out of a database drop links, a duplicated database keeps links one-way. Web: pills, a target-row
@@ -421,8 +420,8 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   configs on the web. Notion relations stay relations when both databases are imported (dual = two-way), outside
   links stay as "<name> (titles)" text, rollups over them stay rollups.
 - Database formula property (databases P2/P3 spec section 15, D-P3-1/D-P3-3). Only the server runs formulas
-  (`repositories/databases/formula/`: `syntax` lexer and parser, `check` type checker to IR, `eval` with a step counter,
-  `dates` on jiff in the reader's `?tz=` zone), on every read as the formula pass of the computed-value layer. Config
+  (`internal/databases/formula*.go`: `formula_syntax` lexer and parser, `formula_check` type checker to IR, `formula_eval` with a step counter,
+  `formula_dates` in the reader's `?tz=` zone), on every read as the formula pass of the computed-value layer. Config
   `{expression, result_type}`; clients send `prop("Name")` or ids, the server stores ids and infers the type. A failed
   cell is `{"error": message}` (`row.formulaErrors` on clients). Limits: 2,000 characters, 500 nodes, depth 32, 2,000
   steps per cell, lists 1,000, text 10,000, 20 formulas, 15 formula layers, 2 s per read. `POST
@@ -431,15 +430,15 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   (`@orbit/database/formula/values`). Web: "Edit property → Edit formula…" (`FormulaDialog`: highlight, completion,
   error, preview); cells show results or a muted "Error" with the message on hover (`cells/FormulaCell.tsx`). Mobile
   shows results, taps show errors, editing says "Edit this formula on the web". Notion formulas that parse and type
-  check import live (`notion/formula.rs`), others keep static values.
+  check import live (`internal/notion/formula.go`), others keep static values.
 - Databases for API tokens and MCP (databases P2/P3 spec section 14): tools `get_database`, `query_database`,
   `create_database_row`, `update_database_row`, `trash_database_rows` and REST `GET /docs/{id}/database`, `POST
   /docs/{id}/database/query`, `POST /docs/{id}/rows`, `PATCH /docs/{id}/rows/{row}`, `POST /docs/{id}/rows/trash` under the
   docs scopes (personal tokens only). Keys are property names or ids, options go by name, people by id, email or "me";
-  results name options and show people as `{id, name}`. Queries filter and sort in Rust in memory
-  (`repositories/databases/query.rs`, the rules of `@orbit/database` filter/sort; shared cases in
+  results name options and show people as `{id, name}`. Queries filter and sort in Go in memory
+  (`internal/databases/query.go`, the rules of `@orbit/database` filter/sort; shared cases in
   `packages/database/cases/`), 100 rows per page with an opaque cursor; name translation is
-  `repositories/databases/agent.rs`. `get_doc` of a row adds `values`.
+  `internal/databases/agent.go`. `get_doc` of a row adds `values`.
   Custom `callout` block (`editor/CalloutBlock.tsx`; slash "Callout" in Basic blocks after Quote, aliases callout/note/tip/
   warning/info): inline rich text, props `emoji` (default 💡; click it to pick another in the app's emoji picker),
   `backgroundColor` (BlockNote color names, default `gray`; `default` = border only) and `textColor`, both editable in the
@@ -486,7 +485,7 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   check of the page after 2 failures (404 → leave like a trash, 401 → login). `beforeunload` warns only while
   disconnected with local edits typed offline or within 3 s before the drop (and for unsaved title edits).
   Presence: avatars (max 4 + "+n", `aria-label` "Also here: …") from awareness, deduped by the server-stamped user id,
-  without the own user (other tabs included). Colors come from the server (`hub.rs::room_color`): everyone on a page gets
+  without the own user (other tabs included). Colors come from the server (`roomColor` in `internal/collab/hub_conn.go`): everyone on a page gets
   a different one of 9 while one is free (their usual, id-hashed color if nobody has it), all tabs of a user share it,
   and avatar ring, caret and marker use it. A full ring means editing (a tab publishes a cursor), a faint ring viewing;
   hover shows "Name · Editing/Viewing", a click opens the shell profile popover, with "Go to cursor" (scroll + name
@@ -517,7 +516,7 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
 - Obsidian import (`pages/ObsidianImportPane.tsx`, `components/ObsidianImportChooser.tsx`, `api/obsidianImports.ts`;
   server `obsidian/` and `collab::markdown_import::obsidian_to_blocks`, routes `/imports/obsidian`, migration 0072):
   Documents header "…" → "Import from Obsidian" and Settings → Import open `/docs/import/obsidian`. Upload one `.zip`
-  of a vault (progress, cancel) → `obsidian.scan` checks the archive safely (`obsidian/vault.rs`: no extraction, `..`,
+  of a vault (progress, cancel) → `obsidian.scan` checks the archive safely (`internal/obsidian/vault.go`: no extraction, `..`,
   absolute paths, symlinks, encryption, entry/size/ratio caps fail it with a message shown on the page; `.obsidian/`,
   `.trash/`, `__MACOSX/`, dotfiles, canvases, CSV, oversized files and case duplicates are skipped and counted; one
   top-level folder is stripped) → tree (folders that hold notes become pages; `Folder/Folder.md` is the folder page's
@@ -531,7 +530,7 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   resumable, cancel keeps filled pages and trashes unfilled ones, trial page limit, read-only stop, 24 h expiry); the
   archive is deleted in every final state.
 - Notion import (`pages/NotionImportPane.tsx`, `components/NotionImportChooser.tsx`, `api/notionImports.ts`,
-  `import/selection.ts`; server `notion/import.rs`, routes `/imports/notion`): Documents header "…" → "Import from
+  `import/selection.ts`; server `internal/notion/import.go`, routes `/imports/notion`): Documents header "…" → "Import from
   Notion" opens `/docs/import`, a pane next to the tree like Trash. Steps follow the import's status at
   `/docs/import/:importId`: Connect (password field for a Notion personal access token, sent once, never cached client-side;
   problems map to sentences: invalid token, app key missing, import in progress + link to it, Notion unavailable) →
@@ -546,7 +545,7 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   the light detail every 2 s only while scanning/queued/importing and fetches the tree once, under its own query key, when
   the import is `ready`. Notion callouts become `callout` blocks (emoji icon, color, nested children; a non-emoji icon
   becomes 💡 and counts as `callout_icon` in the report).
-  A Notion data source becomes an Orbit database (`notion/database.rs`, mapping in the databases spec section 14):
+  A Notion data source becomes an Orbit database (`internal/notion/database.go`, mapping in the databases spec section 14):
   typed properties (computed Notion types as static values), option colors, row values, one table, board, list or calendar view for
   each Notion view (AND filters and sorts kept), rows as row pages in Notion order (max 5,000). A database with several
   data sources is one tree node and one database for each data source. An inline database is a database sub-page,
@@ -557,7 +556,7 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   When an import fails (e.g. revoked token) or is cancelled, the pages it had created but not filled go to the trash (one
   audited batch per top-level page; a subtree is kept if anything in it has content or is not from the import) and the report
   counts them (`unfilled_pages_trashed`). Filled pages stay.
-- Version history (`components/PageHistoryPane.tsx`, `api/pageVersions.ts`; server `repositories/page_versions.rs`,
+- Version history (`components/PageHistoryPane.tsx`, `api/pageVersions.ts`; server `internal/pages/versions.go`,
   migration 0028 `page_versions`): page "…" → "Version history" opens a right pane next to the editor (full screen on
   phones): "Current version" on top, then versions grouped by day (time, author avatar + name, "Before a restore" /
   "Imported from Notion"), "Load older versions" (cursor pages of 50); the selected version (newest by default) is
@@ -576,12 +575,12 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   `POST /pages/{id}/versions/{vid}/restore` `{ expected_version }` → `Page` (409 on a stale version, audited
   `page.restored_version` with `version_id`). Visibility = the page's: hidden or trashed pages answer `page_not_found`
   like unknown ids; an unknown version of a visible page is `page_version_not_found`. Cover and place are not versioned.
-- Real-time co-editing, server side (`apps/server/src/collab/`, migration 0029 `page_collab_*`; web side above): one in-memory Yjs document ("room", yrs 0.28) per open page, always on.
+- Real-time co-editing, server side (`server/internal/collab`, migration 0029 `page_collab_*`; web side above): one in-memory Yjs document ("room", the `ygo` library) per open page, always on.
   Socket `GET /api/v1/workspaces/{ws}/pages/{id}/collab?v=1&epoch=<Page.collab_epoch>` speaks y-sync v1 (y-websocket 3:
   `new WebsocketProvider(origin + '/api/v1/workspaces/{ws}/pages/{id}', 'collab', doc, { params: { v: '1', epoch } })`,
   fragment `prosemirror`). Handshake: one allowed `Origin` (platform layer, 403), session cookie (401), then membership +
   live page visible to the user, else 404 exactly like an unknown id. A WebView socket (mobile editor) that cannot send
-  the cookie instead appends `ticket=` from `POST /api/v1/auth/socket-ticket` (`socket_ticket.rs`: stateless, HMAC
+  the cookie instead appends `ticket=` from `POST /api/v1/auth/socket-ticket` (`session/zz_d1_tickets.go`: stateless, HMAC
   under an HKDF subkey of the app key, 60 s, session re-checked); with a ticket and no Cookie any Origin passes, and a
   ticket plus a cookie or bearer is 401. After the upgrade: `v` ≠ 1 → 4426, stale/missing
   epoch → 4409. Close codes (4400–4499 terminal for y-websocket): 4400 malformed, 4401 session ended, 4403 no access (moved
@@ -593,8 +592,8 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   Awareness: the server echoes updates to everyone incl. the sender, overwrites `state.user` with
   `{ id, name: display name, color: one of 8 by user id }`, lets a socket speak only for its own client ids (≤ 4) and
   broadcasts their removal when it closes.
-  Storage: first open converts `content_json` in Rust (`collab/blocknote.rs`, schema table `blocknote-schema.json`
-  generated from `pageEditorSchema`; parity goldens in `apps/server/tests/fixtures/collab`, both directions) inside the
+  Storage: first open converts `content_json` in Go (`internal/collab/doc/blocknote.go`, schema table `blocknote-schema.json`
+  generated from `pageEditorSchema`; goldens in `internal/collab/doc/testdata/golden`, both directions) inside the
   room lock, so no client ever binds to an empty document. Updates are applied in memory, broadcast, and written as one
   merged row per 150 ms / 64 updates; the log is folded into the snapshot every 500 updates or 1 MiB and on eviction
   (30 s after the last socket closes, LRU above the budget). Shutdown writes everything and closes sockets with 1012;
@@ -633,7 +632,7 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   E2E: `target/orbit-smoke/options.mjs`.
 - Comments + @mentions (migration 0030: `page_threads`, `page_comments`, `page_comment_mentions`; `notifications`
   rebuilt with optional `task_id` and `page_id`/`page_thread_id`/`page_comment_id`, kind `page_comment_mentioned`):
-  server `repositories/page_comments.rs` + `page_comment_routes.rs`; web `features/docs/comments/` (`threadStore.ts`,
+  server `internal/pagecomments`; web `features/docs/comments/` (`threadStore.ts`,
   `api.ts`, `mentions.ts`, `CommentEditor.tsx`, `CommentComposer.tsx`, `ThreadCard.tsx`, `ThreadList.tsx`,
   `CommentsPanel.tsx`). REST under `/pages/{page_id}/threads`: GET (open and
   resolved threads with comments oldest first) / POST `{ body, quote }` → 201 `PageThread`; `DELETE /threads/{id}` (thread
@@ -649,8 +648,8 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   recipient's reach, and go when the comment is deleted. Every change is audited (`page.thread_created|resolved|reopened|
   deleted`, `page.comment_created|updated|deleted`), so other viewers refresh through workspace events.
   Anchors: BlockNote's `comment` mark (`threadId`, `orphan`) inside the collaborative document (y-prosemirror key
-  `comment--<hash>`), set by the author's editor; the JSON projection never contains it (Rust converter ignores it; golden
-  `tests/fixtures/collab/marks/comment_marks.json`). Every collaborative editor loads `CommentsExtension` (without the
+  `comment--<hash>`), set by the author's editor; the JSON projection never contains it (the converter ignores it; goldens in
+  `internal/collab/doc/testdata/golden`). Every collaborative editor loads `CommentsExtension` (without the
   mark y-prosemirror would drop the anchored text) and mounts only after the threads query settled (an empty store would
   flip every anchor to orphan). Resolved/deleted threads keep their mark as `orphan` (no highlight; reopen restores it).
   UI (Orbit components on BlockNote's comment data flow; BlockNote's stock thread/composer/sidebar are not used): select
@@ -674,11 +673,11 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   under the hint "Only you can see this private page"), filtered by name/handle/email (≤ 10), avatar initials, keyboard
   navigable; picking inserts a non-editable chip "@Name" (primary text on a subtle primary wash) plus a space. Chips show the
   member's current name, the stored one while members load, "Unknown user" once the member is gone. Works in co-editing:
-  the Rust converter (`collab/blocknote.rs`) writes/reads mentions as y-prosemirror atom elements (`inline` section of
-  `blocknote-schema.json`; parity golden `tests/fixtures/collab/editor_mentions.json`); `sanitize.rs` keeps only a UUID
+  the converter (`internal/collab/doc/blocknote.go`) writes/reads mentions as y-prosemirror atom elements (`inline` section of
+  `blocknote-schema.json`; goldens in `internal/collab/doc/testdata/golden`); `sanitize.go` keeps only a UUID
   `userId` (lowercased) and a ≤ 100-char `name` (invalid ones become `@name` text in JSON and are removed from live
   documents). `content_text` has "@Name" (search finds mentions); Markdown export writes "@<current name>".
-  Notifications (`repositories/page_mentions.rs`): the collab projection and REST content edits (not imports, restores or
+  Notifications (`internal/pages/mentions.go`): the collab projection and REST content edits (not imports, restores or
   duplicates) diff the mentioned user sets before/after; a user newly mentioned on the page gets `page_mentioned` ("<editor>
   mentioned you in “<page>”", actor = editor, `page_block_id` = first block with the mention) unless they are the editor,
   cannot see the page (private page of someone else, non-member, suspended) or already got one for this page in the last
@@ -696,8 +695,8 @@ blocks and cover URLs load; the image host then sees the viewer's IP. Plain http
 
 ## Mail
 
-Core files: server `crates/mail` (`orbit-mail`: SMTP, SPF/DKIM/DMARC, MIME, HTML sanitizing),
-`apps/server/src/{mail_listener,mail_intake,mail_dns,mail_image_proxy}.rs`, `repositories/mail/`, `mail_routes/`;
+Core files: server `internal/mail` (SMTP, SPF/DKIM/DMARC, MIME, HTML sanitizing),
+`internal/{mailinbound,mailintake,maildns,imageproxy}`, `internal/mailstore`, `internal/mailroutes`;
 web `features/mail/` (`pages/MailPage.tsx`, `mailLib.ts`, `api/`, `components/{FolderRail,ThreadList,ThreadView,
 MessageItem,MailHtmlFrame,SafetyBanner,MailSearch}.tsx`), settings in `features/settings/pages/mail/`.
 Design: `docs/superpowers/specs/2026-10-23-mail-slice-1-design.md` (local file). Operator guide:
@@ -705,7 +704,7 @@ Design: `docs/superpowers/specs/2026-10-23-mail-slice-1-design.md` (local file).
 
 Slice 1 receives and reads mail (migration `20261111122204_mail`); slice 2 sends it (see Slice 2 below). Server:
 
-- Provider intake (`mail_delivery.rs`, `mail_routes/{inbound,providers}.rs`, `crates/mail/src/inbound/`): PostShiba
+- Provider intake (`internal/mailinbound/delivery.go`, `internal/mailroutes/{inbound,providers}.go`, `internal/mail/inbound/`): PostShiba
   (recommended; signed JSON webhook, then the raw message from its API), Cloudflare, Postmark, Mailgun, Resend and SES post to `/api/v1/mail/inbound/{kind}/{id}`; instance and workspace providers
   (`mail_providers`), a route per domain (`mail_domains.provider_id`), rejected deliveries listed for 30 days.
 - SMTP listener on port 2525 when `ORBIT_MAIL_ENABLED=true`, relay mode (default, trusts the relay's
@@ -751,8 +750,8 @@ Web client (`/mail`, sidebar entry with a **Beta** tag):
 Slice 2 sends mail (migration `20261115110945_mail_send`; design `docs/superpowers/specs/2026-11-14-mail-slice-2-send-design.md`,
 local file; operator guide `docs/operations.md#mail`, section Sending). Server:
 
-- `crates/mail`: MIME build (`compose.rs`, `mail-builder`), DKIM signing (`sign.rs`; keys in `dkim.rs`), DSN and provider event parsing
-  (`events.rs`), route adapters: direct MX delivery, SMTP relay, PostShiba, Postmark, Resend (SMTP), Mailgun, SES,
+- `internal/mail`: MIME build (`compose.go`, `compose_build.go`), DKIM signing (`sign.go`; keys in `dkim.go`), DSN and provider event parsing
+  (`events/`); `internal/mailsend` has the route adapters: direct MX delivery, SMTP relay, PostShiba, Postmark, Resend (SMTP), Mailgun, SES,
   Cloudflare (HTTP; Beta). Sending routes (`mail_send_routes`, instance and workspace, secrets sealed), a route per
   domain, **Send test**, SSRF checks (resolve, classify, connect to the checked IP).
 - Drafts, send with undo delay (0 to 30 s) and scheduled send held on the server (`mail_outbound`, job `mail.send`),
@@ -819,7 +818,7 @@ turns its routes, navigation and shortcuts off.
 - A mention in a channel makes an Inbox item; reading the channel reads it.
 - `features/chat/api/client.ts` is the contract and `httpClient.ts` is its implementation.
 - URLs in a message get a card (`components/messages/LinkEmbed.tsx`). The server reads the page
-  (`GET …/chat/link-preview`, `apps/server/src/link_preview.rs`): an X post through the FxTwitter API
+  (`GET …/chat/link-preview`, `server/internal/linkpreview`): an X post through the FxTwitter API
   (its video plays in the card), a YouTube video through oEmbed (player on click), any other page
   through its Open Graph tags. Only public addresses are read (SSRF). The CSP names the two media
   hosts (`frame-src` YouTube, `media-src` `video.twimg.com`).
@@ -833,21 +832,21 @@ turns its routes, navigation and shortcuts off.
   and a card, a message of only emoji (1 to 30) shows them large, and `<https://…>` is a link with no
   card. A backslash keeps `\:D`, `\:name:` and `\GEN-1` as text.
 - Incoming webhooks (`docs/chat-webhooks.md`): a tool posts JSON to a secret URL
-  (`POST /api/v1/hooks/chat/{id}/{secret}`, `chat_routes/hooks.rs`) and a message shows in one channel as that
+  (`POST /api/v1/hooks/chat/{id}/{secret}`, `internal/chat/routes_hooks.go`) and a message shows in one channel as that
   tool (`message.bot`: name, icon, an "App" badge). The channel's creator and owners and admins manage them in
   Edit channel > Integrations; only a hash of the secret is stored, so the URL shows once. `author_id` of such a
   message is the member who made the webhook, but it is unread for them too, makes no Inbox item, and nobody
   can edit it (`MessageRecord::sender_id`, `lib/bot.ts`). All bot posts go through `ChatRepository::post_as_bot`. A webhook may send Slack Block Kit `blocks` (header, section, context, image,
-  divider, markdown, rich_text; `repositories/chat/blocks.rs`, stored in `chat_messages.blocks`): they show in place
-  of the body (`MessageBlocks.tsx`; rich text becomes Markdown in `lib/blocks.ts`), and the body is their plain text. The hook is a drop-in for Slack's (`repositories/chat/slack.rs`): mrkdwn becomes
+  divider, markdown, rich_text; `internal/chat/blocks.go`, stored in `chat_messages.blocks`): they show in place
+  of the body (`MessageBlocks.tsx`; rich text becomes Markdown in `lib/blocks.ts`), and the body is their plain text. The hook is a drop-in for Slack's (`internal/chat/slack.go`): mrkdwn becomes
   Markdown, legacy `attachments` become `attachment` blocks, form `payload=` works, unknown block types are left out,
   long text is cut, `icon_emoji` is the avatar (`bot.icon_emoji`), and the answer is plain `ok`. Buttons without a URL are interactive when the webhook has a request URL
-  (Integrations > Interactivity): `chat_routes/interactions.rs` sends a Slack-signed `block_actions` payload (3 s, no
+  (Integrations > Interactivity): `internal/chat/routes_interactions.go` sends a Slack-signed `block_actions` payload (3 s, no
   redirects, public addresses only outside development), and the integration answers through
   `/api/v1/hooks/chat/{id}/responses/{token}` (5 uses, 30 min): replace, delete, `in_channel`, or an ephemeral reply
   (live-only `message.ephemeral` event, `EphemeralMessages.tsx`). The signing secret is encrypted with the app key.
   With events on (`chat_webhooks.events`, the Interactivity switch), the webhook is a two-way bot
-  (`chat_routes/events.rs`): each member's new message in its channel goes, signed, as a Slack `event_callback`
+  (`internal/chat/routes_events.go`): each member's new message in its channel goes, signed, as a Slack `event_callback`
   (`app_mention` when the text has `@<webhook name>`, else `message`) to the request URL in the background; its URL
   secret reads the channel and threads (`GET /api/v1/hooks/chat/{id}/messages`, `Authorization: Bearer`); and
   `thread_ts` in a post makes a thread reply. A webhook without events only posts. A bot reply adds no avatar to
@@ -874,13 +873,13 @@ turns its routes, navigation and shortcuts off.
   address through the `billing.stripe_customer_email` job). Taken addresses get the same answer and no email.
 - Admin → Users → Manage → Change email (web and mobile; `PUT /api/v1/admin/users/{user_id}/email`, admins only,
   with or without a mail server) sets the new address at once, verified, with no confirmation email. It shares
-  `apply_email_change` (`repositories/account.rs`) with the link confirmation: pending email change and password
+  `identity.ApplyEmailChange` (`internal/identity/account.go`) with the link confirmation: pending email change and password
   reset links are deleted, the account is signed out everywhere (an admin changing their own email keeps the current
   session), Stripe jobs are queued, and the audit event `account.email_changed` has `changed_by: admin` (`self` for
   the link). The old address gets the notice only when a mail server is saved. Errors: `invalid_email`, `same_email`
   (422), `email_taken`, `account_deleted`, `root_account` (409), `user_not_found` (404). The menu shows the action on
   the admin's own row too (only that action); never on deleted accounts.
-- Admin → Users on Orbit Cloud never acts silently (`AccountNotice` in `workspace_routes.rs`): Change email, the
+- Admin → Users on Orbit Cloud never acts silently (`accountNotice` in `internal/admin/users_routes.go`): Change email, the
   recovery link (`POST …/recovery-link`) and Reset two-factor (`POST …/two-factor/reset`) answer 409 `smtp_required`
   without a mail server (non-admins still get 403), and email the person after the commit (`send_later`, a failed send
   only logs a warning): the old and the new address (`email_changed`, `email_set_by_admin`), the reset link to the
@@ -889,7 +888,7 @@ turns its routes, navigation and shortcuts off.
   `billing_enabled`/`email_enabled` from `/api/v1/auth/options`: on Cloud the item is "Send password reset email" and
   shows "Sent to …" (web toast, mobile note) instead of the link dialog, and without SMTP the three items are disabled
   with "Needs a mail server on Orbit Cloud" (mobile `adminActionBlocked`).
-- Orbit Cloud always needs a mail server (`repositories/instance_settings.rs`): `DELETE /api/v1/admin/settings/smtp`
+- Orbit Cloud always needs a mail server (`internal/instance/settings.go`): `DELETE /api/v1/admin/settings/smtp`
   answers 409 `smtp_required` and Admin → System email hides Remove (web and mobile; saving a replacement works), and
   opening registration needs SMTP even with a sign-in provider (409 `email_not_configured`). While Cloud has no mail
   server (right after setup), installation admins see a red banner linking to Admin → System email (web `MailServerBanner`
@@ -901,14 +900,14 @@ turns its routes, navigation and shortcuts off.
   Admin → Users shows it as Deleted and cannot reinstate it. Mobile has both flows in Settings → Profile.
 - Workspace Settings: General, Members, Sessions.
 - Workspace creation, members, invitations, fixed roles, ownership transfer, and sessions use persistent APIs.
-- Custom roles (#73): Settings → Roles (owner/admin, `roles.manage`) creates workspace roles, each a list of extra permissions that an ordinary member holds on top of the member role (`workspace_roles`, `memberships.custom_role_id`; `Actor::with_custom_role` in `crates/orbit/src/policy.rs`). Owner-only powers (`workspace.delete`, `workspace.transfer`, `billing.manage`) and `roles.manage` are never grantable. A member who manages members still cannot make admins. Changing a member's base role, or a transfer, drops the custom role; deleting a role makes its members plain members. Routes: `GET/POST /roles`, `PATCH/DELETE /roles/{id}`, `PUT /members/{id}/custom-role`. A role may also hold the project-scoped permissions (`Permission::is_project_scoped`: `comments.moderate`, `tasks.purge`, `projects.view_private`) for single projects (`workspace_role_projects`, `Actor::can_in`); a workspace-wide tick covers every project. Changing a project (settings, visibility, delete/restore, members, statuses, labels) takes `projects.manage` (owner/admin, a member holding it as a direct grant (the project's creator gets one when it is created), or a role holding it workspace-wide or for that project); a plain member only works in the project. Creating a project, cycles and milestones stay open to members. `Actor` is `Clone`, not `Copy`.
+- Custom roles (#73): Settings → Roles (owner/admin, `roles.manage`) creates workspace roles, each a list of extra permissions that an ordinary member holds on top of the member role (`workspace_roles`, `memberships.custom_role_id`; `Actor.WithCustomRole` in `server/internal/policy/actor.go`). Owner-only powers (`workspace.delete`, `workspace.transfer`, `billing.manage`) and `roles.manage` are never grantable. A member who manages members still cannot make admins. Changing a member's base role, or a transfer, drops the custom role; deleting a role makes its members plain members. Routes: `GET/POST /roles`, `PATCH/DELETE /roles/{id}`, `PUT /members/{id}/custom-role`. A role may also hold the project-scoped permissions (`Permission.IsProjectScoped`: `comments.moderate`, `tasks.purge`, `projects.view_private`) for single projects (`workspace_role_projects`, `Actor.CanIn`); a workspace-wide tick covers every project. Changing a project (settings, visibility, delete/restore, members, statuses, labels) takes `projects.manage` (owner/admin, a member holding it as a direct grant (the project's creator gets one when it is created), or a role holding it workspace-wide or for that project); a plain member only works in the project. Creating a project, cycles and milestones stay open to members. 
 - Sessions lists the current account's active devices. It shows device/browser and last active only, with controls to revoke any non-current session.
 - Chat administration remains separate at `/chat/settings`.
 - Workspace Settings → Advanced → Export (owner/admin, `workspace.export`; also on read-only billing workspaces):
   `POST /workspaces/{id}/exports` queues a `workspace.export` job (one queued/running export per workspace, else 409
   `export_in_progress`; adjustable job limits); `GET …/exports` lists unexpired ones (polled while active);
   `GET …/exports/{export_id}/download` streams the ZIP (owner/admin only, audited `workspace.export_downloaded`).
-  The job (`apps/server/src/workspace_export/`) writes `workspace.json`, `tasks/<KEY>-<n>.json` (comments,
+  The job (`server/internal/workspaceexport`) writes `workspace.json`, `tasks/<KEY>-<n>.json` (comments,
   attachments, activity, trash flag), `pages/<Teamspace|Private>/…md` (page-export converter) + `pages/comments.json`,
   `chat/<channel>.json` (public channels plus private channels/DMs the requester is in), `files/<blob>/<name>` and
   `README.txt`, streamed to a temp file, then stored at `exports/{ws}/{id}.zip` in the attachment tier (workspace

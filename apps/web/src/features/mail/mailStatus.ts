@@ -57,15 +57,22 @@ export function deliverySummary(recipients: readonly DeliveryRecipient[]): { lab
 }
 
 const BOUNCE_REASONS: Record<string, string> = {
-  hard: 'The address does not exist or refused the message',
   gave_up: 'Gave up after 5 days',
   route: 'The sending route has a problem',
   unreadable: 'Orbit could not read the sent message',
 }
 
+/** A `hard` bounce names a bad address only with enhanced status 5.1.x or 5.2.1 (or none); the server's suppression rule. */
+function hardReason(lastResponse: string | null | undefined): string {
+  const status = lastResponse?.match(/\b[245]\.\d{1,3}\.\d{1,3}\b/)?.[0]
+  if (!status || status.startsWith('5.1.') || status === '5.2.1') return 'The address does not exist or refused the message'
+  return 'The receiving server refused the message'
+}
+
 /** Why a recipient bounced, by `bounce_kind`. Orbit's own refusal (`rejected`) is its text in `last_response`. */
 export function bounceReason(kind: string | null | undefined, lastResponse: string | null | undefined): string {
   if (kind === 'rejected') return lastResponse?.trim() || 'Orbit refused to send it'
+  if (kind === 'hard') return hardReason(lastResponse)
   return (kind && BOUNCE_REASONS[kind]) || 'The message was not delivered'
 }
 

@@ -1,0 +1,2376 @@
+{
+  "dkim_atps_missing": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "esp.example",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=esp.example; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_atps_none": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "esp.example",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=esp.example; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_atps_other_from": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "pass",
+      "dkim_domain": "esp.example",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=esp.example; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_atps_sha256": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "esp.example",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=esp.example; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_cc_added_oversigned": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_colonless_line": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=none; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_ed_basic": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_ed_key_spki": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_ed_wrong_key_type": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_empty_message": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=none; dmarc=none"
+  },
+  "dkim_esp_unaligned": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "pass",
+      "dkim_domain": "esp.example",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=esp.example; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_esp_unaligned_spf_pass": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "esp.example",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "pass",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass smtp.mailfrom=example.com; dkim=pass header.d=esp.example; dmarc=pass header.from=example.com"
+  },
+  "dkim_expired": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "neutral",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=neutral header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_from_added_not_oversigned": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_from_added_oversigned": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_garbage_signature_first": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_header_without_newline": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=none; dmarc=none"
+  },
+  "dkim_headers_only_no_body": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=none; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_key_missing": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_key_temp": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "temperror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "temperror"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": true
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=temperror header.d=example.com; dmarc=temperror header.from=example.com"
+  },
+  "dkim_length": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "neutral",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=neutral; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_length_appended": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "neutral",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=neutral; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_multi_ed_esp": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "esp.example",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=esp.example; dmarc=pass header.from=example.com"
+  },
+  "dkim_multi_ed_esp_both_missing": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "esp.example",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=esp.example; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_multi_ed_esp_ed_broken": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "pass",
+      "dkim_domain": "esp.example",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=esp.example; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_multi_ed_esp_esp_missing": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_multi_ed_esp_temp": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "pass",
+      "dkim_domain": "esp.example",
+      "dmarc": {
+        "result": "temperror"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": true
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=esp.example; dmarc=temperror header.from=example.com"
+  },
+  "dkim_multi_ed_esp_temp_and_fail": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "temperror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "temperror"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": true
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=temperror header.d=example.com; dmarc=temperror header.from=example.com"
+  },
+  "dkim_multi_esp_then_ex": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_multi_esp_then_ex_revoked": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "pass",
+      "dkim_domain": "esp.example",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=esp.example; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_multi_rsa_rsa": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_multi_rsa_rsa_body": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_multi_rsa_rsa_one_key": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_no_from_header": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=none"
+  },
+  "dkim_no_headers": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=none; dmarc=none"
+  },
+  "dkim_only_garbage_signature": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_auid": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_auid_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_auid_other": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_auid_other_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_auid_other_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_auid_sub": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_auid_sub_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_auid_sub_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_auid_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_bad_base64": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_basic": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_basic_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_basic_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_empty_body": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_empty_body_body_changed": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_empty_body_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_folded": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_folded_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_folded_subject_changed": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_future": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_future_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_future_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_k_unknown": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_key_1024": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_key_512": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_key_ec": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_key_garbage": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_key_h_sha1": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_key_h_sha256": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_key_n_notes": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_key_no_spaces": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_key_pkcs1": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_key_s_email": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_key_s_other": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_key_spf_text": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_key_t_s": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_key_t_s_auid": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_key_t_s_auid_sub": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_key_t_y": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_key_t_ys": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_key_uppercase": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_lf": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_lf_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_lf_simple": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_lf_simple_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_lf_simple_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_lf_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_missing_p": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_no_k": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_no_v": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_oversign": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_oversign_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_oversign_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_relaxed_simple": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_relaxed_simple_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_relaxed_simple_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_revoked": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_simple": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_simple_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_simple_empty": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_simple_empty_body_changed": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_simple_empty_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_simple_relaxed": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_simple_relaxed_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_simple_relaxed_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_simple_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_spaced_key": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_truncated_key": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_two_from": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=none header.from=example.com"
+  },
+  "dkim_rsa_two_from_body_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=none header.from=example.com"
+  },
+  "dkim_rsa_two_from_subject_changed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=none header.from=example.com"
+  },
+  "dkim_rsa_v_dkim2": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_v_not_first": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_rsa_with_ed_key": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_rsa_wrong_key": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_sub_d_both": {
+    "outcome": {
+      "aligned_domain": "mail.example.com",
+      "dkim": "pass",
+      "dkim_domain": "mail.example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "mail.example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=mail.example.com; dmarc=pass header.from=mail.example.com"
+  },
+  "dkim_sub_d_relaxed": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "mail.example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=mail.example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_sub_d_strict": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "pass",
+      "dkim_domain": "mail.example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=mail.example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_sub_from": {
+    "outcome": {
+      "aligned_domain": "mail.example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "mail.example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=mail.example.com"
+  },
+  "dkim_tag_a_ed": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_a_sha1": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_a_sha512": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "neutral",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=neutral; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_a_upper": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_atps_dup": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_b_bad": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_b_invalid_char": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=none; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_bh_bad": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_c_bad": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "neutral",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=neutral; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_c_header_only": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_c_simple_only": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_d_other": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "other.example",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=other.example; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_d_other_with_key": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "other.example",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=other.example; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_d_upper": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_dup_tag": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_h_no_from": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_tag_header_name_lower": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_tag_header_name_space": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_tag_i_mismatch": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_i_sub": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_l_zero": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_no_d": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=none; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_no_h": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=none; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_no_s": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=none; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_no_v": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_q_dns": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_q_other": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_r_y": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_s_other": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_t_future": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_unknown_tag": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_v2": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "neutral",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=neutral; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_x_before_t": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "neutral",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=neutral header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_tag_z_tag": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  },
+  "dkim_unsigned_header_added": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_upper_d": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "dkim_upper_d_no_key": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "permerror",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com"
+  }
+}

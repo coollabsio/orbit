@@ -22,29 +22,17 @@ cleanup() {
 trap 'cleanup; exit 0' INT TERM
 trap cleanup EXIT
 
+# The Go server: built to target/go/orbit, with the web build embedded when apps/web/dist has one.
 start_backend() {
     touch "$marker"
     (
         child_pid=""
-        stop_child() {
-            if [ -n "$child_pid" ]; then
-                # `cargo run` does not pass SIGTERM on: stop its child (the server) first, or the
-                # server keeps running alone and holds the database and the port.
-                pkill -TERM -P "$child_pid" 2>/dev/null || true
-                kill "$child_pid" 2>/dev/null || true
-                wait "$child_pid" 2>/dev/null || true
-                child_pid=""
-            fi
-        }
-        trap 'stop_child; exit 0' INT TERM
-        trap stop_child EXIT
-
-        ORBIT_ENV=development cargo run -p orbit-server -- migrate run --seed &
-        child_pid=$!
-        wait "$child_pid" || exit $?
-        child_pid=""
-
-        ORBIT_ENV=development cargo run -p orbit-server -- serve --listen "127.0.0.1:${api_port}" --origin "$public_origin" &
+        trap '[ -z "$child_pid" ] || kill "$child_pid" 2>/dev/null; wait 2>/dev/null; exit 0' INT TERM
+        tags=()
+        [ -f apps/web/dist/orbit-build.json ] && tags=(-tags webdist)
+        go build "${tags[@]}" -o target/go/orbit ./server/cmd/orbit || exit 1
+        ORBIT_ENV=development target/go/orbit migrate run --seed || exit 1
+        ORBIT_ENV=development target/go/orbit serve --listen "127.0.0.1:${api_port}" --origin "$public_origin" &
         child_pid=$!
         wait "$child_pid"
     ) &
@@ -52,12 +40,9 @@ start_backend() {
 }
 
 changed_sources() {
-    find \
-        Cargo.toml Cargo.lock rust-toolchain.toml \
-        apps/server/Cargo.toml apps/server/src apps/server/migrations \
-        crates/orbit/Cargo.toml crates/orbit/src \
-        crates/platform/Cargo.toml crates/platform/src \
-        -type f \( -name '*.rs' -o -name '*.sql' -o -name '*.toml' -o -name 'Cargo.lock' \) \
+    find go.mod go.sum server apps/server/migrations apps/web/embed.go apps/web/embed_none.go packages/api/embed.go \
+        packages/api/src/generated/openapi.json \
+        -type f \( -name '*.go' -o -name '*.sql' -o -name 'go.mod' -o -name 'go.sum' -o -name '*.json' \) \
         -newer "$marker" -print -quit | grep -q .
 }
 

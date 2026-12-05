@@ -1,0 +1,1688 @@
+{
+ "version": 1,
+ "name": "d1b-providers",
+ "description": "Hand-written: sign in with OpenID Connect against a fake provider (auth_routes/providers.rs): start, callback, exchange, link, connect, confirm, native and every rejection. Base: dev seed.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "email": "test@example.com",
+  "password": "password"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/options",
+   "name": "options list the configured provider"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/connected-accounts",
+   "name": "connected accounts need a session"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/connected-accounts/oidc",
+   "name": "disconnect needs a session",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/connected-accounts/nope",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/google/start",
+   "name": "start google: not configured",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/github/start",
+   "name": "start github: not configured",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/nope/start",
+   "name": "start nope: not configured",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/OIDC/start",
+   "name": "start OIDC: not configured",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/nope/start",
+   "name": "bad body before the provider",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start without JSON content type",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "text/plain"
+   },
+   "text": "{\"intent\": \"sign_in\", \"code_challenge\": \"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM\", \"redirect\": \"web\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": ""
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "[]"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"intent\":\"sign_in\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"intent\":\"log_in\",\"code_challenge\":\"x\",\"redirect\":\"web\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"intent\":null,\"code_challenge\":\"x\",\"redirect\":\"web\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"intent\":\"sign_in\",\"code_challenge\":\"x\",\"redirect\":\"web\",\"extra\":1}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"intent\":\"sign_in\",\"code_challenge\":\"x\",\"redirect\":\"web\",\"return_to\":5}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"code_challenge\": \"short\"}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "short",
+    "redirect": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"code_challenge\": \"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-c+",
+    "redirect": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"redirect\": \"https://evil.example/cb\"}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "https://evil.example/cb"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"redirect\": \"orbit://auth/callback/\"}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "orbit://auth/callback/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"return_to\": \"https://evil.example\"}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "return_to": "https://evil.example"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"return_to\": \"//evil.example\"}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "return_to": "//evil.example"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"return_to\": \"/a\\\\b\"}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "return_to": "/a\\b"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"return_to\": \"/a\\nb\"}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "return_to": "/a\nb"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"return_to\": \"relative\"}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "return_to": "relative"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"return_to\": \"/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "return_to": "/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"intent\": \"connect\"}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "connect",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"intent\": \"confirm\"}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "confirm",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start refused: {\"code_challenge\": \"short\", \"intent\": \"connect\"}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "connect",
+    "code_challenge": "short",
+    "redirect": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start is POST only"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/callback",
+   "name": "callback is GET only"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "exchange is POST only"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?",
+   "name": "callback ?"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=x",
+   "name": "callback ?code=x"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?state=unknown&code=x",
+   "name": "callback ?state=unknown&code=x"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?state=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "name": "callback ?state=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?state=a&state=b",
+   "name": "callback ?state=a&state=b"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=a&code=b&state=x",
+   "name": "callback ?code=a&code=b&state=x"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?error=x&error=y",
+   "name": "callback ?error=x&error=y"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?state=x&extra=1&extra=2",
+   "name": "callback ?state=x&extra=1&extra=2"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?state=%zz&code=%",
+   "name": "callback ?state=%zz&code=%"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/nope/callback?state=x",
+   "name": "callback of an unknown provider"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for newbie",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "return_to": "/oauth/authorize?client_id=x&scope=a b"
+   },
+   "capture": {
+    "state1": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=newbie&state=${state1}",
+   "name": "callback for newbie",
+   "capture": {
+    "handoff1": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "exchange with another verifier",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff1}",
+    "code_verifier": "wrong-verifier-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "the handoff is gone after a wrong verifier",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff1}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for newbie",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state2": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=newbie&state=${state2}",
+   "name": "callback for newbie",
+   "capture": {
+    "handoff2": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "sign up through the provider",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff2}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "a handoff is single use",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff2}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "name": "signed in as the new account"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/connected-accounts",
+   "name": "the new account's connected account"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/connected-accounts/oidc",
+   "name": "the only sign-in method stays",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/connected-accounts/google",
+   "name": "disconnect a provider that is not connected",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/logout",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for newbie",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state3": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=newbie&state=${state3}",
+   "name": "callback for newbie",
+   "capture": {
+    "handoff3": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "the identity signs in again",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff3}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/logout",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for whoever",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state4": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?error=access_denied&state=${state4}",
+   "name": "callback for whoever",
+   "capture": {
+    "handoff4": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "denied at the provider",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff4}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for bad",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state5": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=bad&state=${state5}",
+   "name": "callback for bad",
+   "capture": {
+    "handoff5": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "token request failed",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff5}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for tokerr",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state6": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=tokerr&state=${state6}",
+   "name": "callback for tokerr",
+   "capture": {
+    "handoff6": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "token answer with an error",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff6}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for nosub",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state7": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=nosub&state=${state7}",
+   "name": "callback for nosub",
+   "capture": {
+    "handoff7": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "userinfo without sub",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff7}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for u-stranger",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state8": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=u-stranger&state=${state8}",
+   "name": "callback for u-stranger",
+   "capture": {
+    "handoff8": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "unverified email for a new account",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff8}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for member",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state9": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=member&state=${state9}",
+   "name": "callback for member",
+   "capture": {
+    "handoff9": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "the account never confirmed its email",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff9}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for s-test",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state10": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=s-test&state=${state10}",
+   "name": "callback for s-test",
+   "capture": {
+    "handoff10": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "a string email_verified links to the existing account",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff10}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   },
+   "capture": {
+    "password_token": "/password_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "exchange body without code_verifier",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"handoff\":\"x\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "unknown handoff",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "unknown",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/link",
+   "name": "link body without password",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"password_token\":\"x\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/link",
+   "name": "unknown password token",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "password_token": "unknown",
+    "password": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/link",
+   "name": "link with a wrong password",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "password_token": "${password_token}",
+    "password": "wrong password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/link",
+   "name": "link with the password",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "password_token": "${password_token}",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/link",
+   "name": "the password token is used up",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "password_token": "${password_token}",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/connected-accounts",
+   "name": "the linked identity"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/logout",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for test",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state11": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=test&state=${state11}",
+   "name": "callback for test",
+   "capture": {
+    "handoff11": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "another subject with the linked email: identity conflict",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff11}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for s-test",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state12": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=s-test&state=${state12}",
+   "name": "callback for s-test",
+   "capture": {
+    "handoff12": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "the linked identity signs in directly",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff12}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "connect without the password",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "connect",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "connect with a wrong password",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "connect",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "password": "wrong password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start confirm for s-test",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "confirm",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "return_to": "/settings"
+   },
+   "capture": {
+    "state13": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?error=x&state=${state13}",
+   "name": "callback for s-test",
+   "capture": {
+    "handoff13": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "confirm needs no password; cancelled at the provider",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff13}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start confirm for s-test",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "confirm",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state14": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=s-test&state=${state14}",
+   "name": "callback for s-test",
+   "capture": {
+    "handoff14": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "confirm with the connected identity",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff14}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start confirm for other",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "confirm",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state15": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=other&state=${state15}",
+   "name": "callback for other",
+   "capture": {
+    "handoff15": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "confirm with another identity",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff15}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start connect for other",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "connect",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "password": "${password}"
+   },
+   "capture": {
+    "state16": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=other&state=${state16}",
+   "name": "callback for other",
+   "capture": {
+    "handoff16": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "connect while one is connected",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff16}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start connect for other",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "connect",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "password": "${password}"
+   },
+   "capture": {
+    "state17": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=other&state=${state17}",
+   "name": "callback for other",
+   "capture": {
+    "handoff17": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/logout",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "email": "${email}",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "connect finished in another session",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff17}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/connected-accounts/oidc",
+   "name": "disconnect the identity of an account with a password",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/connected-accounts/oidc",
+   "name": "disconnect it again",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start connect for newbie",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "connect",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "password": "${password}"
+   },
+   "capture": {
+    "state18": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=newbie&state=${state18}",
+   "name": "callback for newbie",
+   "capture": {
+    "handoff18": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "connect an identity of another account",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff18}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start connect for other",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "connect",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "password": "${password}"
+   },
+   "capture": {
+    "state19": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=other&state=${state19}",
+   "name": "callback for other",
+   "capture": {
+    "handoff19": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "connect a new identity",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff19}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start connect for other",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "connect",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web",
+    "password": "${password}"
+   },
+   "capture": {
+    "state20": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=other&state=${state20}",
+   "name": "callback for other",
+   "capture": {
+    "handoff20": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "connect it again",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff20}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/connected-accounts",
+   "name": "connected after connect"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/logout",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for other",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state21": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=other&state=${state21}",
+   "name": "callback for other",
+   "capture": {
+    "handoff21": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "sign in without an Origin",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "handoff": "${handoff21}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   },
+   "capture": {
+    "token1": "/session_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for other",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "orbit://auth/callback",
+    "return_to": "/inbox"
+   },
+   "capture": {
+    "state22": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=other&state=${state22}",
+   "name": "callback for other",
+   "capture": {
+    "handoff22": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "native exchange gets a session token",
+   "header": {},
+   "json": {
+    "handoff": "${handoff22}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   },
+   "capture": {
+    "token2": "/session_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "a native redirect with a query is refused",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "orbit://auth/callback?x=1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start sign_in for newbie",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "sign_in",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state23": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?code=newbie&state=${state23}",
+   "name": "callback for newbie",
+   "capture": {
+    "handoff23": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "sign in as the provider-only account",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff23}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/oidc/start",
+   "name": "start connect for other",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "intent": "connect",
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "web"
+   },
+   "capture": {
+    "state24": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/providers/oidc/callback?error=x&state=${state24}",
+   "name": "callback for other",
+   "capture": {
+    "handoff24": "header:location|after:handoff=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "connect: the fresh sign-in counts; cancelled at the provider",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "handoff": "${handoff24}",
+    "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/connected-accounts"
+  }
+ ]
+}

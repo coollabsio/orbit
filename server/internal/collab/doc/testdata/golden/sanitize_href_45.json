@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "/docs/0199A0B0-0000-7000-8000-00000000BBBB",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": "/docs/0199A0B0-0000-7000-8000-00000000BBBB"
+ }
+}

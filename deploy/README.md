@@ -26,7 +26,7 @@ For Tailscale-only hosting, use an existing Tailscale HTTPS proxy instead of the
 
 ## Single executable
 
-The image contains a statically linked Linux executable with all frontend assets embedded. It needs no Node, Bun, Rust installation, or separate web directory at runtime.
+The image contains a statically linked Linux executable with all frontend assets embedded. It needs no Node, Bun or Go installation and no separate web directory at runtime.
 
 Each GitHub release has this executable for `x86_64` and `aarch64` as a `.tar.xz` file (about 15 MB), and a `SHA256SUMS` file. Download the file for your architecture, check it and unpack it:
 
@@ -69,13 +69,9 @@ Run under an unprivileged service account and an HTTPS reverse proxy. The binary
 
 ## Versions and releases
 
-`[workspace.package] version` in `Cargo.toml` is the Orbit version (now `0.1.0`). The server returns it in `GET /api/v1/auth/options` (`version`), and Settings → General shows it as `Orbit v0.1.0`. To publish a versioned image:
+`"version"` in `apps/web/package.json` is the Orbit version. The server returns it in `GET /api/v1/auth/options` (`version`), and Settings → General shows it as `Orbit v0.5.1`. To publish a versioned image, follow [RELEASE.md](../RELEASE.md): `scripts/release.sh` sets the version in `apps/web/package.json`, `bun.lock` and `server/cmd/orbit/main.go`, and commits it. A push of that commit to `main` runs the image workflow.
 
-1. Run `just version 0.2.0`. This sets the version in `Cargo.toml` and updates `Cargo.lock`.
-2. Commit both files and push them to `main`.
-3. On GitHub, publish a release with the tag `v0.2.0`.
-
-The image workflow then publishes `ghcr.io/<owner>/<repository>:0.2.0`, `:0.2` and `:latest`. A pre-release gets only its exact tag (for example `:0.3.0-rc.1`). If the tag is not `v` plus the version in `Cargo.toml`, the workflow stops before it builds. The workflow also attaches the smoke-tested executables (`orbit-linux-x86_64.tar.xz`, `orbit-linux-aarch64.tar.xz`) and `SHA256SUMS` to the release. It stops if an executable is not statically linked. Run `just version` to print the current version.
+The workflow then publishes `ghcr.io/<owner>/<repository>:<version>`, `:<major>.<minor>` and `:latest`, and creates the GitHub release `v<version>`. A pre-release gets only its exact tag (for example `:0.3.0-rc.1`). The workflow attaches the smoke-tested executables (`orbit-linux-x86_64.tar.xz`, `orbit-linux-aarch64.tar.xz`) and `SHA256SUMS` to the release. Run `just version` to print the current version.
 
 ## Backups and upgrades
 

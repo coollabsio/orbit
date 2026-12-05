@@ -1,0 +1,54 @@
+{
+ "csp": [
+  [
+   "r4nd0mN0nce",
+   "https://orbit.test",
+   "https://app.orbit.test"
+  ],
+  [
+   "n;x",
+   "https://a.test; script-src *",
+   "https://b.test, *"
+  ],
+  [
+   "r4nd0mN0nce",
+   "",
+   "'self'"
+  ],
+  [
+   "",
+   "  ",
+   ""
+  ],
+  [
+   "a b\"c'd\u003ce\u003e",
+   "https://a.test\thttps://b.test\nhttps://c.test\r\u0000https://d.test",
+   "https://x.testy"
+  ],
+  [
+   "ÄÖÜ+/=-_",
+   "https://a.test,,https://b.test;;",
+   " 'self'  https://x.test "
+  ]
+ ],
+ "dates": [
+  0,
+  -1,
+  1,
+  86399,
+  86400,
+  1794000000,
+  951782400,
+  4107542400,
+  -62135596800,
+  253402300799,
+  -63072000000
+ ],
+ "nonces": [
+  "r4nd0mN0nce",
+  "abc\"\u003e\u003cimg src=x onerror=alert(1)\u003e",
+  "",
+  "é漢字",
+  "a+b/c=d-e_f"
+ ]
+}

@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "x.y/a/b",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": "https://x.y/a/b"
+ }
+}

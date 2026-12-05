@@ -1,0 +1,548 @@
+{
+ "version": 1,
+ "name": "w5-w5e-oauth-limits",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "description": "Hand-written: the registration limit of the OAuth server. Base: w5-w5e-prep.sh.",
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 0",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit0.example/cb"
+    ],
+    "client_name": "Limit 0"
+   },
+   "capture": {
+    "cid0": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 1",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit1.example/cb"
+    ],
+    "client_name": "Limit 1"
+   },
+   "capture": {
+    "cid1": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 2",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit2.example/cb"
+    ],
+    "client_name": "Limit 2"
+   },
+   "capture": {
+    "cid2": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 3",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit3.example/cb"
+    ],
+    "client_name": "Limit 3"
+   },
+   "capture": {
+    "cid3": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 4",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit4.example/cb"
+    ],
+    "client_name": "Limit 4"
+   },
+   "capture": {
+    "cid4": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 5",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit5.example/cb"
+    ],
+    "client_name": "Limit 5"
+   },
+   "capture": {
+    "cid5": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 6",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit6.example/cb"
+    ],
+    "client_name": "Limit 6"
+   },
+   "capture": {
+    "cid6": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 7",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit7.example/cb"
+    ],
+    "client_name": "Limit 7"
+   },
+   "capture": {
+    "cid7": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 8",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit8.example/cb"
+    ],
+    "client_name": "Limit 8"
+   },
+   "capture": {
+    "cid8": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 9",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit9.example/cb"
+    ],
+    "client_name": "Limit 9"
+   },
+   "capture": {
+    "cid9": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 10",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit10.example/cb"
+    ],
+    "client_name": "Limit 10"
+   },
+   "capture": {
+    "cid10": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 11",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit11.example/cb"
+    ],
+    "client_name": "Limit 11"
+   },
+   "capture": {
+    "cid11": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 12",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit12.example/cb"
+    ],
+    "client_name": "Limit 12"
+   },
+   "capture": {
+    "cid12": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 13",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit13.example/cb"
+    ],
+    "client_name": "Limit 13"
+   },
+   "capture": {
+    "cid13": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 14",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit14.example/cb"
+    ],
+    "client_name": "Limit 14"
+   },
+   "capture": {
+    "cid14": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 15",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit15.example/cb"
+    ],
+    "client_name": "Limit 15"
+   },
+   "capture": {
+    "cid15": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 16",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit16.example/cb"
+    ],
+    "client_name": "Limit 16"
+   },
+   "capture": {
+    "cid16": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 17",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit17.example/cb"
+    ],
+    "client_name": "Limit 17"
+   },
+   "capture": {
+    "cid17": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 18",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit18.example/cb"
+    ],
+    "client_name": "Limit 18"
+   },
+   "capture": {
+    "cid18": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 19",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit19.example/cb"
+    ],
+    "client_name": "Limit 19"
+   },
+   "capture": {
+    "cid19": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 20",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit20.example/cb"
+    ],
+    "client_name": "Limit 20"
+   },
+   "capture": {
+    "cid20": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 21",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit21.example/cb"
+    ],
+    "client_name": "Limit 21"
+   },
+   "capture": {
+    "cid21": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register 22",
+   "header": {
+    "content-type": "application/json"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit22.example/cb"
+    ],
+    "client_name": "Limit 22"
+   },
+   "capture": {
+    "cid22": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register from a forwarded address",
+   "header": {
+    "content-type": "application/json",
+    "x-forwarded-for": "203.0.113.7"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit100.example/cb"
+    ],
+    "client_name": "Limit 100"
+   },
+   "capture": {
+    "cid100": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register from another forwarded address",
+   "header": {
+    "content-type": "application/json",
+    "x-forwarded-for": "203.0.113.8"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit101.example/cb"
+    ],
+    "client_name": "Limit 101"
+   },
+   "capture": {
+    "cid101": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register with x-real-ip",
+   "header": {
+    "content-type": "application/json",
+    "x-real-ip": "203.0.113.9"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit102.example/cb"
+    ],
+    "client_name": "Limit 102"
+   },
+   "capture": {
+    "cid102": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register with forwarded header",
+   "header": {
+    "content-type": "application/json",
+    "forwarded": "for=203.0.113.10"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit103.example/cb"
+    ],
+    "client_name": "Limit 103"
+   },
+   "capture": {
+    "cid103": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register with a bad forwarded address",
+   "header": {
+    "content-type": "application/json",
+    "x-forwarded-for": "not-an-ip"
+   },
+   "json": {
+    "redirect_uris": [
+     "https://limit104.example/cb"
+    ],
+    "client_name": "Limit 104"
+   },
+   "capture": {
+    "cid104": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token 0",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "text": "grant_type=refresh_token&client_id=nope&refresh_token=nope"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token 1",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "text": "grant_type=refresh_token&client_id=nope&refresh_token=nope"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token 2",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "text": "grant_type=refresh_token&client_id=nope&refresh_token=nope"
+  }
+ ]
+}

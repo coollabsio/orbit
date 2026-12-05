@@ -1,0 +1,2587 @@
+{
+ "version": 1,
+ "name": "d1b-admin",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "name": "settings: no session",
+   "method": "GET",
+   "path": "/api/v1/admin/settings"
+  },
+  {
+   "kind": "http",
+   "name": "settings: no admin",
+   "method": "GET",
+   "path": "/api/v1/admin/settings",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "settings by an admin",
+   "method": "GET",
+   "path": "/api/v1/admin/settings",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "settings by root",
+   "method": "GET",
+   "path": "/api/v1/admin/settings",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "registration: bad body before the session",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/registration",
+   "json": {
+    "open": "yes"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "registration: unknown field",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/registration",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "open": true,
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "registration: not JSON",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/registration",
+   "header": {
+    "authorization": "Bearer ${tok_root}",
+    "content-type": "application/json"
+   },
+   "text": "open"
+  },
+  {
+   "kind": "http",
+   "name": "registration: no session",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/registration",
+   "json": {
+    "open": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "registration: no admin",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/registration",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "open": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "registration closed",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/registration",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "open": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "registration open (mail server saved)",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/registration",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "open": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "oidc provision without a provider",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/oidc-provision",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "on": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "oidc provision off",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/oidc-provision",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "on": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "oidc provision: no session",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/oidc-provision",
+   "json": {
+    "on": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "oidc provision: no admin",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/oidc-provision",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "on": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "oidc provision: missing field",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/oidc-provision",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "custom pages: unknown mode",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "mode": "some"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "custom pages: http origin",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "mode": "listed",
+    "origins": [
+     "http://grafana.example.com"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "custom pages: a path",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "mode": "listed",
+    "origins": [
+     "https://a.example.com/x"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "custom pages: Orbit's own origin",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "mode": "listed",
+    "origins": [
+     "${origin}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "custom pages: quote in entry",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "mode": "listed",
+    "origins": [
+     "https://a\"b.example.com"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "custom pages listed",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "mode": "listed",
+    "origins": [
+     " https://Grafana.example.com/ ",
+     "https://grafana.example.com:443",
+     "",
+     "https://b.example.com:8443"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "custom pages off keeps origins",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "mode": "off"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "custom pages: no session",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/custom-pages",
+   "json": {
+    "mode": "any"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "custom pages: no admin",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "mode": "any"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "custom pages any",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "mode": "any",
+    "origins": []
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp: empty host",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "host": "  ",
+    "port": 11025,
+    "security": "none",
+    "username": null,
+    "from_address": "orbit@orbit.test",
+    "from_name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp: host with a space",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "host": "mail example",
+    "port": 11025,
+    "security": "none",
+    "username": null,
+    "from_address": "orbit@orbit.test",
+    "from_name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp: port 0",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "host": "127.0.0.1",
+    "port": 0,
+    "security": "none",
+    "username": null,
+    "from_address": "orbit@orbit.test",
+    "from_name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp: port over 65535",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "host": "127.0.0.1",
+    "port": 70000,
+    "security": "none",
+    "username": null,
+    "from_address": "orbit@orbit.test",
+    "from_name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp: unknown security",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "host": "127.0.0.1",
+    "port": 11025,
+    "security": "ssl",
+    "username": null,
+    "from_address": "orbit@orbit.test",
+    "from_name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp: bad from address",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "host": "127.0.0.1",
+    "port": 11025,
+    "security": "none",
+    "username": null,
+    "from_address": "Orbit <orbit@orbit.test>",
+    "from_name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp: long from name",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "host": "127.0.0.1",
+    "port": 11025,
+    "security": "none",
+    "username": null,
+    "from_address": "orbit@orbit.test",
+    "from_name": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp: missing host",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "port": 11025,
+    "security": "none",
+    "username": null,
+    "from_address": "orbit@orbit.test",
+    "from_name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp save: no session",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "json": {
+    "host": "127.0.0.1",
+    "port": 11025,
+    "security": "none",
+    "username": null,
+    "from_address": "orbit@orbit.test",
+    "from_name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp save: no admin",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "host": "127.0.0.1",
+    "port": 11025,
+    "security": "none",
+    "username": null,
+    "from_address": "orbit@orbit.test",
+    "from_name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp saved, password kept",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "host": "127.0.0.1",
+    "port": 11025,
+    "security": "none",
+    "username": "  ",
+    "from_address": " orbit@orbit.test ",
+    "from_name": "  Orbit Dev  "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "test email",
+   "method": "POST",
+   "path": "/api/v1/admin/settings/smtp/test",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "test email: no session",
+   "method": "POST",
+   "path": "/api/v1/admin/settings/smtp/test"
+  },
+  {
+   "kind": "http",
+   "name": "test email: no admin",
+   "method": "POST",
+   "path": "/api/v1/admin/settings/smtp/test",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp with a password",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "host": "127.0.0.1",
+    "port": 11025,
+    "security": "none",
+    "username": "user",
+    "from_address": "orbit@orbit.test",
+    "from_name": null,
+    "password": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "settings show password_set",
+   "method": "GET",
+   "path": "/api/v1/admin/settings",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp password cleared",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "host": "127.0.0.1",
+    "port": 11025,
+    "security": "none",
+    "username": null,
+    "from_address": "orbit@orbit.test",
+    "from_name": null,
+    "password": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp remove: no session",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/smtp"
+  },
+  {
+   "kind": "http",
+   "name": "smtp remove: no admin",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp removed (registration closes)",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "test email without a mail server",
+   "method": "POST",
+   "path": "/api/v1/admin/settings/smtp/test",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "registration open without a mail server",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/registration",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "open": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp removed again",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "smtp restored",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/smtp",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "host": "127.0.0.1",
+    "port": 11025,
+    "security": "none",
+    "username": null,
+    "from_address": "orbit@orbit.test",
+    "from_name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3: endpoint without scheme",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "endpoint": "s3.example.com",
+    "region": null,
+    "bucket": "orbit-files",
+    "prefix": "orbit",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3: short bucket",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "endpoint": "http://127.0.0.1:1",
+    "region": null,
+    "bucket": "ab",
+    "prefix": "orbit",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3: long region",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "endpoint": "http://127.0.0.1:1",
+    "region": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr",
+    "bucket": "orbit-files",
+    "prefix": "orbit",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3: bad prefix",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "endpoint": "http://127.0.0.1:1",
+    "region": null,
+    "bucket": "orbit-files",
+    "prefix": "a/../b",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3: no access key",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "endpoint": "http://127.0.0.1:1",
+    "region": null,
+    "bucket": "orbit-files",
+    "prefix": "orbit",
+    "access_key_id": " ",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3: no secret and none saved",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "endpoint": "http://127.0.0.1:1",
+    "region": null,
+    "bucket": "orbit-files",
+    "prefix": "orbit",
+    "access_key_id": "key",
+    "secret_access_key": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3: unknown field",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "endpoint": "http://127.0.0.1:1",
+    "region": null,
+    "bucket": "orbit-files",
+    "prefix": "orbit",
+    "access_key_id": "key",
+    "secret_access_key": "secret",
+    "acl": "private"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3: missing bucket",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "endpoint": "http://127.0.0.1:1",
+    "region": null,
+    "prefix": "orbit",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3 save: no session",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "json": {
+    "endpoint": "http://127.0.0.1:1",
+    "region": null,
+    "bucket": "orbit-files",
+    "prefix": "orbit",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3 save: no admin",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "endpoint": "http://127.0.0.1:1",
+    "region": null,
+    "bucket": "orbit-files",
+    "prefix": "orbit",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3: bucket unreachable",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "endpoint": "http://127.0.0.1:1",
+    "region": null,
+    "bucket": "orbit-files",
+    "prefix": "orbit",
+    "access_key_id": "key",
+    "secret_access_key": "secret",
+    "path_style": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3 remove: no session",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/s3"
+  },
+  {
+   "kind": "http",
+   "name": "s3 remove: no admin",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "s3 removed when none saved",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/s3",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider: no session (fixed instance)",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/google",
+   "json": {
+    "client_id": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider: no admin (fixed instance)",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/google",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "client_id": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider: bad body",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/google",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider: unknown provider",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/gitlab",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider: empty client id",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/google",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": "  ",
+    "client_secret": "s"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider: issuer for google",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/google",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": "g",
+    "client_secret": "s",
+    "issuer": "https://id.example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider: first save without a secret",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/google",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": "g"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider: long secret",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/github",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": "g",
+    "client_secret": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider google saved",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/google",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": " google-client ",
+    "client_secret": "s1"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider google secret kept",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/google",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": "google-client-2",
+    "client_secret": " "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider: oidc without issuer",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/oidc",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": "o",
+    "client_secret": "s"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider: oidc issuer with query",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/oidc",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": "o",
+    "client_secret": "s",
+    "issuer": "https://id.example.com?x=1"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider: oidc long name",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/oidc",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": "o",
+    "client_secret": "s",
+    "issuer": "https://id.example.com",
+    "display_name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider oidc saved",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/oidc",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": "o",
+    "client_secret": "s",
+    "issuer": " https://ID.Example.com/realms/orbit/ ",
+    "display_name": " "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "oidc provision on",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/oidc-provision",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "on": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider oidc renamed",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/sign-in-providers/oidc",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "client_id": "o",
+    "issuer": "https://id.example.com:443",
+    "display_name": "Acme SSO"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider remove: unknown",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/sign-in-providers/gitlab",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider remove: no session",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/sign-in-providers/oidc"
+  },
+  {
+   "kind": "http",
+   "name": "provider remove github (none saved)",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/sign-in-providers/github",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider remove oidc",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/sign-in-providers/oidc",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "oidc provision off again",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/oidc-provision",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "on": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider remove google",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/sign-in-providers/google",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "storage: unknown schedule",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/storage",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "attachments_in_s3": false,
+    "backups_in_s3": false,
+    "backup_schedule": "weekly"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "storage: attachments in S3 without a bucket",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/storage",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "attachments_in_s3": true,
+    "backups_in_s3": false,
+    "backup_schedule": "daily"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "storage: backups in S3 without a bucket",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/storage",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "attachments_in_s3": false,
+    "backups_in_s3": true,
+    "backup_schedule": "daily"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "storage: keep 0 days",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/storage",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "attachments_in_s3": false,
+    "backups_in_s3": false,
+    "backup_schedule": "daily",
+    "s3_keep_deleted_days": 0
+   }
+  },
+  {
+   "kind": "http",
+   "name": "storage: keep 366 days",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/storage",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "attachments_in_s3": false,
+    "backups_in_s3": false,
+    "backup_schedule": "daily",
+    "s3_keep_deleted_days": 366
+   }
+  },
+  {
+   "kind": "http",
+   "name": "storage: no session",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/storage",
+   "json": {
+    "attachments_in_s3": false,
+    "backups_in_s3": false,
+    "backup_schedule": "daily"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "storage: no admin",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/storage",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "attachments_in_s3": false,
+    "backups_in_s3": false,
+    "backup_schedule": "daily"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "storage daily, keep 30 days",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/storage",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "attachments_in_s3": false,
+    "backups_in_s3": false,
+    "backup_schedule": "daily",
+    "s3_keep_deleted_days": 30
+   }
+  },
+  {
+   "kind": "http",
+   "name": "storage off",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/storage",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "attachments_in_s3": false,
+    "backups_in_s3": false,
+    "backup_schedule": "off"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "limits: 0 image fetches",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "max_owned_workspaces": null,
+    "workspace_storage_quota_bytes": null,
+    "image_proxy_fetches": 0
+   }
+  },
+  {
+   "kind": "http",
+   "name": "limits: 257 image fetches",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "max_owned_workspaces": null,
+    "workspace_storage_quota_bytes": null,
+    "image_proxy_fetches": 257
+   }
+  },
+  {
+   "kind": "http",
+   "name": "limits: chat 99",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "max_owned_workspaces": null,
+    "workspace_storage_quota_bytes": null,
+    "chat_message_max_chars": 99
+   }
+  },
+  {
+   "kind": "http",
+   "name": "limits: too many workspaces",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "max_owned_workspaces": 1000001,
+    "workspace_storage_quota_bytes": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "limits: quota over 63 bits",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "max_owned_workspaces": 1,
+    "workspace_storage_quota_bytes": 9223372036854775808
+   }
+  },
+  {
+   "kind": "http",
+   "name": "limits: negative",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "max_owned_workspaces": -1,
+    "workspace_storage_quota_bytes": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "limits: no session",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/limits",
+   "json": {
+    "max_owned_workspaces": null,
+    "workspace_storage_quota_bytes": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "limits: no admin",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/limits",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "max_owned_workspaces": null,
+    "workspace_storage_quota_bytes": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "limits saved",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "max_owned_workspaces": 5,
+    "workspace_storage_quota_bytes": 1048576,
+    "image_proxy_fetches": 16,
+    "chat_message_max_chars": 5000
+   }
+  },
+  {
+   "kind": "http",
+   "name": "limits omitted fields kept, 0 is unlimited",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "max_owned_workspaces": 0,
+    "workspace_storage_quota_bytes": 0
+   }
+  },
+  {
+   "kind": "http",
+   "name": "limits back",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "max_owned_workspaces": null,
+    "workspace_storage_quota_bytes": null,
+    "image_proxy_fetches": 32,
+    "chat_message_max_chars": 10000
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits: no session",
+   "method": "GET",
+   "path": "/api/v1/admin/jobs/limits"
+  },
+  {
+   "kind": "http",
+   "name": "job limits: no admin",
+   "method": "GET",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits",
+   "method": "GET",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits: unknown kind",
+   "method": "PUT",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "kinds": [
+     {
+      "kind": "mail.send",
+      "concurrency": 1,
+      "workspace_concurrency": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits: 0",
+   "method": "PUT",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "kinds": [
+     {
+      "kind": "notion.import",
+      "concurrency": 0,
+      "workspace_concurrency": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits: 101",
+   "method": "PUT",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "kinds": [
+     {
+      "kind": "notion.import",
+      "concurrency": 2,
+      "workspace_concurrency": 101
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits: missing kind",
+   "method": "PUT",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "kinds": [
+     {
+      "concurrency": 2
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits: null kinds",
+   "method": "PUT",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "kinds": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits: unknown nested field",
+   "method": "PUT",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "kinds": [
+     {
+      "kind": "notion.import",
+      "max": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits save: no session",
+   "method": "PUT",
+   "path": "/api/v1/admin/jobs/limits",
+   "json": {
+    "kinds": []
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits save: no admin",
+   "method": "PUT",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "kinds": []
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits saved",
+   "method": "PUT",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "kinds": [
+     {
+      "kind": "notion.import",
+      "concurrency": 5
+     },
+     {
+      "kind": "workspace.export",
+      "concurrency": null,
+      "workspace_concurrency": 3
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits back to defaults",
+   "method": "PUT",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "kinds": [
+     {
+      "kind": "notion.import",
+      "concurrency": 2,
+      "workspace_concurrency": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "job limits empty save",
+   "method": "PUT",
+   "path": "/api/v1/admin/jobs/limits",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "kinds": []
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users: no session",
+   "method": "GET",
+   "path": "/api/v1/admin/users"
+  },
+  {
+   "kind": "http",
+   "name": "users: no admin",
+   "method": "GET",
+   "path": "/api/v1/admin/users",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users: bad cursor after the admin check",
+   "method": "GET",
+   "path": "/api/v1/admin/users?cursor=x",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users",
+   "method": "GET",
+   "path": "/api/v1/admin/users",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users: search",
+   "method": "GET",
+   "path": "/api/v1/admin/users?q=%20ONE%20B%20",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users: search with a wildcard",
+   "method": "GET",
+   "path": "/api/v1/admin/users?q=1b%25",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users: first page",
+   "method": "GET",
+   "path": "/api/v1/admin/users?limit=2",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "capture": {
+    "next": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users: next page",
+   "method": "GET",
+   "path": "/api/v1/admin/users?limit=2&cursor=${next}",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users: limit 0 is 1",
+   "method": "GET",
+   "path": "/api/v1/admin/users?limit=0",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users: bad cursor",
+   "method": "GET",
+   "path": "/api/v1/admin/users?cursor=x",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users: negative limit",
+   "method": "GET",
+   "path": "/api/v1/admin/users?limit=-1",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users: unknown query",
+   "method": "GET",
+   "path": "/api/v1/admin/users?sort=x",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users: q twice",
+   "method": "GET",
+   "path": "/api/v1/admin/users?q=a&q=b",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "user summary: no session",
+   "method": "GET",
+   "path": "/api/v1/admin/users/summary"
+  },
+  {
+   "kind": "http",
+   "name": "user summary: no admin",
+   "method": "GET",
+   "path": "/api/v1/admin/users/summary",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "user summary",
+   "method": "GET",
+   "path": "/api/v1/admin/users/summary",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "update: no session",
+   "method": "GET",
+   "path": "/api/v1/admin/update"
+  },
+  {
+   "kind": "http",
+   "name": "update: no admin",
+   "method": "GET",
+   "path": "/api/v1/admin/update",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "update (check off)",
+   "method": "GET",
+   "path": "/api/v1/admin/update",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "alerts: no session",
+   "method": "GET",
+   "path": "/api/v1/admin/alerts"
+  },
+  {
+   "kind": "http",
+   "name": "alerts: no admin",
+   "method": "GET",
+   "path": "/api/v1/admin/alerts",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "alerts",
+   "method": "GET",
+   "path": "/api/v1/admin/alerts",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "dismiss: no session",
+   "method": "POST",
+   "path": "/api/v1/admin/alerts/backup_failed/dismiss"
+  },
+  {
+   "kind": "http",
+   "name": "dismiss: no admin",
+   "method": "POST",
+   "path": "/api/v1/admin/alerts/backup_failed/dismiss",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "dismiss: unknown kind",
+   "method": "POST",
+   "path": "/api/v1/admin/alerts/disk_full/dismiss",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "dismiss: resolved one",
+   "method": "POST",
+   "path": "/api/v1/admin/alerts/certificate_expiring/dismiss",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "dismiss dns_record_left",
+   "method": "POST",
+   "path": "/api/v1/admin/alerts/dns_record_left/dismiss",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "dismiss dns_record_left again",
+   "method": "POST",
+   "path": "/api/v1/admin/alerts/dns_record_left/dismiss",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "alerts after dismiss",
+   "method": "GET",
+   "path": "/api/v1/admin/alerts",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suspend: bad body first",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tgt_id}/suspension",
+   "json": {
+    "suspended": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suspend: no session",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tgt_id}/suspension",
+   "json": {
+    "suspended": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suspend: bad id",
+   "method": "POST",
+   "path": "/api/v1/admin/users/not-an-id/suspension",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "suspended": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suspend: no admin (audited)",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tgt_id}/suspension",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "suspended": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suspend: unknown user",
+   "method": "POST",
+   "path": "/api/v1/admin/users/01a23dc1-0000-7000-8000-00000000dead/suspension",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "suspended": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suspend: the root account",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${root_id}/suspension",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "json": {
+    "suspended": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suspend: another admin by an admin",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${adm2_id}/suspension",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "json": {
+    "suspended": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suspend: a deleted account",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${del_id}/suspension",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "suspended": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suspend tgt2",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tgt2_id}/suspension",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "json": {
+    "suspended": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suspend tgt2 again",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tgt2_id}/suspension",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "suspended": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "reinstate tgt2",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tgt2_id}/suspension",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "suspended": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin: bad body",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt_id}/admin",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "admin: no session",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt_id}/admin",
+   "json": {
+    "admin": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin: bad id",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/not-an-id/admin",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "admin": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin: by an admin",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt_id}/admin",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "json": {
+    "admin": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin: by a member",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt_id}/admin",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "admin": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin: the root account",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${root_id}/admin",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "admin": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin: unknown user",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/01a23dc1-0000-7000-8000-00000000dead/admin",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "admin": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin: a suspended account",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${sus_id}/admin",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "admin": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "revoke a suspended account (allowed)",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${sus_id}/admin",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "admin": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "grant tgt2",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt2_id}/admin",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "admin": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suspend the new admin by an admin",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tgt2_id}/suspension",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "json": {
+    "suspended": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "revoke tgt2",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt2_id}/admin",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "admin": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery: no session",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tgt_id}/recovery-link"
+  },
+  {
+   "kind": "http",
+   "name": "recovery: bad id",
+   "method": "POST",
+   "path": "/api/v1/admin/users/not-an-id/recovery-link",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery: no admin",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tgt_id}/recovery-link",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery: own account",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${root_id}/recovery-link",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery: the root account",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${root_id}/recovery-link",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery: another admin by an admin",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${adm2_id}/recovery-link",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery: suspended",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${sus_id}/recovery-link",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery: deleted",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${del_id}/recovery-link",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery: unknown user",
+   "method": "POST",
+   "path": "/api/v1/admin/users/01a23dc1-0000-7000-8000-00000000dead/recovery-link",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recovery link of tgt",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tgt_id}/recovery-link",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "capture": {
+    "rtok": "/url|after:token="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "2fa reset: no session",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tfa_id}/two-factor/reset"
+  },
+  {
+   "kind": "http",
+   "name": "2fa reset: no admin",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tfa_id}/two-factor/reset",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "2fa reset: own account",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${adm_id}/two-factor/reset",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "2fa reset: the root account",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${root_id}/two-factor/reset",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "2fa reset: unknown user",
+   "method": "POST",
+   "path": "/api/v1/admin/users/01a23dc1-0000-7000-8000-00000000dead/two-factor/reset",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "2fa reset of tfa",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tfa_id}/two-factor/reset",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "2fa reset of tfa again (nothing on)",
+   "method": "POST",
+   "path": "/api/v1/admin/users/${tfa_id}/two-factor/reset",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users show two_factor off",
+   "method": "GET",
+   "path": "/api/v1/admin/users?q=tfa",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email: missing field",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt_id}/email",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "email: no session",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt_id}/email",
+   "json": {
+    "email": "x@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email: bad id",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/not-an-id/email",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "email": "x@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email: invalid address",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt_id}/email",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "email": "not an address"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email: no admin",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt_id}/email",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   },
+   "json": {
+    "email": "x@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email: same address",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt_id}/email",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "email": " TGT1B@example.com "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email: taken",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt_id}/email",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "email": "member@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email: the root account",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${root_id}/email",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "json": {
+    "email": "x@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email: a deleted account",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${del_id}/email",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "email": "x@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email: unknown user",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/01a23dc1-0000-7000-8000-00000000dead/email",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "json": {
+    "email": "x@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "email of tgt (ends its recovery link)",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${tgt_id}/email",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "json": {
+    "email": " tgt-new1b@example.com "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "own email of adm (keeps this session)",
+   "method": "PUT",
+   "path": "/api/v1/admin/users/${adm_id}/email",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "json": {
+    "email": "adm-new1b@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "adm still signed in",
+   "method": "GET",
+   "path": "/api/v1/admin/alerts",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "users after the email changes",
+   "method": "GET",
+   "path": "/api/v1/admin/users?q=new1b",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backups: no session",
+   "method": "GET",
+   "path": "/api/v1/admin/backups"
+  },
+  {
+   "kind": "http",
+   "name": "backups: no admin",
+   "method": "GET",
+   "path": "/api/v1/admin/backups",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backups (none)",
+   "method": "GET",
+   "path": "/api/v1/admin/backups",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backup create: no session",
+   "method": "POST",
+   "path": "/api/v1/admin/backups"
+  },
+  {
+   "kind": "http",
+   "name": "backup create: no admin",
+   "method": "POST",
+   "path": "/api/v1/admin/backups",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backup created",
+   "method": "POST",
+   "path": "/api/v1/admin/backups",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   },
+   "capture": {
+    "backup": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backups (one)",
+   "method": "GET",
+   "path": "/api/v1/admin/backups",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backup download: no session",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/download"
+  },
+  {
+   "kind": "http",
+   "name": "backup download: no admin",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/download",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backup download: unknown",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/01a23dc1-0000-7000-8000-00000000dead/download",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backup download: not an id",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/not-an-id/download",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backup download",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/download",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backup delete: no session",
+   "method": "DELETE",
+   "path": "/api/v1/admin/backups/${backup}"
+  },
+  {
+   "kind": "http",
+   "name": "backup delete: no admin",
+   "method": "DELETE",
+   "path": "/api/v1/admin/backups/${backup}",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backup delete: unknown",
+   "method": "DELETE",
+   "path": "/api/v1/admin/backups/01a23dc1-0000-7000-8000-00000000dead",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backup delete: not an id",
+   "method": "DELETE",
+   "path": "/api/v1/admin/backups/not-an-id",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backup deleted",
+   "method": "DELETE",
+   "path": "/api/v1/admin/backups/${backup}",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backup deleted again",
+   "method": "DELETE",
+   "path": "/api/v1/admin/backups/${backup}",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "backups (none again)",
+   "method": "GET",
+   "path": "/api/v1/admin/backups",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "compress: no session",
+   "method": "POST",
+   "path": "/api/v1/admin/attachments/compress"
+  },
+  {
+   "kind": "http",
+   "name": "compress: no admin",
+   "method": "POST",
+   "path": "/api/v1/admin/attachments/compress",
+   "header": {
+    "authorization": "Bearer ${tok_mem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "compress started",
+   "method": "POST",
+   "path": "/api/v1/admin/attachments/compress",
+   "header": {
+    "authorization": "Bearer ${tok_root}"
+   }
+  }
+ ]
+}

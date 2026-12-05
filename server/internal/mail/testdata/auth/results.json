@@ -1,0 +1,222 @@
+{
+ "kind": "results",
+ "cases": [
+  {
+   "name": "rust_value",
+   "id": "orbit.example",
+   "outcome": {
+    "spf": "pass",
+    "dkim": "fail",
+    "dmarc": {
+     "result": "fail",
+     "policy": "reject"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "example.com",
+    "dkim_domain": "example.com",
+    "from_domain": "example.com"
+   }
+  },
+  {
+   "name": "rust_without_domains",
+   "id": "orbit.example",
+   "outcome": {
+    "spf": "none",
+    "dkim": "none",
+    "dmarc": {
+     "result": "none"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": null,
+    "dkim_domain": null,
+    "from_domain": null
+   }
+  },
+  {
+   "name": "rust_unsafe",
+   "id": "orbit.example",
+   "outcome": {
+    "spf": "pass",
+    "dkim": "pass",
+    "dmarc": {
+     "result": "pass"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "bad domain",
+    "dkim_domain": "x;y",
+    "from_domain": "ok.example"
+   }
+  },
+  {
+   "name": "softfail_dkim",
+   "outcome": {
+    "spf": "pass",
+    "dkim": "softfail",
+    "dmarc": {
+     "result": "pass"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "example.com",
+    "dkim_domain": "example.com",
+    "from_domain": "example.com"
+   }
+  },
+  {
+   "name": "temperror_all",
+   "outcome": {
+    "spf": "temperror",
+    "dkim": "temperror",
+    "dmarc": {
+     "result": "temperror"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "example.com",
+    "dkim_domain": "example.com",
+    "from_domain": "example.com"
+   }
+  },
+  {
+   "name": "permerror",
+   "outcome": {
+    "spf": "permerror",
+    "dkim": "permerror",
+    "dmarc": {
+     "result": "fail",
+     "policy": "none"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "example.com",
+    "dkim_domain": "example.com",
+    "from_domain": "example.com"
+   }
+  },
+  {
+   "name": "quarantine",
+   "outcome": {
+    "spf": "neutral",
+    "dkim": "neutral",
+    "dmarc": {
+     "result": "fail",
+     "policy": "quarantine"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "example.com",
+    "dkim_domain": "example.com",
+    "from_domain": "example.com"
+   }
+  },
+  {
+   "name": "empty_domain",
+   "outcome": {
+    "spf": "pass",
+    "dkim": "pass",
+    "dmarc": {
+     "result": "pass"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "",
+    "dkim_domain": "",
+    "from_domain": ""
+   }
+  },
+  {
+   "name": "long_domain_ok",
+   "outcome": {
+    "spf": "pass",
+    "dkim": "pass",
+    "dmarc": {
+     "result": "pass"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+    "dkim_domain": "example.com",
+    "from_domain": "example.com"
+   }
+  },
+  {
+   "name": "long_domain_too_long",
+   "outcome": {
+    "spf": "pass",
+    "dkim": "pass",
+    "dmarc": {
+     "result": "pass"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+    "dkim_domain": "example.com",
+    "from_domain": "example.com"
+   }
+  },
+  {
+   "name": "underscore_domain",
+   "outcome": {
+    "spf": "pass",
+    "dkim": "pass",
+    "dmarc": {
+     "result": "pass"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "example.com",
+    "dkim_domain": "_s.example",
+    "from_domain": "example.com"
+   }
+  },
+  {
+   "name": "unicode_domain",
+   "outcome": {
+    "spf": "pass",
+    "dkim": "pass",
+    "dmarc": {
+     "result": "pass"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "example.com",
+    "dkim_domain": "example.com",
+    "from_domain": "bücher.example"
+   }
+  },
+  {
+   "name": "uppercase_domain",
+   "outcome": {
+    "spf": "pass",
+    "dkim": "pass",
+    "dmarc": {
+     "result": "pass"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "example.com",
+    "dkim_domain": "example.com",
+    "from_domain": "EXAMPLE.com"
+   }
+  },
+  {
+   "name": "empty_id",
+   "id": "",
+   "outcome": {
+    "spf": "pass",
+    "dkim": "pass",
+    "dmarc": {
+     "result": "pass"
+    },
+    "aligned_domain": null,
+    "temp_error": false,
+    "spf_domain": "example.com",
+    "dkim_domain": "example.com",
+    "from_domain": "example.com"
+   }
+  }
+ ]
+}

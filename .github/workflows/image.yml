@@ -3,7 +3,7 @@ name: Container image
 on:
   push:
     branches: [main]
-  # Releases the version in Cargo.toml when it has no tag yet, for example after a failed release run.
+  # Releases the version in apps/web/package.json when it has no tag yet, for example after a failed release run.
   workflow_dispatch:
 
 # A later push cancels the run of an older one, but never a release run: `scripts/release.sh` pushes
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 jobs:
-  # `[workspace.package] version` in Cargo.toml is the Orbit version. A push to main that changes it releases it
+  # `"version"` in apps/web/package.json is the Orbit version. A push to main that changes it releases it
   # (see RELEASE.md): the image gets `<version>`, `<major>.<minor>` and `latest`, GitHub gets the release `v<version>`
   # with the notes of CHANGELOG.md, and the CDN gets the version for the update check of self-hosted servers.
   version:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Read version from Cargo.toml
+      - name: Read version from apps/web/package.json
         id: version
         env:
           EVENT: ${{ github.event_name }}
@@ -44,8 +44,8 @@ jobs:
             echo "v$version is released already"
           elif [ "$EVENT" = workflow_dispatch ]; then
             release=true
-          elif git cat-file -e "$BEFORE:Cargo.toml" 2> /dev/null \
-            && [ "$(git show "$BEFORE:Cargo.toml" | bash scripts/version.sh --stdin)" != "$version" ]; then
+          elif git cat-file -e "$BEFORE:apps/web/package.json" 2> /dev/null \
+            && [ "$(git show "$BEFORE:apps/web/package.json" | bash scripts/version.sh --stdin)" != "$version" ]; then
             release=true
           fi
           echo "release=$release" | tee -a "$GITHUB_OUTPUT"
@@ -93,6 +93,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          build-args: ORBIT_VERSION=${{ needs.version.outputs.version }}
           labels: |
             org.opencontainers.image.version=${{ needs.version.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}

@@ -4,7 +4,7 @@ set -euo pipefail
 
 OPTION="$*"
 CHANGE_DIRECTORY=.changes
-RELEASE_FILES=(CHANGELOG.md "$CHANGE_DIRECTORY" Cargo.toml Cargo.lock apps/web/package.json bun.lock)
+RELEASE_FILES=(CHANGELOG.md "$CHANGE_DIRECTORY" apps/web/package.json bun.lock server/cmd/orbit/main.go)
 
 BOLD=$'\033[1m' BLUE=$'\033[34m' GREEN=$'\033[32m' RED=$'\033[31m' DIM=$'\033[2m' RESET=$'\033[0m'
 

@@ -1,0 +1,9 @@
+{
+ "request": {
+  "op": "is_safe_file_url",
+  "url": "/API/V1/WORKSPACES/0199A0B0-0000-7000-8000-00000000AAAA/PAGES/0199A0B0-0000-7000-8000-00000000BBBB/FILES/0199A0B0-0000-7000-8000-0000000000A1"
+ },
+ "rust": {
+  "ok": false
+ }
+}

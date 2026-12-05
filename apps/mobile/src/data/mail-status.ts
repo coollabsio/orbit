@@ -48,10 +48,16 @@ export function deliverySummary(recipients: readonly DeliveryRecipient[]): { lab
 }
 
 const BOUNCE_REASONS: Record<string, string> = {
-  hard: 'The address does not exist or refused the message',
   gave_up: 'Gave up after 5 days',
   route: 'The sending route has a problem',
   unreadable: 'Orbit could not read the sent message',
+}
+
+/** A `hard` bounce names a bad address only with enhanced status 5.1.x or 5.2.1 (or none); the server's suppression rule. */
+function hardReason(lastResponse: string | null | undefined): string {
+  const status = lastResponse?.match(/\b[245]\.\d{1,3}\.\d{1,3}\b/)?.[0]
+  if (!status || status.startsWith('5.1.') || status === '5.2.1') return 'The address does not exist or refused the message'
+  return 'The receiving server refused the message'
 }
 
 /** Why a recipient did not get the message, or `null` when it did (or still may). */
@@ -60,6 +66,7 @@ export function recipientProblem(recipient: Pick<MailOutboundRecipient, 'status'
   if (state === 'suppressed') return 'Not sent: the address bounced or complained before, so it is on the suppression list'
   if (state !== 'bounced') return null
   if (recipient.bounce_kind === 'rejected') return recipient.last_response?.trim() || 'Orbit refused to send it'
+  if (recipient.bounce_kind === 'hard') return hardReason(recipient.last_response)
   return (recipient.bounce_kind && BOUNCE_REASONS[recipient.bounce_kind]) || 'The message was not delivered'
 }
 
