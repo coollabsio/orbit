@@ -40,25 +40,47 @@ func Init(format Format) {
 	slog.SetDefault(slog.New(h))
 }
 
-// LevelFromEnv reads the level of an EnvFilter directive list: the last bare level (trace, debug, info, warn,
-// error, off). Directives for one target are not supported and leave the default, info.
+// LevelFromEnv reads the level of an EnvFilter directive list (RUST_LOG): the last bare level (trace, debug,
+// info, warn, error, off), default info. A directive for an Orbit module (a target that starts with "orbit",
+// such as orbit_server=debug) overrides it, as all Go log records come from Orbit code; with several, the most
+// verbose wins. Directives for other targets named Rust libraries, which Go does not have, and change nothing.
 func LevelFromEnv(value string) slog.Level {
 	level := slog.LevelInfo
+	var orbit *slog.Level
 	for _, directive := range strings.Split(value, ",") {
-		switch strings.ToLower(strings.TrimSpace(directive)) {
-		case "trace", "debug":
-			level = slog.LevelDebug
-		case "info":
-			level = slog.LevelInfo
-		case "warn":
-			level = slog.LevelWarn
-		case "error":
-			level = slog.LevelError
-		case "off":
-			level = slog.LevelError + 100
+		target, name, scoped := strings.Cut(strings.ToLower(strings.TrimSpace(directive)), "=")
+		if !scoped {
+			name, target = target, ""
+		}
+		parsed, ok := levelNamed(name)
+		switch {
+		case !ok:
+		case !scoped:
+			level = parsed
+		case strings.HasPrefix(target, "orbit") && (orbit == nil || parsed < *orbit):
+			orbit = &parsed
 		}
 	}
+	if orbit != nil {
+		return *orbit
+	}
 	return level
+}
+
+func levelNamed(name string) (slog.Level, bool) {
+	switch name {
+	case "trace", "debug":
+		return slog.LevelDebug, true
+	case "info":
+		return slog.LevelInfo, true
+	case "warn":
+		return slog.LevelWarn, true
+	case "error":
+		return slog.LevelError, true
+	case "off":
+		return slog.LevelError + 100, true
+	}
+	return 0, false
 }
 
 // Handler writes one line per record.

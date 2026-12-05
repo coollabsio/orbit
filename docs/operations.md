@@ -8,7 +8,7 @@ Orbit reads its configuration only from environment variables that start with `O
 
 - `orbit config check` validates the configuration and prints `configuration is valid`, then a `warning:` line for each risky setting (a trusted proxy network of `/0`, a metrics listener that is not loopback). Warnings do not change the exit code.
 - `orbit config show` prints the effective configuration as `ORBIT_…=value` lines. Secrets show as `[REDACTED]`. The password in the database URL is redacted.
-- Orbit writes its log to standard output: JSON lines in production, compact text in development (`ORBIT_ENV=development`, with colors unless `NO_COLOR` is set). The variable `RUST_LOG` sets the level: `trace`, `debug`, `info` (default), `warn`, `error` or `off`. Orbit reads only a bare level. A directive for one module, such as `orbit=debug`, does not change the level. `RUST_LOG` is not an `ORBIT_` variable, so Orbit does not refuse it.
+- Orbit writes its log to standard output: JSON lines in production, compact text in development (`ORBIT_ENV=development`, with colors unless `NO_COLOR` is set). The variable `RUST_LOG` sets the level: `trace`, `debug`, `info` (default), `warn`, `error` or `off`. A directive for an Orbit module, such as `orbit_server=debug`, sets the level of the whole server (all log lines come from Orbit code). Directives for other modules, such as `tower_http=debug`, change nothing. `RUST_LOG` is not an `ORBIT_` variable, so Orbit does not refuse it.
 
 | Variable | Default | Notes |
 |---|---|---|

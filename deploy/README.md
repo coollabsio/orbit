@@ -65,7 +65,7 @@ export ORBIT_ENV=production \
 ./orbit serve
 ```
 
-Run under an unprivileged service account and an HTTPS reverse proxy. The binary architecture matches the Docker build platform. The latest commit on `main` publishes one image manifest for `linux/amd64` and `linux/arm64` to `ghcr.io/<owner>/<repository>:<seven-character-commit-sha>` and `:main`. A newer commit cancels an older image build. Each image is built and smoke-tested on a native runner; the image workflow does not use QEMU. Local builds do not publish anything.
+Run under an unprivileged service account and an HTTPS reverse proxy. The binary architecture matches the Docker build platform. The latest commit on `main` publishes one image manifest for `linux/amd64` and `linux/arm64` to `ghcr.io/<owner>/<repository>:<seven-character-commit-sha>` and `:main`. A newer commit cancels an older image build. One amd64 runner cross-compiles both images; QEMU runs the final image stage and the arm64 smoke test. Local builds do not publish anything.
 
 ## Versions and releases
 

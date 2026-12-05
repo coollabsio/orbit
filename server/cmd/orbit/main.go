@@ -172,7 +172,7 @@ func run(args []string) int {
 		return runDataCommand(path, parsed)
 	case "migrate status", "migrate run":
 	default:
-		return notImplemented(path)
+		panic("orbit: no handler for the command " + path)
 	}
 	if parsed.listen != nil || parsed.origin != nil || parsed.output != nil {
 		fmt.Fprintln(os.Stderr, "error: unexpected argument found")
@@ -200,11 +200,6 @@ func run(args []string) int {
 		fmt.Println(output)
 	}
 	return 0
-}
-
-func notImplemented(path string) int {
-	fmt.Fprintf(os.Stderr, "orbit %s: not implemented in the Go server yet\n", path)
-	return 2
 }
 
 func contains(list []string, value string) bool {

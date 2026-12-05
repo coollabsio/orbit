@@ -47,3 +47,20 @@ func TestCompactLinesMatchTracing(t *testing.T) {
 		t.Fatal("levels")
 	}
 }
+
+func TestRustLogOrbitDirectivesSetTheLevel(t *testing.T) {
+	for value, want := range map[string]slog.Level{
+		"":                                   slog.LevelInfo,
+		"warn":                               slog.LevelWarn,
+		"orbit_server=debug":                 slog.LevelDebug,
+		"warn,orbit=debug,tower_http=off":    slog.LevelDebug,
+		"orbit_mail=error,orbit_server=info": slog.LevelInfo,
+		"tower_http=debug":                   slog.LevelInfo,
+		"error,sqlx=debug":                   slog.LevelError,
+		"orbit=nonsense":                     slog.LevelInfo,
+	} {
+		if got := LevelFromEnv(value); got != want {
+			t.Errorf("RUST_LOG=%q: got %v, want %v", value, got, want)
+		}
+	}
+}
