@@ -1,6 +1,6 @@
 # Rewrite the Orbit backend in Go (big bang)
 
-Status: in progress on branch `grand-locust`. Started 2026-12-03 at `221e650c`.
+Status: code complete on branch `orbit-backend-go-rewrite` (Rust deleted in `db447a96`), waiting for the staging run (P5) and the cutover release. Started 2026-12-03 at `221e650c`.
 
 ## Why
 
@@ -46,9 +46,9 @@ three numbers for Go and record them here.
 | P1 | Platform: config, DB, SqlBuilder, write locks, migration runner, jobs, errors, logging, files/S3, backups, secret box, argon2, CLI frame, embedded web build | 0 pending migrations on a copy of a real DB; equal fresh schema dumps (SQLite, Postgres); old backup restores | done: platform, backups byte-compatible both ways, pre-migration backup, pool wait limit |
 | P2 | Differential harness and porting guide | Finds a planted difference | done: `server/tools/diffharness` (record, replay, routes, dbdiff) |
 | P3 | Domains, in parallel | Harness has no diff, Go tests pass on both databases, OpenAPI part identical | done: every OpenAPI route and all 175 MCP tools in Go; `openapi_pending.txt` empty; `TestEverythingIsWired` passes |
-| P4 | Full parity | Ledger empty, `api-check` clean, web and mobile work on Go, e2e passes | mostly done 2026-12-04: harness sweep clean on SQLite and Postgres (noise listed in the harness README), browser test of every area, mobile app check, Jean dev env runs Go. W5 (2026-12-04): every OpenAPI operation has a scenario, 727 of 747 with a 2xx (the rest need an external service or WebAuthn), all 175 MCP tools, OAuth, the token scope matrix, CLI, config errors, jobs, SMTP and websocket handshakes compared; `w5-*` scenarios. Open: web e2e (`foundation-tasks.spec.ts` locator is broken at HEAD) |
-| P5 | Staging on a copy of production data, at least 1 week | No errors, no data diff | open: needs a staging deploy (your call) |
-| P6 | Cutover release: delete Rust, new Dockerfile, docs | Upgrade from the last Rust image works on SQLite and Postgres | Rust deleted 2026-12-05 (not committed): `Dockerfile` is the Go image, `scripts/go-upgrade-test.sh` (upgrade and rollback pass on SQLite and Postgres). 2026-12-04: KVM VM deploy as in `docs/self-hosting*.md`: 0.4.1 → Go (24 migrations), v0.1.0 → Go (destructive migrations, pre-migration backup), Postgres, rollback to 0.5.1: all pass; Rust HEAD dev data → Go → Rust on SQLite and Postgres: 543 GETs and all collab docs equal. Open: delete Rust, version file, workflow build arg |
+| P4 | Full parity | Ledger empty, `api-check` clean, web and mobile work on Go, e2e passes | mostly done 2026-12-04: harness sweep clean on SQLite and Postgres (noise listed in the harness README), browser test of every area, mobile app check, Jean dev env runs Go. W5 (2026-12-04): every OpenAPI operation has a scenario, 727 of 747 with a 2xx (the rest need an external service or WebAuthn), all 175 MCP tools, OAuth, the token scope matrix, CLI, config errors, jobs, SMTP and websocket handshakes compared; `w5-*` scenarios. 2026-12-05: web e2e gives the same result on Go and Rust (`foundation-tasks.spec.ts` fixed; 17 specs out of date on both). |
+| P5 | Staging on a copy of production data, at least 1 week | No errors, no data diff | open: the merge to `main` deploys Go to Coolify Cloud staging. The internal instance runs `go-preview` since 2026-12-04 |
+| P6 | Cutover release: delete Rust, new Dockerfile, docs | Upgrade from the last Rust image works on SQLite and Postgres | Rust deleted 2026-12-05 (`db447a96`): `Dockerfile` is the Go image, the version comes from `apps/web/package.json` (`scripts/version.sh`, `-ldflags -X main.version` as the `ORBIT_VERSION` build arg in `image.yml`), one amd64 runner builds both images (QEMU for arm64), `scripts/go-upgrade-test.sh` (upgrade and rollback pass on SQLite and Postgres). 2026-12-04: KVM VM deploy as in `docs/self-hosting*.md`: 0.4.1 → Go (24 migrations), v0.1.0 → Go (destructive migrations, pre-migration backup), Postgres, rollback to 0.5.1: all pass; Rust HEAD dev data → Go → Rust on SQLite and Postgres: 543 GETs and all collab docs equal. Open: the release |
 
 The cutover release adds no migrations, so a rollback to the last Rust image is an image-tag change.
 
@@ -61,9 +61,10 @@ The cutover release adds no migrations, so a rollback to the last Rust image is 
 
 Measure again at P4, when the Go code has its full size.
 
-## Open decisions
+## Decisions
 
-- The version number is in `server/cmd/orbit/main.go` (`0.5.1`). Release builds must set `-ldflags "-X main.version=…"` from the same source as Cargo, or `schema_migrations.app_version` drifts.
+- The version comes from `"version"` in `apps/web/package.json`. `scripts/version.sh` reads it, and the image build
+  sets it with `-ldflags "-X main.version=…"`, so `schema_migrations.app_version` stays correct.
 
 ## Work packages (parallel)
 
