@@ -513,6 +513,26 @@ func TestAcceptsDmarcFailureWithRejectPolicy(t *testing.T) {
 	})
 }
 
+func TestRefusesAMessageWithoutExactlyOneFromHeader(t *testing.T) {
+	eachListenerBackend(t, func(t *testing.T, database *db.Database) {
+		s := startListener(t, database, direct(mail.NewStaticDns()))
+		s.mailbox()
+
+		for _, message := range []string{
+			"Subject: pipe\r\n\r\nbody\r\n",
+			"From: ann@sender.test\r\nFrom: bob@other.test\r\nSubject: Hello\r\n\r\nHi\r\n",
+		} {
+			err := s.send("ann@sender.test", "box@one.test", message, false)
+			if err == nil || !strings.Contains(err.Error(), "(550)") || !strings.Contains(err.Error(), "5.7.1") {
+				t.Fatalf("send: %v", err)
+			}
+		}
+		if receipts := s.receipts(); len(receipts) != 0 {
+			t.Fatalf("%d receipts", len(receipts))
+		}
+	})
+}
+
 func TestDnsTemporaryErrorGives451(t *testing.T) {
 	eachListenerBackend(t, func(t *testing.T, database *db.Database) {
 		s := startListener(t, database, direct(mail.NewStaticDns().TempError("sender.test")))

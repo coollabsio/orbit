@@ -36,6 +36,7 @@ var (
 	ReplyQuotaExceeded          = Reply{452, "4.2.2", "Workspace storage is full"}
 	ReplyDomainUnavailable      = Reply{550, "5.7.1", "Mail for this domain is not accepted"}
 	ReplyMailboxSuspended       = Reply{550, "5.2.1", "Mailbox is disabled"}
+	ReplyBadFromHeader          = Reply{550, "5.7.1", "The message must have exactly one From header (RFC 5322)"}
 	ReplyShuttingDown           = Reply{421, "4.3.2", "Server shutting down, try again later"}
 
 	ReplyEarlyTalker    = Reply{554, "5.5.0", "Data sent before the greeting, closing connection"}

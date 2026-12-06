@@ -882,7 +882,7 @@ func (s *Store) releaseWrite(ctx context.Context, finalization *files.UploadFina
 	filed, err := fileOutgoing(ctx, tx, w.workspaceID, w.mailboxID, w.draft.ThreadID, &incoming{
 		messageID: messageID, rawSHA256: w.rawSHA256, threadIDs: []string{}, subject: subject,
 		normalizedSubject: normalizedSubject, sender: &w.sender.address, senderInside: true, receivedAt: now,
-		snippet: snippet, hasAttachments: w.content.hasAttachments(), dmarcFailed: false}, now)
+		snippet: snippet, hasAttachments: w.content.hasAttachments()}, now)
 	if err != nil {
 		return nil, err
 	}

@@ -529,6 +529,32 @@ func TestIngestDmarcFailureFilesTheMessageAsSpam(t *testing.T) {
 	})
 }
 
+func TestIngestSpfFailureWithoutDmarcFilesTheMessageAsSpam(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := itSetup(t, database)
+		domain := "sender.test"
+		auth := func(dmarc mail.DmarcVerdict) string {
+			encoded, err := jsonx.Marshal(mail.NewAuthOutcome(mail.VerdictFail, mail.VerdictNone, dmarc, &domain,
+				nil, &domain))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(encoded)
+		}
+		recipients := map[id.ID]string{f.primary: "box@one.test"}
+		// DMARC passed through an aligned DKIM signature: a forwarded message, kept in the inbox.
+		f.ingest(f.receiveIn(f.workspace, itMail("Ann <ann@sender.test>", "first@sender.test", "", "Forwarded",
+			"Hi."), recipients, auth(mail.DmarcVerdictPass)))
+		f.ingest(f.receiveIn(f.workspace, itMail("Ann <ann@sender.test>", "spoof@sender.test", "", "Pay now",
+			"Wire it here."), recipients, auth(mail.DmarcVerdictNone)))
+		threads := f.threads()
+		if len(threads) != 2 || threads[0].folder != "inbox" || threads[0].spamReason != nil ||
+			threads[1].folder != "spam" || threads[1].spamReason == nil || *threads[1].spamReason != "spf_fail" {
+			t.Fatalf("threads: %+v", threads)
+		}
+	})
+}
+
 func TestIngestUnparsableMailIsKeptAsPlainTextWithAWarning(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := itSetup(t, database)

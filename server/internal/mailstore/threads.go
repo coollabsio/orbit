@@ -16,6 +16,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/coollabsio/orbit/server/internal/mail"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
@@ -45,7 +46,20 @@ type incoming struct {
 	receivedAt     timestamp.Millis
 	snippet        string
 	hasAttachments bool
-	dmarcFailed    bool
+	// spamReason sends a received message to Spam: "dmarc_fail", "spf_fail", or "" for the inbox.
+	spamReason string
+}
+
+// spamReason is the reason a received message goes to Spam, or "": DMARC failed, or SPF failed and no DMARC
+// policy applies (no From domain record). A DMARC pass (aligned DKIM) wins over an SPF fail, as forwarding breaks SPF.
+func spamReason(auth mail.AuthOutcome) string {
+	switch {
+	case auth.Dmarc.Result == mail.DmarcFail:
+		return "dmarc_fail"
+	case auth.Dmarc.Result == mail.DmarcNone && auth.Spf == mail.VerdictFail:
+		return "spf_fail"
+	}
+	return ""
 }
 
 // filed is Filed: a message filed into a mailbox, its thread and the users to tell.
@@ -154,7 +168,8 @@ func threadsFile(ctx context.Context, tx *sql.Tx, workspaceID, mailboxID id.ID, 
 // findThread is find_thread: the thread of the mailbox that message replies to (spec §6.3): a thread with a
 // message whose Message-ID is in In-Reply-To or References, kept only when the normalized subject matches or the
 // sender is a participant (From, To or Cc of its messages). The thread with the newest matching message wins. A
-// message that failed DMARC joins only a spam thread, so a forged reply cannot land in a thread of the inbox.
+// message bound for Spam (DMARC or SPF failed) joins only a spam thread, so a forged reply cannot land in a thread of
+// the inbox.
 func findThread(ctx context.Context, tx *sql.Tx, workspaceID, mailboxID id.ID, message *incoming) (*id.ID, error) {
 	if len(message.threadIDs) == 0 {
 		return nil, nil
@@ -173,7 +188,7 @@ func findThread(ctx context.Context, tx *sql.Tx, workspaceID, mailboxID id.ID, m
 		ids.PushBind(threadID)
 	}
 	query.Push(")")
-	if message.dmarcFailed {
+	if message.spamReason != "" {
 		query.Push(" AND t.folder = 'spam'")
 	}
 	query.Push(" GROUP BY t.id, t.normalized_subject ORDER BY matched_at DESC, t.id DESC LIMIT ").
@@ -323,7 +338,7 @@ func firstMessage(ctx context.Context, tx *sql.Tx, threadID id.ID) (*firstOfThre
 }
 
 // createThread is create_thread: a new thread holding message. A received message goes to the inbox (to Spam
-// when DMARC failed); a sent one to the archive, so it is not in the inbox until someone answers.
+// when DMARC or SPF failed); a sent one to the archive, so it is not in the inbox until someone answers.
 func createThread(ctx context.Context, tx *sql.Tx, workspaceID, mailboxID id.ID, message *incoming, outgoing bool,
 	now timestamp.Millis) (id.ID, error) {
 	threadID := id.New()
@@ -332,10 +347,9 @@ func createThread(ctx context.Context, tx *sql.Tx, workspaceID, mailboxID id.ID,
 	switch {
 	case outgoing:
 		folder = "archive"
-	case message.dmarcFailed:
+	case message.spamReason != "":
 		folder = "spam"
-		reason := "dmarc_fail"
-		spamReason = &reason
+		spamReason = &message.spamReason
 	}
 	at := int64(message.receivedAt)
 	var lastSentAt, lastIncomingAt *int64

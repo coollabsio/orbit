@@ -413,3 +413,19 @@ func decodeBWord(s *fromStream) ([]byte, bool) {
 		}
 	}
 }
+
+// FromFieldCount is the number of From header fields of raw. RFC 5322 §3.6 requires exactly one; without it DMARC
+// has no author domain to check.
+func FromFieldCount(raw []byte) int {
+	count, startPos, pos := 0, 0, 0
+	for {
+		scan := scanField(raw, startPos, pos)
+		if scan.kind == 2 {
+			return count
+		}
+		if scan.kind == 0 && classifyName(raw[startPos:scan.colon]) == headerFrom {
+			count++
+		}
+		startPos, pos = scan.end, scan.end
+	}
+}

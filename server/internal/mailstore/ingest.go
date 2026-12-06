@@ -264,7 +264,10 @@ func (s *Store) Ingest(ctx context.Context, receiptID id.ID, now timestamp.Milli
 	}
 	parsed := contentOf(raw)
 	var auth mail.AuthOutcome
-	dmarcFailed := json.Unmarshal([]byte(receipt.auth), &auth) == nil && auth.Dmarc.Result == mail.DmarcFail
+	reason := ""
+	if json.Unmarshal([]byte(receipt.auth), &auth) == nil {
+		reason = spamReason(auth)
+	}
 
 	workspaceID := receipt.workspaceID
 	tx, err := s.database.WorkspaceTransaction(ctx, workspaceID.String())
@@ -310,7 +313,7 @@ func (s *Store) Ingest(ctx context.Context, receiptID id.ID, now timestamp.Milli
 		receivedAt:        receipt.receivedAt,
 		snippet:           clean(parsed.parsed.Snippet),
 		hasAttachments:    parsed.hasAttachments(),
-		dmarcFailed:       dmarcFailed,
+		spamReason:        reason,
 	}
 
 	deliveries := []Delivery{}

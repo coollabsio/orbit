@@ -436,6 +436,9 @@ func (l *MailListener) Data(ctx context.Context, sc *smtp.SessionContext, envelo
 	raw []byte) smtp.DataDecision {
 	hostname := l.hostname.Greeting()
 	raw = mail.StripAuthResults(raw, hostname)
+	if mail.FromFieldCount(raw) != 1 {
+		return smtp.RejectData(smtp.ReplyBadFromHeader)
+	}
 	auth := l.authenticate(ctx, sc, envelope, raw)
 	if auth == nil {
 		return smtp.RejectData(smtp.ReplyDnsTemporary)
