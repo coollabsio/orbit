@@ -1,0 +1,1127 @@
+{
+ "version": 1,
+ "name": "d2-workspaces",
+ "description": "Hand-written (D2): workspace list, create, get, rename, task properties, delete, trash and restore, with body, id, version and role errors. Base: d2-prep.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "name": "list without session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "name": "owner list",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "name": "guest list",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "name": "list with no workspace",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/trash",
+   "name": "trash without session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/trash",
+   "name": "empty trash",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "create without session",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "create, body not JSON",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "create, unknown field",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "name": "x",
+    "color": "red"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "create, missing name",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "create, name not a string",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "name": 3
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "create, blank name",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "name": "   "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "create, name over 200",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "create, 200 characters",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   },
+   "capture": {
+    "long": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "create scratch",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "name": "  Scratch  "
+   },
+   "capture": {
+    "scratch": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "create without content-type",
+   "header": {
+    "content-type": "text/plain",
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "text": "{\"name\":\"plain\"}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "name": "list after create",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "get without session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "owner get",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "member get",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "guest get",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "outsider get",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope",
+   "name": "get bad id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000002dffff",
+   "name": "get unknown id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${foreign}",
+   "name": "get another workspace",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "rename without session",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "name": "x",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "rename, body not JSON",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "nope"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "rename, missing version",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "rename, negative version",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "expected_version": -1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "rename, version as text",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "expected_version": "0"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "rename, unknown field",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "expected_version": 0,
+    "y": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "rename, blank name",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": " ",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/nope",
+   "name": "rename bad id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "member renames",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "Member name",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "guest renames",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "name": "Guest name",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "outsider renames",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Outsider name",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "rename, stale version",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Stale",
+    "expected_version": 7
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "admin renames",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "name": " Orbit D2 ",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "owner renames",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Orbit D2 owner",
+    "expected_version": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "same name again",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Orbit D2 owner",
+    "expected_version": 2
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "old version",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "expected_version": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/task-properties",
+   "name": "task properties without session",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "hidden": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/task-properties",
+   "name": "task properties, unknown property",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "hidden": [
+     "color"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/task-properties",
+   "name": "task properties, missing hidden",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/task-properties",
+   "name": "task properties, not a list",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "hidden": "cycle"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/task-properties",
+   "name": "member hides",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "hidden": [
+     "cycle"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/task-properties",
+   "name": "guest hides",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "hidden": [
+     "cycle"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/task-properties",
+   "name": "outsider hides",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "hidden": [
+     "cycle"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/nope/task-properties",
+   "name": "task properties bad id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "hidden": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/task-properties",
+   "name": "admin hides",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "hidden": [
+     "estimate",
+     "milestone",
+     "estimate"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/task-properties",
+   "name": "owner hides all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "hidden": [
+     "cycle",
+     "milestone",
+     "estimate"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/task-properties",
+   "name": "owner shows all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "hidden": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/task-properties",
+   "name": "same again",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "hidden": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "member get after changes",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "capture": {
+    "wsv": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${scratch}",
+   "name": "delete without session",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${scratch}",
+   "name": "delete without version",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${scratch}?expected_version=abc",
+   "name": "delete, version not a number",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${scratch}?expected_version=0&x=1",
+   "name": "delete, unknown parameter",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${scratch}?expected_version=4",
+   "name": "delete, stale version",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${scratch}?expected_version=0",
+   "name": "delete someone else's workspace",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/nope?expected_version=0",
+   "name": "delete bad id",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000002dffff?expected_version=0",
+   "name": "delete unknown id",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}?expected_version=2",
+   "name": "admin deletes",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}?expected_version=2",
+   "name": "member deletes",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${scratch}?expected_version=0",
+   "name": "delete scratch",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${scratch}?expected_version=1",
+   "name": "delete again",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${scratch}",
+   "name": "get deleted",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${scratch}",
+   "name": "rename deleted",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "name": "x",
+    "expected_version": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "name": "list without the deleted one",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/trash",
+   "name": "trash lists it",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${scratch}/restore",
+   "name": "restore without session",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "expected_version": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${scratch}/restore",
+   "name": "restore, missing version",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${scratch}/restore",
+   "name": "restore, unknown field",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${scratch}/restore",
+   "name": "restore, stale version",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${scratch}/restore",
+   "name": "restore by a non-member",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/nope/restore",
+   "name": "restore bad id",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "expected_version": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/restore",
+   "name": "restore a live workspace",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 2
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${scratch}/restore",
+   "name": "restore",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "expected_version": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${scratch}/restore",
+   "name": "restore again",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "expected_version": 2
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/trash",
+   "name": "trash after restore",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${scratch}",
+   "name": "get restored",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}?expected_version=${wsv}",
+   "name": "owner deletes the dev workspace",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "member get of a deleted workspace",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/members",
+   "name": "member list of a deleted workspace",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/trash",
+   "name": "member trash",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/trash",
+   "name": "admin trash",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/trash",
+   "name": "owner trash",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "wsv": "/0/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/restore",
+   "name": "admin restores",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${wsv}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/restore",
+   "name": "owner restores",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${wsv}}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "name": "member list after restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "outsider creates workspace 2",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Own 2"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "outsider creates workspace 3",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Own 3"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "outsider creates workspace 4",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Own 4"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "outsider creates workspace 5",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Own 5"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "outsider creates workspace 6",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Own 6"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "outsider creates workspace 7",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Own 7"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "outsider creates workspace 8",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Own 8"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "outsider creates workspace 9",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Own 9"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "outsider creates workspace 10",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Own 10"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "over the owned workspace limit",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Own 11"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "an installation admin has no limit",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Admin extra"
+   }
+  }
+ ]
+}

@@ -1,0 +1,91 @@
+{
+ "version": 1,
+ "name": "d2-invite-mail",
+ "description": "Hand-written (D2): invitation emails through the dev mail server and the per-inviter daily limit. Replay with ORBIT_RATE_LIMIT_INVITATION_EMAILS_PER_INVITER_PER_DAY=1. Base: d2-prep.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "smtp invitation",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "mail-one2d@example.com",
+    "role": "member",
+    "delivery": "smtp"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "second smtp invitation: over the inviter's limit",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "mail-two2d@example.com",
+    "role": "member",
+    "delivery": "smtp"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "manual invitations are not limited",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "mail-three2d@example.com",
+    "role": "member",
+    "delivery": "manual"
+   },
+   "capture": {
+    "t": "/url|after:token="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "another inviter",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "email": "mail-four2d@example.com",
+    "role": "admin",
+    "delivery": "email"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "a member may not invite, and uses no email",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "email": "mail-five2d@example.com",
+    "role": "member",
+    "delivery": "smtp"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "list: the refused one is revoked",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

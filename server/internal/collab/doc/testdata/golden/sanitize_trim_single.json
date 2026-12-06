@@ -1,0 +1,41 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "  ",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": " one ",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": "\n",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ],
+  "op": "trim_comment_blocks"
+ },
+ "rust": {
+  "ok": [
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "one",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ]
+ }
+}

@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "java\u0000script:alert(1)",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": null
+ }
+}

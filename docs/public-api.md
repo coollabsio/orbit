@@ -1493,7 +1493,7 @@ cannot use. Thus a token cannot find out which other resources exist.
 ## Automated checks
 
 ```bash
-cargo test -p orbit-server --test it public_api::
+go test ./server/internal/publicapi/
 ORBIT_TEST_POSTGRES_URL=postgres://orbit:orbit@127.0.0.1:15432/orbit \
-  cargo test -p orbit-server --test it public_api::
+  go test ./server/internal/publicapi/
 ```

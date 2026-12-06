@@ -1,0 +1,440 @@
+[
+ {
+  "name": "ed_basic",
+  "key": "ed25519",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_basic",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_simple",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "canon": "simple/simple",
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_relaxed_simple",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "canon": "relaxed/simple",
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_simple_relaxed",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "canon": "simple/relaxed",
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_l",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "body_length": true,
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_expired",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "expiration": 1,
+  "sleep": 2,
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_future",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "expiration": 315360000,
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_auid",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "auid": "ann@example.com",
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_auid_sub",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "auid": "@mail.example.com",
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_auid_other",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "auid": "ann@other.example",
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_atps",
+  "key": "rsa",
+  "domain": "esp.example",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "atps": "example.com",
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_atps_sha256",
+  "key": "rsa",
+  "domain": "esp.example",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "atps": "example.com",
+  "atpsh": "sha256",
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_atps_other",
+  "key": "rsa",
+  "domain": "esp.example",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "atps": "other.example",
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_esp",
+  "key": "rsa",
+  "domain": "esp.example",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_sub_d",
+  "key": "rsa",
+  "domain": "mail.example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_sub_from",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann <ann@mail.example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_oversign",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "From",
+   "To",
+   "Cc",
+   "Subject",
+   "Reply-To",
+   "MIME-Version"
+  ],
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_upper_d",
+  "key": "rsa",
+  "domain": "EXAMPLE.COM",
+  "selector": "S1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_empty_body",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_simple_empty",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "canon": "simple/simple",
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_lf",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann <ann@example.com>\nTo: support@orbit.test\nSubject: Hello\nDate: Thu, 22 Oct 2026 10:00:00 +0000\nMessage-ID: <1@example.com>\n\nHello BODYTOKEN  world \t\n\nsecond line\n\n\n\n"
+ },
+ {
+  "name": "rsa_lf_simple",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "canon": "simple/simple",
+  "raw": "From: Ann <ann@example.com>\nTo: support@orbit.test\nSubject: Hello\nDate: Thu, 22 Oct 2026 10:00:00 +0000\nMessage-ID: <1@example.com>\n\nHello BODYTOKEN  world \t\n\nsecond line\n\n\n\n"
+ },
+ {
+  "name": "rsa_two_from",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\nFrom: Bob <bob@other.example>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_folded",
+  "key": "rsa",
+  "domain": "example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann\r\n <ann@example.com>\r\nTo:   support@orbit.test ,\r\n\tother@orbit.test\r\nSubject:  Hello   there \r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n"
+ },
+ {
+  "name": "rsa_b_example",
+  "key": "rsa_b",
+  "domain": "example.com",
+  "selector": "s2",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ },
+ {
+  "name": "multi_ed_esp",
+  "key": "rsa_b",
+  "domain": "esp.example",
+  "selector": "s2",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "base_signed": "ed_basic"
+ },
+ {
+  "name": "multi_rsa_rsa",
+  "key": "rsa_b",
+  "domain": "example.com",
+  "selector": "s2",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "base_signed": "rsa_basic"
+ },
+ {
+  "name": "multi_esp_then_ex",
+  "key": "ed25519",
+  "domain": "example.com",
+  "selector": "ed",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "base_signed": "rsa_esp"
+ },
+ {
+  "name": "rsa_sub_d_both",
+  "key": "rsa",
+  "domain": "mail.example.com",
+  "selector": "s1",
+  "headers": [
+   "From",
+   "To",
+   "Subject",
+   "Date",
+   "Message-ID"
+  ],
+  "raw": "From: Ann <ann@mail.example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n"
+ }
+]

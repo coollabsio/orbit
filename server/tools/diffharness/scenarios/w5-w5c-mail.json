@@ -1,0 +1,295 @@
+{
+ "version": 1,
+ "name": "w5-w5c-mail",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "name": "domains list",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "dom": "/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "name": "domain create",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "w5c-new.test"
+   },
+   "capture": {
+    "nd": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${nd}",
+   "name": "domain get new",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${nd}/check",
+   "name": "domain check",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${dom}/dkim/rotate",
+   "name": "dkim rotate verified domain",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${nd}",
+   "name": "domain delete",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${nd}",
+   "name": "domain gone",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/providers",
+   "name": "provider create",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "mailgun",
+    "name": "W5c Mailgun",
+    "secrets": {
+     "signing_key": "s"
+    },
+    "settings": {
+     "region": "eu"
+    }
+   },
+   "capture": {
+    "prov": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/providers/${prov}",
+   "name": "provider patch",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": " W5c renamed ",
+    "settings": {
+     "region": "us"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/providers",
+   "name": "providers list",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/providers/${prov}",
+   "name": "provider delete",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/providers",
+   "name": "postmark provider",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "postmark",
+    "name": "W5c Postmark"
+   },
+   "capture": {
+    "pm": "/id",
+    "pm_creds": "/setup/webhook_url|after:http://|before:@|base64"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/providers/${pm}/send-route",
+   "name": "postmark send route",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "secrets": {
+     "server_token": "tok"
+    }
+   },
+   "capture": {
+    "pm_route": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/events/postmark/${pm_route}",
+   "name": "postmark event",
+   "header": {
+    "authorization": "Basic ${pm_creds}"
+   },
+   "json": {
+    "RecordType": "Bounce",
+    "Type": "HardBounce",
+    "MessageID": "w5c-unknown",
+    "Email": "someone@w5c-nowhere.test"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/test-address",
+   "name": "test address",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "domain_id": "${dom}"
+   },
+   "capture": {
+    "tid": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/test-address/${tid}",
+   "name": "test address result",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/receipts?status=failed",
+   "name": "failed receipts",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "rcpt": "/receipts/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/receipts/${rcpt}/retry",
+   "name": "receipt retry",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/receipts/${rcpt}/retry",
+   "name": "receipt retry again (409)",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/outbound/${outbound}/recipients/${recipient}/retry",
+   "name": "recipient retry",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/outbound/${outbound}/recipients/${recipient}/retry",
+   "name": "recipient retry again (409)",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/mail/f/${link_token}",
+   "name": "file link download"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${thread}/messages/${message}/file-links/${link}/revoke",
+   "name": "file link revoke",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${thread}/messages/${message}/file-links/${link}/revoke",
+   "name": "file link revoke twice",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/mail/f/${link_token}",
+   "name": "file link after revoke"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/mail/attachments/${attachment}",
+   "name": "public attachment download",
+   "header": {
+    "authorization": "Bearer ${tok_pub}"
+   }
+  }
+ ]
+}

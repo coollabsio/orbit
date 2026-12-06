@@ -1,0 +1,1951 @@
+{
+ "version": 1,
+ "name": "w5-w5d-ws",
+ "description": "Writes w5-w5d-ws.json: every websocket route (events, chat live, page collab, task collab) with missing, bad,",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "header": {},
+   "json": {
+    "email": "test@example.com",
+    "password": "password"
+   },
+   "capture": {
+    "tok": "/session_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "header": {},
+   "json": {
+    "email": "member@example.com",
+    "password": "password"
+   },
+   "capture": {
+    "tok_m": "/session_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "header": {},
+   "json": {
+    "email": "member@example.com",
+    "password": "password"
+   },
+   "capture": {
+    "tok_gone": "/session_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "email": "test@example.com",
+    "password": "password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "header": {
+    "authorization": "Bearer ${tok}"
+   },
+   "capture": {
+    "ws": "/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok}"
+   },
+   "capture": {
+    "proj": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${proj}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok}"
+   },
+   "capture": {
+    "status": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages",
+   "header": {
+    "authorization": "Bearer ${tok}",
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "title": "ws probe",
+    "kind": "page"
+   },
+   "capture": {
+    "page": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok}",
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "project_id": "${proj}",
+    "status_id": "${status}",
+    "title": "ws probe task"
+   },
+   "capture": {
+    "task": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}",
+   "header": {
+    "authorization": "Bearer ${tok}"
+   },
+   "capture": {
+    "epoch": "/collab_epoch"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/socket-ticket",
+   "header": {
+    "authorization": "Bearer ${tok}",
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${page}"
+   },
+   "capture": {
+    "tp": "/ticket"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/socket-ticket",
+   "header": {
+    "authorization": "Bearer ${tok}",
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "kind": "task",
+    "id": "${task}"
+   },
+   "capture": {
+    "tt": "/ticket"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/socket-ticket",
+   "header": {
+    "authorization": "Bearer ${tok}",
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "kind": "task",
+    "id": "${page}"
+   },
+   "capture": {
+    "tw": "/ticket"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/socket-ticket",
+   "header": {
+    "authorization": "Bearer ${tok}",
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${page}"
+   },
+   "capture": {
+    "t_extra": "/ticket"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/socket-ticket",
+   "header": {
+    "authorization": "Bearer nope",
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${page}"
+   },
+   "capture": {
+    "t_cookie": "/ticket"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/socket-ticket",
+   "header": {
+    "authorization": "Bearer ${tok}",
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "kind": "bad",
+    "id": "${page}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/socket-ticket",
+   "header": {
+    "authorization": "Bearer ${tok}",
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "kind": "page",
+    "id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/logout",
+   "header": {
+    "authorization": "Bearer ${tok_gone}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c1",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c1"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c1"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c2",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer nope"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c2"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c2"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c3",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok_gone}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c3"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c3"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c4",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c4"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c4"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c4"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c5",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok_m}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c5"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c5"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c5"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c6",
+   "path": "/api/v1/workspaces/nope/events",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c6"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c6"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c7",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/events",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c7"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c7"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c8",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c8"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c8",
+   "text": "not json"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c8"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c8"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c9",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c9"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c9",
+   "binary": "AAECAw=="
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c9"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c9"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c10",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c10"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c10",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c10"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c10"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c11",
+   "path": "/api/v1/workspaces/${ws}/events?ticket=${tp}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c11"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c11"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c12",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c12"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c12"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c13",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer nope"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c13"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c13"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c14",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok_gone}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c14"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c14"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c15",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c15"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c15"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c15"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c16",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok_m}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c16"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c16"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c16"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c17",
+   "path": "/api/v1/workspaces/nope/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c17"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c17"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c18",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c18"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c18"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c19",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c19"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c19",
+   "text": "not json"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c19"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c19"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c20",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c20"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c20",
+   "binary": "AAECAw=="
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c20"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c20"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c21",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c21"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c21",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c21"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c21"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c22",
+   "path": "/api/v1/workspaces/${ws}/live?ticket=${tp}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c22"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c22"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c23",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c23"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c23"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c24",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer nope"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c24"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c24"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c25",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok_gone}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c25"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c25"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c26",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c26"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c26"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c26"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c27",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok_m}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c27"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c27"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c27"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c28",
+   "path": "/api/v1/workspaces/nope/pages/${page}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c28"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c28"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c29",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/pages/${page}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c29"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c29"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c30",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c30"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c30",
+   "text": "not json"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c30"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c30"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c31",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c31"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c31",
+   "binary": "AAECAw=="
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c31"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c31"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c32",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c32"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c32",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c32"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c32"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c33",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}&ticket=${tp}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c33"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c33"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c34",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c34"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c34"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c35",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer nope"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c35"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c35"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c36",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok_gone}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c36"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c36"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c37",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c37"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c37"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c37"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c38",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok_m}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c38"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c38"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c38"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c39",
+   "path": "/api/v1/workspaces/nope/tasks/${task}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c39"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c39"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c40",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/tasks/${task}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c40"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c40"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c41",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c41"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c41",
+   "text": "not json"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c41"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c41"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c42",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c42"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c42",
+   "binary": "AAECAw=="
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c42"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c42"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c43",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c43"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c43",
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c43"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c43"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c44",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}&ticket=${tp}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c44"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c44"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c45",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}&ticket=${tp}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c45"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c45"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c45"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c46",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}&ticket=${tp}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c46"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c46"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c46"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c47",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}&ticket=${tp}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c47"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c47"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c48",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}&ticket=${tp}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "cookie": "orbit_session_dev=x"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c48"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c48"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c49",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}&ticket=${tt}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c49"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c49"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c50",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}&ticket=${tw}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c50"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c50"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c51",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}&ticket=garbage",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c51"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c51"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c52",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}&ticket=",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c52"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c52"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c53",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}&ticket=${tp}0",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c53"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c53"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c54",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c54"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c54"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c55",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=2&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c55"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c55"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c56",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=abc&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c56"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c56"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c57",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=stale",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c57"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c57"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c58",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c58"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c58"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c59",
+   "path": "/api/v1/workspaces/${ws}/pages/nope/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c59"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c59"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c60",
+   "path": "/api/v1/workspaces/${ws}/pages/01a23dc1-0000-7000-8000-0000000c0ffe/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c60"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c60"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c61",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}&ticket=${tt}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c61"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c61"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c61"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c62",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}&ticket=${tt}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c62"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c62"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c62"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c63",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}&ticket=${tt}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c63"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c63"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c64",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}&ticket=${tt}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "cookie": "orbit_session_dev=x"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c64"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c64"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c65",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}&ticket=${tp}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c65"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c65"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c66",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}&ticket=${tw}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c66"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c66"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c67",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}&ticket=garbage",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c67"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c67"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c68",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}&ticket=",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c68"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c68"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c69",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=${epoch}&ticket=${tt}0",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c69"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c69"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c70",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c70"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c70"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c71",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=2&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c71"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c71"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c72",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=abc&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c72"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c72"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c73",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1&epoch=stale",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c73"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c73"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c74",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c74"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c74"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c75",
+   "path": "/api/v1/workspaces/${ws}/tasks/nope/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c75"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c75"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c76",
+   "path": "/api/v1/workspaces/${ws}/tasks/01a23dc1-0000-7000-8000-0000000c0ffe/collab?v=1&epoch=${epoch}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c76"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c76"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c77",
+   "path": "/api/v1/workspaces/${ws}/events?after=0",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c77"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c77"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c77"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c78",
+   "path": "/api/v1/workspaces/${ws}/events?after=abc",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c78"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c78"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c79",
+   "path": "/api/v1/workspaces/${ws}/events?after=99999999",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c79"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c79"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c79"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c80",
+   "path": "/api/v1/workspaces/${ws}/live?after=abc",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c80"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c80"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c81",
+   "path": "/api/v1/workspaces/${ws}/live?epoch=nope&after=1",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c81"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c81"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c81"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c82",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c82"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c82",
+   "text": "{\"type\":\"nope\"}"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c82"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c82"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c82"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c83",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c83"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c83",
+   "text": "{\"type\":\"typing\",\"conversation_id\":\"01a23dc1-0000-7000-8000-0000000c0ffe\"}"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c83"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c83"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c83"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c84",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c84"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c84",
+   "text": "{\"type\":\"activity\",\"idle\":false}"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c84"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c84"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c84"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "c85",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c85"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "c85",
+   "text": "{\"type\":\"activity\",\"idle\":false,\"x\":1}"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c85"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "c85"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "c85"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1",
+   "header": {
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/collab?v=1",
+   "header": {
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "authorization": "Bearer ${tok}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "HEAD",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "authorization": "Bearer ${tok}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "HEAD",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "authorization": "Bearer ${tok}"
+   }
+  }
+ ]
+}

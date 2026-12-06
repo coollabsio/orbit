@@ -1,0 +1,68 @@
+serve --help
+healthcheck --help
+config --help
+config check --help
+config show --help
+config bogus
+migrate --help
+migrate status --help
+migrate run --help
+backup --help
+backup create --help
+backup list --help
+backup verify --help
+backup restore --help
+backup
+attachments
+attachments compress --bogus
+attachments forget-bucket --bogus
+db-reset --help
+db-reset --bogus
+seed --help
+seed --bogus
+db --help
+db extra
+recovery-link --help
+recovery-link
+recovery-link --email
+recovery-link --email a@b --origin
+root --help
+root show --help
+root set --help
+root set
+root set --email
+root
+openapi --help
+openapi
+openapi --output
+setup-token --help
+setup-token init --help
+setup-token rotate --help
+setup-token
+setup-token bogus
+setup-token init --bogus
+help serve
+help backup restore
+help setup-token init
+help root set
+help attachments forget-bucket
+help openapi
+serve --listen
+serve --listen 1.2.3.4
+serve --listen 127.0.0.1:99999
+serve --origin
+healthcheck --bogus
+healthcheck extra
+--backups
+--backups x --help
+--attachments
+--attachment-max-request-bytes -1
+--attachment-max-request-bytes 1.5 seed
+--attachment-max-file-bytes 18446744073709551616 seed
+--database=a --database=b seed
+-V
+-v
+backup restore
+backup restore a --no-safety-backup=1
+backup list --pre-migration=true
+backup list --pre-migration --pre-migration

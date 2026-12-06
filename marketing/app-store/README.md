@@ -15,7 +15,8 @@ The images come from the mobile app's Expo web build in Chromium, not from a rea
 ## Make them again
 
 The demo data runs on its own server with an empty SQLite database in `/root/orbit-appstore-demo/`. Your dev
-database does not change. Build the server first (`cargo build -p orbit-server`).
+database does not change. Build the web app and the server first (`cd apps/web && bun run build`, then
+`go build -tags webdist -o target/go/orbit ./server/cmd/orbit` in the repository root).
 
 1. Start a fresh demo server on `127.0.0.1:19180`. The script prints the setup token:
    `mkdir -p /root/orbit-appstore-demo && cp marketing/app-store/demo-server.sh /root/orbit-appstore-demo/ && S=$(/root/orbit-appstore-demo/demo-server.sh)`

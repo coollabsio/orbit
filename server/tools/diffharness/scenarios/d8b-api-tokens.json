@@ -1,0 +1,820 @@
+{
+ "version": 1,
+ "name": "d8b-api-tokens",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "description": "Hand-written: the /api-tokens routes with errors and roles, and the new tokens on /mcp",
+ "steps": [
+  {
+   "kind": "http",
+   "name": "list",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "list as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "list as outsider",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "list signed out",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {}
+  },
+  {
+   "kind": "http",
+   "name": "list bad workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "list other workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${other_ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": " Agent ",
+    "scopes": [
+     "tasks:read",
+     "tasks:write"
+    ],
+    "project_ids": [
+     "${project}"
+    ]
+   },
+   "capture": {
+    "t1": "/id",
+    "t1_token": "/token",
+    "tok6": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create all projects",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "All",
+    "scopes": [
+     "tasks:read",
+     "docs:read"
+    ],
+    "all_projects": true,
+    "expires_in_days": 30
+   },
+   "capture": {
+    "t2": "/id",
+    "t2_token": "/token",
+    "tok7": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create project_id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "One",
+    "scopes": [
+     "tasks:read"
+    ],
+    "project_id": "${project}",
+    "project_ids": [
+     "${project}"
+    ]
+   },
+   "capture": {
+    "tok8": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create docs only drops projects",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Docs",
+    "scopes": [
+     "docs:read"
+    ],
+    "project_ids": [
+     "${project}"
+    ]
+   },
+   "capture": {
+    "tok9": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create service account",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bot",
+    "scopes": [
+     "tasks:read"
+    ],
+    "service_account": true,
+    "all_projects": true
+   },
+   "capture": {
+    "t3": "/id",
+    "t3_token": "/token",
+    "tok10": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create service account docs",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bot",
+    "scopes": [
+     "docs:read"
+    ],
+    "service_account": true
+   },
+   "capture": {
+    "tok11": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create export",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Export",
+    "scopes": [
+     "workspace:export"
+    ]
+   },
+   "capture": {
+    "tok12": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create export plus",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Export",
+    "scopes": [
+     "workspace:export",
+     "tasks:read"
+    ],
+    "all_projects": true
+   },
+   "capture": {
+    "tok13": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create import",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Import",
+    "scopes": [
+     "tasks:read",
+     "tasks:write",
+     "tasks:import"
+    ],
+    "all_projects": true
+   },
+   "capture": {
+    "tok14": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create mail",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Mail",
+    "scopes": [
+     "mail:read",
+     "mail:write"
+    ]
+   },
+   "capture": {
+    "tok15": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create chat",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Chat",
+    "scopes": [
+     "chat:read"
+    ]
+   },
+   "capture": {
+    "tok16": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create no scopes",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": []
+   },
+   "capture": {
+    "tok17": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create unknown scope",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": [
+     "tasks:admin"
+    ]
+   },
+   "capture": {
+    "tok18": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create task scope without projects",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": [
+     "tasks:read"
+    ]
+   },
+   "capture": {
+    "tok19": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create empty name",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "  ",
+    "scopes": [
+     "docs:read"
+    ]
+   },
+   "capture": {
+    "tok20": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create long name",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "scopes": [
+     "docs:read"
+    ]
+   },
+   "capture": {
+    "tok21": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create expiry 7",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Seven",
+    "scopes": [
+     "docs:read"
+    ],
+    "expires_in_days": 7
+   },
+   "capture": {
+    "tok22": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create expiry 10",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": [
+     "docs:read"
+    ],
+    "expires_in_days": 10
+   },
+   "capture": {
+    "tok23": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create expiry negative",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": [
+     "docs:read"
+    ],
+    "expires_in_days": -1
+   },
+   "capture": {
+    "tok24": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create expiry huge",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": [
+     "docs:read"
+    ],
+    "expires_in_days": 70000
+   },
+   "capture": {
+    "tok25": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create bad project id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": [
+     "tasks:read"
+    ],
+    "project_ids": [
+     "x"
+    ]
+   },
+   "capture": {
+    "tok26": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create unknown project",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": [
+     "tasks:read"
+    ],
+    "project_ids": [
+     "01a23dc1-0000-7000-8000-00000000dead"
+    ]
+   },
+   "capture": {
+    "tok27": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create other workspace project",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": [
+     "tasks:read"
+    ],
+    "project_ids": [
+     "${other_project}"
+    ]
+   },
+   "capture": {
+    "tok28": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create unknown field",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": [
+     "docs:read"
+    ],
+    "bogus": 1
+   },
+   "capture": {
+    "tok29": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create null scopes",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": null
+   },
+   "capture": {
+    "tok30": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create missing name",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "scopes": [
+     "docs:read"
+    ]
+   },
+   "capture": {
+    "tok31": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create not json",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "name": "create as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "Member",
+    "scopes": [
+     "tasks:read"
+    ],
+    "all_projects": true
+   },
+   "capture": {
+    "tm": "/id",
+    "tm_token": "/token",
+    "tok33": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create as admin",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "name": "Admin",
+    "scopes": [
+     "docs:read"
+    ]
+   },
+   "capture": {
+    "tok34": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create as outsider",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "x",
+    "scopes": [
+     "docs:read"
+    ]
+   },
+   "capture": {
+    "tok35": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "create signed out",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {},
+   "json": {
+    "name": "x",
+    "scopes": [
+     "docs:read"
+    ]
+   },
+   "capture": {
+    "tok36": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "list after",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "list after as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mcp with the new token",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer ${t1_token}",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_projects\",\"arguments\":{}}}"
+  },
+  {
+   "kind": "http",
+   "name": "mcp with the service account token",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer ${t3_token}",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_projects\",\"arguments\":{}}}"
+  },
+  {
+   "kind": "http",
+   "name": "mcp with the member token",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer ${tm_token}",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_projects\",\"arguments\":{}}}"
+  },
+  {
+   "kind": "http",
+   "name": "revoke as member of the owner's token",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/api-tokens/${t1}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "revoke as admin",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/api-tokens/${tm}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "revoke",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/api-tokens/${t1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "revoke again",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/api-tokens/${t1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "revoke unknown",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/api-tokens/01a23dc1-0000-7000-8000-00000000dead",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "revoke bad id",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/api-tokens/nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "revoke signed out",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/api-tokens/${t2}",
+   "header": {}
+  },
+  {
+   "kind": "http",
+   "name": "revoke as outsider",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/api-tokens/${t2}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mcp with the revoked token",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer ${t1_token}",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_projects\",\"arguments\":{}}}"
+  },
+  {
+   "kind": "http",
+   "name": "mcp with the token of a revoked member token",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer ${tm_token}",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_projects\",\"arguments\":{}}}"
+  },
+  {
+   "kind": "http",
+   "name": "mcp with the expired token",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_expired",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"list_projects\",\"arguments\":{}}}"
+  },
+  {
+   "kind": "http",
+   "name": "list at the end",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

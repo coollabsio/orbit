@@ -1,0 +1,266 @@
+{
+ "version": 1,
+ "name": "d2b-import-people",
+ "description": "Hand-written: people from imports. Base: d2b-prep.sh sqlite any. The mapping job runs after the PUT, so its later effects are not compared by status.",
+ "origin": "https://orbit.test",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/import-people",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "owner list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/import-people",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "origin": "${origin}"
+   },
+   "name": "admin list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/import-people",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "member list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/import-people",
+   "header": {
+    "authorization": "Bearer ${tok_guest}",
+    "origin": "${origin}"
+   },
+   "name": "guest list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/import-people",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}",
+    "origin": "${origin}"
+   },
+   "name": "outsider list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/import-people",
+   "header": {
+    "origin": "${origin}"
+   },
+   "name": "no session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/not-an-id/import-people",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad workspace"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${foreign}/import-people",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}",
+    "origin": "${origin}"
+   },
+   "name": "outsider own workspace"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/${ada}",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "member maps",
+   "json": {
+    "user_id": "${admin_id}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/${ada}",
+   "header": {
+    "authorization": "Bearer ${tok_guest}",
+    "origin": "${origin}"
+   },
+   "name": "guest maps",
+   "json": {
+    "user_id": "${admin_id}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/${ada}",
+   "header": {
+    "origin": "${origin}"
+   },
+   "name": "no session maps",
+   "json": {
+    "user_id": "${admin_id}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/${ada}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad user id",
+   "json": {
+    "user_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/${ada}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "not a member",
+   "json": {
+    "user_id": "${outsider_id}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/${ada}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "wrong type",
+   "json": {
+    "user_id": 5
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/${ada}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "missing user_id",
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/${ada}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "unknown field",
+   "json": {
+    "user_id": null,
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/not-an-id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad person id",
+   "json": {
+    "user_id": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/01a23dc1-0000-7000-8000-0000000000ff",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "unknown person",
+   "json": {
+    "user_id": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${foreign}/import-people/${ada}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}",
+    "origin": "${origin}"
+   },
+   "name": "person of another workspace",
+   "json": {
+    "user_id": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/not-an-id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad person id before bad user",
+   "json": {
+    "user_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/import-people/${grace}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "map grace",
+   "json": {
+    "user_id": "${admin_id}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/import-people",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "wrong method",
+   "json": {}
+  }
+ ]
+}

@@ -1,0 +1,1776 @@
+{
+ "version": 1,
+ "name": "d6-chat-state",
+ "description": "Hand-written: chat read state, notify levels, favorites, follows, read-all and restore. Base: d6-prep.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "d6-state",
+    "kind": "public"
+   },
+   "capture": {
+    "pub": "/result/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "d6-state-private",
+    "kind": "private"
+   },
+   "capture": {
+    "priv": "/result/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "one",
+    "nonce": "d6-1"
+   },
+   "capture": {
+    "m1": "/result/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "two @[Member](user:${member_id})",
+    "nonce": "d6-2"
+   },
+   "capture": {
+    "m2": "/result/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "@channel three",
+    "nonce": "d6-3"
+   },
+   "capture": {
+    "m3": "/result/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "body": "reply",
+    "nonce": "d6-4",
+    "thread_root_id": "${m1}"
+   },
+   "capture": {
+    "r1": "/result/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "reply two",
+    "nonce": "d6-5",
+    "thread_root_id": "${m1}"
+   },
+   "capture": {
+    "r2": "/result/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "reply @[Member](user:${member_id})",
+    "nonce": "d6-6",
+    "thread_root_id": "${m1}"
+   },
+   "capture": {
+    "r3": "/result/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "unfollowed root",
+    "nonce": "d6-7"
+   },
+   "capture": {
+    "m4": "/result/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "body": "reply to the unfollowed root",
+    "nonce": "d6-8",
+    "thread_root_id": "${m4}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${priv}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "body": "private",
+    "nonce": "d6-9"
+   },
+   "capture": {
+    "p1": "/result/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/01A23DC1-0000-7000-8000-0000000C0FFE/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/6f1c0c56-3b8f-4b8e-9a43-0a6e2b0b6b2e/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/threads",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/threads",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/unread-threads",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/unread-threads",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/unread-threads",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "content-type": "application/json"
+   },
+   "text": "[]"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "content-type": "application/json"
+   },
+   "text": "null"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "unknown_field": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/nope/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/01A23DC1-0000-7000-8000-0000000C0FFE/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/6f1c0c56-3b8f-4b8e-9a43-0a6e2b0b6b2e/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "json": {
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "notify": "loud"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "notify": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "favorite": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "favorite": "yes"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "notify": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "notify": "muted",
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "notify": "mentions",
+    "favorite": false
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${priv}/state",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/nope/state",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/01a23dc1-0000-7000-8000-0000000c0ffe/state",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/state",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "favorite": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/nope/chat/conversations/${pub}/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/chat/conversations/${pub}/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/01A23DC1-0000-7000-8000-0000000C0FFE/chat/conversations/${pub}/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/6f1c0c56-3b8f-4b8e-9a43-0a6e2b0b6b2e/chat/conversations/${pub}/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/read",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/read"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/read",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/read",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/read",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${priv}/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/nope/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/01a23dc1-0000-7000-8000-0000000c0ffe/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/nope/chat/messages/${m2}/unread",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/chat/messages/${m2}/unread",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/01A23DC1-0000-7000-8000-0000000C0FFE/chat/messages/${m2}/unread",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/6f1c0c56-3b8f-4b8e-9a43-0a6e2b0b6b2e/chat/messages/${m2}/unread",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/${m2}/unread",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/${m2}/unread"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/${m2}/unread",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/${m2}/unread",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/${m1}/unread",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/${r2}/unread",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/${r1}/unread",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/${p1}/unread",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/nope/unread",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/01a23dc1-0000-7000-8000-0000000c0ffe/unread",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/unread-threads",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/unread-threads",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/nope/chat/threads/${m1}/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/chat/threads/${m1}/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/01A23DC1-0000-7000-8000-0000000C0FFE/chat/threads/${m1}/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/6f1c0c56-3b8f-4b8e-9a43-0a6e2b0b6b2e/chat/threads/${m1}/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m1}/read",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m1}/read"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m1}/read",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m1}/read",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/read",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m2}/read",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${r1}/read",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${p1}/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/nope/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/01a23dc1-0000-7000-8000-0000000c0ffe/read",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "content-type": "application/json"
+   },
+   "text": "[]"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "content-type": "application/json"
+   },
+   "text": "null"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "unknown_field": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/nope/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/01A23DC1-0000-7000-8000-0000000C0FFE/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/6f1c0c56-3b8f-4b8e-9a43-0a6e2b0b6b2e/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "following": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "following": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m4}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m1}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "following": false
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${m2}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${r1}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/${p1}/follow",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/threads/nope/follow",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "following": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "body": "new reply after follow",
+    "nonce": "d6-10",
+    "thread_root_id": "${m4}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "body": "new reply after unfollow",
+    "nonce": "d6-11",
+    "thread_root_id": "${m1}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/threads",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/threads",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/threads",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/unread-threads",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/unread-threads",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/unread-threads",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/nope/chat/read-all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/chat/read-all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/01A23DC1-0000-7000-8000-0000000C0FFE/chat/read-all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/6f1c0c56-3b8f-4b8e-9a43-0a6e2b0b6b2e/chat/read-all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-all",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-all"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-all",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/${m1}/unread",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-all",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-all",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-all",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "content-type": "application/json"
+   },
+   "text": "[]"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "content-type": "application/json"
+   },
+   "text": "null"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "unknown_field": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/nope/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "states": [],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "states": [],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/01A23DC1-0000-7000-8000-0000000C0FFE/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "states": [],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/6f1c0c56-3b8f-4b8e-9a43-0a6e2b0b6b2e/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "states": [],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "states": [],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "json": {
+    "states": [],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "states": [],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [
+     {
+      "conversation_id": null,
+      "last_read_message_id": null
+     }
+    ],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [
+     {
+      "last_read_message_id": null
+     }
+    ],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [
+     {
+      "conversation_id": "nope",
+      "last_read_message_id": null
+     }
+    ],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [
+     {
+      "conversation_id": "${pub}",
+      "last_read_message_id": "nope"
+     }
+    ],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [],
+    "threads": [
+     {
+      "root_id": null,
+      "last_read_reply_id": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [],
+    "threads": [
+     {
+      "root_id": "nope",
+      "last_read_reply_id": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [],
+    "threads": [
+     {
+      "root_id": "${m1}",
+      "last_read_reply_id": "nope"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [
+     {
+      "conversation_id": "01a23dc1-0000-7000-8000-0000000c0ffe",
+      "last_read_message_id": null
+     }
+    ],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [
+     {
+      "conversation_id": "${pub}",
+      "last_read_message_id": "01a23dc1-0000-7000-8000-0000000c0ffe"
+     }
+    ],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [
+     {
+      "conversation_id": "${pub}"
+     }
+    ],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [
+     {
+      "conversation_id": "${pub}",
+      "last_read_message_id": "${m1}",
+      "x": 1
+     }
+    ],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "states": [
+     {
+      "conversation_id": "${pub}",
+      "last_read_message_id": "${m1}"
+     },
+     {
+      "conversation_id": "${priv}",
+      "last_read_message_id": null
+     }
+    ],
+    "threads": [
+     {
+      "root_id": "${m4}",
+      "last_read_reply_id": null
+     },
+     {
+      "root_id": "${m1}",
+      "last_read_reply_id": "${r1}"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/read-restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "states": [
+     {
+      "conversation_id": "${priv}",
+      "last_read_message_id": null
+     }
+    ],
+    "threads": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/states",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/unread-threads",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/unread-threads",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/threads",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/threads",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  }
+ ]
+}

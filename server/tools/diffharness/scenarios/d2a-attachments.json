@@ -1,0 +1,928 @@
+{
+ "version": 1,
+ "name": "d2a-attachments",
+ "description": "Hand-written (D2a): task and comment attachments: list, upload, download, delete, attachment comments, with permission, id, query and multipart errors. Base: d2a-base.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "owner": "d2a-owner-token",
+  "admin": "d2a-admin-token",
+  "member": "d2a-member-token",
+  "guest": "d2a-guest-token",
+  "outsider": "d2a-outsider-token"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "no session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/tasks/${task}/attachments",
+   "name": "bad workspace id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/nope/attachments",
+   "name": "bad task id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "outsider",
+   "header": {
+    "authorization": "Bearer ${outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${other_ws}/tasks/${other_task}/attachments",
+   "name": "other workspace",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "guest",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${private_task}/attachments",
+   "name": "member, private project",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${private_task}/attachments",
+   "name": "admin, private project",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "empty list",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?limit=abc",
+   "name": "limit not a number",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?limit=-1",
+   "name": "negative limit",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?limit=1&limit=2",
+   "name": "repeated limit",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?limit=",
+   "name": "empty limit",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?limit=%2B3&other=1",
+   "name": "plus sign and unknown parameter",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?cursor=zz",
+   "name": "cursor not hex",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?cursor=abc",
+   "name": "odd cursor",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?cursor=7b7d",
+   "name": "empty JSON cursor",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/tasks/${task}/attachments?limit=abc",
+   "name": "bad query before session"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "upload without session",
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "hi"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "upload JSON body",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "file": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "upload without boundary",
+   "header": {
+    "content-type": "multipart/form-data",
+    "authorization": "Bearer ${owner}"
+   },
+   "text": "x"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "upload text field only",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "note",
+     "text": "x"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "upload two files",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "a"
+    },
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "b"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "file under another name",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "other",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "a"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "truncated multipart",
+   "header": {
+    "content-type": "multipart/form-data; boundary=diffh-boundary",
+    "authorization": "Bearer ${owner}"
+   },
+   "text": "--diffh-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.txt\"\r\n\r\nabc"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "no parts",
+   "header": {
+    "content-type": "multipart/form-data; boundary=diffh-boundary",
+    "authorization": "Bearer ${owner}"
+   },
+   "text": "--diffh-boundary--\r\n"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "blank file name",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "   ",
+     "content_type": "text/plain",
+     "text": "a"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "file name with a path",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "dir/sub\\name.txt",
+     "content_type": "text/plain",
+     "text": "path"
+    }
+   ],
+   "capture": {
+    "path_att": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "guest upload",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "a"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "text file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "hello attachments"
+    }
+   ],
+   "capture": {
+    "att1": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "png by member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "pic.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMQ=="
+    }
+   ],
+   "capture": {
+    "att2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "same png again (shared blob)",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "again.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMQ=="
+    }
+   ],
+   "capture": {
+    "att3": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?inline=1",
+   "name": "inline file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "inline.txt",
+     "content_type": "text/plain",
+     "text": "inline"
+    }
+   ],
+   "capture": {
+    "inline": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "svg",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "x.svg",
+     "content_type": "image/svg+xml",
+     "text": "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"
+    }
+   ],
+   "capture": {
+    "svg": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "file without file name",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "content_type": "text/plain",
+     "text": "nameless"
+    }
+   ],
+   "capture": {
+    "nameless": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "list",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?limit=2",
+   "name": "first page",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "capture": {
+    "cursor": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?limit=2&cursor=${cursor}",
+   "name": "second page",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?limit=0",
+   "name": "limit 0 lists one",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments?limit=1000",
+   "name": "limit over 100",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${att1}/download",
+   "name": "download text",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${att2}/download",
+   "name": "download png",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${inline}/download",
+   "name": "download inline file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${svg}/download",
+   "name": "svg is an attachment",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${path_att}/download",
+   "name": "download path name",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${nameless}/download",
+   "name": "download nameless",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${att1}/download",
+   "name": "download without session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${att1}/download",
+   "name": "guest download",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/nope/download",
+   "name": "download bad id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${other_task}/download",
+   "name": "download unknown id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${private_task}/attachments/${att1}/download",
+   "name": "download through another task",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/attachments",
+   "name": "attachment comment by member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "c.txt",
+     "content_type": "text/plain",
+     "text": "comment file"
+    }
+   ],
+   "capture": {
+    "comment": "/comment/id",
+    "comment_att": "/attachments/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/attachments",
+   "name": "attachment comment without file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "x",
+     "text": "x"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/attachments",
+   "name": "attachment comment by guest",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "g"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${other_ws}/tasks/${other_task}/comments/attachments",
+   "name": "attachment comment in another workspace",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "g"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${comment}/attachments",
+   "name": "owner reads member's comment attachments",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/nope/attachments",
+   "name": "bad comment id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${att1}/attachments",
+   "name": "unknown comment",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${comment}/attachments?cursor=${cursor}",
+   "name": "task cursor on a comment list",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${comment}/attachments",
+   "name": "owner adds to member's comment",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "o"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${comment}/attachments",
+   "name": "admin adds to member's comment",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "o"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${comment}/attachments",
+   "name": "member adds to own comment",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "more.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMg=="
+    }
+   ],
+   "capture": {
+    "comment_att2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/nope/attachments",
+   "name": "upload to bad comment id",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "o"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${att1}/attachments",
+   "name": "upload to unknown comment",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "o"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${comment}/attachments",
+   "name": "comment list",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${comment}/attachments/${comment_att}/download",
+   "name": "download comment file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${comment_att}/download",
+   "name": "comment file through the task route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${comment}/attachments/${att1}/download",
+   "name": "task file through the comment route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${comment}/attachments/${comment_att}",
+   "name": "owner deletes member's comment file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${comment}/attachments/${comment_att}",
+   "name": "member deletes own comment file",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/${comment}/attachments/${comment_att}",
+   "name": "delete again",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/nope/attachments/${comment_att2}",
+   "name": "delete with bad comment id",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${att3}",
+   "name": "delete without session"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${att3}",
+   "name": "guest delete",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/nope",
+   "name": "delete bad id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${comment_att2}",
+   "name": "comment file through the task route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${att3}",
+   "name": "member deletes owner's task file",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${att2}",
+   "name": "last reference of the png",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "list after deletes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  }
+ ]
+}

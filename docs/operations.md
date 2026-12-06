@@ -8,6 +8,7 @@ Orbit reads its configuration only from environment variables that start with `O
 
 - `orbit config check` validates the configuration and prints `configuration is valid`, then a `warning:` line for each risky setting (a trusted proxy network of `/0`, a metrics listener that is not loopback). Warnings do not change the exit code.
 - `orbit config show` prints the effective configuration as `ORBIT_…=value` lines. Secrets show as `[REDACTED]`. The password in the database URL is redacted.
+- Orbit writes its log to standard output: JSON lines in production, compact text in development (`ORBIT_ENV=development`, with colors unless `NO_COLOR` is set). The variable `RUST_LOG` sets the level: `trace`, `debug`, `info` (default), `warn`, `error` or `off`. A directive for an Orbit module, such as `orbit_server=debug`, sets the level of the whole server (all log lines come from Orbit code). Directives for other modules, such as `tower_http=debug`, change nothing. `RUST_LOG` is not an `ORBIT_` variable, so Orbit does not refuse it.
 
 | Variable | Default | Notes |
 |---|---|---|
@@ -372,7 +373,7 @@ A request, a live socket or a co-editing socket can go to any server; sticky ses
 | Area | How |
 |---|---|
 | Ownership | Each server holds the ownership advisory lock shared, checks its lock connection every 5 s and stops when it is lost. Restore and reset hold it exclusive. |
-| Cluster messages | `LISTEN`/`NOTIFY` on the channel `orbit_cluster` (`apps/server/src/cluster.rs`). A server subscribes before it accepts connections, beats every 5 s, and counts as stopped after 20 s without a beat. A lost listener connection makes the server read the database again. |
+| Cluster messages | `LISTEN`/`NOTIFY` on the channel `orbit_cluster` (`server/internal/live/cluster/cluster.go`). A server subscribes before it accepts connections, beats every 5 s, and counts as stopped after 20 s without a beat. A lost listener connection makes the server read the database again. |
 | Live socket (chat, presence, typing) | Numbered events are in `live_events` (the newest 1000 for each workspace), so a client can reconnect to any server and get a replay. Signals and presence go through cluster messages. |
 | Co-editing | Each server has its own room for an open page; small updates and cursors go to the others at once. The update log is the truth: before a server writes, projects or compacts a document, it reads what the others logged, in the same serialized write transaction. |
 | Sign-in | 2FA and passkey steps are in `auth_pending`; failed sign-ins and registrations in `auth_throttle_emails` and `auth_throttle_ips`, so a lockout holds on every server. |
@@ -386,7 +387,7 @@ A request, a live socket or a co-editing socket can go to any server; sticky ses
 
 Two settings control how many background jobs run at the same time:
 
-- **Per server:** `jobs.concurrency` (`ORBIT__JOBS__CONCURRENCY`, default 4) is the number of jobs one server runs at the same time. It sets the size of the server, so it stays in the configuration file and a change needs a restart.
+- **Per server:** `ORBIT_JOBS_CONCURRENCY` (default 4) is the number of jobs one server runs at the same time. It sets the size of the server, so a change needs a restart.
 - **Per job kind:** in **Admin → Background jobs**, the root user sets two limits for each job kind that customers start (Notion scans, Notion imports, Asana scans, Asana imports, Linear scans, Linear imports, Trello scans, Trello imports, Obsidian scans, Obsidian imports, Orbit fetches, Orbit imports and workspace exports; job kinds `notion.scan`, `notion.import`, `asana.scan`, `asana.import`, `linear.scan`, `linear.import`, `trello.scan`, `trello.import`, `obsidian.scan`, `obsidian.import`, `orbit.fetch`, `orbit.import`, `workspace.export`):
   - **All servers:** the number of jobs of the kind that run at the same time on all servers together. Default: 2.
   - **Per workspace:** the number of jobs of the kind that one workspace runs at the same time while a different workspace has a job of the kind waiting. Default: 1. When no other workspace waits, one workspace can use all the slots of the kind. Thus, one customer cannot stop the imports of the other customers.

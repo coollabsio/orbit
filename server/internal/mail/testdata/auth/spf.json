@@ -1,0 +1,3153 @@
+{
+ "kind": "check",
+ "cases": [
+  {
+   "name": "spf_all_plus_default",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_plus_default_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_plus_default_nomatch",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.11 ~all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_all_plus",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 +all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_plus_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 +ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_plus_nomatch",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 +ip4:192.0.2.11 ~all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_all_minus",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_minus_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 -ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_minus_nomatch",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 -ip4:192.0.2.11 ~all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_all_tilde",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ~all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_tilde_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ~ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_tilde_nomatch",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ~ip4:192.0.2.11 ~all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_all_question",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ?all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_question_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ?ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_question_nomatch",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ?ip4:192.0.2.11 ~all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_empty_record",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_empty_record_trailing_space",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1   "
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_uppercase",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "V=SPF1 IP4:192.0.2.10 -ALL"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_not_spf",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_not_spf_text",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "hello world"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_cidr_24",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.0/24 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_cidr_0",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:0.0.0.0/0 -all"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_cidr_32_other",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.11/32 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_cidr_31",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.11/31 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_cidr_33",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10/33 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_cidr_bad",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10/x -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_bad",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:300.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_short",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_leading_zero",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.02.010 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip6_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip6:2001:db8::/32 -all"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip6_exact",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip6:2001:db8::25 -all"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip6_full",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip6:2001:0db8:0000:0000:0000:0000:0000:0025/128 -all"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip6_nomatch",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip6:2001:db9::/32 -all"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip6_v4_client",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip6:::/0 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_v6_client",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:0.0.0.0/0 -all"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip4_mapped_client",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "::ffff:192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip6_mapped_client",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip6:::ffff:192.0.2.0/120 -all"
+    ]
+   ],
+   "ip": "::ffff:192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip6_cidr_129",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip6:2001:db8::/129 -all"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip6_embedded_v4",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip6:::ffff:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "::ffff:192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ip6_bad",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip6:2001:db8:::1 -all"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a -all"
+    ],
+    [
+     "a",
+     "example.com",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_nomatch",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a -all"
+    ],
+    [
+     "a",
+     "example.com",
+     "192.0.2.99"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_cidr",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a/24 -all"
+    ],
+    [
+     "a",
+     "example.com",
+     "192.0.2.99"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_dual_cidr_v6",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a/24//64 -all"
+    ],
+    [
+     "aaaa",
+     "example.com",
+     "2001:db8::1"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_v6_only_cidr",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a//64 -all"
+    ],
+    [
+     "aaaa",
+     "example.com",
+     "2001:db8::1"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_domain",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a:out.example.net -all"
+    ],
+    [
+     "a",
+     "out.example.net",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_domain_cidr",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a:out.example.net/30 -all"
+    ],
+    [
+     "a",
+     "out.example.net",
+     "192.0.2.9"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_unknown_name",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a:unknown.example.net -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_empty_set",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a:void.example.net -all"
+    ],
+    [
+     "mx",
+     "void.example.net",
+     10,
+     "x.example.net"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_v6_client_v4_records",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a -all"
+    ],
+    [
+     "a",
+     "example.com",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_multiple",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a -all"
+    ],
+    [
+     "a",
+     "example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "example.com",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_trailing_dot",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a:out.example.net. -all"
+    ],
+    [
+     "a",
+     "out.example.net",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_bad_cidr",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a/40 -all"
+    ],
+    [
+     "a",
+     "example.com",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_a_mixed_case_name",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a:OUT.Example.NET -all"
+    ],
+    [
+     "a",
+     "out.example.net",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mx_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx -all"
+    ],
+    [
+     "mx",
+     "example.com",
+     10,
+     "mx1.example.com"
+    ],
+    [
+     "a",
+     "mx1.example.com",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mx_second",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx -all"
+    ],
+    [
+     "mx",
+     "example.com",
+     10,
+     "mx1.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     20,
+     "mx2.example.com"
+    ],
+    [
+     "a",
+     "mx1.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx2.example.com",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mx_cidr",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx/24 -all"
+    ],
+    [
+     "mx",
+     "example.com",
+     10,
+     "mx1.example.com"
+    ],
+    [
+     "a",
+     "mx1.example.com",
+     "192.0.2.200"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mx_unknown_exchange",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx -all"
+    ],
+    [
+     "mx",
+     "example.com",
+     10,
+     "mx1.example.com"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mx_no_records",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mx_empty_set",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx -all"
+    ],
+    [
+     "a",
+     "example.com",
+     "192.0.2.1"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mx_v6",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx -all"
+    ],
+    [
+     "mx",
+     "example.com",
+     10,
+     "mx1.example.com"
+    ],
+    [
+     "aaaa",
+     "mx1.example.com",
+     "2001:db8::25"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mx_domain",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx:other.example -all"
+    ],
+    [
+     "mx",
+     "other.example",
+     5,
+     "mx.other.example"
+    ],
+    [
+     "a",
+     "mx.other.example",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mx_too_many",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx -all"
+    ],
+    [
+     "mx",
+     "example.com",
+     0,
+     "mx0.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     1,
+     "mx1.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     2,
+     "mx2.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     3,
+     "mx3.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     4,
+     "mx4.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     5,
+     "mx5.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     6,
+     "mx6.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     7,
+     "mx7.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     8,
+     "mx8.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     9,
+     "mx9.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     10,
+     "mx10.example.com"
+    ],
+    [
+     "a",
+     "mx0.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx1.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx2.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx3.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx4.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx5.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx6.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx7.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx8.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx9.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx10.example.com",
+     "192.0.2.1"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mx_ten",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx -all"
+    ],
+    [
+     "mx",
+     "example.com",
+     0,
+     "mx0.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     1,
+     "mx1.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     2,
+     "mx2.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     3,
+     "mx3.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     4,
+     "mx4.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     5,
+     "mx5.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     6,
+     "mx6.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     7,
+     "mx7.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     8,
+     "mx8.example.com"
+    ],
+    [
+     "mx",
+     "example.com",
+     9,
+     "mx9.example.com"
+    ],
+    [
+     "a",
+     "mx0.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx1.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx2.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx3.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx4.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx5.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx6.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx7.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx8.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "mx9.example.com",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ptr",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ptr -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ptr_domain",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ptr:example.com -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ptr_then_ip",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ptr ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_exists_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{i}.bl.example -all"
+    ],
+    [
+     "a",
+     "192.0.2.10.bl.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_exists_empty_set",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{i}.bl.example -all"
+    ],
+    [
+     "mx",
+     "192.0.2.10.bl.example",
+     1,
+     "x.example"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_exists_unknown",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{i}.bl.example -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_exists_v6_record",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:found.example -all"
+    ],
+    [
+     "aaaa",
+     "found.example",
+     "2001:db8::25"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_exists_no_domain",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_exists_literal",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:found.example -all"
+    ],
+    [
+     "a",
+     "found.example",
+     "127.0.0.1"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_pass",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:inc.example -all"
+    ],
+    [
+     "txt",
+     "inc.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_fail_continues",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:inc.example ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "inc.example",
+     "v=spf1 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_softfail_continues",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:inc.example ~all"
+    ],
+    [
+     "txt",
+     "inc.example",
+     "v=spf1 ~all"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_neutral",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:inc.example -all"
+    ],
+    [
+     "txt",
+     "inc.example",
+     "v=spf1 ?all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_qualifier_minus",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 -include:inc.example +all"
+    ],
+    [
+     "txt",
+     "inc.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_qualifier_tilde",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ~include:inc.example +all"
+    ],
+    [
+     "txt",
+     "inc.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_qualifier_question",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ?include:inc.example -all"
+    ],
+    [
+     "txt",
+     "inc.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_missing",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:missing.example -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_temp",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:inc.example -all"
+    ],
+    [
+     "temp",
+     "inc.example"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_permerror",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:inc.example -all"
+    ],
+    [
+     "txt",
+     "inc.example",
+     "v=spf1 bogus"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_not_spf",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:inc.example -all"
+    ],
+    [
+     "txt",
+     "inc.example",
+     "hello"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_no_domain",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_nested",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:a.example -all"
+    ],
+    [
+     "txt",
+     "a.example",
+     "v=spf1 include:b.example -all"
+    ],
+    [
+     "txt",
+     "b.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_nested_fail",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:a.example ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "a.example",
+     "v=spf1 include:b.example -all"
+    ],
+    [
+     "txt",
+     "b.example",
+     "v=spf1 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_then_later_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:a.example a -all"
+    ],
+    [
+     "txt",
+     "a.example",
+     "v=spf1 ip4:10.0.0.1 -all"
+    ],
+    [
+     "a",
+     "example.com",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_redirect_inside",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:a.example -all"
+    ],
+    [
+     "txt",
+     "a.example",
+     "v=spf1 redirect=b.example"
+    ],
+    [
+     "txt",
+     "b.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_include_self_loop",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:example.com -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_redirect",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 redirect=other.example"
+    ],
+    [
+     "txt",
+     "other.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_redirect_fail",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 redirect=other.example"
+    ],
+    [
+     "txt",
+     "other.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_redirect_ignored_with_all",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 -all redirect=other.example"
+    ],
+    [
+     "txt",
+     "other.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_redirect_after_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 redirect=other.example"
+    ],
+    [
+     "txt",
+     "other.example",
+     "v=spf1 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_redirect_missing",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 redirect=missing.example"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_redirect_temp",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 redirect=other.example"
+    ],
+    [
+     "temp",
+     "other.example"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_redirect_not_spf",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 redirect=other.example"
+    ],
+    [
+     "txt",
+     "other.example",
+     "hello"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_redirect_loop",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 redirect=example.com"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_redirect_twice",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 redirect=a.example redirect=b.example"
+    ],
+    [
+     "txt",
+     "a.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_redirect_macro",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 redirect=_spf.%{d}"
+    ],
+    [
+     "txt",
+     "_spf.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_redirect_chain",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 redirect=a.example"
+    ],
+    [
+     "txt",
+     "a.example",
+     "v=spf1 redirect=b.example"
+    ],
+    [
+     "txt",
+     "b.example",
+     "v=spf1 ~all"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_exp_ignored",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 -all exp=explain.example"
+    ],
+    [
+     "txt",
+     "explain.example",
+     "denied %{i}"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_exp_twice",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 -all exp=a.example exp=b.example"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_unknown_modifier",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 foo=bar ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_unknown_modifier_macro",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 foo=%{d}.bar ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_unknown_mechanism",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 foo ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_unknown_mechanism_colon",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 foo:bar ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ra_rp_rr",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 ra=postmaster rp=100 rr=all -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_double_space",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1  ip4:192.0.2.10   -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_tab_separator",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1\tip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_trailing_garbage",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 -all garbage"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_all_then_more",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 -all ip4:192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_bad_qualifier",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 *all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_too_many_includes",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:i0.example include:i1.example include:i2.example include:i3.example include:i4.example include:i5.example include:i6.example include:i7.example include:i8.example include:i9.example include:i10.example ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "i0.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i1.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i2.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i3.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i4.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i5.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i6.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i7.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i8.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i9.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i10.example",
+     "v=spf1 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_ten_includes",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:i0.example include:i1.example include:i2.example include:i3.example include:i4.example include:i5.example include:i6.example include:i7.example include:i8.example include:i9.example ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "i0.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i1.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i2.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i3.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i4.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i5.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i6.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i7.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i8.example",
+     "v=spf1 -all"
+    ],
+    [
+     "txt",
+     "i9.example",
+     "v=spf1 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_too_many_a",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a:h0.example a:h1.example a:h2.example a:h3.example a:h4.example a:h5.example a:h6.example a:h7.example a:h8.example a:h9.example a:h10.example a:h11.example ip4:192.0.2.10 -all"
+    ],
+    [
+     "a",
+     "h0.example",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "h1.example",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "h2.example",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "h3.example",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "h4.example",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "h5.example",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "h6.example",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "h7.example",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "h8.example",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "h9.example",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "h10.example",
+     "192.0.2.1"
+    ],
+    [
+     "a",
+     "h11.example",
+     "192.0.2.1"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_void_lookups",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a:v0.example a:v1.example a:v2.example a:v3.example ip4:192.0.2.10 -all"
+    ],
+    [
+     "mx",
+     "v0.example",
+     1,
+     "x.example"
+    ],
+    [
+     "mx",
+     "v1.example",
+     1,
+     "x.example"
+    ],
+    [
+     "mx",
+     "v2.example",
+     1,
+     "x.example"
+    ],
+    [
+     "mx",
+     "v3.example",
+     1,
+     "x.example"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_too_many_mixed",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a mx exists:e.example include:i.example a:h.example ptr:x.example a:h2.example a:h3.example a:h4.example a:h5.example a:h6.example ip4:192.0.2.10 -all"
+    ],
+    [
+     "a",
+     "example.com",
+     "192.0.2.1"
+    ],
+    [
+     "mx",
+     "example.com",
+     1,
+     "m.example"
+    ],
+    [
+     "a",
+     "m.example",
+     "192.0.2.2"
+    ],
+    [
+     "a",
+     "e.example",
+     "127.0.0.1"
+    ],
+    [
+     "txt",
+     "i.example",
+     "v=spf1 -all"
+    ],
+    [
+     "a",
+     "h.example",
+     "192.0.2.3"
+    ],
+    [
+     "a",
+     "h2.example",
+     "192.0.2.3"
+    ],
+    [
+     "a",
+     "h3.example",
+     "192.0.2.3"
+    ],
+    [
+     "a",
+     "h4.example",
+     "192.0.2.3"
+    ],
+    [
+     "a",
+     "h5.example",
+     "192.0.2.3"
+    ],
+    [
+     "a",
+     "h6.example",
+     "192.0.2.3"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_temp_spf_record",
+   "dns": [
+    [
+     "temp",
+     "example.com"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_temp_a_lookup",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a:unknown.example -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_temp_mx_lookup",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx:unknown.example -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_temp_exists_lookup",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:unknown.example -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_temp_after_match",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 a:unknown.example -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_temp_include_deep",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:a.example -all"
+    ],
+    [
+     "txt",
+     "a.example",
+     "v=spf1 include:b.example -all"
+    ],
+    [
+     "temp",
+     "b.example"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_s",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{s}.m.example -all"
+    ],
+    [
+     "a",
+     "ann@example.com.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_l",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{l}.m.example -all"
+    ],
+    [
+     "a",
+     "ann.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_o",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{o}.m.example -all"
+    ],
+    [
+     "a",
+     "example.com.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_d",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{d}.m.example -all"
+    ],
+    [
+     "a",
+     "example.com.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_d2",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{d2}.m.example -all"
+    ],
+    [
+     "a",
+     "example.com.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_d1",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{d1}.m.example -all"
+    ],
+    [
+     "a",
+     "com.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_dr",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{dr}.m.example -all"
+    ],
+    [
+     "a",
+     "com.example.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_d1r",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{d1r}.m.example -all"
+    ],
+    [
+     "a",
+     "example.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_i",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{i}.m.example -all"
+    ],
+    [
+     "a",
+     "192.0.2.10.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_ir",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{ir}.%{v}._spf.%{d} -all"
+    ],
+    [
+     "a",
+     "10.2.0.192.in-addr._spf.example.com",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_h",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{h}.m.example -all"
+    ],
+    [
+     "a",
+     "mail.example.com.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_r",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{r}.m.example -all"
+    ],
+    [
+     "a",
+     "unknown.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_p",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{p}.m.example -all"
+    ],
+    [
+     "a",
+     "unknown.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_upper_l",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{L}.m.example -all"
+    ],
+    [
+     "a",
+     "ann.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_escapes",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:x%%y%_z%-w.m.example -all"
+    ],
+    [
+     "a",
+     "x%y z%20w.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_l_delim",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{l-}.m.example -all"
+    ],
+    [
+     "a",
+     "ann.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_zero_parts",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{d0}.m.example -all"
+    ],
+    [
+     "a",
+     "example.com.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_bad_letter",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{z}.m.example -all"
+    ],
+    [
+     "a",
+     "z.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_unterminated",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{d.m.example -all"
+    ],
+    [
+     "a",
+     "d.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_trailing_percent",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:m.example% -all"
+    ],
+    [
+     "a",
+     "m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_dot_delim",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{d1.}.m.example -all"
+    ],
+    [
+     "a",
+     "com.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_l_plus",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{l1r+}.m.example -all"
+    ],
+    [
+     "a",
+     "a.m.example",
+     "127.0.0.2"
+    ],
+    [
+     "a",
+     "b.m.example",
+     "127.0.0.3"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "a+b@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_l_dash_parts",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{l2-}.m.example -all"
+    ],
+    [
+     "a",
+     "y.z.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "x-y-z@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_upper_escape",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{L}.m.example -all"
+    ],
+    [
+     "a",
+     "a%2fb.m.example",
+     "127.0.0.2"
+    ],
+    [
+     "a",
+     "a%2Fb.m.example",
+     "127.0.0.3"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "a/b@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_v6_i",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{i}.m.example -all"
+    ],
+    [
+     "a",
+     "2.0.0.1.0.d.b.8.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.2.5.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_v6_v",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{v}.m.example -all"
+    ],
+    [
+     "a",
+     "ip6.m.example",
+     "127.0.0.2"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_long_expansion",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 exists:%{s}%{s}%{s}%{s}%{s}%{s}%{s}%{s}%{s}%{s}.m.example -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_in_a",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a:%{l}.hosts.example -all"
+    ],
+    [
+     "a",
+     "ann.hosts.example",
+     "192.0.2.10"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_macro_in_include",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 include:%{d2}.inc.example -all"
+    ],
+    [
+     "txt",
+     "example.com.inc.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_null_sender",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": null,
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_null_sender_helo_dot",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": null,
+   "helo": "mail.example.com.",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_null_sender_helo_fail",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": null,
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_null_sender_bad_helo",
+   "dns": [],
+   "ip": "192.0.2.10",
+   "mail_from": null,
+   "helo": "[192.0.2.10]",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_null_sender_empty_helo",
+   "dns": [],
+   "ip": "192.0.2.10",
+   "mail_from": null,
+   "helo": "",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_empty_mail_from",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mail_from_no_at",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mail_from_upper",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "Ann@EXAMPLE.COM",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mail_from_two_at",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "a@b@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mail_from_bad_label",
+   "dns": [
+    [
+     "txt",
+     "-bad-.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@-bad-.example",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mail_from_empty_label",
+   "dns": [],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@a..example",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mail_from_long_label",
+   "dns": [],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mail_from_single_label",
+   "dns": [
+    [
+     "txt",
+     "localhost",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@localhost",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mail_from_trailing_dot",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com.",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mail_from_idn",
+   "dns": [
+    [
+     "txt",
+     "bücher.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@bücher.example",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mail_from_idn_alabel",
+   "dns": [
+    [
+     "txt",
+     "xn--bcher-kva.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@bücher.example",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_mail_from_numeric_tld",
+   "dns": [
+    [
+     "txt",
+     "example.123",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.123",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_v6_client_ip4_only",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  }
+ ]
+}

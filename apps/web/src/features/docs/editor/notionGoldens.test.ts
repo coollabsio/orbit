@@ -8,7 +8,7 @@ import { BlockNoteEditor } from '@blocknote/core'
 import { toEditorContent } from './content'
 import { EDITOR_BLOCK_TYPES, pageEditorSchema } from './schema'
 
-const GOLDEN_DIR = join(import.meta.dir, '../../../../../server/tests/fixtures/notion/expected')
+const GOLDEN_DIR = join(import.meta.dir, '../../../../../../server/testdata/fixtures/notion/expected')
 
 type Json = Record<string, unknown>
 

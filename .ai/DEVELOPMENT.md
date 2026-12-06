@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Rust 1.97.1 from `rust-toolchain.toml`
+- Go 1.27 or later (the `go` line of `go.mod`)
 - Bun 1.4.4 or later
 - Just
 - Docker only for OCI builds
@@ -16,7 +16,7 @@ just dev
 
 Jean runs `./scripts/dev run`, which wraps `just dev` so that worktrees run in parallel: the main checkout keeps web 18888 and API 18080, each worktree gets its own port block (web `24000 + slot*10`, API +1) and its own SQLite database in `data/`, and the web port is published over Tailscale HTTPS when Tailscale runs. `./scripts/dev urls` lists all instances; `./scripts/dev teardown` frees a worktree's slot.
 
-`just dev` starts Orbit at `http://127.0.0.1:8080` and Vite at `http://127.0.0.1:8888`. Vite proxies `/api`, `/mcp`, OAuth discovery, and OAuth protocol endpoints to the Rust server. The backend public origin follows the web port for OAuth redirects. Vite updates frontend code with hot module replacement. A lightweight watcher rebuilds and restarts the Rust server when backend source, migration, or Cargo files change. It runs pending migrations and idempotent development seeding before each backend start, so schema changes do not require a manual restart. The recipe records and stops only its own child processes.
+`just dev` starts Orbit at `http://127.0.0.1:8080` and Vite at `http://127.0.0.1:8888`. Vite proxies `/api`, `/mcp`, OAuth discovery, and OAuth protocol endpoints to the Go server. The backend public origin follows the web port for OAuth redirects. Vite updates frontend code with hot module replacement. A lightweight watcher (`scripts/dev-server-watch.sh`) rebuilds and restarts the Go server when a Go, SQL, JSON or `go.mod` file of the backend changes. It runs pending migrations and idempotent development seeding before each backend start, so schema changes do not require a manual restart. The recipe records and stops only its own child processes.
 
 `just db-reset` is an explicit development-only destructive reset. `just seed` is idempotent and prints the local seed account credentials after creating a representative workspace, project, workflow, and task. Each seed run also turns on **Open registration**, so new accounts can be tried in development; a change in **Admin → Settings** lasts only until the next backend restart. When no mail server is set, the seed sets the local Mailpit (see [`AGENTS.md`](../AGENTS.md)).
 
@@ -27,7 +27,7 @@ cd apps/web
 bun install --frozen-lockfile
 bun run dev -- --host 127.0.0.1 --port 8888 --strictPort
 
-ORBIT_ENV=development ORBIT_APP_KEY=b3JiaXQtZGV2ZWxvcG1lbnQta2V5LW5vdC1zZWNyZXQ= cargo run -p orbit-server -- \
+ORBIT_ENV=development ORBIT_APP_KEY=b3JiaXQtZGV2ZWxvcG1lbnQta2V5LW5vdC1zZWNyZXQ= go run ./server/cmd/orbit \
   --database data/development.sqlite \
   --attachments data/attachments \
   --backups backups \
@@ -39,7 +39,7 @@ The `justfile` sets a public development `ORBIT_APP_KEY` when none is set. To de
 ## Verification commands
 
 These commands run the full suite: run them only when the user asks for it. In a worktree, build only the tests
-you need ([`AGENTS.md`](../AGENTS.md#tests-build-only-the-tests-you-need)).
+you need ([`AGENTS.md`](../AGENTS.md#server-code-and-tests)).
 
 ```bash
 just test
@@ -47,21 +47,21 @@ just check
 just e2e
 ```
 
-`just check` runs Rust formatting, Clippy, all Rust tests, frontend lint and tests, deterministic OpenAPI/client drift checks, the Vite production build, embedded-asset drift detection, and release compilation. `just e2e` uses isolated SQLite and storage paths and exercises the setup-to-task flow in Playwright.
+`just check` runs the version check, the Vite production build, the `gofmt` check, `go vet`, all Go tests, frontend lint and tests, the mobile typecheck, the deterministic OpenAPI/client drift check (`just api-check`), and a Go build with the embedded web app (`-tags webdist`). `just e2e` uses isolated SQLite and storage paths and exercises the setup-to-task flow in Playwright.
 
 Direct commands remain supported:
 
 ```bash
-cargo fmt --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-ORBIT_TEST_POSTGRES_URL=postgres://orbit:orbit@127.0.0.1:15432/orbit cargo test --workspace  # same suite on Postgres
+test -z "$(gofmt -l server)"
+go vet ./server/...
+go test ./server/...
+ORBIT_TEST_POSTGRES_URL=postgres://orbit:orbit@127.0.0.1:15432/orbit go test ./server/...  # same suite on Postgres
 cd apps/web && bun run lint && bun run test && bun run build
 ```
 
 ## Native production build
 
-Build the frontend first because Cargo embeds `apps/web/dist`:
+Build the frontend first because the Go build (`-tags webdist`) embeds `apps/web/dist`. `just build` does both:
 
 ```bash
 just build

@@ -1,0 +1,74 @@
+{
+ "request": {
+  "base": [
+   {
+    "children": [
+     {
+      "content": "x child",
+      "id": "x1",
+      "type": "paragraph"
+     }
+    ],
+    "content": "X",
+    "id": "x",
+    "props": {
+     "level": 2
+    },
+    "type": "heading"
+   },
+   {
+    "children": [
+     {
+      "content": "y child",
+      "id": "y1",
+      "type": "paragraph"
+     }
+    ],
+    "content": "Y",
+    "id": "y",
+    "props": {
+     "level": 2
+    },
+    "type": "heading"
+   }
+  ],
+  "markdown": "## Y\n\ny child\n\n## X\n\nx child\n",
+  "op": "merge"
+ },
+ "rust": {
+  "ok": [
+   {
+    "children": [
+     {
+      "children": [],
+      "content": "y child",
+      "id": "y1",
+      "type": "paragraph"
+     }
+    ],
+    "content": "Y",
+    "id": "y",
+    "props": {
+     "level": 2
+    },
+    "type": "heading"
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "content": "x child",
+      "id": "x1",
+      "type": "paragraph"
+     }
+    ],
+    "content": "X",
+    "id": "x",
+    "props": {
+     "level": 2
+    },
+    "type": "heading"
+   }
+  ]
+ }
+}

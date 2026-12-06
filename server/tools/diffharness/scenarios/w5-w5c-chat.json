@@ -1,0 +1,149 @@
+{
+ "version": 1,
+ "name": "w5-w5c-chat",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations",
+   "name": "channel",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "w5c-click",
+    "kind": "private",
+    "member_ids": []
+   },
+   "capture": {
+    "hc": "/result/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${hc}/webhooks",
+   "name": "webhook",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Click bot"
+   },
+   "capture": {
+    "wh": "/webhook/id",
+    "whpath": "/url|after:/hooks/chat/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${hc}/webhooks/${wh}/interactivity",
+   "name": "interactivity",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "request_url": "http://127.0.0.1:${click_port}/click"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/hooks/chat/${whpath}",
+   "name": "bot message with a button",
+   "json": {
+    "text": "Deploy?",
+    "blocks": [
+     {
+      "type": "actions",
+      "block_id": "b1",
+      "elements": [
+       {
+        "type": "button",
+        "text": {
+         "type": "plain_text",
+         "text": "Go"
+        },
+        "action_id": "go",
+        "value": "v1",
+        "style": "primary"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${hc}/messages?limit=1",
+   "name": "the message",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "bm": "/items/0/id"
+   }
+  },
+  {
+   "kind": "ws_open",
+   "conn": "wait",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/${bm}/actions",
+   "name": "click",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "block_id": "b1",
+    "action_id": "go"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "wait"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${hc}/messages?limit=5",
+   "name": "messages after the click",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${hc}/webhooks/${wh}/deliveries",
+   "name": "deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/image?u=https%3A%2F%2Fwww.gstatic.com%2Fimages%2Fbranding%2Fproduct%2F1x%2Fgoogleg_32dp.png",
+   "name": "image proxy",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

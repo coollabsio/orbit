@@ -333,22 +333,21 @@ the public `Host` header and forward `Authorization` to Orbit. Use the existing
 trusted-proxy configuration so Orbit can verify HTTPS.
 
 Non-browser clients may omit `Origin` on `/mcp`. If an `Origin` is present, it
-must match the configured public origin. The SDK also checks the `Host` header.
+must match the configured public origin. Orbit also checks the `Host` header.
 Other browser API routes still require their normal origin checks. Vite proxies
 `/mcp` during development. Use the configured public origin; do not substitute
 a different host or port.
 
 The endpoint uses stateless requests and JSON responses. It supports older MCP
-initialization flows through the SDK. Credentials and project grants are never
+initialization flows. Credentials and project grants are never
 stored in a shared MCP session. Requests have a 64 KiB MCP body limit and use
 Orbit's existing transport limits. MCP shares the rate-limit budget of the public REST API,
 apart from the web app's (see [Limits](public-api.md#limits)).
 
 Implementation references:
-[official Rust SDK](https://github.com/modelcontextprotocol/rust-sdk) and
 [MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
-The SDK is pinned to version 3.5.0. PKCE uses
-[oxide-auth 0.6.1](https://docs.rs/oxide-auth/0.6.1/oxide_auth/code_grant/extensions/struct.Pkce.html).
+Orbit implements the transport itself (`server/internal/mcp`). The OAuth flow with S256 PKCE is in
+`server/internal/oauth`.
 See the [MCP authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization).
 
 ## Verify a connection
@@ -376,8 +375,7 @@ token in settings and repeat the request; it must return HTTP 401.
 For automated checks:
 
 ```bash
-cargo test -p orbit-server --test it -- oauth_api:: mcp_api::
-cargo test -p orbit-platform --test http_security
+go test ./server/internal/mcp/ ./server/internal/oauth/ ./server/internal/httpx/
 ```
 
 ## Permissions and tools

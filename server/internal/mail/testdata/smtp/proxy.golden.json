@@ -1,0 +1,3809 @@
+[
+  {
+    "name": "tcp4",
+    "rest": "45484c4f20780d0a",
+    "result": {
+      "addr": "203.0.113.9:40000"
+    }
+  },
+  {
+    "name": "tcp6",
+    "rest": "",
+    "result": {
+      "addr": "[2001:db8::1]:50000"
+    }
+  },
+  {
+    "name": "tcp6_mapped",
+    "rest": "",
+    "result": {
+      "addr": "[::ffff:203.0.113.9]:1"
+    }
+  },
+  {
+    "name": "udp4",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "udp6",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "local_v4",
+    "rest": "515549540d0a",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "local_garbage",
+    "rest": "78797a",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x77",
+      "value": 119
+    }
+  },
+  {
+    "name": "local_family_ok_len0",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "unspec",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "unspec_body",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "unix",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "unix_dgram",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "tlvs",
+    "rest": "",
+    "result": {
+      "addr": "203.0.113.9:40000"
+    }
+  },
+  {
+    "name": "crc_ok",
+    "rest": "",
+    "result": {
+      "addr": "203.0.113.9:40000"
+    }
+  },
+  {
+    "name": "crc_bad",
+    "rest": "",
+    "result": {
+      "err": "Checksum",
+      "text": "PROXY header CRC32C mismatch",
+      "value": 0
+    }
+  },
+  {
+    "name": "crc_ok_v6",
+    "rest": "",
+    "result": {
+      "addr": "[2001:db8::1]:50000"
+    }
+  },
+  {
+    "name": "crc_short",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "crc_long",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "tlv_past_end",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "tlv_header_cut_1",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "tlv_header_cut_2",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "version_1",
+    "rest": "cb0071090a0000029c400019",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "version_3",
+    "rest": "cb0071090a0000029c400019",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 3",
+      "value": 3
+    }
+  },
+  {
+    "name": "command_2",
+    "rest": "cb0071090a0000029c400019",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "command_f",
+    "rest": "cb0071090a0000029c400019",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "family_41",
+    "rest": "cb0071090a0000029c400019",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "family_13",
+    "rest": "cb0071090a0000029c400019",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "family_01",
+    "rest": "cb0071090a0000029c400019",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x01",
+      "value": 1
+    }
+  },
+  {
+    "name": "family_10",
+    "rest": "cb0071090a0000029c400019",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x10",
+      "value": 16
+    }
+  },
+  {
+    "name": "truncated_v4",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "truncated_v6",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "truncated_unix",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "partial_header",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "partial_fixed",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "empty",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "smtp",
+    "rest": "706c650d0a",
+    "result": {
+      "err": "Signature",
+      "text": "not a PROXY v2 header",
+      "value": 0
+    }
+  },
+  {
+    "name": "proxy_v1",
+    "rest": "2e3131332e392031302e302e302e322034303030302032350d0a",
+    "result": {
+      "err": "Signature",
+      "text": "not a PROXY v2 header",
+      "value": 0
+    }
+  },
+  {
+    "name": "bad_signature",
+    "rest": "cb0071090a0000029c400019",
+    "result": {
+      "err": "Signature",
+      "text": "not a PROXY v2 header",
+      "value": 0
+    }
+  },
+  {
+    "name": "long_body",
+    "rest": "",
+    "result": {
+      "addr": "203.0.113.9:40000"
+    }
+  },
+  {
+    "name": "random_000",
+    "rest": "",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_001",
+    "rest": "9b369b0994ae28ff6ea364cdb9dcfe82f35f8bef718044e609de075d77ee51e8616c0500013c72657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_002",
+    "rest": "ac8f2efee472cb6abc86e8e8c35dca975a5cfbdbf67229f4c166b7bd76a7873f7d47ec7f8083d4cb5aa9e274e6e7765991b9eb8eb9747ca838f053d0b3d52ae0e89d44c5e97a4f4df5ccb4d4818f8481a69d96684fbb357d835defaf9fe113c8d257b902e8d030ffbe1b0f93a70c45973aaee0ea1bc18522da443ed335f1e10f6ce5b7c2080e5c5c2c3fac06151df411060abaeb055f4120d0ef28bc2f85b10062960bcbfd3f26f8090158f09da0bebf1c49567d074e728dc49abd0be643c166dc9fb42779f53917a9af50d61a0672c9dff2208495c7647c02000342439b200000",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_003",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_004",
+    "rest": "20000412401497",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_005",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_006",
+    "rest": "72657374",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_007",
+    "rest": "64820d7b466740b5bbef69b4a5785cf68c54b6bee9a814c2d1dab939889f3067d0aa61fae1a2ea02507686b6e8e277a62dd0180467f137ba919b62e737e2f81963d08ec4cd3346beeb9694317dcd9c23029cad6f7b4083902c77b634f8f7c2125900e77c88d6aba810c1977cecacec557544e0807507fc149dc1582cc2c0f0c8ff6741aca0c9d5ddb8220d297f61fe76ac4b2702488e77f7005d0889d961907134dead4e7fa6227bb089b6ea4d1342d3504d55a5f2cb4fa7a46484d7eb1782a235649887d9d926cc81a0164e0a3bf3758f3b85470f",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_008",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_009",
+    "rest": "e0b8ed988094b0bbf252be66c0b6deb4efa1c0f8fab74a889fa3ab125e4e657b2c42f5e65a707a16e4ec2f50f56120f7071a592a5b13eae0e2bbc2a66f028a523cd3d598638a4878a3e6265c5033ed7f18f824c8345440246b5c401657303fb53dba9c0b56f05fa5c49c0fdc242dd9106e71c74521528593d81d56a5c4b59cf5653aff0d64c4797d9edf518bd69f9817968289aafc7efd66d7b1742b696286730be01b73fe97201eefebae80ea2c13644e75ccb502401bab59382c06256dabfb1756f8d1a6770cdbe6793d107b238f0723b2808a0f0c050000",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_010",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_011",
+    "rest": "81c7eaac29821ad5d126a0f5352c60334c576e246d216550cc4ccf198f1979454887c37dfc473a6bb323b28ca81a079a8dc033363164940aa523a006be43b3b8798a0cbcc5dcd239d524995009b032ff1b23a2b18bea2fc3f417faafe6de76a14af63528d253b3d146d9e784911169e56aaab808744ca8dc1fa2b3bb45f1e904366b554289ba649786bfece4336ec520b12bc9df72df74f85862799c419d3094797131c178d992564f122b5e9aa0dc7838c49da7a893e220aeef4ede3589d6d24c1903c9de0732fd500e518841cab9aa57d270126b78d5b6",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_012",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_013",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_014",
+    "rest": "0540b42ffa26a36991a140fb717876306c6f44c6385ac0a1f308d2659fd5076d4deed706f9e88c7a9142af453f77b6745d85d89e76e8a93f8ed888287549f3efc15c6b1c81afe53ebff8a7a8f5631d6e99769f857417f6bdf7d563739df1c4b6b2bd5ce9cc8e592a253baae5a62c68737fb5fcb8ce2c6843e95092ea674ca5b6c8f8e543ab50aa0266970a3474191d02f1d65c529a51bb672dbfd5ec53c81486997a669eeb3c71e2189a0458074d7e23b6b50d0254677aa6e59df801e07ba3e8933439bd9c532a554dc7d4649199b97c77c34715800500033d5cd8",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_015",
+    "rest": "96773c65dc44963482dc290067c479bd5ca62ead32bab39bec2ed87c9d01cabb222000020072657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_016",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_017",
+    "rest": "e00000020002da0300074ecdb3a51bd930",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_018",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_019",
+    "rest": "72657374",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_020",
+    "rest": "0400064b4c10e3a026f6010000",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_021",
+    "rest": "c691ade1ec892116fdee050007c7be3ace55fd17",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_022",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_023",
+    "rest": "e9b70d0ec87d318d52f04abbf5e7a50b77552f720c355e41f9be7143ac80e1400cb852026aa7392e62b0ae7b226cb1ff4b12a8f92cc3ca0d6be5d510f788942705075d36f9aea690c289796ef0abe8c69cb096541ad601133405b887d8f5c5d4e3860727074b411e04a49605ed59e6461b63aae7aba2a82f69023c37e229e79eb76f8bde0893461a3d953e0c37d1ab3caed32d9fe6d0002bf41f9533a53d4854b015e0a534a22191c9f53ffd1b5c7db12f3536634800153ad1fe904ea75f4a8ac6f2f64fffa90ac34ff916fe7980a8239b915a49f6e89f6c200000050002a5020004a221107672657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_024",
+    "rest": "0400011a",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_025",
+    "rest": "72657374",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_026",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_027",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_028",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_029",
+    "rest": "72657374",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_030",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_031",
+    "rest": "c2e6f501410704fe299ba5593737f2d217e3e58d5a4bebe8560c1c57acb94c2ef0a8d20300047d838c",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_032",
+    "rest": "e00005156514fe0200000300057bc4dfae",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_033",
+    "rest": "058c7fd4885ca16be3bf339bd415022cd5ad43b6064ad0f7f808a86cc74f65b33fd3aae00004449b60640100032edd49020000",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_034",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_035",
+    "rest": "b461316b91b43ed17b010002d872657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_036",
+    "rest": "020005c1a28146050000",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_037",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_038",
+    "rest": "bd596452d5ad9c5298050007c0b9b58e7596c9040007bd21eacb879e25",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_039",
+    "rest": "72657374",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_040",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_041",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_042",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_043",
+    "rest": "0200049c4b95eb030000",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_044",
+    "rest": "0c4ec7053493eb265ba420000117050000",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_045",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_046",
+    "rest": "",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_047",
+    "rest": "90f39174571449ecfd4eebe5df35121257837a8c03ac21a45c5c4ac279830225ab95fb5ab48b97284540e94325a9c606d26a206662dfbf1ffb83a0cf596851f4f741517e094e65481112cfc6e7a7d1d6ba7a232ed2a91eef688ede43f185d9da60d105a070bdc808e42333022073b87dd9043ed1b98cbbbbb9f7d8c3a4bf3ea3ed86a1c410c8b44c97ced4263488d9eb7737d7e4497bf3ba13267d0d3f40459804e40c90578542617080c3b6a1dd03589dacf5583840030e5867049bfd823d721ec5a47404b0e18ed1f37355287151c49d4bb1cb98030002b7e00003674e0d45",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_048",
+    "rest": "010007234d90675d8f7e",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_049",
+    "rest": "",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_050",
+    "rest": "1adff89b88dfe3ba9a1ae6c09a69b9fca2a0f30bc006f9966aa0345233f774d58e49030004675502050006a8793d7abdd032050005aff3d49d",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_051",
+    "rest": "94602997e1aedd64e952c472657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_052",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_053",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_054",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_055",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_056",
+    "rest": "1a8636edc13c82b297040004ae8bbc",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_057",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_058",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_059",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_060",
+    "rest": "",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_061",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_062",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_063",
+    "rest": "d9789880b04511f347df2000036862dd",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_064",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_065",
+    "rest": "3aa663a7ea4137237de16dc472657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_066",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_067",
+    "rest": "afec214019fd5365ea7ff1734d125b5bdf16d97cc31d5c9bca897eeba6d1649dd2cba06517cf969ed0d462df35ab13e6410331eebb7cd181963b20515d8e8d5c9501e557cf29e5fe211757b833c3b1ff02bbd1ba6a9eb2e511d7d081caf746936968d74ab79f5a8d574fde796a6a74df131f5612a4810f8ba508ed722b215c3115c614041935257ccbd2f9c80983208280cf8e8a69c8e970821f63eb8936739299acff7e115d8b0f3c706b14048a3a719512f95c8e71ad45bbf34f4ca51323092d10c86e31074173a3ecc94207b4a0892a2c1e6f72657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_068",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_069",
+    "rest": "",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_070",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_071",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_072",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_073",
+    "rest": "9b41669c5c77f8bf484161fc9ef212fb7762e931a072eac48ea75e036f39bff6d1881311050002e80b1d020000010007ac8a7d05782cd6",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_074",
+    "rest": "b0327440985ed939c0b36e535daeb0189930aa047c38bad93b45cfc967016b700c69d43d200004990fe4200004e731e7d001000072657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_075",
+    "rest": "6f4dd03a0f32d0760397a0760bff73b3b5a789695c7343b017904910365a3c531d053187683919adb97d4b04c6ba8fffb7cabc915b54ae2e0928d98eb8dbeca059f52916bb042ec0e0785449dcb313dc491dce4c1306babf643690752d243ecde071b9851d5f15b71bda3293487586f54fd7f1ba14b07f99a082caa47ac0a16d27c1480cdbe9062b8ad6ea9aec073065ffcc775b21f9d0608848fcc11fe8d7235055090b284dc64fe9d5ba3fa8356d0f4ec160b712d823ea3ee1e946e9b5476cf3b32505a85d1c049340fc33bc67aee6a99bd4ab7e20000746b6c23c67cace",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_076",
+    "rest": "200004b5be67f801000404e0db16",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_077",
+    "rest": "",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_078",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_079",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_080",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_081",
+    "rest": "23e4d8ef8d732e7ce4465dac37e3b35659d2c97fd4b1fdba6da2cb2c38f7a60c4b35ed",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_082",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_083",
+    "rest": "",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_084",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_085",
+    "rest": "258e7e7bc888f1fa5cfb3eb811d34100197232772c3cf1eb68070fd642fdd1560100026edb1a040005c23047b6",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_086",
+    "rest": "d316f0213bfcc653660200070082424059856672657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_087",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_088",
+    "rest": "",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_089",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_090",
+    "rest": "b808e03c9defc0646a7a354cc505708c6e1442cedf92d21d6a38540dc229e04abb620400040db3f0a2",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_091",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_092",
+    "rest": "0300039052210400035cb92e040005e8f7d649",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_093",
+    "rest": "4ae167061b8095817f10ab40082ae891a8da8dff4c1db73035e2efb7307e7edf4b5bf8b3020004881438e972657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_094",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_095",
+    "rest": "200005bfba9d86",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_096",
+    "rest": "010004cb0f05e4200000200004997820",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_097",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_098",
+    "rest": "6970588781dce55810334b010003c1fb8072657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_099",
+    "rest": "8dd27738c37d187bd31359ca5933d3bad94088c35ff30e13c84121bc4841ba3e3e64bfb2c2d91ba3722e7e7a0b0c03a640bcbd3133074eabfdca3ded5a05d2e33bbf7b33e80c4ad8080b536f935a9c91e125e58cfabb54645811e19a1d52a3ed424c2b2dec806d6150129a998e4be3edb522621cd883cabf66f005b2c6e9927e2bc2d669e87f8ec5eb09a6b5d87d4bc145787f07a6afa705d39b07e26a88266419bb8634fbe7a90619e79c0980e3dd6cc38a044d46bc52f78c276e891325b8c65a0fb45488371ebc8d34a9e3c7cece1decf81ae076bc98b90300043d1450e000072baf3cb6a8f97c",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_100",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_101",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_102",
+    "rest": "e2eb6429cafbe1e10100019f200004f2fa9e70",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_103",
+    "rest": "050005dfc85d07200000",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_104",
+    "rest": "2127f98fcd0cdba156fb208a2379eaa57b7b3762e922e2b33207cd5b2d481ba3344faa7974eb60e4c2cc3249c5d0bad04cf907244bcc511e0db905c5b9ed00d7fc4b0464530e9213e28233fc3be8fc05af6e1ee6c15b2004703eb0ba4a62db7c09cf23eda76afcbea578a5caaa4f61605ff5adb216e3fbcd7e0c540b35deb329cccf551a5bfd7a4a27ccebc40cd0b512d5abc4b41041364700f2cb76a7c8f63a1b88d131589ba9eff70643b5b5e71b8d082d662123b4c0b18f183c5f1c3776f9d6d1ab3cdb9574f7d5944fe0fe986061e04cce66990300063c1d6c8cde38a8020005c35094b902000419638ca6",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_105",
+    "rest": "010000",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_106",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_107",
+    "rest": "0b15ea003ebee866954b2a4533e244ba0d0f651482f7173c58b0a872657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_108",
+    "rest": "37ab6547a03d982480d4b34b",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_109",
+    "rest": "20000388cdb201000072657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_110",
+    "rest": "",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_111",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_112",
+    "rest": "0400071ebc9edfa5abef72657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_113",
+    "rest": "200003a6776b",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_114",
+    "rest": "040004b4ab2c410400018d",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_115",
+    "rest": "e00007a32e3593414d21020003432fad0400043cccf1a8",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_116",
+    "rest": "6e02d39238c434d194fdcdcd674d004e9571e5859a3004c8555ffe874b2eb05128b3a4fb80730cacfecf355b7d28439daf9437821a80dbc0fc4935b7e5621063f5d51da62b89ba628dfb7464c6e2f64dce9135f8d665f610c0faa032ff2f6cfcee49c646c10c75a3538ed4e8569e1f373737bb6f0be81419b04f734a139e1c5474efd2881537ece600a4f41c4db16bae7ffd67e748c377ba7fe1913262022e739a3b08d71c6e562286d914f7f38cb7647b68916d568b0600e6a081fbe6a761c134f8a965fbca293b8f750bd1950f722e5d03e8e7040004c9caedde04000160200000c4",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_117",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_118",
+    "rest": "f4185f3a1d9dcec74abbd29803ea4a7c7e13894ec03d7be2b6d416a9cc4873d3012ec1e1",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_119",
+    "rest": "8ffb976542f586beda80ad77f7e0bde1f16312f22efe49a80628815d6a7a9101",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_120",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_121",
+    "rest": "a95f4fd92112f2b0a772657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_122",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_123",
+    "rest": "72657374",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_124",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_125",
+    "rest": "c730b2e651b19898460cdd58",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_126",
+    "rest": "040001190300044cd6201172657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_127",
+    "rest": "",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_128",
+    "rest": "e85b0797bd591e5bcd9a3c6da40dc3dedaf2c49be2abafdfb61057033d03694133801a2d90293648c89820fa145ea7fbec4e13ecced58041a95cd44f18870b40edc3238ba91664b52d9717a166bb70741ba989b1bacd021f4ed0bb2ada34ae56739178db63f024fb4b88f5229ccdec2aa2303f2e85ec436607b194bfd00bded21b18163d83736cadc8f31450c0b5e9dac6ce53aca19b69dc34cf340b503c47dd9bb98987760caca300daa2c0186ff9a7993381352374aeb0fde45599ab616e9b179f64704ceaf6c84fd93d116100c4315beeee6659d10200020e050004ca76812a030004a72fb796",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_129",
+    "rest": "72657374",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_130",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_131",
+    "rest": "e37cb61228008c2676a196dbeb282604f82efe8ee335f6c74f7b40797db57101f9ecb413040004335a846e72657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_132",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_133",
+    "rest": "05000037e00005eb9b022e020001be72657374",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_134",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_135",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_136",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_137",
+    "rest": "6f8c629a920352e954d49d27c68778401d068540c34b23e3abf6eb6a321252764be089a12333d74758bfc18c98e3ce24f3f347fb6b16e8f7bfbea133637f6423014c6c0afa6ec53de752c169fdc3f7dff1c00f17519875055f65e9ed0924208e1d21c71ff380110c9f5e24aeedf7ea79ab00f082c926b2d777531c6e30aec48011a990904041e9598e77ddd7057e0d75075ff534e956e1cd8de80f7afb2216ba6d2af2ab5d0d0752ea264463a0715ccc59ccc941b61092bae89f7ca776d18f9cce9486467b3b9e7e34eeee81341f3ddab5a08718ae6e2bcc020001b1200004afd0d8e2",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_138",
+    "rest": "84a1c2ce4475845ed0bd890cd3008b57b7caa1e5e5699b6447ce376e917a16fd2674f3ac8e52dc06d399c572712c6eb45e4b314f132a33ffe1fe6cc30b4a7887f37a468398dcc2f509ffdcdba97813da5b66b9c9dbfc93a319dd049e680ec3075f0cb804b628c1e61082a79867eee3205dfeecdf73ce5a44458b1be1ce1dcaf498054a99b9ceabbaf92013966db7a63e5d801363629ed44a9917e537e35d6b5e66131e7e01262c0ff1cde28d10ad1b3537c2bd187e5938f4289a365a8d6eac0b1d45fbc3832b9f68389941e40bae069679fb1a0a8908ea200005fd939659030000",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_139",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_140",
+    "rest": "0200002000035b5476030004f2001de872657374",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_141",
+    "rest": "04000708535beb4735a3",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_142",
+    "rest": "010007fded360c225ebf050002ee",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_143",
+    "rest": "e000071260e49209ace4200005700d6343",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_144",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_145",
+    "rest": "4b7492071b3fc6053798e12f",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_146",
+    "rest": "",
+    "result": {
+      "err": "Checksum",
+      "text": "PROXY header CRC32C mismatch",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_147",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_148",
+    "rest": "22aa23929e35cdfb20eefbd44b8eb80e1af6d6773961edaef941219136847857d0946cf8372c066ce256e666cbe370646f7d546a39d2889399277364ba7e67f922ed94bc9dec8fdc7104876ba16d995126a7f564c77c1887543bbf88219beb41a207d06432f219529925c5df0bd5dfdcd13639723ac1e63346d14ce2f60801c0cbc73eed347f61e9f36bd677cf3ca283aeac099927c9ba0e56deb9812b449fb1205d77508556d0a08171c1d65acccd2d5b4e5d9467b9fe1e03f39c35fc0dd6880829668436da876c465bca7c67e4dec93061614cc2",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_149",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_150",
+    "rest": "0500014e0300044e0a330f01000072657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_151",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_152",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_153",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_154",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_155",
+    "rest": "838357e0d59b029086811f07a131f7800bb13bba681e348d91beede42c81b50bf95e1a8992d67f278f4a89e709bd3a0348dbf78334f62f54d56ceb4762dc9a2d2699eeaa1f0fb5ec06bc124559db4d24f4bb6bdb3461cccde9383bea40fc4d6b5ef7903dbdd95084decba6a2431ec9c5cc45514ebb7ecf29fa4444c2f8735bfd529826f95a6ccd2d112aea10b3c73ee4da5217d3e828d5481e68ff23d746984b0a13404a6567ee1b1b758b2bc68fce00dd0c9d2252b63ed1ca0f8cf27c11fe1215f57a89959c8b8b62a83595e5e50257915795f3020003380fce010004f71e4f1e0300010d",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_156",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_157",
+    "rest": "05",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_158",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_159",
+    "rest": "",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_160",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_161",
+    "rest": "2e1d44a5e57a9cbde70b65940edf7dd29de0c2a28fa82f11530da182b795b2ec1a4282810fbc55831e8727fe37f86d1255ffbf89177c8a48cab924e7a46509195452a0762bc7bb9ef3ae0ee8b93ed8b4abd21b24673fcb0a83c0a3aed8075df8a349575761e2c0d8b83b97156645e2427f6ff21ebd57914f8c2999f3a2af73e5af83a44934541e35f8c076d7d83c4323cc820fd2560e40de21c8bd8233eff1d4ea996d5f20bff6b4e406794e2c581b503ca5d1e754f8be67a33f650e0f4a459430897ce1b5a1726cc602026e2745ddd590bd2c5b6d010007e9e3a0e877e8f403000795a405af3fe3bf040003444856",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_162",
+    "rest": "ebfe1a4654c31b75ea576f122f5cfafa3524fe679a8ee76478163e5116898bae00a1f00d749d1c3784f3c88b9710787b5f6efa5880861fde10a175a783445d9076bc403c70e0dfced8596a3e4b180199c0de969dde2ef423fb75a78840dd132f43781ac877287a2464bdd217fe6cddada83e78bf8ef6b0886f252ea66d9585c403a984b9ddafcf88fcc27f0951c704ff818888bf0177327f6d42f53d08b380e6398368b97b3598221ed4884a5024fc0a8fbd41e02c12db744c78c9e76f2154dd2fdf872966f8f04119902eca58c89f9ed4ca591949ea94030004c532ef6b200000030000",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_163",
+    "rest": "f31bb041bc1924eea1c2b9e0dd7fcdba32a31da2161e331d55655714644330b31c1c200007b5d6920f0734c6",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_164",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_165",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_166",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_167",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_168",
+    "rest": "1e839ff2908027e1e0000422ed811302000432f522af",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_169",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_170",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_171",
+    "rest": "200002a309d220000487986dbc",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_172",
+    "rest": "50835d93ab0f3d3a7ef9e3b88bbbcb84fb470e407df05d7b0c1d2586bd3043375f77406c2012643415c06e08d9ee9e3b8b9af36757df95f4c88592b643b5e83dd50ecdd13803b2bf50569f2ea1ae905aae7a68be2cbded2eaf89acaae74fd92b7eaf22d85faa7123befb80e9b86f7bcbd40885fca56808b9c7af0b563da2d5ade3d7300c95649b9745eaca595aa0f5e4283bd8e5bf81268215492607481bdac19e41e2ca410202890dda252e50e6e0b330eb25f5158456c947c17ad843f57684826e160435449a50d47d55cf7cef906fc8a69229afe48d0200033846e2860500043f30e6dc0200047144ccd072657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_173",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_174",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_175",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_176",
+    "rest": "c4ced42dee54d4f9f4fb7b5a4b43dae941e06552fdf247ffe835273b75d4db8978c52c04000408902b36010000030000",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_177",
+    "rest": "b0f0f6544cea664dfdc2e00001e872657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_178",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_179",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_180",
+    "rest": "f4ea6b2f6d1c0b42fb67cab3c201b84fce30a069d9cba9c9ad11b51d6670535543523001000733a6f294e887c6",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_181",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_182",
+    "rest": "fd0eb75c8a44403e49e91c0200017d",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_183",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_184",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_185",
+    "rest": "a3e3b9c1c8e28b8cadf6b242ffeba86da2e1e976c41511e26f14ebccc4e31f025179a15b39b810bf7acdd0873edc99af8dcf94821a421f7a272382b170d5d791d2a8c3e01e9a0be909024e8abb20737a0c4aec0229b658ae9dd808134ca24ee2b1498def09a7e30c0eb552493b7a6940cb9b987492f6e2a6c4b342120981611f7c1350dc8367fff6fd2569b267db6b637f3f847222fceff2265179846d18138d73fabf70378c21dfb7ffd1874b32c1df6ce93e740f9af9e5705b4ecb9e0092a20a62bef9918d7851598239013d98f5612b4a9de8",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_186",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_187",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_188",
+    "rest": "ecd55da2ea0880f64b2b",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_189",
+    "rest": "80936a48bd9fc02b4367b226857693550605eac42d61a6d24b28a717dd76c8ca1aa1040000dde00007914c85d2f44156200003a2016cf4",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_190",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_191",
+    "rest": "05a97308dc7a771eb1b5",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_192",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_193",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_194",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_195",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_196",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_197",
+    "rest": "8ce02fa4dc8d16bed0dd94f43ac74858569381d93e8f1610c11bd4ff4379aba6010001e372657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_198",
+    "rest": "0100040446943e02000478763cc6e00000",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_199",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_200",
+    "rest": "496174162c68058013392577b7b54df116ad21ad844c8a3defaad96d5bce79e8040004cc16329972657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_201",
+    "rest": "a54edb451c8a24c361ff0a495583eb124e662074987ee70bf3a0e0098d9c0c3c6abf2d49a6a37986f26f59f5faf2177d3f670d04a06ee0e5ad952d3f0491e64aaa839056fd8192d7ac241b749c43e0731b23b8157ac4bebee992bb4c1fb8b17189f340351455a79e372c3d62b172606b419350650548a6744ca95f92f275a9a9f554b0b1341d665562221e2a27033fb7eccb97e60306e19b375a52c63e52a4b9fb05fd6880fc26a9a0f9de61595bbc906b130f87c21faa2798bf66e603f25886e4f4d3f592f7881d7f2c6e7e38d480acdf68c6a36afb2a842000042114dafb040004bb9f32e9200003231d40",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_202",
+    "rest": "ab7d8f84d4e39bad4db4d57fb8587714291d2383ed06005baa6550dfe443f1617d01000003000467f9396a",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_203",
+    "rest": "030000",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_204",
+    "rest": "020004874ac41fe0000462f4057e",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_205",
+    "rest": "33eb950f76abcf1ae344af54edf0955bc1a58d518e249eccb7aa039ad706c1daa972fc97ec8df09147fb4de804767e962880601fa03230ad82c155ac4964d98c1aaa9b833723d06ac5ba9eaea1889f0ae4623105aa8e8fe9bdb1b4e0e9e83bf3684c97e62d11d4e59fbae7d006298aa726f396e5bb4479613b74df940e0cc471902a1e0ff919b107ed2ca29209bfe05a0db1311bdaa1463987913cc6b36d4496fcb7523e0373905b4ae133c36f4517e20ba69a6cac442863a358237099e48d711bbf8b138c1ec551f15332e289c5302244577d275a09c872657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_206",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_207",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_208",
+    "rest": "d2d91a9a9d7e06bf64209bcb",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_209",
+    "rest": "beab13ec8e03a828043d910821158d0db5fdb891c3fc870c91453442455e34ce20030400000100054352e9f172657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_210",
+    "rest": "4944089c04b2060fa38c56bb23b7b6aaa31a43e063f999091eecea824f6023f07c2f89bb838f3bfdd67ce30e75424822b81072a01d242f8737e1e243806a09933bb1713f5ef50b92e439fc3ca415bca1642dc382df0860ebf86838ae3f5fa76622e2123f86a5c75fafc18873eb2260bdfa71adf44f15f79a0b825e18d0f0be84776f254efe221b1953539e378197843e6489fdedf8d1e22f080fed3dd1f8186bdde5df7d46088ff27f9acea3d67ec7e5028ac31079a7d58343b6ad7283162f9cd17b9fed003328a99d1038098c04156d02efcac2d90f59020004913f4e",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_211",
+    "rest": "2db2e38ffa06fa4e49b6cdbec1c13fbba1c70a9a1eac36e395acc8f836268e8b1b6e5bce020004824b01020000",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_212",
+    "rest": "030004f977d05f0400076dfa8e02146055",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_213",
+    "rest": "bad3c0b3056ae721",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_214",
+    "rest": "",
+    "result": {
+      "addr": "[1616:3613:f7be:fe63:d359:22d5:59da:3669]:30840"
+    }
+  },
+  {
+    "name": "random_215",
+    "rest": "04000072657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_216",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_217",
+    "rest": "81a51f0efa454ebb566d826ac8d79fcd88245310c1e889b43edf23d6841d4a5df7e405000745d525f90cc6fa0500021f2000017d",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_218",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_219",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_220",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_221",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_222",
+    "rest": "0300026a",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_223",
+    "rest": "200003062887e0000754f17c3c9a7e1d040003d5fda46f",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_224",
+    "rest": "e00003af2b4904000001000554a86ad0",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_225",
+    "rest": "030000030007ab9b82c0f4e2f4",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_226",
+    "rest": "",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_227",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_228",
+    "rest": "01000739d738912663ca030000e00003c1968c",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_229",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_230",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_231",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_232",
+    "rest": "58e86c0cd12dcd7749ef141b087c409c783f35f4eb6d6c4b106c522f9d7a8e27754612094694f9a2cd583eb48c22f744a40507ddd260818c556a47c03b05c5cd8c0b23d5102ab12d34633f9f8e819ff4e78e4ad3e24ceab60191543cbb48023da8b6cce09b320b12ad6490512f3c622a345b6f08fc76d0936ce093b0ad30cc934c0f426dee7438797e7527477148004df8841f68590f0018f13af1e5efd0a2295f4982881b4a418a877ff170fa4ad57658c5b701cdf3c4d8ca6a8ae0657001fb138086ff524e777a13329267964fb82ab60232b2aa2213b3050000",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_233",
+    "rest": "6090d583c232d9ee228f3d03000333cdae0a020003130c98",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_234",
+    "rest": "72657374",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_235",
+    "rest": "72657374",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_236",
+    "rest": "c2fbd3730ac77b2c045a357c1aa959ab21861e2b9b0552a5f6dd47cffa39d95848406cdac3b8359aa671b74148355b5c06b024c34abfd9d14e06668e8267eae36326ec5516e9d2c459068be151490a8fa6141cb602e10b7fba8a14b411e8f882a663174f3fa0abcf2ae79cbf6b7137bdfbd74b3a3e451b38370c251e55050db9218373e93de4cbc78aca940387d846424668c3c457c07047b190dcd4be0a92472c1728142389d4580d600b7b7bf8d8bcd7f5faecb898304d9c39e2d40418041233022a280310e94008984a463c1d79a9ee0c4b57eaa2e801000323eb2072657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_237",
+    "rest": "",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_238",
+    "rest": "4f504dd2b1283310040000040003b32004fb72657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_239",
+    "rest": "2000009f04000307dd9d040004a92fd85772657374",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_240",
+    "rest": "010007facf4ee365",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_241",
+    "rest": "78386da047c4114096e78e3174adc4bb810080f1f56d4ffd2905dc22d6a00661f2bb7b7023f6a71d9959d780f41f503b2277c2f23c1d82fba8bb1f87b9f46b876eab68840cc74515762477be7ebf2867cc4de4596ea68d37340eddaaabe793532cc93213935800e093f45ecaaa9990afa8e8878d84dfd7bfdecfb86f8d829498672f3db67a2125f9267f87e9fcd50030438d5ecedca9b3a2c84a643666691dca3e199da9cceb84919862cc465562468685a74039260bc8f4ee4cfd1f6df7b693327e485ad1264094e46012389bf3093950d368488272657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_242",
+    "rest": "72657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_243",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_244",
+    "rest": "040000020001de0400046d987bc2",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_245",
+    "rest": "010004d0f41078050003946b010200076b12106ad3c69972657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_246",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_247",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_248",
+    "rest": "2f0171fdbba7a955d3d0cb92b929b242432b48ca7c8ac56305ad338217b303272420000185050000010003615437",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_249",
+    "rest": "b677fd5cf5bb03582c8a6e",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_250",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_251",
+    "rest": "050003432c7f05000391157e050004b06e7da8",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_252",
+    "rest": "913347ff96d3b845a7ff02000777c55087ff337a050004c2b63b00200001d1",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_253",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_254",
+    "rest": "2000039d1c3f20000329a8db79",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_255",
+    "rest": "5944a55ac6c77dcce00002ca7f1be000078cafef7d9cd39a0400070be43b7e2eb21572657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_256",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_257",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_258",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_259",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_260",
+    "rest": "050000200004a9b2ae87200002cc72657374",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_261",
+    "rest": "200004a1eedd200002e9",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_262",
+    "rest": "fb3e78e3d635f1c143558c3b69a4a67574a6757193cb49f840e9edcfe4939ba02671050004be90fe30040003ba180f5c",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_263",
+    "rest": "",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_264",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_265",
+    "rest": "92cd6f7b2f",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_266",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_267",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_268",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_269",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_270",
+    "rest": "a85f3428272a6cd095dbb5a4a02ac1731d952622d95b273d0d20a2b02ba3b53b7de28a461e0332cca6a8",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_271",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_272",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_273",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_274",
+    "rest": "",
+    "result": {
+      "addr": "[ad90:e529:ef67:938d:cd84:6222:6c67:64ed]:15123"
+    }
+  },
+  {
+    "name": "random_275",
+    "rest": "",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_276",
+    "rest": "72657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_277",
+    "rest": "0500077a0f0c15aa0151",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_278",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_279",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_280",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_281",
+    "rest": "63f091393935b0c7df0490090245490d8bb2548e30679fbbaf10d7d17572529cd5ffcb829a7ca5a5e39cdd805dc16250d7e97ff08b5a204217be5f20436190952fa76c953e5d54d98709113f6b5464363875902690301a4db993e989826926acc734bbc9a40e236b50ab0e16a1f7dfd16e9f5d9640630d4cf5987f49ffd8fa3db79ce22716ab3cfbb0c3e1cb99b9610182ff838a055f8426479d42c7cc26d0a87762f10feeae7c9311b697b549791e9ee9e3a10d97588f77f8318d5c1fcd2ce13198781dfeefc0fdcc04be4ea21f82ec77822105e5b5d95f",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_282",
+    "rest": "200003258a11c2020004af023740",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_283",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_284",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_285",
+    "rest": "0200015d",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_286",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_287",
+    "rest": "",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_288",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_289",
+    "rest": "b835dc1ad59d2f57e5cbf778e5d30930da07321c6bd738c27c5c073ffc3bb7b5ebcd4501000342e1d8980200032cd9a772657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_290",
+    "rest": "205ffce7d79926abb117c03b815f2dba927e2b2fa8ca238775ca287a7d02687b8eccd2c1a6a3c9b43d0c9dd4c31d4775d72a1a45e8b7364c25400e474646a387f59e819a06dade7b4cd8905e55276181ae5ffa5367c1bf8c6e9350e5d291a5199b072877761a74bd9225cb24ee20629fd5f12b37b1bb047a899d55d41ac169d1466d1af7b1e073c536287d2c151535abe76d908e1171d96812e127071e2b0b165b83dc97e4e4cfe4b78aaed920b41e731397898dfb9e14bf415ec4937322975b3a8700704482c0d7ba4b9b25dac32fedb879ace8380b4e7b020001cee0000360454f81",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_291",
+    "rest": "030007d785b424cc9ed2030008a7331a30f5e1e6",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_292",
+    "rest": "",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_293",
+    "rest": "dc3ca6ed7af859ec050004ea147bf8e00005a0d5fbe9010000",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_294",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_295",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_296",
+    "rest": "050000200004c5bab310030007d96e69f09c942c",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_297",
+    "rest": "040007bd5f90860ed1d52000045857fb87",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_298",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_299",
+    "rest": "6e70c7667e26999912e66ac741b851c6a0063845e44f96cfe6cd8ff824888f4cbd0400037dfa0e0200009b",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_300",
+    "rest": "03000197",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_301",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_302",
+    "rest": "95caaf5ea2921d4df14ef844744c4285f457a17ce8073e0e798e30f3669f6173392a0f37770b9e921e16e1693fd11e2ea197031824d2ac157ebfc86e8b01181e8524871a2f48fb7698fb1328f69745a78cfd5a4c5025140101a29f2a3282ad787589cc2930305ad78855857ab470a77f8aeeb37767978181c917c42f4186a803ccc66f7505e89b691460e58ee7d3fbf1b0964045e21685a200de6d0b37f45505e232c3301b11f4a68bd64c3c38ba4ced4d2750ea7906b34e4dbe561ba04a4854d7a1b5bc59bf10d5c9dc4db324b060f611c8de1af672657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_303",
+    "rest": "",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_304",
+    "rest": "",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_305",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_306",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_307",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_308",
+    "rest": "6fea3f4c4a3fb985fe1740cfd733fcf6ce84382e35186b1ff7e5715c98fe24cd",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_309",
+    "rest": "0300050e809c5a0100020f",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_310",
+    "rest": "050000e000043e8a7133",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_311",
+    "rest": "03000285",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_312",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_313",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_314",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_315",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_316",
+    "rest": "dbbb1e86c5e86bca22b7b692e8cfb2ac684306fed47e3e95e9266b1e8303e42254de72657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_317",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_318",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_319",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_320",
+    "rest": "e00003f079602000078bebfedc570b72200003e25137b9",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_321",
+    "rest": "bc188b2463c1fcace7e2eb07ceaf92d75f0cf2d8bf269ece22d581b25800b7ae6259f5a7daf5c8d35cf76a8418a905c385429044e77cf9e50c1ee7870cbb659bbe26f2cbed1cdfa38b4552033b9ea1c6a335a60ded36baa51a17f9106ea60e3339a0fa07909236f3af873aff01bbc04cdb298fa782e0957462f63c601919ff41c3c573551c555d3d84ccb7363a8c512c3a88b956c0d9a96d1e4655e81a118c68d227d77d557c8bdb3c5fde3f9f99b059d040e2e7b690da6309fab89711318fa771e71729d7e9a2cd7ecfe65283057ce0b68f62056ae00004ef243d952000041c24f1ee200006ebf458bca9668c",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_322",
+    "rest": "04000334adc420000165",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_323",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_324",
+    "rest": "020000",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_325",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_326",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_327",
+    "rest": "d50b4d7ea1f659f598bebb9dfc2ea46dfb39b424b7ba72c2ea252893e667181fabff14",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_328",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_329",
+    "rest": "030000050004dcb1ab5a72657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_330",
+    "rest": "020000",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_331",
+    "rest": "",
+    "result": {
+      "addr": "[3106:a2ee:5da0:b2b2:c8c4:af42:14ad:c549]:6709"
+    }
+  },
+  {
+    "name": "random_332",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_333",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_334",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_335",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_336",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_337",
+    "rest": "0200048f1a5ec0e0000690790f875e8444",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_338",
+    "rest": "020003ecddbee000",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_339",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_340",
+    "rest": "fd2e9f14e0322925db89d4a919d07257c2696939ae374294a6d61babfe15d8c97e36c4020007913afda8c65edb0200052c70be630500013d",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_341",
+    "rest": "e0000457192394",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_342",
+    "rest": "040000020004ebe36344",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_343",
+    "rest": "9e50bb27969b0c93675a17766b7bbf68dd26a738c9b76c6a3eb8cd33e8168ec20d",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_344",
+    "rest": "59577fc33969266b0a242e2cb37e1dd3a971a878f1a3b8f0a896f81e6dd496a9020001730300000400075d61562f77783e",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_345",
+    "rest": "2000017a0100",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_346",
+    "rest": "01000466394ced050006786d7b0f55b892",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_347",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_348",
+    "rest": "72657374",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_349",
+    "rest": "010004769594890400000200074964fe7aee0dc9",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_350",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_351",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_352",
+    "rest": "",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_353",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_354",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_355",
+    "rest": "73f252ef6182151ba9",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_356",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_357",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_358",
+    "rest": "030005e6ab14ebe00003edd07a5c",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_359",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_360",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_361",
+    "rest": "02000473a88c",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_362",
+    "rest": "dde800f0d36e6c6092a3bf04af0a4e38bc0965580ed535671b9d66dbdadf34f8716f020004ec5679c9050004c259505d04000345f73b",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_363",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_364",
+    "rest": "a49790a2b9843ff9b37e7770634ebe691c96f657a2a8cff36bc3dd7cb8c01673f32a3f8403000716c151784d4bac20000499586b2272657374",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_365",
+    "rest": "1c5d7efccbff12043396da2d200004e6",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_366",
+    "rest": "e00001f9200008072bedf53f9284040002883440",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_367",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_368",
+    "rest": "050002ef72657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_369",
+    "rest": "48280c21f8c6b080fa8218285693114eebcdb58c0e90d5ffed4e024f08636ea82c602dab0200000400045bde5828",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_370",
+    "rest": "72657374",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_371",
+    "rest": "adc0882276e8253a8d76df0c40fcc3825737ba0143646abe6a258af245506aeab5",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_372",
+    "rest": "040007c23f99ab8b8b24030000",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_373",
+    "rest": "df3fd96e2e961fd61a50e000077c25602f2cd18ce0000020000285",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_374",
+    "rest": "c7fbeb68687a81c96ae4939ee05dbcef64106a2bb2e39971c7b0eba1811c19d42d5b6b3964b40516b42c7ac003a3830a62c1f7cbbbbb7edb012a04e6db1f412cefbf9868191848b31e444573108902f9392966c6e5c49b923e4f3b9b4c2d4f3b0f2092898124d1a425e49f2c0cd8684262b9f57581cae1a0710e1faa8b9786a4aa8eb9cf59e5a6bd1b50a98ab8b624b02c106686df4b48adcd7a2ae67ef7f89da3a21873ec957fd7ac120de11b7e6e6a43e90d0bef0ec54a8e23996b01efa11a3326b238370368a3538f0af03d17c02da07e84f5d0038172657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_375",
+    "rest": "50a0f20b59d220",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_376",
+    "rest": "450b7986debf4d705d2000036ddfb2050001f8",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_377",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_378",
+    "rest": "",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_379",
+    "rest": "020007f9fc6f9bd0a145030008bb4d8c81f0cf2b",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_380",
+    "rest": "bd42d48448c543a3b41b30e629ed15b722540bae988ff7041d6aafd25362f6fd29c96432a53a0b5ad7367647d4ac592049d78efb3e8679e7428e05a3b076557dfa95b1f54b9ba5e17695c54f05f6b525f284534a1b4666284b028915be75f320bf92a6f6d84e33151d5bbceb3c8d8e726fceef72640a1bf0fbf5a3c762cc741ddb35134626004b60eb498584df35ed3f804a35beb2dc853235c51e1f8c72ac6dccc1c97473b4f33f51934c967fc647f526b16f3f8d3f636694ccd1b279bbfe59b00a2c50ea4887ecef7e30443075b2df68e97122dc48d528",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_381",
+    "rest": "2c0fbae9af92b071b8f37e1465ba36a7dde28f2bb8cfe8ef2c2f1e312f2004b51bb7c247020005a4cc4721040003360df5",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  },
+  {
+    "name": "random_382",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_383",
+    "rest": "dc41a84f",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_384",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_385",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_386",
+    "rest": "",
+    "result": {
+      "err": "Io",
+      "text": "connection error while reading the PROXY header: early eof",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_387",
+    "rest": "08164c00c88ddfa452436f1f9e4b1e86574a178678edcad64e109b3874d29125e6815efd5c583b69cc76f5bce7365fd4cd549ac4e00fdd149efe07e36433d0d26894816e3fc1b258de8fcdccd43f638191bf075cb5b12777fe1060524b1a3ff89aa54cd3c1488c0a172192aa7efa4b1b41477e0b5bb55b9a7926942c417bdef5d145fedd9f4b0ba2e812031b4837f4736536431f147a8d243963974abe9560c79e90c30d8c05721a24e4e22fcc18dae0b9b80bfcd50d69e18ff1049ba2d426399c97f2379649bb05d121a55edaa3d6cad5d339af8b",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_388",
+    "rest": "20000072657374",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_389",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_390",
+    "rest": "2000006e",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x13",
+      "value": 19
+    }
+  },
+  {
+    "name": "random_391",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_392",
+    "rest": "72657374",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_393",
+    "rest": "",
+    "result": {
+      "none": true
+    }
+  },
+  {
+    "name": "random_394",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_395",
+    "rest": "db831099158f4f9c34744a30a40a0393dc1aa8f2e1a7c1b724d1377e3c3e84b3ff4101000162",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 2",
+      "value": 2
+    }
+  },
+  {
+    "name": "random_396",
+    "rest": "cfc7958fc966bcf562fd23e50acb6bed2a418b196980053e0737e110d5a0a30dfc1f14da1d5a646d72717ad4769a986af31ad8aed5cf91cbc7a4",
+    "result": {
+      "err": "Command",
+      "text": "unknown PROXY command 15",
+      "value": 15
+    }
+  },
+  {
+    "name": "random_397",
+    "rest": "2000",
+    "result": {
+      "err": "Family",
+      "text": "unknown PROXY address family or protocol 0x41",
+      "value": 65
+    }
+  },
+  {
+    "name": "random_398",
+    "rest": "",
+    "result": {
+      "err": "Truncated",
+      "text": "PROXY header shorter than its addresses or TLVs",
+      "value": 0
+    }
+  },
+  {
+    "name": "random_399",
+    "rest": "46167d9a8636a0dcd96703000370eacf050004f40f27a6200003dfb33f72657374",
+    "result": {
+      "err": "Version",
+      "text": "unsupported PROXY protocol version 1",
+      "value": 1
+    }
+  }
+]

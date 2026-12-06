@@ -1,0 +1,9 @@
+{
+ "request": {
+  "op": "is_safe_file_url",
+  "url": "http:///x"
+ },
+ "rust": {
+  "ok": false
+ }
+}

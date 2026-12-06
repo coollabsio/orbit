@@ -1,0 +1,15 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "children": null,
+    "content": "",
+    "type": "paragraph"
+   }
+  ],
+  "op": "block_count"
+ },
+ "rust": {
+  "ok": 0
+ }
+}

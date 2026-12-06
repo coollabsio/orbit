@@ -1,0 +1,289 @@
+{
+ "version": 1,
+ "name": "d6-realtime",
+ "description": "Hand-written: the /events socket (realtime.rs): refusals before the upgrade, a resync without a cursor, the frames of a task create and change, reconnects with after=, a client frame. Base: d6-prep.sh sqlite. ws_recv cannot capture, so pass --var rt0=<realtime_sequences.sequence of ${ws} in the base> --var rt2=<rt0+2> (22 and 24 on the 2026-12-04 dev seed).",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/events",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/01A23DC1-0000-7000-8000-0000000C0FFE/events",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/events?after=x",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/events?after=1&after=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/events?after=",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/events?after=99999999999999999999x",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/events?after=-9223372036854775809",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/events?after=-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/events"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "anon",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "anon"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "anon"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "outsider",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "outsider"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "outsider"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "other",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/events",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "other"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "other"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "ev",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "ev",
+   "capture": {
+    "rt0": "/sequence"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects?limit=100",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "project": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "status": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   },
+   "name": "create a task",
+   "json": {
+    "title": "Events harness task",
+    "project_id": "${project}",
+    "status_id": "${status}",
+    "priority": "none"
+   },
+   "capture": {
+    "task": "/id"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "ev",
+   "capture": {
+    "rt1": "/sequence"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   },
+   "name": "change the task",
+   "json": {
+    "expected_version": 0,
+    "priority": "high"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "ev",
+   "capture": {
+    "rt2": "/sequence"
+   }
+  },
+  {
+   "kind": "ws_close",
+   "conn": "ev"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "current",
+   "path": "/api/v1/workspaces/${ws}/events?after=${rt2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "current"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "current"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "older",
+   "path": "/api/v1/workspaces/${ws}/events?after=${rt0}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "older"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "older"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "ahead",
+   "path": "/api/v1/workspaces/${ws}/events?after=99999999",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "ahead"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "ahead"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bye",
+   "path": "/api/v1/workspaces/${ws}/events?after=${rt2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_send",
+   "conn": "bye",
+   "text": "{}"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bye"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "bye"
+  }
+ ]
+}

@@ -1,0 +1,11172 @@
+[
+  {
+    "kind": "ehlo",
+    "value": "client.example"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "EHLO domain"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "EHLO domain"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "EHLO domain"
+  },
+  {
+    "kind": "ehlo",
+    "value": "lower.case"
+  },
+  {
+    "kind": "ehlo",
+    "value": "Mixed.Case"
+  },
+  {
+    "kind": "ehlo",
+    "value": "a"
+  },
+  {
+    "kind": "ehlo",
+    "value": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "EHLO domain"
+  },
+  {
+    "kind": "ehlo",
+    "value": "héllo"
+  },
+  {
+    "kind": "ehlo",
+    "value": "h��"
+  },
+  {
+    "kind": "ehlo",
+    "value": "h�"
+  },
+  {
+    "kind": "ehlo",
+    "value": "h�"
+  },
+  {
+    "kind": "ehlo",
+    "value": "[192.0.2.1]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "client"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "client"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "HELO domain"
+  },
+  {
+    "kind": "lhlo",
+    "value": "client"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "LHLO domain"
+  },
+  {
+    "address": "ann@example.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "ann@example.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "address": "ann@example.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "ann@example.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 100,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "ann@example.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "SIZE"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "SIZE"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "SIZE"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "SIZE"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "SIZE"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "SIZE"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 99,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 1,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 52428801,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 5,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 32,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "UnsupportedParameter",
+    "text": "SMTPUTF8=YES"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 2,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 1,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 4,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BODY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BODY"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 8,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 16,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "RET"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": "abc+def",
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "ENVID"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": "aZb",
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "ENVID"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": "aéb",
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": "a",
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": "<>",
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": "user@example.com",
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 64,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 128,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 120,
+    "env_id": null,
+    "flags": 512,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": -5,
+    "env_id": null,
+    "flags": 1280,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BY"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 9,
+    "env_id": null,
+    "flags": 512,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 10,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDFOR"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDFOR"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 1893456000,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDUNTIL"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDUNTIL"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 1893448800,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": "org.example:x",
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "SOLICIT"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": "1@x"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "TRANSID"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "TRANSID"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": [
+      "cert",
+      30
+    ],
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": [
+      "cert",
+      0
+    ],
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "MTRK"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 3,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": -3,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "MT-PRIORITY"
+  },
+  {
+    "err": "UnsupportedParameter",
+    "text": "FOO"
+  },
+  {
+    "err": "UnsupportedParameter",
+    "text": "FOO=BAR"
+  },
+  {
+    "err": "UnsupportedParameter",
+    "text": "X-VERYLONGPARAMETERNAME=1"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnsupportedParameter",
+    "text": "X"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "address": "q u@example.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a\"b@example.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a\\@example.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b.example",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b.example",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a.b@c",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "address": "a.@c",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "address": "a@",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "address": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll@b.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "address": "é@example.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "�@example.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "address": "a%b@c",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "NeedsMoreData"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 10,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "support@orbit.test",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "a@b",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "address": "a@b",
+    "flags": 3,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "a@b",
+    "flags": 8,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "a@b",
+    "flags": 9,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "NOTIFY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "NOTIFY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "NOTIFY"
+  },
+  {
+    "address": "a@b",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": "a@b",
+    "rrvs": 0
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "ORCPT"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "ORCPT"
+  },
+  {
+    "address": "a@b",
+    "flags": 32,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 1893456000
+  },
+  {
+    "address": "a@b",
+    "flags": 64,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 1893456000
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "RRVS"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "RRVS"
+  },
+  {
+    "address": "a@b",
+    "flags": 16,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "err": "UnsupportedParameter",
+    "text": "SIZE=1"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "address": "q@orbit.test",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "a@orbit.test",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "a%b@orbit.test",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "a>b@orbit.test",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "err": "UnsupportedParameter",
+    "text": "X"
+  },
+  {
+    "err": "InvalidRecipientAddress"
+  },
+  {
+    "err": "InvalidRecipientAddress"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "NeedsMoreData"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "address": "A@B",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "noop",
+    "value": ""
+  },
+  {
+    "kind": "noop",
+    "value": "x"
+  },
+  {
+    "kind": "noop",
+    "value": "a b"
+  },
+  {
+    "kind": "noop",
+    "value": "x"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "vrfy",
+    "value": "ann"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "VRFY string"
+  },
+  {
+    "kind": "vrfy",
+    "value": "a b"
+  },
+  {
+    "kind": "vrfy",
+    "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "VRFY string"
+  },
+  {
+    "kind": "expn",
+    "value": "list"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "EXPN string"
+  },
+  {
+    "kind": "help",
+    "value": ""
+  },
+  {
+    "kind": "help",
+    "value": "MAIL"
+  },
+  {
+    "kind": "etrn",
+    "value": "example.com"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "ETRN name"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "ETRN name"
+  },
+  {
+    "domains": [
+      "a.example",
+      "b.example"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "ATRN domain[,domain]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "ATRN domain[,domain]"
+  },
+  {
+    "domains": [
+      "a",
+      "b"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "domains": [
+      "a"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "is_last": true,
+    "kind": "burl",
+    "value": "imap://x"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "imap://x"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BURL absolute-uri [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BURL absolute-uri [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BURL absolute-uri [LAST]"
+  },
+  {
+    "chunk_size": 10,
+    "is_last": true,
+    "kind": "bdat"
+  },
+  {
+    "chunk_size": 10,
+    "is_last": false,
+    "kind": "bdat"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "chunk_size": 10,
+    "is_last": false,
+    "kind": "bdat"
+  },
+  {
+    "chunk_size": 999,
+    "is_last": false,
+    "kind": "bdat"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 1099511627776,
+    "value": "AGFubgBzZWNyZXQ="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 1099511627776,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "AUTH mechanism [initial-response]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 549755813888,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 1099511627776,
+    "value": "x"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 1,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 32768,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 64,
+    "value": "tok"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 65536,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 256,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": "x"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": "x\u0000y"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "a@b",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": "x"
+  },
+  {
+    "kind": "noop",
+    "value": "��"
+  },
+  {
+    "kind": "vrfy",
+    "value": "unterminated"
+  },
+  {
+    "kind": "noop",
+    "value": "a\\b"
+  },
+  {
+    "kind": "vrfy",
+    "value": "a\"b"
+  },
+  {
+    "kind": "ehlo",
+    "value": "bar.com"
+  },
+  {
+    "kind": "helo",
+    "value": "bar.com"
+  },
+  {
+    "kind": "lhlo",
+    "value": "bar.com"
+  },
+  {
+    "kind": "vrfy",
+    "value": "Hello"
+  },
+  {
+    "kind": "vrfy",
+    "value": "Hello\" Wo\\rld"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "VRFY string"
+  },
+  {
+    "kind": "expn",
+    "value": "Hello"
+  },
+  {
+    "kind": "expn",
+    "value": "Hello\" Wo\\rld"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "EXPN string"
+  },
+  {
+    "kind": "noop",
+    "value": "Hello"
+  },
+  {
+    "kind": "help",
+    "value": "Hello"
+  },
+  {
+    "chunk_size": 0,
+    "is_last": false,
+    "kind": "bdat"
+  },
+  {
+    "chunk_size": 123456,
+    "is_last": false,
+    "kind": "bdat"
+  },
+  {
+    "chunk_size": 123456,
+    "is_last": true,
+    "kind": "bdat"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 2097152,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 65536,
+    "value": "="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 1,
+    "value": "base64_goes_here"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 1099511627776,
+    "value": "dGVzdA=="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 549755813888,
+    "value": "dGVzdA=="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 1099511627776,
+    "value": "="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 1099511627776,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "abcde"
+  },
+  {
+    "kind": "etrn",
+    "value": "Hello"
+  },
+  {
+    "kind": "etrn",
+    "value": "Hello\" Wo\\rld"
+  },
+  {
+    "domains": [
+      "example.org"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "domains": [
+      "example.org",
+      "example.com",
+      "example.net"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "domains": [
+      "example.org",
+      "example.com",
+      "example.net"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "imap://harry@gryffindor.example.com/outbox"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "imap:://test.example.org"
+  },
+  {
+    "address": "JQP@bar.com",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "user@d",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "@a,@b:<user>@d",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": " hi there! @d",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "hi.there@valid.org",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "err": "InvalidSenderAddress"
+  },
+  {
+    "address": "孫子@áéíóú.org",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "Jones@XYZ.COM",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "err": "UnsupportedParameter",
+    "text": "HELLO=WORLD"
+  },
+  {
+    "err": "UnsupportedParameter",
+    "text": "VERY_LONG_AND_INVALID=PARAM"
+  },
+  {
+    "err": "UnsupportedParameter",
+    "text": "SMTPUTF8=YES"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 32,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 224,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "flags": 16,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 7,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BODY"
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 500000,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "SIZE"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "SIZE"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "SIZE"
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 120,
+    "env_id": null,
+    "flags": 512,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 256,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": -10,
+    "env_id": null,
+    "flags": 1536,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 22,
+    "env_id": null,
+    "flags": 1280,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "BY"
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 67890,
+    "hold_until": 1786330800,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 880410121,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 1786330800,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDUNTIL"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDUNTIL"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDUNTIL"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDUNTIL"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDUNTIL"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDUNTIL"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDUNTIL"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDUNTIL"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDFOR"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDFOR"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDFOR"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "HOLDFOR"
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 999999999,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "flags": 2,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "",
+    "flags": 6,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "",
+    "flags": 7,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "address": "",
+    "flags": 8,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 0
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "NOTIFY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "NOTIFY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "NOTIFY"
+  },
+  {
+    "address": "",
+    "flags": 0,
+    "kind": "rcpt",
+    "orcpt": "Bob@Example.COM",
+    "rrvs": 0
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "ORCPT"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "ORCPT"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "ORCPT"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "ORCPT"
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 24,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "RET"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "RET"
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": "QQ314159",
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": "hi there",
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "ENVID"
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": "org.example:ADV:ADLT",
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "SOLICIT"
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": "12345@claremont.edu"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "TRANSID"
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": [
+      "my-ceritifier",
+      0
+    ],
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": [
+      "other-certifier",
+      1234
+    ],
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "MTRK"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "MTRK"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "MTRK"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "MTRK"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "MTRK"
+  },
+  {
+    "address": "",
+    "auth": "<>",
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": "e=mc2@example.com",
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "AUTH"
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 3,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "address": "",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": -6,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "MT-PRIORITY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "MT-PRIORITY"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "MT-PRIORITY"
+  },
+  {
+    "address": "",
+    "flags": 32,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 1396566060
+  },
+  {
+    "address": "",
+    "flags": 64,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 880410121
+  },
+  {
+    "address": "",
+    "flags": 32,
+    "kind": "rcpt",
+    "orcpt": null,
+    "rrvs": 1057049557
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "RRVS"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "RRVS"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "RRVS"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "RRVS"
+  },
+  {
+    "err": "InvalidParameter",
+    "text": "RRVS"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "domains": [
+      "-MTRK=-99999999999999999999FROMAUTH="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "etrn",
+    "value": "FROM:rfc822;TRANSID=\\=postmaster8BITMIME"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "NEVER�)=NEVERBINARYMIME"
+  },
+  {
+    "kind": "help",
+    "value": "PLAINpostmastera+2BBODY=�xNOTIFY="
+  },
+  {
+    "kind": "help",
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "BY=FULL"
+  },
+  {
+    "kind": "help",
+    "value": "BODY="
+  },
+  {
+    "kind": "etrn",
+    "value": "postmaster99999999999999999999+2BSUCCESS"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "aexample.com�@PLAIN99999999999999999999postmasterORCPT="
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "NEVER"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "vrfy",
+    "value": "8BITMIMEHOLDFOR=BINARYMIMESMTPUTF8[ORCPT=99999999999999999999"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "FULLLAST99999999999999999999.<.\t)"
+  },
+  {
+    "domains": [
+      "LASTéFULL",
+      "ENVID=.TRANSID=�"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "1238BITMIME"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "EXPN string"
+  },
+  {
+    "kind": "expn",
+    "value": "8BITMIME;++"
+  },
+  {
+    "kind": "help",
+    "value": "BY=NEVER8BITMIMEé\\:%"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "-SUCCESS123HOLDFOR=MTRK=\"\""
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "PLAINTO:99999999999999999999example.com"
+  },
+  {
+    "kind": "ehlo",
+    "value": "BY=.MTRK=HOLDFOR=�ORCPT="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "<+2Bpostmaster;"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "ATRN domain[,domain]"
+  },
+  {
+    "domains": [
+      "NEVERBY=a"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "+2BORCPT=LAST@PLAIN,"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": ""
+  },
+  {
+    "kind": "noop",
+    "value": "BY=BODY=]"
+  },
+  {
+    "domains": [
+      "example.comORCPT="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "vrfy",
+    "value": ";LASTpostmasterHOLDFOR=PLAINéexample.com%"
+  },
+  {
+    "kind": "noop",
+    "value": "ax)RET=�FULL["
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "éFROMbobMTRK=postmastera)"
+  },
+  {
+    "kind": "etrn",
+    "value": "ENVID="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "8BITMIME"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "expn",
+    "value": "é"
+  },
+  {
+    "kind": "expn",
+    "value": "0FULL\u0000"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "HELO domain"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "FROMéBY=LAST08BITMIME"
+  },
+  {
+    "kind": "help",
+    "value": ""
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "etrn",
+    "value": "NOTIFY=BY=FULLxFROM"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "help",
+    "value": "TO:SMTPUTF8ENVID=\\bob=AUTH="
+  },
+  {
+    "domains": [
+      "TRANSID="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ":�"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "BY="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": ":AUTH=BODY="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "helo",
+    "value": "ééSUCCESSé\u0000+2BMTRK=\t]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "]ORCPT=99999999999999999999"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "RET=+2BTRANSID=\t;LAST99999999999999999999]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "<8BITMIME"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "bob\\@�SUCCESS"
+  },
+  {
+    "kind": "ehlo",
+    "value": "[BY=+2B].LAST"
+  },
+  {
+    "kind": "help",
+    "value": "SMTPUTF8=\u0000"
+  },
+  {
+    "kind": "helo",
+    "value": "SUCCESS\tTO:SIZE=FROM"
+  },
+  {
+    "kind": "expn",
+    "value": "BINARYMIMEBODY="
+  },
+  {
+    "kind": "ehlo",
+    "value": ">"
+  },
+  {
+    "kind": "expn",
+    "value": "+2B,+2BNOTIFY=SIZE=,BODY="
+  },
+  {
+    "kind": "help",
+    "value": "%SIZE=\u0000"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "etrn",
+    "value": "BODY="
+  },
+  {
+    "kind": "vrfy",
+    "value": ",<NEVER�NOTIFY="
+  },
+  {
+    "kind": "help",
+    "value": "BY=ORCPT=;"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "\""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BURL absolute-uri [LAST]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "123�"
+  },
+  {
+    "kind": "vrfy",
+    "value": "postmasterpostmasterSUCCESS]xNOTIFY=@SUCCESS"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "ehlo",
+    "value": "SMTPUTF8%é%,%example.comLASTrfc822;"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "lhlo",
+    "value": "%;>LAST"
+  },
+  {
+    "kind": "vrfy",
+    "value": "0AUTH=FULLBODY="
+  },
+  {
+    "kind": "lhlo",
+    "value": "SMTPUTF8>+2B+2B"
+  },
+  {
+    "kind": "expn",
+    "value": "LAST[�"
+  },
+  {
+    "kind": "expn",
+    "value": "example.com"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "etrn",
+    "value": "BY=-"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "0�-FROM."
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "bob"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "helo",
+    "value": "0,SIZE=TRANSID="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "TO:bobPLAIN[MTRK=[("
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "BODY=-BODY=%SUCCESSTO:@"
+  },
+  {
+    "kind": "vrfy",
+    "value": "=xBODY=(AUTH=SUCCESS�LAST"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "lhlo",
+    "value": "\\"
+  },
+  {
+    "kind": "help",
+    "value": ","
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "])BODY=ENVID="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "ETRN name"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "FROM:"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "SUCCESS�99999999999999999999SUCCESS99999999999999999999"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "99999999999999999999TRANSID=LASTBODY=FROM"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "TO:SUCCESS(MTRK=.FROM:MTRK="
+  },
+  {
+    "kind": "expn",
+    "value": "[rfc822;FROM:\u0000.<FULL"
+  },
+  {
+    "kind": "ehlo",
+    "value": "postmaster;FROM:+\\;0"
+  },
+  {
+    "kind": "expn",
+    "value": "\u0000"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "12399999999999999999999-\tNEVER"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "BY=FROMLAST"
+  },
+  {
+    "kind": "helo",
+    "value": "FROM0\\+2B\\éORCPT="
+  },
+  {
+    "kind": "expn",
+    "value": "MTRK=8BITMIME,,"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "helo",
+    "value": "x@%AUTH=BODY="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "expn",
+    "value": "HOLDFOR=AUTH=:rfc822;\\BY="
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "expn",
+    "value": "BINARYMIMENEVERLAST"
+  },
+  {
+    "kind": "etrn",
+    "value": "\u0000<123"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "lhlo",
+    "value": "123]\u0000123+ORCPT=SIZE=NOTIFY="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "example.comSIZE=ENVID=+2BBINARYMIME"
+  },
+  {
+    "kind": "ehlo",
+    "value": "\u0000\""
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "etrn",
+    "value": "SUCCESSrfc822;LAST<FROM:�"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "domains": [
+      "NOTIFY=TO:BINARYMIME+rfc822;:+"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "HELO domain"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "FULL99999999999999999999"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BURL absolute-uri [LAST]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "help",
+    "value": "FULLé+2BSMTPUTF8@99999999999999999999."
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "expn",
+    "value": "+bob"
+  },
+  {
+    "kind": "vrfy",
+    "value": ")\té;99999999999999999999"
+  },
+  {
+    "domains": [
+      "8BITMIMETO:FROMRET=NEVER+TO:"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": ")<x)0éexample.com"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "ehlo",
+    "value": "MTRK=FROM:99999999999999999999=xBINARYMIMEBINARYMIME"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "�"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "99999999999999999999::\u0000"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "domains": [
+      ":.RET=example.comTO::NEVERENVID="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "�08BITMIMESUCCESSLAST"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "MTRK=SMTPUTF8 <�  ;"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "helo",
+    "value": ":bob\u0000�"
+  },
+  {
+    "kind": "help",
+    "value": "+2B"
+  },
+  {
+    "kind": "expn",
+    "value": "BY=FROMTO:"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "vrfy",
+    "value": "%"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "123]\u0000BINARYMIMEBY=NEVERxMTRK=]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "etrn",
+    "value": "SIZE=SIZE=<RET=[123-"
+  },
+  {
+    "kind": "ehlo",
+    "value": "FROM:FROM:rfc822;TO:]LAST\\="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "domains": [
+      "rfc822;RET=SUCCESSbob@TO:"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "etrn",
+    "value": ")"
+  },
+  {
+    "domains": [
+      "8BITMIME"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "noop",
+    "value": "MTRK=["
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "SMTPUTF8postmaster"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "etrn",
+    "value": "0SUCCESS%<FROM:ORCPT="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "help",
+    "value": "�,99999999999999999999ORCPT=+BODY=)NOTIFY="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "help",
+    "value": "xAUTH=)SMTPUTF8+;BY=\\"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "FROM-a\\BODY=BY=BINARYMIMEé123"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "domains": [
+      "LAST\\:123+2B<AUTH=99999999999999999999["
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "lhlo",
+    "value": "TO:AUTH=FULL\tRET=+2BSMTPUTF8�é"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "domains": [
+      "LASTFROM"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "lhlo",
+    "value": "+"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "<RET=AUTH=FULLSMTPUTF8TRANSID=TO:"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "helo",
+    "value": "SUCCESS\"FROM:@=postmaster"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "ehlo",
+    "value": "TRANSID=postmaster"
+  },
+  {
+    "kind": "ehlo",
+    "value": "example.comrfc822;ENVID=ENVID=BODY=+"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "vrfy",
+    "value": "LAST.RET=BINARYMIME:"
+  },
+  {
+    "domains": [
+      "\"example.comMTRK=0SIZE=MTRK=NOTIFY=TO:"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "help",
+    "value": "0.BODY=MTRK=99999999999999999999ENVID="
+  },
+  {
+    "kind": "lhlo",
+    "value": "NEVERrfc822;PLAIN"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "LHLO domain"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "FULLpostmasteréRET=rfc822;"
+  },
+  {
+    "domains": [
+      "\"-"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "domains": [
+      "123<"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "domains": [
+      "FULL\")\u0000[NOTIFY=\u0000x"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": ";<é99999999999999999999."
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "[\t"
+  },
+  {
+    "kind": "helo",
+    "value": "xRET=-BINARYMIME%\u0000postmaster123("
+  },
+  {
+    "kind": "expn",
+    "value": ",\t@TO:SMTPUTF8"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "LHLO domain"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "help",
+    "value": "SIZE=\tBY=-[<MTRK=;123"
+  },
+  {
+    "kind": "etrn",
+    "value": "123HOLDFOR=rfc822;�SUCCESS"
+  },
+  {
+    "kind": "vrfy",
+    "value": "[BINARYMIME\\HOLDFOR=>RET=rfc822;SMTPUTF8"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "+2B:@AUTH=ENVID=RET="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "vrfy",
+    "value": "(=[=bob"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "TO:SIZE=0)FULLNOTIFY="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "PLAINORCPT=ORCPT=123postmaster@<"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "AUTH=rfc822;)MTRK=example.com"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "%postmasterBODY=FROMexample.com�"
+  },
+  {
+    "kind": "expn",
+    "value": "MTRK=%�AUTH="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "lhlo",
+    "value": ";�:RET=+x"
+  },
+  {
+    "kind": "help",
+    "value": "@postmasterpostmasterENVID=rfc822;,@"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "domains": [
+      "�99999999999999999999("
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "bob<\\;MTRK=\tNEVER"
+  },
+  {
+    "domains": [
+      "[0\\\\example.com"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "expn",
+    "value": "\u0000SIZE=x+"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "help",
+    "value": "\u0000.,��"
+  },
+  {
+    "kind": "helo",
+    "value": "=SIZE=(SIZE=[�"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "SMTPUTF8"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "ehlo",
+    "value": "8BITMIME;"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "etrn",
+    "value": "LAST"
+  },
+  {
+    "kind": "ehlo",
+    "value": "ébob+\\"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "helo",
+    "value": "TO:LAST,\tTO:"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": "example.com=="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "domains": [
+      "=AUTH=--\\example.com[rfc822;�"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "vrfy",
+    "value": "�AUTH=FROM:%99999999999999999999SIZE="
+  },
+  {
+    "kind": "noop",
+    "value": "FROMSIZE=é\u0000MTRK=FROM@"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "\u0000éBINARYMIMEaENVID=,SMTPUTF8>TRANSID="
+  },
+  {
+    "kind": "noop",
+    "value": "%=8BITMIME(,rfc822;AUTH=�"
+  },
+  {
+    "kind": "noop",
+    "value": "ORCPT="
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "FULL@+NOTIFY=SIZE=SIZE="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BURL absolute-uri [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "lhlo",
+    "value": "NOTIFY=BINARYMIME<[bob+2Brfc822;FULL"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "%,"
+  },
+  {
+    "kind": "help",
+    "value": "FROM:"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": ">"
+  },
+  {
+    "kind": "ehlo",
+    "value": "éSMTPUTF8�%example.comBINARYMIME8BITMIME>"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "0)99999999999999999999FROM:"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "domains": [
+      "BINARYMIMEFROM8BITMIME%ORCPT=MTRK=LAST["
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "domains": [
+      ".BY=\tMTRK=",
+      "0"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "@["
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "FROM:0"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "helo",
+    "value": "+"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "@"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "vrfy",
+    "value": "99999999999999999999"
+  },
+  {
+    "kind": "etrn",
+    "value": "%)0:"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "help",
+    "value": "BINARYMIMEENVID=SMTPUTF8("
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "�+SMTPUTF8ORCPT="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "MTRK=.=[99999999999999999999PLAIN"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "lhlo",
+    "value": "RET=RET="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "\\123]�@(\\>"
+  },
+  {
+    "kind": "ehlo",
+    "value": "]�%["
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "NOTIFY=\\�("
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "LAST"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "expn",
+    "value": "-x%�TO:"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "ehlo",
+    "value": "HOLDFOR=,=FROM:ENVID=FROM]]SIZE="
+  },
+  {
+    "kind": "noop",
+    "value": "postmasterHOLDFOR="
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "helo",
+    "value": "postmasterMTRK=PLAIN.RET=%BY="
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "vrfy",
+    "value": "TO:a"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "AUTH mechanism [initial-response]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "helo",
+    "value": "postmasterbobBINARYMIME%"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "domains": [
+      "FULL:�SUCCESSSMTPUTF8BINARYMIME=LAST"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "vrfy",
+    "value": "]MTRK=FROM:example.comORCPT="
+  },
+  {
+    "kind": "expn",
+    "value": "rfc822;\t(bobBY=FROM"
+  },
+  {
+    "kind": "expn",
+    "value": "example.comSIZE="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "lhlo",
+    "value": "RET=\".RET=BINARYMIMEpostmaster:.:"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "vrfy",
+    "value": "<"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "noop",
+    "value": "\\SIZE=BODY=999999999999999999990FROM:="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "AUTH mechanism [initial-response]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "domains": [
+      "RET=é"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "AUTH=FULL@TRANSID=postmaster"
+  },
+  {
+    "kind": "expn",
+    "value": "MTRK=\\"
+  },
+  {
+    "kind": "ehlo",
+    "value": "]([SMTPUTF8.BINARYMIME"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": "<"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "etrn",
+    "value": "RET=�RET=TRANSID="
+  },
+  {
+    "kind": "ehlo",
+    "value": "HOLDFOR=>-0"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "éPLAINbob\"]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "lhlo",
+    "value": "(TO:FROM"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "VRFY string"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "8BITMIME"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "\"ORCPT="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "vrfy",
+    "value": ":TO:BINARYMIME"
+  },
+  {
+    "kind": "helo",
+    "value": "HOLDFOR=\u0000SUCCESS+NEVER-:example.comAUTH="
+  },
+  {
+    "kind": "etrn",
+    "value": "��BY=:�FULLENVID=bob"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "etrn",
+    "value": "FULL�%)["
+  },
+  {
+    "kind": "etrn",
+    "value": "�SIZE=[MTRK=("
+  },
+  {
+    "kind": "noop",
+    "value": "\u0000FULLx"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "vrfy",
+    "value": "%+2B"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": ">99999999999999999999FULLHOLDFOR=\"SMTPUTF8BY="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "]@"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "domains": [
+      "[SMTPUTF8postmaster�rfc822;"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "etrn",
+    "value": "BODY=:]SIZE=ORCPT=]rfc822;"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "vrfy",
+    "value": "]"
+  },
+  {
+    "kind": "help",
+    "value": "999999999999999999998BITMIME+TO:"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "expn",
+    "value": ",BY=%NEVER�"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "etrn",
+    "value": "\u000099999999999999999999+BY=LASTRET=ENVID=<bob"
+  },
+  {
+    "kind": "noop",
+    "value": "%BODY=%�SMTPUTF8LASTBODY=bob"
+  },
+  {
+    "domains": [
+      "99999999999999999999HOLDFOR=HOLDFOR=ORCPT=��FULL"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "expn",
+    "value": ".@\\8BITMIMETO:"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "SUCCESS"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "BY="
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "help",
+    "value": "\\"
+  },
+  {
+    "kind": "helo",
+    "value": "BY=ENVID="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": "FROMRET=;aSMTPUTF8<BINARYMIME"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "NOTIFY="
+  },
+  {
+    "kind": "help",
+    "value": "\tORCPT=BODY=FULL."
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "FULL"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "MTRK=�"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "BODY=TO:FROM"
+  },
+  {
+    "kind": "noop",
+    "value": "bobx"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "help",
+    "value": "HOLDFOR=<"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "vrfy",
+    "value": "AUTH="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "lhlo",
+    "value": "a"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "expn",
+    "value": "NOTIFY=+2BFROM:"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "etrn",
+    "value": "AUTH=BODY=8BITMIMENEVERrfc822;BODY=+2BPLAIN"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "domains": [
+      "LASTSIZE=SUCCESSTO:"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "ehlo",
+    "value": "LAST"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "x+MTRK=TO:123123"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "domains": [
+      "NEVERbob�NEVER"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "PLAINBINARYMIME\"\tORCPT="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "lhlo",
+    "value": "123bobrfc822;0RET="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "FULL.LASTFROM"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "etrn",
+    "value": "bob=\t(bobHOLDFOR=x"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "expn",
+    "value": "é,SMTPUTF8AUTH=arfc822;\t8BITMIME"
+  },
+  {
+    "kind": "etrn",
+    "value": ".�RET=<MTRK="
+  },
+  {
+    "domains": [
+      "\\+:RET=SMTPUTF8SUCCESSHOLDFOR=8BITMIME"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "expn",
+    "value": ">"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "help",
+    "value": "é@��aRET=123ENVID="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "vrfy",
+    "value": "NOTIFY=example.compostmasterBINARYMIME"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "lhlo",
+    "value": "]x"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "<é>"
+  },
+  {
+    "kind": "helo",
+    "value": "NEVER]postmasterMTRK=8BITMIMEORCPT="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "ehlo",
+    "value": "BINARYMIME.ENVID=\tBINARYMIME>BY="
+  },
+  {
+    "kind": "lhlo",
+    "value": "FROM�NEVER"
+  },
+  {
+    "kind": "etrn",
+    "value": "BINARYMIME<SIZE=.+2B"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "domains": [
+      "+"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "helo",
+    "value": "x"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "<@bob:"
+  },
+  {
+    "kind": "ehlo",
+    "value": ".postmasterHOLDFOR=-SIZE=TO::123"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "BINARYMIMEa"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "expn",
+    "value": "AUTH=8BITMIMEbobNOTIFY=]�TO:"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "�x;@"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "help",
+    "value": "SIZE=123"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "vrfy",
+    "value": "["
+  },
+  {
+    "kind": "help",
+    "value": "BY=ax=ENVID="
+  },
+  {
+    "kind": "help",
+    "value": "=aSIZE="
+  },
+  {
+    "kind": "ehlo",
+    "value": "�8BITMIME<]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "example.comENVID=8BITMIMENOTIFY=NEVER+2B-("
+  },
+  {
+    "domains": [
+      "aaSMTPUTF8"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "vrfy",
+    "value": ",-"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "etrn",
+    "value": "8BITMIME,NOTIFY=example.com"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "bob%>BY=HOLDFOR=>"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "+PLAINx"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "TO:0]0a)BY="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "RET=-%"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "ATRN domain[,domain]"
+  },
+  {
+    "kind": "etrn",
+    "value": "ENVID=example.com"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "123FROM:\""
+  },
+  {
+    "kind": "etrn",
+    "value": "arfc822;"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": ")"
+  },
+  {
+    "kind": "expn",
+    "value": "PLAINMTRK=FULLéFROM:TO:SIZE=."
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "x.ORCPT=PLAIN\u00008BITMIME++2B"
+  },
+  {
+    "kind": "ehlo",
+    "value": "rfc822;�\tSUCCESS%"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "expn",
+    "value": ")%99999999999999999999FROM123"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "expn",
+    "value": "BINARYMIMEé"
+  },
+  {
+    "kind": "noop",
+    "value": "8BITMIMEENVID="
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "postmasterbob"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": ",.FROM<99999999999999999999="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "AUTH mechanism [initial-response]"
+  },
+  {
+    "kind": "help",
+    "value": "TRANSID=."
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "@HOLDFOR=BINARYMIME;aexample.com�"
+  },
+  {
+    "kind": "expn",
+    "value": "SMTPUTF8+AUTH=@FROM"
+  },
+  {
+    "kind": "ehlo",
+    "value": "123"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "vrfy",
+    "value": "FROM:>=+SIZE=0"
+  },
+  {
+    "kind": "helo",
+    "value": "x@,�="
+  },
+  {
+    "kind": "lhlo",
+    "value": "PLAINNOTIFY=0"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "TRANSID=,"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "etrn",
+    "value": "bobNOTIFY=é"
+  },
+  {
+    "domains": [
+      "SMTPUTF8FROM:SMTPUTF8\\"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "expn",
+    "value": "["
+  },
+  {
+    "kind": "noop",
+    "value": "FROM:123"
+  },
+  {
+    "kind": "helo",
+    "value": "ORCPT=SUCCESS;\\BINARYMIMEBODY=+�LAST"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "help",
+    "value": "0)�"
+  },
+  {
+    "kind": "lhlo",
+    "value": "SIZE="
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": ",SUCCESS�\\AUTH=bobrfc822;@"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "ehlo",
+    "value": "FULLTRANSID=123FULL.BINARYMIME0"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "(example.comORCPT=\\123"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "+2B,"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "0SUCCESS,AUTH=a�MTRK=�"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "ehlo",
+    "value": "BODY=+\\123FULL099999999999999999999AUTH="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "noop",
+    "value": "RET=SMTPUTF8�ORCPT=.@SIZE=%"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "noop",
+    "value": ";LAST"
+  },
+  {
+    "kind": "expn",
+    "value": "aFROM:TRANSID=;"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "].BY=TRANSID="
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "lhlo",
+    "value": "99999999999999999999é�\ta�@"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "etrn",
+    "value": "a]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "example.comRET="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "�FROM%TO:ENVID=é+>"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "@"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "=bobNOTIFY=HOLDFOR="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "vrfy",
+    "value": "BY="
+  },
+  {
+    "kind": "vrfy",
+    "value": "bobMTRK=xFULL99999999999999999999"
+  },
+  {
+    "kind": "vrfy",
+    "value": "bobTRANSID=aaexample.com\t"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "AUTH="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "LAST"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "help",
+    "value": "�>0SUCCESS:99999999999999999999"
+  },
+  {
+    "kind": "ehlo",
+    "value": "RET=FULL"
+  },
+  {
+    "kind": "help",
+    "value": "rfc822;NOTIFY=BY=FROM<"
+  },
+  {
+    "kind": "ehlo",
+    "value": "TO:aé8BITMIME+2B"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "expn",
+    "value": "TRANSID="
+  },
+  {
+    "kind": "ehlo",
+    "value": "SIZE=("
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "HELO domain"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      ")SMTPUTF8:postmasterx123+2Bexample.comSMTPUTF8"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "TRANSID="
+  },
+  {
+    "kind": "lhlo",
+    "value": "ENVID=.(�AUTH=.8BITMIME-"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "example.com+<a"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": ";PLAIN�ENVID="
+  },
+  {
+    "kind": "vrfy",
+    "value": "+[rfc822;"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "+2B"
+  },
+  {
+    "kind": "noop",
+    "value": "rfc822;BY="
+  },
+  {
+    "kind": "noop",
+    "value": "SMTPUTF8TRANSID=<example.comTRANSID=SUCCESSFULL"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "SUCCESSrfc822;%NOTIFY=@"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "vrfy",
+    "value": "HOLDFOR=NEVERé@%"
+  },
+  {
+    "kind": "etrn",
+    "value": "SIZE=-FROM+2BxFROM:rfc822;"
+  },
+  {
+    "kind": "vrfy",
+    "value": ",8BITMIMEHOLDFOR=BINARYMIME>x=MTRK=%"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "noop",
+    "value": "aBY=MTRK=;"
+  },
+  {
+    "kind": "vrfy",
+    "value": ";%example.comexample.com"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "helo",
+    "value": "�NEVER"
+  },
+  {
+    "kind": "lhlo",
+    "value": "8BITMIME�SMTPUTF8�"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "etrn",
+    "value": "NOTIFY=ENVID=NOTIFY=]"
+  },
+  {
+    "domains": [
+      "rfc822;\tRET=0+2B"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "noop",
+    "value": ",example.com-\tSIZE=+2B"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "domains": [
+      "+=\"BODY=PLAIN"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "etrn",
+    "value": "0\u0000%+2B\\="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "BINARYMIMELAST%example.comFULL"
+  },
+  {
+    "kind": "lhlo",
+    "value": "<-99999999999999999999=é\"NEVER"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "ORCPT=[PLAIN"
+  },
+  {
+    "kind": "expn",
+    "value": "example.com8BITMIMEa�BINARYMIMEMTRK=)99999999999999999999"
+  },
+  {
+    "kind": "ehlo",
+    "value": "+2B[123<>,@aFROM:"
+  },
+  {
+    "kind": "lhlo",
+    "value": "[é99999999999999999999\t>�99999999999999999999%"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "helo",
+    "value": "TO:,\u0000,"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": ",bobbobTRANSID=AUTH=LASTSIZE="
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": ">[�SUCCESSENVID=LAST0"
+  },
+  {
+    "kind": "etrn",
+    "value": "�[NEVER.rfc822;[  "
+  },
+  {
+    "kind": "expn",
+    "value": "�+postmaster-LAST123RET="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "vrfy",
+    "value": "NEVERé�NEVER"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "ETRN name"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "lhlo",
+    "value": "SMTPUTF8example.comHOLDFOR=\t>éTO:"
+  },
+  {
+    "kind": "vrfy",
+    "value": "),FROM:TO:AUTH=@99999999999999999999%"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "TO:"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "etrn",
+    "value": "(\tORCPT="
+  },
+  {
+    "kind": "ehlo",
+    "value": "BY=%PLAIN"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "helo",
+    "value": "0.+,example.com)<PLAIN;"
+  },
+  {
+    "kind": "lhlo",
+    "value": "TRANSID==]�BINARYMIME@"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "\"SUCCESS"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "domains": [
+      "SUCCESSFROM:SUCCESS><BY=PLAIN\t"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "helo",
+    "value": "xpostmasteraMTRK="
+  },
+  {
+    "kind": "noop",
+    "value": "\\SMTPUTF8"
+  },
+  {
+    "kind": "help",
+    "value": "HOLDFOR=(SUCCESSENVID=\u0000\u0000"
+  },
+  {
+    "kind": "help",
+    "value": "HOLDFOR=:;"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BURL absolute-uri [LAST]"
+  },
+  {
+    "kind": "vrfy",
+    "value": "BINARYMIMEexample.com"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "TRANSID=�SUCCESS,SIZE=TRANSID="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "expn",
+    "value": "FROMTO:+2B"
+  },
+  {
+    "kind": "helo",
+    "value": "example.comNOTIFY=]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "help",
+    "value": ":NOTIFY=NEVER\u0000(ENVID=PLAINBY="
+  },
+  {
+    "kind": "ehlo",
+    "value": "FROMNEVER\u0000TO:BY=SUCCESS@\\."
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "noop",
+    "value": ".=8BITMIME("
+  },
+  {
+    "kind": "help",
+    "value": "\\�ORCPT=RET=.8BITMIME"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "lhlo",
+    "value": "PLAIN�MTRK=AUTH=\"\u0000SUCCESSpostmaster"
+  },
+  {
+    "kind": "vrfy",
+    "value": "=;>FROM"
+  },
+  {
+    "kind": "lhlo",
+    "value": ".postmaster@<AUTH=+2B(."
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "helo",
+    "value": "@FROMBODY=SUCCESSéaHOLDFOR="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "vrfy",
+    "value": "SMTPUTF8a"
+  },
+  {
+    "kind": "lhlo",
+    "value": "TRANSID=(];"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "domains": [
+      "SUCCESS+2BAUTH=+2BBODY==BINARYMIME"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "etrn",
+    "value": ".>\\ENVID=bob)FULL:rfc822;"
+  },
+  {
+    "kind": "noop",
+    "value": "TRANSID=RET="
+  },
+  {
+    "kind": "etrn",
+    "value": "TO:,(HOLDFOR=\u0000"
+  },
+  {
+    "kind": "help",
+    "value": "+2BTRANSID="
+  },
+  {
+    "kind": "help",
+    "value": "BINARYMIMEHOLDFOR=bob-"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "etrn",
+    "value": "-LAST:HOLDFOR=SMTPUTF8@"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "lhlo",
+    "value": "\"["
+  },
+  {
+    "domains": [
+      "+postmasterbob99999999999999999999\u0000LAST"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "NeedsMoreData"
+  },
+  {
+    "kind": "vrfy",
+    "value": "+BODY="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "etrn",
+    "value": "NOTIFY=BINARYMIMEMTRK=["
+  },
+  {
+    "kind": "vrfy",
+    "value": "+�"
+  },
+  {
+    "kind": "help",
+    "value": "TO:99999999999999999999"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "NEVER"
+  },
+  {
+    "kind": "etrn",
+    "value": "ENVID="
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "�"
+  },
+  {
+    "kind": "ehlo",
+    "value": "-:+2B=postmaster%SIZE=NEVERpostmaster"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": ";-�"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "helo",
+    "value": "�.ENVID=SMTPUTF8ORCPT="
+  },
+  {
+    "kind": "expn",
+    "value": "HOLDFOR=>TO:SIZE=FULL�ORCPT="
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "TO:SMTPUTF8MTRK=-+2Bpostmaster"
+  },
+  {
+    "kind": "lhlo",
+    "value": "�SIZE="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "SIZE="
+  },
+  {
+    "kind": "etrn",
+    "value": "8BITMIME-NOTIFY=99999999999999999999"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "99999999999999999999PLAIN"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "vrfy",
+    "value": "LAST[BINARYMIME]TO:"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "expn",
+    "value": ":aAUTH=BODY=TRANSID="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "FROMBY=-"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "ehlo",
+    "value": "xENVID=xLAST"
+  },
+  {
+    "kind": "expn",
+    "value": "(BY=PLAINNEVERFROM:,"
+  },
+  {
+    "kind": "helo",
+    "value": "BINARYMIME"
+  },
+  {
+    "chunk_size": 123,
+    "is_last": false,
+    "kind": "bdat"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": ","
+  },
+  {
+    "kind": "vrfy",
+    "value": "BINARYMIMEaSUCCESS),-BINARYMIME"
+  },
+  {
+    "kind": "etrn",
+    "value": "BY="
+  },
+  {
+    "kind": "noop",
+    "value": "aSIZE="
+  },
+  {
+    "kind": "ehlo",
+    "value": "0"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": ")\tTO:+"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "123\\[+2BAUTH=."
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BURL absolute-uri [LAST]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "MTRK=:TRANSID=:"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "-ENVID=x:postmaster"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "EHLO domain"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": ").\t"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "expn",
+    "value": "]<BINARYMIME"
+  },
+  {
+    "kind": "expn",
+    "value": "-"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "LAST"
+  },
+  {
+    "kind": "etrn",
+    "value": "\\\\"
+  },
+  {
+    "kind": "expn",
+    "value": ".MTRK=example.comSIZE=8BITMIME(SIZE="
+  },
+  {
+    "kind": "noop",
+    "value": "MTRK=SUCCESSSMTPUTF8RET="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "8BITMIME%�:x0%%PLAIN"
+  },
+  {
+    "kind": "expn",
+    "value": "TO:"
+  },
+  {
+    "kind": "help",
+    "value": "LASTAUTH=.ORCPT=�MTRK="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "vrfy",
+    "value": "NOTIFY==ENVID=TO:RET=;"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "LASTFROMNEVER"
+  },
+  {
+    "kind": "help",
+    "value": "ENVID=NEVER"
+  },
+  {
+    "kind": "etrn",
+    "value": ":ORCPT="
+  },
+  {
+    "kind": "expn",
+    "value": ":a"
+  },
+  {
+    "domains": [
+      "xSIZE=%[é"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "etrn",
+    "value": "%ENVID="
+  },
+  {
+    "kind": "ehlo",
+    "value": "-+123AUTH=\"LAST+2BBY=postmaster"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "MTRK=rfc822;xNOTIFY=@postmasterrfc822;"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "vrfy",
+    "value": "a[�"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "AUTH="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "("
+  },
+  {
+    "kind": "expn",
+    "value": "AUTH=8BITMIMETO:�SMTPUTF8"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "noop",
+    "value": "BY=+;"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "é"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "domains": [
+      "ENVID=TO:;["
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "helo",
+    "value": "NOTIFY=TO:BINARYMIME\tBODY="
+  },
+  {
+    "kind": "expn",
+    "value": "é.x"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "vrfy",
+    "value": "SMTPUTF8MTRK="
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "xpostmaster8BITMIMERET=postmaster-"
+  },
+  {
+    "kind": "lhlo",
+    "value": "-.��"
+  },
+  {
+    "kind": "etrn",
+    "value": "AUTH=[8BITMIME\u0000"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "é"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "MTRK=\t+2B"
+  },
+  {
+    "domains": [
+      "NOTIFY=[example.comFROM:BINARYMIME"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "vrfy",
+    "value": "\u0000>LAST��rfc822;\t�"
+  },
+  {
+    "kind": "noop",
+    "value": "\tHOLDFOR=RET=ENVID=+"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "HOLDFOR=éSIZE="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "%)PLAIN\\"
+  },
+  {
+    "domains": [
+      "ORCPT=@8BITMIMEFULLRET=SUCCESS123é"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "lhlo",
+    "value": ";+2BBINARYMIME;NOTIFY=ORCPT=TO:SUCCESS"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "MTRK=NOTIFY=8BITMIME123rfc822;é"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "[SIZE="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "FROMéAUTH=bob\tLAST"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "+2Bbob%123+2B%SMTPUTF8BY=a"
+  },
+  {
+    "kind": "helo",
+    "value": "123]PLAINSIZE=+2B(>%"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BURL absolute-uri [LAST]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "�"
+  },
+  {
+    "kind": "expn",
+    "value": "\u0000\\99999999999999999999éFROM:FULLpostmaster"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "noop",
+    "value": "SMTPUTF8"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "<é+FROM"
+  },
+  {
+    "kind": "helo",
+    "value": "�=AUTH="
+  },
+  {
+    "kind": "help",
+    "value": "LAST8BITMIMEpostmaster"
+  },
+  {
+    "domains": [
+      "\u0000MTRK=FROM:BY=HOLDFOR=SMTPUTF8"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "�NEVER:>BY=+SMTPUTF8%"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "-bob],TO:é"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "HOLDFOR=BY=@"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "expn",
+    "value": ";)RET=8BITMIME+xbobFROM:"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "),example.com"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "LHLO domain"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "123postmaster@BY=TO:"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "expn",
+    "value": "éBODY=postmaster]=postmasterbobBODY=bob"
+  },
+  {
+    "kind": "etrn",
+    "value": ":TRANSID=\u0000"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "noop",
+    "value": "(TRANSID="
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "lhlo",
+    "value": ".LASTFROM:BY=�"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "domains": [
+      "�"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "noop",
+    "value": "bob]AUTH==>@)"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "NOTIFY=+2B[]+NEVERFROM:"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "ehlo",
+    "value": "bobrfc822;BODY=:,TRANSID="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "ehlo",
+    "value": "�bobrfc822;TRANSID=+bob"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "8BITMIME99999999999999999999"
+  },
+  {
+    "kind": "expn",
+    "value": "example.com+]123@NOTIFY=\u0000FROMFULL"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "\"@99999999999999999999RET=rfc822;example.comSIZE=ORCPT=+2B"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "helo",
+    "value": "\t[SUCCESSHOLDFOR=123MTRK="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "lhlo",
+    "value": "rfc822;ORCPT=123]bob:%"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "expn",
+    "value": "\u0000x,BY=(:é"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "example.com;"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "vrfy",
+    "value": "MTRK="
+  },
+  {
+    "kind": "help",
+    "value": "RET="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "expn",
+    "value": "FROM:SMTPUTF8+2B)SIZE=MTRK="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "ORCPT="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "vrfy",
+    "value": "PLAINFULL"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": ";postmasterLASTNOTIFY=;"
+  },
+  {
+    "domains": [
+      "[0"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "@[example.comSUCCESS123"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "vrfy",
+    "value": "[example.comTRANSID=]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "noop",
+    "value": "<\\ORCPT=99999999999999999999"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "etrn",
+    "value": "8BITMIME+SMTPUTF8NOTIFY=HOLDFOR=="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "\\"
+  },
+  {
+    "kind": "vrfy",
+    "value": "FROMRET=example.comMTRK="
+  },
+  {
+    "kind": "ehlo",
+    "value": "+NOTIFY=�BY="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "help",
+    "value": "a]+éx,"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "postmasterbobSMTPUTF8TO:>.:FROM:SIZE="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "ehlo",
+    "value": ":AUTH=,"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "TRANSID=PLAIN]\\>NOTIFY=0�\t"
+  },
+  {
+    "kind": "etrn",
+    "value": "123"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "domains": [
+      "MTRK=-x\""
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "bob\u0000BINARYMIMEENVID="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "NOTIFY="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "ORCPT=PLAINa"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": "]x"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "99999999999999999999"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "123[BINARYMIMERET=[�SMTPUTF8;"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "rfc822;MTRK=FROM:"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "helo",
+    "value": "rfc822;bobRET==:postmasterexample.com\\"
+  },
+  {
+    "kind": "helo",
+    "value": ">\"FROM:"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "\u0000AUTH=SIZE=>rfc822;postmasterBINARYMIMETRANSID=rfc822;"
+  },
+  {
+    "kind": "expn",
+    "value": "aBY=%"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "expn",
+    "value": "MTRK=TO:LAST"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "%123"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "noop",
+    "value": "�8BITMIME"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "vrfy",
+    "value": "xMTRK=RET=+"
+  },
+  {
+    "domains": [
+      "%boba>"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "vrfy",
+    "value": "SMTPUTF8BODY=]>MTRK="
+  },
+  {
+    "kind": "vrfy",
+    "value": ";SUCCESSébobENVID=SMTPUTF8++�"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "noop",
+    "value": "=example.com:"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "PLAINORCPT=postmasterLAST"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "+2Bé+2BAUTH=rfc822;"
+  },
+  {
+    "kind": "noop",
+    "value": "HOLDFOR=TO:8BITMIME�example.comNEVER"
+  },
+  {
+    "kind": "lhlo",
+    "value": "postmaster"
+  },
+  {
+    "kind": "etrn",
+    "value": "+"
+  },
+  {
+    "kind": "expn",
+    "value": "FROM:FROM:FULLBINARYMIME"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "+NEVER99999999999999999999\taé"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": ")+"
+  },
+  {
+    "kind": "noop",
+    "value": "+�,example.com@."
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "99999999999999999999TO:99999999999999999999�;99999999999999999999[123"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "FULL,"
+  },
+  {
+    "domains": [
+      "FULL\tBINARYMIME+2B@>"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "expn",
+    "value": ".."
+  },
+  {
+    "kind": "noop",
+    "value": "HOLDFOR="
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "vrfy",
+    "value": "BY="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "lhlo",
+    "value": "bobFROM:HOLDFOR=FULL\u0000TRANSID="
+  },
+  {
+    "kind": "vrfy",
+    "value": "\t"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "expn",
+    "value": "xrfc822;"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "ehlo",
+    "value": "aTRANSID=aaNOTIFY=99999999999999999999."
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "FROM:;,FROM:99999999999999999999"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "-"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "\u0000BINARYMIMELASTFROM:-]x"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "<�"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "noop",
+    "value": "�8BITMIMEpostmaster:ENVID==8BITMIME>+2B"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "vrfy",
+    "value": "99999999999999999999TRANSID=="
+  },
+  {
+    "kind": "lhlo",
+    "value": "rfc822;"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "+RET=BY=.é\u0000SUCCESSé"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "%SIZE=SUCCESSHOLDFOR=)FROM:�bob"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "domains": [
+      "bob\t"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "ehlo",
+    "value": "8BITMIMEAUTH=rfc822;HOLDFOR=]"
+  },
+  {
+    "kind": "helo",
+    "value": "\tAUTH=SUCCESS"
+  },
+  {
+    "domains": [
+      "123SMTPUTF8+2B=SUCCESS�-."
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "lhlo",
+    "value": "123ENVID=example.comENVID=-99999999999999999999)"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "noop",
+    "value": "MTRK=\\SUCCESS\\"
+  },
+  {
+    "kind": "etrn",
+    "value": "- "
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "vrfy",
+    "value": "\\example.com%"
+  },
+  {
+    "kind": "lhlo",
+    "value": "example.comBODY=SMTPUTF81238BITMIME"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": ",x99999999999999999999FROM"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "x+2B\""
+  },
+  {
+    "kind": "help",
+    "value": "-%\t)�TO:-"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "-"
+  },
+  {
+    "kind": "noop",
+    "value": "example.com"
+  },
+  {
+    "kind": "lhlo",
+    "value": "+2BAUTH="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "AUTH="
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "etrn",
+    "value": "=:"
+  },
+  {
+    "kind": "vrfy",
+    "value": "�["
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "noop",
+    "value": "bobFROMHOLDFOR="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "example.com-PLAIN8BITMIME-�BINARYMIME"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "%�[ORCPT=.SMTPUTF8�+2B"
+  },
+  {
+    "kind": "noop",
+    "value": "[LASTbobTO:@AUTH=:LASTSMTPUTF8"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "expn",
+    "value": "+2Bé]=-SUCCESS%8BITMIME+"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "noop",
+    "value": "NEVERNOTIFY=MTRK=FROM99999999999999999999�AUTH="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "BODY=="
+  },
+  {
+    "kind": "help",
+    "value": "TRANSID=NOTIFY="
+  },
+  {
+    "kind": "ehlo",
+    "value": "\"=123>SMTPUTF8FULL+2B,�"
+  },
+  {
+    "kind": "etrn",
+    "value": "AUTH="
+  },
+  {
+    "domains": [
+      "a",
+      "LAST)ENVID="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "RET=a"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "0SIZE=<BY=..+2B"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "domains": [
+      ":"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "helo",
+    "value": "éBINARYMIME"
+  },
+  {
+    "kind": "vrfy",
+    "value": "[+aBY=(ENVID=]"
+  },
+  {
+    "domains": [
+      "é�bob%x."
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "ehlo",
+    "value": "\t�=HOLDFOR=)>rfc822;)"
+  },
+  {
+    "kind": "vrfy",
+    "value": "0x((TRANSID="
+  },
+  {
+    "domains": [
+      "�:",
+      "+2B\u0000\u0000",
+      "postmaster;"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "domains": [
+      "(;FULL"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "lhlo",
+    "value": ")a+"
+  },
+  {
+    "kind": "expn",
+    "value": "TRANSID=HOLDFOR=BY=rfc822;99999999999999999999(="
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "8BITMIME"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "\tBODY=BY=+BODY=NEVER"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "ehlo",
+    "value": "NOTIFY=MTRK=.8BITMIME"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "domains": [
+      "]NOTIFY="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "vrfy",
+    "value": ".example.com;>RET=99999999999999999999"
+  },
+  {
+    "domains": [
+      ";99999999999999999999��BINARYMIME"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "ehlo",
+    "value": "BY=rfc822;rfc822;"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "etrn",
+    "value": "MTRK=;MTRK=TO:SMTPUTF8�+"
+  },
+  {
+    "kind": "helo",
+    "value": "aSMTPUTF8"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "BODY=FROMSUCCESS\"�"
+  },
+  {
+    "domains": [
+      "-\u0000=(BODY=123NEVERSMTPUTF8SUCCESS"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "NOTIFY="
+  },
+  {
+    "kind": "vrfy",
+    "value": "ENVID=HOLDFOR="
+  },
+  {
+    "kind": "helo",
+    "value": "NOTIFY=;(postmaster[AUTH="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "-LASTrfc822;ENVID=99999999999999999999+ORCPT="
+  },
+  {
+    "domains": [
+      "@123"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "domains": [
+      ">:;FROM:FULLéFULL("
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "helo",
+    "value": "\\FROMFROM:[TO:TO:TO:8BITMIME"
+  },
+  {
+    "kind": "vrfy",
+    "value": ",aTO:example.com0FROM:SIZE=@"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "expn",
+    "value": "("
+  },
+  {
+    "kind": "expn",
+    "value": "RET=BINARYMIMENOTIFY="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "domains": [
+      "SMTPUTF8FULL"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "etrn",
+    "value": "+2B99999999999999999999]->"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "\t\\bobFROM+2BORCPT=SMTPUTF8"
+  },
+  {
+    "kind": "noop",
+    "value": "RET=FROM�,.TO::BODY=TO:"
+  },
+  {
+    "kind": "noop",
+    "value": "=SIZE=ORCPT=BY=+2B>(-"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "domains": [
+      "TO:BODY=+ORCPT=[",
+      "+"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "vrfy",
+    "value": "LAST"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "etrn",
+    "value": "\u0000-"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "\\.+2Bpostmaster;123"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "domains": [
+      "ORCPT="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "lhlo",
+    "value": "8BITMIME@@LAST"
+  },
+  {
+    "domains": [
+      "-a.+2Bx"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": ",<)(bobpostmasterBINARYMIME"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "-HOLDFOR=,rfc822;BINARYMIME"
+  },
+  {
+    "kind": "etrn",
+    "value": "FROM"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "vrfy",
+    "value": ":FULLpostmaster"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "<%"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "rfc822;.MTRK=,\u0000FULL"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "NOTIFY="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "helo",
+    "value": "NOTIFY=(NEVER"
+  },
+  {
+    "kind": "helo",
+    "value": "0]="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "HELO domain"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "helo",
+    "value": "PLAIN=éexample.comTO:[SUCCESS"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "expn",
+    "value": "FROM:BY=BY="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "\"99999999999999999999)<"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "helo",
+    "value": "HOLDFOR="
+  },
+  {
+    "domains": [
+      "(SUCCESS=.TRANSID=\"postmasterLAST"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "<;bob0bobSMTPUTF8NOTIFY="
+  },
+  {
+    "kind": "vrfy",
+    "value": "é"
+  },
+  {
+    "kind": "lhlo",
+    "value": "example.com\t8BITMIME0"
+  },
+  {
+    "domains": [
+      "99999999999999999999bob+FROM123"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": "\"FULLNEVERBY="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "TO:%"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "expn",
+    "value": "@\u0000;MTRK=.example.com:x"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "PLAINHOLDFOR=AUTH=+=BY=BY=bob%"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "MTRK=(rfc822;ENVID="
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "domains": [
+      "NEVERPLAINpostmaster\u0000TO:SIZE=�+2B"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "noop",
+    "value": "postmastera,"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "vrfy",
+    "value": "ENVID=8BITMIME99999999999999999999x+RET=++2B"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "EXPN string"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "ehlo",
+    "value": "éNOTIFY="
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "PLAINxENVID=aHOLDFOR="
+  },
+  {
+    "kind": "lhlo",
+    "value": "BINARYMIMENEVER>,)"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "help",
+    "value": ">+SMTPUTF8)NEVERpostmasterENVID=postmaster"
+  },
+  {
+    "kind": "etrn",
+    "value": "ENVID=FROMxNEVER>BY="
+  },
+  {
+    "kind": "expn",
+    "value": "ENVID=@@>(+BY="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "+2BSUCCESS\t"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "help",
+    "value": "example.com\t.,"
+  },
+  {
+    "kind": "help",
+    "value": "(bob>NOTIFY=example.comENVID=MTRK=8BITMIME"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "FROMFROM:example.com,MTRK=%"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "rfc822;:"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "lhlo",
+    "value": "RET=\u0000).]8BITMIME"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "@8BITMIME)\tSIZE=-"
+  },
+  {
+    "domains": [
+      "FROM:x]AUTH=SMTPUTF8"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "PLAIN,SMTPUTF8�99999999999999999999"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "SIZE=\t"
+  },
+  {
+    "kind": "ehlo",
+    "value": "SIZE=BY=[\u0000FULLBINARYMIMELAST:@"
+  },
+  {
+    "kind": "helo",
+    "value": "0example.com%00@bobLASTBODY="
+  },
+  {
+    "kind": "ehlo",
+    "value": "+2B+BY=BINARYMIME"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "expn",
+    "value": "BODY=FROM:"
+  },
+  {
+    "kind": "help",
+    "value": "MTRK=<"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": "123xMTRK=bob123\tBODY=rfc822;"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      ";["
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "postmaster"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "<"
+  },
+  {
+    "kind": "noop",
+    "value": "\\0LAST"
+  },
+  {
+    "kind": "help",
+    "value": ""
+  },
+  {
+    "kind": "expn",
+    "value": "SIZE=LASTrfc822;AUTH=SUCCESS["
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "expn",
+    "value": "NEVERENVID=BY="
+  },
+  {
+    "kind": "etrn",
+    "value": "-ENVID="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "@"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "expn",
+    "value": ")ORCPT=�8BITMIME>"
+  },
+  {
+    "kind": "vrfy",
+    "value": "+2BPLAINFROM"
+  },
+  {
+    "kind": "helo",
+    "value": "]�(BY=example.comLAST\t.."
+  },
+  {
+    "kind": "expn",
+    "value": "@"
+  },
+  {
+    "kind": "noop",
+    "value": "FULL)x<"
+  },
+  {
+    "kind": "lhlo",
+    "value": "HOLDFOR=PLAIN>)8BITMIMEPLAIN"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "helo",
+    "value": "BY=\t"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "SIZE=FULL\"RET=@99999999999999999999"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "�"
+  },
+  {
+    "kind": "help",
+    "value": "+2Bé++HOLDFOR=postmaster"
+  },
+  {
+    "kind": "lhlo",
+    "value": "\""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "aLASTFROMHOLDFOR=ENVID="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "expn",
+    "value": "-"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "help",
+    "value": ",bob>FROM:NEVERxNOTIFY=>"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "AUTH=xAUTH=MTRK=-SUCCESSPLAIN"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "lhlo",
+    "value": ":ORCPT=\u000099999999999999999999."
+  },
+  {
+    "kind": "etrn",
+    "value": "[SUCCESSexample.com]"
+  },
+  {
+    "kind": "noop",
+    "value": "+"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "lhlo",
+    "value": ",123ORCPT=FULL"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "helo",
+    "value": "+postmaster)HOLDFOR=;éBY=\u0000"
+  },
+  {
+    "kind": "noop",
+    "value": "LASTpostmaster"
+  },
+  {
+    "kind": "help",
+    "value": "NOTIFY="
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "helo",
+    "value": "BINARYMIME:RET=example.comSUCCESS>\tRET="
+  },
+  {
+    "kind": "etrn",
+    "value": "]postmasterSIZE=ENVID=,.aRET="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "lhlo",
+    "value": "example.com8BITMIMEBY=)ORCPT=\\AUTH="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "vrfy",
+    "value": "@"
+  },
+  {
+    "kind": "help",
+    "value": "�;.]FROM:\\TO:�"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "="
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "ehlo",
+    "value": "RET=\t,(%0FROM"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "etrn",
+    "value": "8BITMIME"
+  },
+  {
+    "kind": "helo",
+    "value": "FULL�"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "LAST�rfc822;.123"
+  },
+  {
+    "kind": "vrfy",
+    "value": "SUCCESS.%TO:"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "lhlo",
+    "value": "RET=rfc822;+�FROM:"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "123+2B"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "vrfy",
+    "value": "\\"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "postmaster"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "�"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": ":BODY=:MTRK="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "=éa\u0000)ORCPT="
+  },
+  {
+    "kind": "expn",
+    "value": "FROM+2BNOTIFY=LAST"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "PLAINexample.comPLAIN@éBINARYMIMEMTRK=@"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "domains": [
+      "%>ENVID=123NOTIFY=AUTH="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "helo",
+    "value": "ORCPT=NOTIFY=]BINARYMIME�ORCPT=FULL"
+  },
+  {
+    "kind": "lhlo",
+    "value": ".123TO:;HOLDFOR=AUTH=,"
+  },
+  {
+    "kind": "noop",
+    "value": "�TO:RET="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "AUTH=SMTPUTF8@"
+  },
+  {
+    "kind": "expn",
+    "value": "=BINARYMIMEAUTH=AUTH=LASTMTRK=FROMENVID=LAST"
+  },
+  {
+    "kind": "noop",
+    "value": ":TRANSID=�é\\"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "BINARYMIME0"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "noop",
+    "value": "�>"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "MTRK=BINARYMIME]ORCPT=123"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "domains": [
+      "SUCCESS"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "help",
+    "value": "FROM:TO:8BITMIMEpostmaster"
+  },
+  {
+    "kind": "vrfy",
+    "value": "PLAIN�TRANSID="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "-a"
+  },
+  {
+    "kind": "expn",
+    "value": "="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "HELO domain"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "PLAINNOTIFY=\"ORCPT=ORCPT=ORCPT=<PLAIN"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "<-postmasterexample.com\t<99999999999999999999"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "etrn",
+    "value": ")SUCCESSRET=�AUTH=example.comFROM::"
+  },
+  {
+    "kind": "ehlo",
+    "value": "+,"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "lhlo",
+    "value": "MTRK=BODY=ENVID=]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "example.com0BY="
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": "\"8BITMIMEFROM:\t)example.com"
+  },
+  {
+    "kind": "etrn",
+    "value": "�BINARYMIMEHOLDFOR=BINARYMIME"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "LAST)AUTH=bobFROMSUCCESSFROM:MTRK=HOLDFOR="
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "etrn",
+    "value": "HOLDFOR=]123<FROM:AUTH=PLAIN"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "rfc822;;)8BITMIME+SIZE="
+  },
+  {
+    "domains": [
+      "PLAIN"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "helo",
+    "value": "TRANSID=]0��BODY="
+  },
+  {
+    "kind": "etrn",
+    "value": "::�=\\"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "domains": [
+      "x+2BBODY=+2Ba"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "ehlo",
+    "value": "123+FULLBY=HOLDFOR=+2BFULL\u0000,"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "\t:;TO:("
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "expn",
+    "value": "BY=\\;"
+  },
+  {
+    "kind": "expn",
+    "value": "xFROM:[�99999999999999999999LAST\\;0"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "ORCPT=AUTH=."
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "etrn",
+    "value": "AUTH=SUCCESSBY=)123)SMTPUTF8"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "(SUCCESS:[MTRK=x="
+  },
+  {
+    "kind": "vrfy",
+    "value": "a[xENVID=\t+2BAUTH=SMTPUTF8"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "expn",
+    "value": "(\u0000RET=BY="
+  },
+  {
+    "domains": [
+      "8BITMIMESMTPUTF88BITMIMEENVID=<"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "etrn",
+    "value": "@\u0000é:123%postmaster:"
+  },
+  {
+    "kind": "ehlo",
+    "value": "aAUTH=�example.com"
+  },
+  {
+    "kind": "help",
+    "value": "SMTPUTF8-"
+  },
+  {
+    "kind": "ehlo",
+    "value": "RET=@=rfc822;"
+  },
+  {
+    "kind": "expn",
+    "value": "FULL]TO:"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "noop",
+    "value": "0NOTIFY="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "example.com%123(�(-SIZE="
+  },
+  {
+    "domains": [
+      "�)8BITMIMENEVER",
+      "FROM:BY="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "etrn",
+    "value": "SIZE=ORCPT=ORCPT=PLAIN�AUTH=SIZE=bob"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "noop",
+    "value": "]@\u0000-"
+  },
+  {
+    "kind": "lhlo",
+    "value": ">"
+  },
+  {
+    "kind": "expn",
+    "value": "ENVID="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "AUTH=SUCCESS\u0000\\]TRANSID="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "HELO domain"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "LAST"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "HOLDFOR=SIZE=TRANSID="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "vrfy",
+    "value": "+2BFROM:.FULLaLAST"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": ";,\\"
+  },
+  {
+    "kind": "help",
+    "value": "+2B]a"
+  },
+  {
+    "kind": "expn",
+    "value": "HOLDFOR=+2BBY=HOLDFOR=x99999999999999999999]-."
+  },
+  {
+    "kind": "helo",
+    "value": "PLAIN"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "ehlo",
+    "value": "LASTNEVERFROMFROM:"
+  },
+  {
+    "kind": "vrfy",
+    "value": "BODY="
+  },
+  {
+    "kind": "expn",
+    "value": "+2B%FULL0NOTIFY=HOLDFOR="
+  },
+  {
+    "kind": "ehlo",
+    "value": "SIZE=8BITMIMERET=postmaster@"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "8BITMIMERET=+2B"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "domains": [
+      "ENVID=+2BSIZE=TO:=FROM;>%"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "vrfy",
+    "value": "1230[,"
+  },
+  {
+    "kind": "vrfy",
+    "value": ";postmasterFROM:FROM:AUTH="
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "ehlo",
+    "value": "."
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "example.com+xexample.com++;<ORCPT="
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "ehlo",
+    "value": "(;MTRK=BINARYMIMEBY=BODY="
+  },
+  {
+    "kind": "lhlo",
+    "value": "\\SMTPUTF8éENVID="
+  },
+  {
+    "kind": "noop",
+    "value": "]�TO:ORCPT=x(@"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "lhlo",
+    "value": "123PLAINFULL�"
+  },
+  {
+    "kind": "expn",
+    "value": "SUCCESS\texample.comFULL.AUTH="
+  },
+  {
+    "kind": "ehlo",
+    "value": "\\FULL;PLAINBINARYMIME"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "helo",
+    "value": "FULL-x]�"
+  },
+  {
+    "kind": "lhlo",
+    "value": "0[@"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "ehlo",
+    "value": "MTRK="
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "SUCCESSRET="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "vrfy",
+    "value": "�SUCCESSORCPT=ENVID="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "etrn",
+    "value": "�RET=FROM"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "SIZE=MTRK="
+  },
+  {
+    "domains": [
+      "rfc822;"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "expn",
+    "value": "FROMBY=SUCCESSBODY="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": "FULL-bobBINARYMIME"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "expn",
+    "value": "BODY=BY=aORCPT=:example.comFROM:>99999999999999999999"
+  },
+  {
+    "kind": "etrn",
+    "value": "123x"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "bob"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "help",
+    "value": "ORCPT=@postmaster"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "domains": [
+      "\\x@x:"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": ".bob@(,"
+  },
+  {
+    "domains": [
+      "FULLpostmaster@"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "domains": [
+      "]BY=]rfc822;-="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "expn",
+    "value": "MTRK=FROM:é0123"
+  },
+  {
+    "kind": "ehlo",
+    "value": "SUCCESSNOTIFY=>][%NEVER"
+  },
+  {
+    "kind": "ehlo",
+    "value": ",SIZE=bob.HOLDFOR="
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "lhlo",
+    "value": "\\FROMrfc822;"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "+2B]SIZE=rfc822;)é-"
+  },
+  {
+    "kind": "expn",
+    "value": "example.comNOTIFY=<+2B0"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "vrfy",
+    "value": "PLAINbob"
+  },
+  {
+    "kind": "helo",
+    "value": "FULL"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "vrfy",
+    "value": "([éRET="
+  },
+  {
+    "domains": [
+      "-xBODY=\\:>ORCPT="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "domains": [
+      "LAST�]�BY=-FULL"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "�SMTPUTF8TRANSID=AUTH="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "etrn",
+    "value": "éBINARYMIMEFROM<(+NOTIFY=NOTIFY="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "domains": [
+      "x>"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "etrn",
+    "value": "%TO:"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "+2BBY="
+  },
+  {
+    "kind": "etrn",
+    "value": "PLAINRET=xé\t)"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "domains": [
+      "TRANSID="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "lhlo",
+    "value": "TRANSID=<"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "8BITMIMEMTRK=example.comrfc822;(@BY=BODY="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "FROM:"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "vrfy",
+    "value": "."
+  },
+  {
+    "kind": "lhlo",
+    "value": "TO:[FROMAUTH="
+  },
+  {
+    "kind": "etrn",
+    "value": "-bob"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "99999999999999999999"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "noop",
+    "value": ","
+  },
+  {
+    "kind": "help",
+    "value": "]ORCPT=AUTH==PLAIN"
+  },
+  {
+    "kind": "noop",
+    "value": "->=8BITMIMEé%(8BITMIME"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "noop",
+    "value": "PLAIN.123"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "ehlo",
+    "value": "TO:FROM:BINARYMIME@BINARYMIME."
+  },
+  {
+    "kind": "vrfy",
+    "value": "]SUCCESS�NEVERbob"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "lhlo",
+    "value": "AUTH=BODY=0.;"
+  },
+  {
+    "kind": "etrn",
+    "value": "NEVERBINARYMIMErfc822;.AUTH="
+  },
+  {
+    "kind": "vrfy",
+    "value": "=;"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "lhlo",
+    "value": "bobORCPT="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "expn",
+    "value": "-AUTH=ORCPT=x:.::�"
+  },
+  {
+    "domains": [
+      "]FULLFROM:"
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "lhlo",
+    "value": ";ORCPT=TO:"
+  },
+  {
+    "domains": [
+      "\"\""
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "TO:�;BODY=;FROM>LASTMTRK="
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "domains": [
+      "99999999999999999999MTRK=)BODY=TO:8BITMIMEBODY=rfc822;AUTH="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "TRANSID=SIZE=123;0-FULL\t"
+  },
+  {
+    "kind": "helo",
+    "value": "�,\tPLAIN"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "noop",
+    "value": "-"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "help",
+    "value": "�\tSIZE=-+\tRET=ENVID=+2B"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "expn",
+    "value": "\t=BY=SMTPUTF8BINARYMIME)"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "helo",
+    "value": "]LASTMTRK=SMTPUTF8�123MTRK=a�"
+  },
+  {
+    "kind": "etrn",
+    "value": "<"
+  },
+  {
+    "kind": "lhlo",
+    "value": "x�SIZE=postmaster"
+  },
+  {
+    "kind": "helo",
+    "value": "rfc822;,TRANSID=NOTIFY=BY=FULL<"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "helo",
+    "value": ",.a"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "help",
+    "value": ":�rfc822;aBODY=�x�"
+  },
+  {
+    "kind": "etrn",
+    "value": "TRANSID=TO:]SMTPUTF8=MTRK=TO:123"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "0BY=;FROM0example.comBY==ORCPT="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "etrn",
+    "value": "0AUTH=%]RET=SUCCESS>SMTPUTF8"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "noop",
+    "value": "postmaster"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "�,BINARYMIME99999999999999999999RET=�a"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": ".;%AUTH=,FROM"
+  },
+  {
+    "kind": "helo",
+    "value": ".@FULL="
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "ehlo",
+    "value": "::"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "vrfy",
+    "value": "postmaster-"
+  },
+  {
+    "kind": "lhlo",
+    "value": "PLAIN��+%�example.com("
+  },
+  {
+    "kind": "helo",
+    "value": "xa"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "\t8BITMIME=%SIZE=123a<RET="
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "vrfy",
+    "value": ">TRANSID=BODY=FROM:BINARYMIMEpostmaster=-"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": ".bobMTRK=�+"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "RET="
+  },
+  {
+    "kind": "ehlo",
+    "value": "ORCPT=[]]MTRK=%"
+  },
+  {
+    "kind": "etrn",
+    "value": ";NEVERBY=0=ENVID=123\t"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "expn",
+    "value": "rfc822;\\+2B"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "vrfy",
+    "value": "+<\u0000:+"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": ""
+  },
+  {
+    "kind": "noop",
+    "value": ";+ORCPT=8BITMIME"
+  },
+  {
+    "kind": "helo",
+    "value": "[\trfc822;bobSMTPUTF8�]"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "etrn",
+    "value": "�%"
+  },
+  {
+    "kind": "auth",
+    "mechanism": 0,
+    "value": "@"
+  },
+  {
+    "domains": [
+      "BY=0ENVID="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "etrn",
+    "value": "x:\\)"
+  },
+  {
+    "kind": "noop",
+    "value": "<+2B)x"
+  },
+  {
+    "kind": "expn",
+    "value": ";123�FULL\\BODY=%PLAIN"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "ehlo",
+    "value": "NOTIFY=\\)"
+  },
+  {
+    "kind": "noop",
+    "value": "99999999999999999999NOTIFY=@a;bob[ORCPT="
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "example.com"
+  },
+  {
+    "kind": "noop",
+    "value": "0LAST-example.comTRANSID="
+  },
+  {
+    "kind": "vrfy",
+    "value": "postmaster\t+HOLDFOR=FROM:,"
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "�=99999999999999999999\t].HOLDFOR==BY="
+  },
+  {
+    "is_last": false,
+    "kind": "burl",
+    "value": "SIZE=NEVERMTRK=%\\\t123<"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "domains": [
+      "postmasterBY=99999999999999999999BY="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "ehlo",
+    "value": "�NEVERéBY=example.comMTRK=>"
+  },
+  {
+    "kind": "vrfy",
+    "value": ":a,123\\FROM:.99999999999999999999FULL"
+  },
+  {
+    "domains": [
+      "x\"ENVID="
+    ],
+    "kind": "atrn"
+  },
+  {
+    "kind": "rset"
+  },
+  {
+    "kind": "helo",
+    "value": "99999999999999999999�"
+  },
+  {
+    "kind": "ehlo",
+    "value": "\u0000MTRK=\\]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "ehlo",
+    "value": "SMTPUTF8AUTH="
+  },
+  {
+    "kind": "lhlo",
+    "value": "+PLAIN.[é["
+  },
+  {
+    "kind": "helo",
+    "value": "�bob+2B"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "kind": "lhlo",
+    "value": ">\\�"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "etrn",
+    "value": "NOTIFY=FULL"
+  },
+  {
+    "kind": "noop",
+    "value": "\u0000RET=%123"
+  },
+  {
+    "kind": "data"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "vrfy",
+    "value": "BINARYMIME"
+  },
+  {
+    "kind": "noop",
+    "value": "PLAINxFROM:(rfc822;ORCPT="
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "ehlo",
+    "value": "a=SIZE=BY="
+  },
+  {
+    "kind": "ehlo",
+    "value": "�8BITMIME�ORCPT=\t\"a"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "etrn",
+    "value": "]FULL"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "BDAT chunk-size [LAST]"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "MAIL FROM:<reverse-path> [parameters]"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "help",
+    "value": "PLAINORCPT=>BODY=,ENVID=123@SIZE="
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "err": "SyntaxError",
+    "text": "RCPT TO:<forward-path> [parameters]"
+  },
+  {
+    "kind": "help",
+    "value": "SUCCESSAUTH=123BODY=MTRK=>FROM:>"
+  },
+  {
+    "err": "UnknownCommand"
+  },
+  {
+    "kind": "starttls"
+  },
+  {
+    "kind": "quit"
+  },
+  {
+    "kind": "helo",
+    "value": "a"
+  },
+  {
+    "kind": "ehlo",
+    "value": "x"
+  },
+  {
+    "address": "a@b",
+    "auth": null,
+    "by": 0,
+    "env_id": null,
+    "flags": 0,
+    "hold_for": 0,
+    "hold_until": 0,
+    "kind": "mail",
+    "mt_priority": 0,
+    "mtrk": null,
+    "size": 0,
+    "solicit": null,
+    "trans_id": null
+  },
+  {
+    "err": "NeedsMoreData"
+  },
+  {
+    "err": "NeedsMoreData"
+  },
+  {
+    "kind": "noop",
+    "value": "x"
+  },
+  {
+    "err": "InvalidRecipientAddress"
+  }
+]

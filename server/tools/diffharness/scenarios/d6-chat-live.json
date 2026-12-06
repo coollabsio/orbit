@@ -1,0 +1,753 @@
+{
+ "version": 1,
+ "name": "d6-chat-live",
+ "description": "Hand-written: the live socket: handshake errors, hello, replay or resync, events and their recipients, typing, activity and bad frames. Base: d6-prep.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/live",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/01A23DC1-0000-7000-8000-0000000C0FFE/live",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/6f1c0c56-3b8f-4b8e-9a43-0a6e2b0b6b2e/live",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/0123/live",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/{01a23dc1-0000-7000-8000-0000000c0ffe}/live",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/live?after=x",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/live?after=1&after=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/live?after=-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/live?after=",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/live?after=99999999999999999999999",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/live?epoch=a&epoch=b",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/live"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "anon",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "anon"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "anon"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "outsider",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "outsider"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "outsider"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "other",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/live",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "other"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "other"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "owner",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "member",
+   "path": "/api/v1/workspaces/${ws}/live?epoch=other&after=${seq0}",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "guest",
+   "path": "/api/v1/workspaces/${ws}/live?epoch=${epoch}&after=${seq0}",
+   "header": {
+    "authorization": "Bearer ${tok_guest}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "guest"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "d6-live",
+    "kind": "public"
+   },
+   "capture": {
+    "pub": "/result/id"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "d6-live-guest",
+    "kind": "private",
+    "member_ids": [
+     "01a23dc1-0000-7000-8000-00000000d6a2"
+    ]
+   },
+   "capture": {
+    "priv": "/result/id"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "guest"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "guest"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "a live message",
+    "nonce": "d6-1"
+   },
+   "capture": {
+    "m1": "/result/id"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${priv}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "body": "to the guest",
+    "nonce": "d6-2"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "guest"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "guest"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/chat/conversations/${pub}/messages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "a reply",
+    "nonce": "d6-3",
+    "thread_root_id": "${m1}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/chat/messages/${m1}/reactions/%F0%9F%91%8D",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "member",
+   "json": {
+    "type": "typing",
+    "conversation_id": "${pub}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "member",
+   "json": {
+    "type": "typing",
+    "conversation_id": "${pub}",
+    "thread_root_id": "${m1}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "guest",
+   "json": {
+    "type": "typing",
+    "conversation_id": "${priv}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "guest"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "guest",
+   "json": {
+    "type": "typing",
+    "conversation_id": "${pub}"
+   }
+  },
+  {
+   "kind": "ws_send",
+   "conn": "owner",
+   "json": {
+    "type": "activity",
+    "idle": true
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "owner",
+   "json": {
+    "type": "activity",
+    "idle": false,
+    "away": true
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "member2",
+   "path": "/api/v1/workspaces/${ws}/live?epoch=${epoch}&after=${seq0}",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member2"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member2"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member2"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member2"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member2"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member2"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member2"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member2"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member2"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member2"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "member2"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "member3",
+   "path": "/api/v1/workspaces/${ws}/live?epoch=${epoch}&after=999999",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member3"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "member3"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "member3"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad1",
+   "path": "/api/v1/workspaces/${ws}/live?epoch=${epoch}&after=999999",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad1"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad1"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "bad1",
+   "json": {
+    "type": "typing"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad1"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "bad1"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad2",
+   "path": "/api/v1/workspaces/${ws}/live?epoch=${epoch}&after=999999",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad2"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad2"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "bad2",
+   "json": {
+    "type": "other"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad2"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "bad2"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad3",
+   "path": "/api/v1/workspaces/${ws}/live?epoch=${epoch}&after=999999",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad3"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad3"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "bad3",
+   "json": {
+    "type": "activity",
+    "idle": true,
+    "extra": 1
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad3"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "bad3"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad4",
+   "path": "/api/v1/workspaces/${ws}/live?epoch=${epoch}&after=999999",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad4"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad4"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "bad4",
+   "json": {
+    "type": "typing",
+    "conversation_id": "nope"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad4"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "bad4"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad5",
+   "path": "/api/v1/workspaces/${ws}/live?epoch=${epoch}&after=999999",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad5"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad5"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "bad5",
+   "json": {
+    "type": "activity",
+    "idle": null
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad5"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "bad5"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad6",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad6"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad6"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "bad6",
+   "text": "not json"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "bad6"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "bad6"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "owner"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "member"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "guest"
+  }
+ ]
+}

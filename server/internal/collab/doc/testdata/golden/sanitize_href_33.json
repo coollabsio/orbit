@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "\\\\evil.com",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": null
+ }
+}

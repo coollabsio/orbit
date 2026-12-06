@@ -1,0 +1,1962 @@
+{
+ "version": 1,
+ "name": "d8b-webhooks",
+ "description": "Hand-written: every /webhooks route, errors, roles, task events",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "WH WHA",
+    "key": "WHA",
+    "color": "#123456"
+   },
+   "capture": {
+    "pa": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${pa}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "pa_s": "/items/0/id",
+    "pa_done": "/items/3/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "WH WHB",
+    "key": "WHB",
+    "color": "#123456"
+   },
+   "capture": {
+    "pb": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${pb}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "pb_s": "/items/0/id",
+    "pb_done": "/items/3/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "WH WHT",
+    "key": "WHT",
+    "color": "#123456"
+   },
+   "capture": {
+    "pt": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${pt}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "pt_s": "/items/0/id",
+    "pt_done": "/items/3/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${pt}?expected_version=0",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {},
+   "name": "no session"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{",
+   "name": "no session before the body"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer nope"
+   },
+   "name": "unknown session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "bad workspace id"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${other_ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "not a member"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000d8bff/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "unknown workspace"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "name": "outsider"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "name": "member"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "content-type": "application/json"
+   },
+   "text": "{",
+   "name": "member, bad body"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "name": "admin"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "owner, none yet"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "text/plain"
+   },
+   "text": "{}",
+   "name": "not JSON"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "[]",
+   "name": "an array"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "null",
+   "name": "null"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ]
+   },
+   "name": "missing project_ids"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "missing name"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ],
+    "extra": 1
+   },
+   "name": "unknown field"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.purged"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "unknown event type"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "TASK.CREATED"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "event type case"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": null,
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "null event types"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     null
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "null event type"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     null
+    ]
+   },
+   "name": "null project id"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     1
+    ]
+   },
+   "name": "number project id"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": "${pa}"
+   },
+   "name": "project ids not a list"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ],
+    "enabled": null
+   },
+   "name": "null enabled"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ],
+    "enabled": "yes"
+   },
+   "name": "text enabled"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": null,
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "null name"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": 7,
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "number url"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "  ",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "blank name"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "empty name"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "name of 101"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "name of 101 chars"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "not a url",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "url not a URL"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "empty url"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "ftp://hooks.example.com/x",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "ftp url"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "https://",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "url without host"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "mailto:a@example.com",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "mailto url"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "https://hooks.example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "url of 2056"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "no event types"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": []
+   },
+   "name": "no projects"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "nope"
+    ]
+   },
+   "name": "bad project id"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "01A23DC1-0000-7000-8000-0000000D8BFF"
+    ]
+   },
+   "name": "upper case project id"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "01a23dc1-0000-7000-8000-0000000d8bff"
+    ]
+   },
+   "name": "unknown project"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${other_project}"
+    ]
+   },
+   "name": "project of another workspace"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pt}"
+    ]
+   },
+   "name": "trashed project"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}",
+     "01a23dc1-0000-7000-8000-0000000d8bff"
+    ]
+   },
+   "name": "one unknown project"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "http://127.0.0.1:24225/ok/valid",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "01a23dc1-0000-7000-8000-000000000000",
+     "01a23dc1-0000-7000-8000-000000000001",
+     "01a23dc1-0000-7000-8000-000000000002",
+     "01a23dc1-0000-7000-8000-000000000003",
+     "01a23dc1-0000-7000-8000-000000000004",
+     "01a23dc1-0000-7000-8000-000000000005",
+     "01a23dc1-0000-7000-8000-000000000006",
+     "01a23dc1-0000-7000-8000-000000000007",
+     "01a23dc1-0000-7000-8000-000000000008",
+     "01a23dc1-0000-7000-8000-000000000009",
+     "01a23dc1-0000-7000-8000-00000000000a",
+     "01a23dc1-0000-7000-8000-00000000000b",
+     "01a23dc1-0000-7000-8000-00000000000c",
+     "01a23dc1-0000-7000-8000-00000000000d",
+     "01a23dc1-0000-7000-8000-00000000000e",
+     "01a23dc1-0000-7000-8000-00000000000f",
+     "01a23dc1-0000-7000-8000-000000000010",
+     "01a23dc1-0000-7000-8000-000000000011",
+     "01a23dc1-0000-7000-8000-000000000012",
+     "01a23dc1-0000-7000-8000-000000000013",
+     "01a23dc1-0000-7000-8000-000000000014",
+     "01a23dc1-0000-7000-8000-000000000015",
+     "01a23dc1-0000-7000-8000-000000000016",
+     "01a23dc1-0000-7000-8000-000000000017",
+     "01a23dc1-0000-7000-8000-000000000018",
+     "01a23dc1-0000-7000-8000-000000000019",
+     "01a23dc1-0000-7000-8000-00000000001a",
+     "01a23dc1-0000-7000-8000-00000000001b",
+     "01a23dc1-0000-7000-8000-00000000001c",
+     "01a23dc1-0000-7000-8000-00000000001d",
+     "01a23dc1-0000-7000-8000-00000000001e",
+     "01a23dc1-0000-7000-8000-00000000001f",
+     "01a23dc1-0000-7000-8000-000000000020",
+     "01a23dc1-0000-7000-8000-000000000021",
+     "01a23dc1-0000-7000-8000-000000000022",
+     "01a23dc1-0000-7000-8000-000000000023",
+     "01a23dc1-0000-7000-8000-000000000024",
+     "01a23dc1-0000-7000-8000-000000000025",
+     "01a23dc1-0000-7000-8000-000000000026",
+     "01a23dc1-0000-7000-8000-000000000027",
+     "01a23dc1-0000-7000-8000-000000000028",
+     "01a23dc1-0000-7000-8000-000000000029",
+     "01a23dc1-0000-7000-8000-00000000002a",
+     "01a23dc1-0000-7000-8000-00000000002b",
+     "01a23dc1-0000-7000-8000-00000000002c",
+     "01a23dc1-0000-7000-8000-00000000002d",
+     "01a23dc1-0000-7000-8000-00000000002e",
+     "01a23dc1-0000-7000-8000-00000000002f",
+     "01a23dc1-0000-7000-8000-000000000030",
+     "01a23dc1-0000-7000-8000-000000000031",
+     "01a23dc1-0000-7000-8000-000000000032",
+     "01a23dc1-0000-7000-8000-000000000033",
+     "01a23dc1-0000-7000-8000-000000000034",
+     "01a23dc1-0000-7000-8000-000000000035",
+     "01a23dc1-0000-7000-8000-000000000036",
+     "01a23dc1-0000-7000-8000-000000000037",
+     "01a23dc1-0000-7000-8000-000000000038",
+     "01a23dc1-0000-7000-8000-000000000039",
+     "01a23dc1-0000-7000-8000-00000000003a",
+     "01a23dc1-0000-7000-8000-00000000003b",
+     "01a23dc1-0000-7000-8000-00000000003c",
+     "01a23dc1-0000-7000-8000-00000000003d",
+     "01a23dc1-0000-7000-8000-00000000003e",
+     "01a23dc1-0000-7000-8000-00000000003f",
+     "01a23dc1-0000-7000-8000-000000000040",
+     "01a23dc1-0000-7000-8000-000000000041",
+     "01a23dc1-0000-7000-8000-000000000042",
+     "01a23dc1-0000-7000-8000-000000000043",
+     "01a23dc1-0000-7000-8000-000000000044",
+     "01a23dc1-0000-7000-8000-000000000045",
+     "01a23dc1-0000-7000-8000-000000000046",
+     "01a23dc1-0000-7000-8000-000000000047",
+     "01a23dc1-0000-7000-8000-000000000048",
+     "01a23dc1-0000-7000-8000-000000000049",
+     "01a23dc1-0000-7000-8000-00000000004a",
+     "01a23dc1-0000-7000-8000-00000000004b",
+     "01a23dc1-0000-7000-8000-00000000004c",
+     "01a23dc1-0000-7000-8000-00000000004d",
+     "01a23dc1-0000-7000-8000-00000000004e",
+     "01a23dc1-0000-7000-8000-00000000004f",
+     "01a23dc1-0000-7000-8000-000000000050",
+     "01a23dc1-0000-7000-8000-000000000051",
+     "01a23dc1-0000-7000-8000-000000000052",
+     "01a23dc1-0000-7000-8000-000000000053",
+     "01a23dc1-0000-7000-8000-000000000054",
+     "01a23dc1-0000-7000-8000-000000000055",
+     "01a23dc1-0000-7000-8000-000000000056",
+     "01a23dc1-0000-7000-8000-000000000057",
+     "01a23dc1-0000-7000-8000-000000000058",
+     "01a23dc1-0000-7000-8000-000000000059",
+     "01a23dc1-0000-7000-8000-00000000005a",
+     "01a23dc1-0000-7000-8000-00000000005b",
+     "01a23dc1-0000-7000-8000-00000000005c",
+     "01a23dc1-0000-7000-8000-00000000005d",
+     "01a23dc1-0000-7000-8000-00000000005e",
+     "01a23dc1-0000-7000-8000-00000000005f",
+     "01a23dc1-0000-7000-8000-000000000060",
+     "01a23dc1-0000-7000-8000-000000000061",
+     "01a23dc1-0000-7000-8000-000000000062",
+     "01a23dc1-0000-7000-8000-000000000063",
+     "01a23dc1-0000-7000-8000-000000000064",
+     "01a23dc1-0000-7000-8000-000000000065",
+     "01a23dc1-0000-7000-8000-000000000066",
+     "01a23dc1-0000-7000-8000-000000000067",
+     "01a23dc1-0000-7000-8000-000000000068",
+     "01a23dc1-0000-7000-8000-000000000069",
+     "01a23dc1-0000-7000-8000-00000000006a",
+     "01a23dc1-0000-7000-8000-00000000006b",
+     "01a23dc1-0000-7000-8000-00000000006c",
+     "01a23dc1-0000-7000-8000-00000000006d",
+     "01a23dc1-0000-7000-8000-00000000006e",
+     "01a23dc1-0000-7000-8000-00000000006f",
+     "01a23dc1-0000-7000-8000-000000000070",
+     "01a23dc1-0000-7000-8000-000000000071",
+     "01a23dc1-0000-7000-8000-000000000072",
+     "01a23dc1-0000-7000-8000-000000000073",
+     "01a23dc1-0000-7000-8000-000000000074",
+     "01a23dc1-0000-7000-8000-000000000075",
+     "01a23dc1-0000-7000-8000-000000000076",
+     "01a23dc1-0000-7000-8000-000000000077",
+     "01a23dc1-0000-7000-8000-000000000078",
+     "01a23dc1-0000-7000-8000-000000000079",
+     "01a23dc1-0000-7000-8000-00000000007a",
+     "01a23dc1-0000-7000-8000-00000000007b",
+     "01a23dc1-0000-7000-8000-00000000007c",
+     "01a23dc1-0000-7000-8000-00000000007d",
+     "01a23dc1-0000-7000-8000-00000000007e",
+     "01a23dc1-0000-7000-8000-00000000007f",
+     "01a23dc1-0000-7000-8000-000000000080",
+     "01a23dc1-0000-7000-8000-000000000081",
+     "01a23dc1-0000-7000-8000-000000000082",
+     "01a23dc1-0000-7000-8000-000000000083",
+     "01a23dc1-0000-7000-8000-000000000084",
+     "01a23dc1-0000-7000-8000-000000000085",
+     "01a23dc1-0000-7000-8000-000000000086",
+     "01a23dc1-0000-7000-8000-000000000087",
+     "01a23dc1-0000-7000-8000-000000000088",
+     "01a23dc1-0000-7000-8000-000000000089",
+     "01a23dc1-0000-7000-8000-00000000008a",
+     "01a23dc1-0000-7000-8000-00000000008b",
+     "01a23dc1-0000-7000-8000-00000000008c",
+     "01a23dc1-0000-7000-8000-00000000008d",
+     "01a23dc1-0000-7000-8000-00000000008e",
+     "01a23dc1-0000-7000-8000-00000000008f",
+     "01a23dc1-0000-7000-8000-000000000090",
+     "01a23dc1-0000-7000-8000-000000000091",
+     "01a23dc1-0000-7000-8000-000000000092",
+     "01a23dc1-0000-7000-8000-000000000093",
+     "01a23dc1-0000-7000-8000-000000000094",
+     "01a23dc1-0000-7000-8000-000000000095",
+     "01a23dc1-0000-7000-8000-000000000096",
+     "01a23dc1-0000-7000-8000-000000000097",
+     "01a23dc1-0000-7000-8000-000000000098",
+     "01a23dc1-0000-7000-8000-000000000099",
+     "01a23dc1-0000-7000-8000-00000000009a",
+     "01a23dc1-0000-7000-8000-00000000009b",
+     "01a23dc1-0000-7000-8000-00000000009c",
+     "01a23dc1-0000-7000-8000-00000000009d",
+     "01a23dc1-0000-7000-8000-00000000009e",
+     "01a23dc1-0000-7000-8000-00000000009f",
+     "01a23dc1-0000-7000-8000-0000000000a0",
+     "01a23dc1-0000-7000-8000-0000000000a1",
+     "01a23dc1-0000-7000-8000-0000000000a2",
+     "01a23dc1-0000-7000-8000-0000000000a3",
+     "01a23dc1-0000-7000-8000-0000000000a4",
+     "01a23dc1-0000-7000-8000-0000000000a5",
+     "01a23dc1-0000-7000-8000-0000000000a6",
+     "01a23dc1-0000-7000-8000-0000000000a7",
+     "01a23dc1-0000-7000-8000-0000000000a8",
+     "01a23dc1-0000-7000-8000-0000000000a9",
+     "01a23dc1-0000-7000-8000-0000000000aa",
+     "01a23dc1-0000-7000-8000-0000000000ab",
+     "01a23dc1-0000-7000-8000-0000000000ac",
+     "01a23dc1-0000-7000-8000-0000000000ad",
+     "01a23dc1-0000-7000-8000-0000000000ae",
+     "01a23dc1-0000-7000-8000-0000000000af",
+     "01a23dc1-0000-7000-8000-0000000000b0",
+     "01a23dc1-0000-7000-8000-0000000000b1",
+     "01a23dc1-0000-7000-8000-0000000000b2",
+     "01a23dc1-0000-7000-8000-0000000000b3",
+     "01a23dc1-0000-7000-8000-0000000000b4",
+     "01a23dc1-0000-7000-8000-0000000000b5",
+     "01a23dc1-0000-7000-8000-0000000000b6",
+     "01a23dc1-0000-7000-8000-0000000000b7",
+     "01a23dc1-0000-7000-8000-0000000000b8",
+     "01a23dc1-0000-7000-8000-0000000000b9",
+     "01a23dc1-0000-7000-8000-0000000000ba",
+     "01a23dc1-0000-7000-8000-0000000000bb",
+     "01a23dc1-0000-7000-8000-0000000000bc",
+     "01a23dc1-0000-7000-8000-0000000000bd",
+     "01a23dc1-0000-7000-8000-0000000000be",
+     "01a23dc1-0000-7000-8000-0000000000bf",
+     "01a23dc1-0000-7000-8000-0000000000c0",
+     "01a23dc1-0000-7000-8000-0000000000c1",
+     "01a23dc1-0000-7000-8000-0000000000c2",
+     "01a23dc1-0000-7000-8000-0000000000c3",
+     "01a23dc1-0000-7000-8000-0000000000c4",
+     "01a23dc1-0000-7000-8000-0000000000c5",
+     "01a23dc1-0000-7000-8000-0000000000c6",
+     "01a23dc1-0000-7000-8000-0000000000c7",
+     "01a23dc1-0000-7000-8000-0000000000c8"
+    ]
+   },
+   "name": "201 projects"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "  ",
+    "url": "ftp://x",
+    "event_types": [],
+    "project_ids": []
+   },
+   "name": "several invalid: name first"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Valid",
+    "url": "ftp://x",
+    "event_types": [],
+    "project_ids": [
+     "nope"
+    ]
+   },
+   "name": "several invalid: url next"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": " Alpha hook ",
+    "url": "http://127.0.0.1:24225/fail/w1",
+    "event_types": [
+     "task.updated",
+     "task.created",
+     "task.deleted",
+     "task.created"
+    ],
+    "project_ids": [
+     "${pa}",
+     "${pa}"
+    ]
+   },
+   "capture": {
+    "w1": "/id",
+    "w1_secret": "/signing_secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Beta hook",
+    "url": "http://127.0.0.1:24225/ok/w2",
+    "event_types": [
+     "task.updated"
+    ],
+    "project_ids": [
+     "${pb}"
+    ]
+   },
+   "capture": {
+    "w2": "/id",
+    "w2_secret": "/signing_secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Off hook",
+    "url": "http://127.0.0.1:24225/ok/w3",
+    "event_types": [
+     "task.created",
+     "task.updated",
+     "task.deleted"
+    ],
+    "project_ids": [
+     "${pb}",
+     "${pa}"
+    ],
+    "enabled": false
+   },
+   "capture": {
+    "w3": "/id",
+    "w3_secret": "/signing_secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "url": "  http://localhost:24225/ok/w4?x=1#frag  ",
+    "event_types": [
+     "task.deleted"
+    ],
+    "project_ids": [
+     "${pa}"
+    ],
+    "enabled": true
+   },
+   "capture": {
+    "w4": "/id",
+    "w4_secret": "/signing_secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "url": "http://127.0.0.1:24225/ok/w5",
+    "event_types": [
+     "task.created"
+    ],
+    "project_ids": [
+     "${pb}"
+    ]
+   },
+   "capture": {
+    "w5": "/id",
+    "w5_secret": "/signing_secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "four"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "name": "admin list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/01a23dc1-0000-7000-8000-0000000d8bff",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/01a23dc1-0000-7000-8000-0000000d8bff/deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${other_ws}/webhooks/${w1}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "name": "webhook of another workspace"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {},
+   "name": "empty patch"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": null,
+    "url": null,
+    "event_types": null,
+    "project_ids": null,
+    "enabled": null
+   },
+   "name": "null patch"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": " Renamed ",
+    "url": "http://127.0.0.1:24225/ok/w5b"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "event_types": [
+     "task.deleted",
+     "task.updated"
+    ],
+    "project_ids": [
+     "${pb}",
+     "${pa}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "url": "gopher://x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "event_types": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": [
+     "${pt}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": ""
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "enabled": "no"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "color": "red"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "text/plain"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{",
+   "name": "bad body before the webhook"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/01a23dc1-0000-7000-8000-0000000d8bff",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${pa_s}",
+    "title": "WH one"
+   },
+   "capture": {
+    "t1": "/id",
+    "t1v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "priority": "high",
+    "title": "WH one!"
+   },
+   "capture": {
+    "t1v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${pa_s}",
+    "title": "WH two",
+    "parent_task_id": "${t1}"
+   },
+   "capture": {
+    "t2": "/id",
+    "t2v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "status_id": "${pa_done}"
+   },
+   "capture": {
+    "t2v": "/version"
+   },
+   "name": "closing the only child auto-closes the parent"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "t1v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 2,
+    "project_id": "${pb}",
+    "status_id": "${pb_s}"
+   },
+   "capture": {
+    "t1v": "/version"
+   },
+   "name": "move to another project"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t2}?expected_version=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/trash/${t2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "t2v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t2}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 2
+   },
+   "capture": {
+    "t2v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${pa_s}",
+    "title": "WH three"
+   },
+   "capture": {
+    "t3": "/id",
+    "t3v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t3}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "duplicate_of_id": "${t2}"
+   },
+   "capture": {
+    "t3v": "/version"
+   },
+   "name": "mark duplicate"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/bulk",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "updates": [
+     {
+      "id": "${t3}",
+      "expected_version": 1,
+      "priority": "low"
+     }
+    ]
+   },
+   "name": "bulk"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "wait1",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait1"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait1"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "wait1"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}/deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "d1": "/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w2}/deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "d2": "/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w3}/deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "disabled: none"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w4}/deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w5}/deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}/deliveries/${d1}/retry",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "pending: not retryable"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w2}/deliveries/${d2}/retry",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "succeeded: not retryable"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}/deliveries/nope/retry",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}/deliveries/01a23dc1-0000-7000-8000-0000000d8bff/retry",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w2}/deliveries/${d1}/retry",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "delivery of another webhook"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/nope/deliveries/${d1}/retry",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}/deliveries/${d1}/retry",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "enabled": false
+   },
+   "name": "turning it off cancels"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}/deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}/deliveries/${d1}/retry",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "cancelled: retried"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "name": "its project left"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w2}/deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w3}/rotate-secret",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "w3_secret2": "/signing_secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/nope/rotate-secret",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/01a23dc1-0000-7000-8000-0000000d8bff/rotate-secret",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}/rotate-secret",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}/rotate-secret",
+   "header": {}
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w2}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w2}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w2}/deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/webhooks/nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w3}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "enabled": true,
+    "project_ids": [
+     "${pb}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "final list"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "wait2",
+   "path": "/api/v1/workspaces/${ws}/events",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait2"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait2"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "wait2"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w1}/deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/webhooks/${w4}/deliveries",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

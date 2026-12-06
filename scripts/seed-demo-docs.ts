@@ -149,14 +149,14 @@ async function architecturePng(): Promise<Uint8Array> {
   <text x="60" y="114" ${font} font-size="20" fill="#7d84a3">One binary, one database. Everything else is optional.</text>
 
   ${node(60, 190, 400, 250, '#f2458f', 'Web app', ['React 19 · Vite', 'BlockNote editor', 'TanStack Query cache'], 'CLIENT')}
-  ${node(600, 190, 420, 250, '#8b5cf6', 'Orbit API', ['Rust · axum · tokio', 'OpenAPI contract v1', 'Auth, audit log, jobs'], 'SERVER')}
+  ${node(600, 190, 420, 250, '#8b5cf6', 'Orbit API', ['Go · net/http · goroutines', 'OpenAPI contract v1', 'Auth, audit log, jobs'], 'SERVER')}
   ${node(1160, 150, 380, 160, '#14b8a6', 'SQLite (WAL)', ['Tasks, pages, audit'])}
   ${node(1160, 350, 380, 160, '#14b8a6', 'Blob store', ['Attachments, page files'])}
   ${node(600, 580, 420, 200, '#fb923c', 'Integrations', ['GitHub · Discord · SMTP', 'Notion import worker'], 'WORKERS')}
   ${node(60, 580, 400, 200, '#38bdf8', 'Realtime', ['Server-sent events', 'per-workspace channel'], 'PUSH')}
 
   ${arrow(460, 280, 598, 280, 'REST / JSON', '#f2458f', 529, 250)}
-  ${arrow(1020, 250, 1158, 230, 'sqlx', '#14b8a6', 1089, 214)}
+  ${arrow(1020, 250, 1158, 230, 'SQL', '#14b8a6', 1089, 214)}
   ${arrow(1020, 360, 1158, 420, 'dedup', '#14b8a6', 1089, 420)}
   ${arrow(810, 440, 810, 578, 'job queue', '#8b93b8', 810, 512)}
   ${arrow(600, 400, 400, 578, 'events', '#8b5cf6', 470, 500, true)}
@@ -408,35 +408,35 @@ const PAGES: DemoPage[] = [
     space: 'Engineering', title: 'Architecture overview', icon: '🏗️', cover: 'architecture', coverPosition: '50,50',
     images: { diagram: architecturePng },
     body: (d) => [
-      d.p('Orbit is a **single Rust binary** that serves the API and the web app, backed by one **SQLite** database in WAL mode. This page explains how the pieces fit together and where to look when something breaks.'),
+      d.p('Orbit is a **single Go binary** that serves the API and the web app, backed by one **SQLite** database in WAL mode. This page explains how the pieces fit together and where to look when something breaks.'),
       d.image('diagram', 'Request flow: the web app talks REST to the API, which pushes change events back over SSE.', 'orbit-architecture.png', 560),
       d.h2('Components'),
       d.table([
         ['Component', 'Stack', 'Owner', 'Notes'],
         ['Web app', 'React 19 · Vite', 'Jonas', 'Editor is lazy-loaded'],
-        ['API', 'Rust · axum · sqlx', 'Mia', 'Contract `orbit-api-v1`'],
+        ['API', 'Go · net/http · database/sql', 'Mia', 'Contract `orbit-api-v1`'],
         ['Database', 'SQLite (WAL)', 'Mia', 'Nightly backups'],
         ['Realtime', 'Server-sent events', 'Andras', 'One channel per workspace'],
       ]),
       d.h2('Adding an endpoint'),
-      d.code('rust', `pub async fn create_page(
-    State(app): State<AppState>,
-    member: WorkspaceMember,
-    Json(body): Json<CreatePageBody>,
-) -> Result<Json<Page>, ApiError> {
-    let page = app.pages().create(&member, body).await?;
-    app.realtime().publish(member.workspace_id, Change::Page(page.id));
-    Ok(Json(page))
+      d.code('go', `func (h *routes) createPage(c *httpx.Ctx) error {
+	member := c.Member()
+	page, err := h.pages.Create(c.Context(), member, c.Body())
+	if err != nil {
+		return err
+	}
+	h.realtime.Publish(member.WorkspaceID, ChangePage(page.ID))
+	return c.JSON(page)
 }`),
       d.callout('⚠️ Never call `publish` inside the transaction — clients may refetch before the commit lands.'),
-      d.p('Handlers are plain async functions. Keep them thin: validation in the body type, logic in a repository.'),
+      d.p('Handlers are plain functions. Keep them thin: validation in the body type, logic in a repository.'),
       d.h2('Request lifecycle'),
       d.ol('The browser sends a request with the session cookie and the `x-orbit-contract` header.'),
       d.ol('Middleware checks origin, contract version and rate limits, then opens a transaction.'),
       d.ol('The handler writes the change **and** an audit event in the same transaction.'),
       d.ol('After commit, a change event is published to the workspace channel; open tabs refetch.'),
       d.h2('Local setup checklist'),
-      d.todo('Install Rust stable and Bun', true),
+      d.todo('Install Go and Bun', true),
       d.todo('Run `just dev` (API on :8080, web on :5173)', true),
       d.todo('Seed demo data with `orbit seed`', false),
       d.h3('Further reading'),
@@ -476,7 +476,7 @@ orbit migrate --check   # migrations are forward-compatible for one release`),
       d.h2('What goes where'),
       d.table([
         ['Layer', 'Tool', 'Run with'],
-        ['Rust units & repositories', 'cargo test', '`just test-api`'],
+        ['Go units & repositories', 'go test', '`just test`'],
         ['API contract', 'OpenAPI snapshot', '`just test-contract`'],
         ['React components', 'Vitest + Testing Library', '`bun test`'],
         ['End-to-end', 'Playwright', '`just e2e`'],

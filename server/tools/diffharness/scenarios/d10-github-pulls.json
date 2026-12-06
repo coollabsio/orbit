@@ -1,0 +1,1360 @@
+{
+ "version": 1,
+ "name": "d10-github-pulls",
+ "description": "GitHub pull request list, review and merge against the demo GitHub (d10-github-prep.sh)",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "name": "pull list by owner",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list by member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list by guest",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list by outsider",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list by None",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls"
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?filter=open",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?filter=open",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?filter=review",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?filter=review",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?filter=mine",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?filter=mine",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?filter=merged",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?filter=merged",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?filter=closed",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?filter=closed",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?filter=all",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?filter=all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?filter=open&filter=mine",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?filter=open&filter=mine",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?q=webhook",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?q=webhook",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?q=",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?q=",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?q=%20limit%20",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?q=%20limit%20",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?cursor=2",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?cursor=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?cursor=x",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?cursor=x",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?cursor=-1",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?cursor=-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?q=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?q=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list ?other=1",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?other=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull list of an unknown project",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/01a23dc1-0000-7000-8000-000000d10fff/github/pulls",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 482 by owner",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 482 by member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 482 by guest",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 482 by outsider",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 482 by None",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482"
+  },
+  {
+   "kind": "http",
+   "name": "pull 479",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/479",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 477",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/477",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 470",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/470",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 466",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/466",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 9999",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/9999",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull abc",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/abc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 0",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/0",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull -1",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/-1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull +5",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/+5",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 4294967296",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/4294967296",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 99999999999999999999",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/99999999999999999999",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull of ACME/Orbit",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/ACME/Orbit/482",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull of acme/zzz",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/zzz/482",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull of a..b/orbit",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/a..b/orbit/482",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull of acme/or bit",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/or bit/482",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull of -acme/orbit",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/-acme/orbit/482",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull of acme/.git",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/.git/482",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "files of 482",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/files",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "files of 482 by the author",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/files",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "files of 9999",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/9999/files",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contents of the head",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/contents?path=apps/server/src/github/limit.rs&ref=1363c7be7666bcf360569068f70416b3ef4cf3dd",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contents of the base",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/contents?path=apps/server/src/github/mod.rs&ref=731370ac24dc427f52876cbf739e34c2cf28c78a",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contents of a renamed file",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/contents?path=docs/webhooks.md&ref=731370ac24dc427f52876cbf739e34c2cf28c78a",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contents of an unknown file",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/contents?path=nope.rs&ref=1363c7be7666bcf360569068f70416b3ef4cf3dd",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contents without path",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/contents?ref=1363c7be7666bcf360569068f70416b3ef4cf3dd",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contents without ref",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/contents?path=a.rs",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contents with a repeated path",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/contents?path=a&path=b&ref=1363c7be7666bcf360569068f70416b3ef4cf3dd",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contents with a bad ref",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/contents?path=a.rs&ref=abc-def",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contents with a dot path",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/contents?path=../etc/passwd&ref=1363c7be7666bcf360569068f70416b3ef4cf3dd",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contents with an absolute path",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/contents?path=/etc/passwd&ref=1363c7be7666bcf360569068f70416b3ef4cf3dd",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contents by an outsider",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/contents?path=a.rs&ref=1363c7be7666bcf360569068f70416b3ef4cf3dd",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads of 482",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads of 482 by the author",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "conversation of 482",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/conversation",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "conversation of 9999",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/9999/conversation",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "merge base of 482",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/merge-base",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "merge base of 479",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/479/merge-base",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mark viewed",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/viewed",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "bun.lock"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mark viewed with an empty path",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/viewed",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mark viewed without a body",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/viewed",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mark viewed by an outsider",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/viewed",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "path": "bun.lock"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "files after viewed",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/files",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "unmark viewed",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/viewed",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "bun.lock"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "files after unmark",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/files",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment with a bad side",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "UP",
+    "line": 3,
+    "body": "Why 60?",
+    "mode": "single",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment with line 0",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 0,
+    "body": "Why 60?",
+    "mode": "single",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment with an empty body",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 3,
+    "body": "  ",
+    "mode": "single",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment with a bad mode",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 3,
+    "body": "Why 60?",
+    "mode": "draft",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment with a start line only",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 3,
+    "body": "Why 60?",
+    "mode": "single",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd",
+    "start_line": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment with a start after the end",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 3,
+    "body": "Why 60?",
+    "mode": "single",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd",
+    "start_line": 5,
+    "start_side": "RIGHT"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment with an empty path",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "",
+    "side": "RIGHT",
+    "line": 3,
+    "body": "Why 60?",
+    "mode": "single",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment with a bad head",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 3,
+    "body": "Why 60?",
+    "mode": "single",
+    "head_sha": "x-y"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment with an extra field",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 3,
+    "body": "Why 60?",
+    "mode": "single",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd",
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment on an old head",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 3,
+    "body": "Why 60?",
+    "mode": "single",
+    "head_sha": "cba06b5736faf67e54b07b561eae94395e774c51"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment by an outsider",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 3,
+    "body": "Why 60?",
+    "mode": "single",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment now",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 3,
+    "body": "Why 60?",
+    "mode": "single",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   },
+   "capture": {
+    "single_thread": "/id",
+    "single_comment": "/comments/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "comment on a range",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 4,
+    "body": "Why 60?",
+    "mode": "pending",
+    "head_sha": null,
+    "start_line": 1,
+    "start_side": "RIGHT"
+   },
+   "capture": {
+    "pending_thread": "/id",
+    "pending_comment": "/comments/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "second pending comment",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 6,
+    "body": "Why 60?",
+    "mode": "pending",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads with the pending review",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "edit a comment",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments/${single_comment}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "Why 60 and not 100?"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "edit with an empty body",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments/${single_comment}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": " "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "edit another person's comment",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments/PRRC_demo_9001",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "mine now"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "edit a comment of another pull",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments/PRRC_demo_9999",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "edit a bad node id",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments/bad!id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "edit by the author of the pull",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments/${single_comment}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "body": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "reply to a thread",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads/PRRT_demo_1/replies",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "Agreed."
+   },
+   "capture": {
+    "reply_comment": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "reply with an empty body",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads/PRRT_demo_1/replies",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "reply to an unknown thread",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads/PRRT_demo_999/replies",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "reply to a bad id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads/x y/replies",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "body": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "resolve a thread",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads/PRRT_demo_1/resolved",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "resolve it again",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads/PRRT_demo_1/resolved",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "unresolve a thread",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads/PRRT_demo_1/resolved",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "resolve an unknown thread",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads/PRRT_demo_999/resolved",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete the reply",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments/${reply_comment}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete another person's comment",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments/PRRC_demo_9002",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete a bad id",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments/-",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "review by the author",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/review",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "event": "APPROVE",
+    "body": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "review with a bad event",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/review",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "event": "LGTM",
+    "body": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "empty comment review",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/review",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "event": "COMMENT",
+    "body": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "review by an outsider",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/review",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "event": "APPROVE",
+    "body": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "submit the pending review",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/review",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "event": "REQUEST_CHANGES",
+    "body": "See the notes."
+   }
+  },
+  {
+   "kind": "http",
+   "name": "conversation after the review",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/conversation",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "discard without a pending review",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/review",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pending comment for a discard",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/comments",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "path": "apps/server/src/github/limit.rs",
+    "side": "RIGHT",
+    "line": 8,
+    "body": "Why 60?",
+    "mode": "pending",
+    "head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "discard the pending review",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/review",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "approve",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/review",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "event": "APPROVE",
+    "body": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads after the reviews",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/threads",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "merge with a bad method",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/merge",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "method": "octopus",
+    "expected_head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "merge with a bad head",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/merge",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "method": "squash",
+    "expected_head_sha": "z-z"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "merge an old head",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/merge",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "method": "squash",
+    "expected_head_sha": "cba06b5736faf67e54b07b561eae94395e774c51"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "merge a draft",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/479/merge",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "method": "merge",
+    "expected_head_sha": "581542717e54488cadad67cd94f1b665dfb1d9c1"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "merge by an outsider",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/merge",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "method": "squash",
+    "expected_head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "merge",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/merge",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "method": "squash",
+    "commit_title": "Rate-limit deliveries",
+    "commit_message": "",
+    "expected_head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "merge again",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/merge",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "method": "squash",
+    "expected_head_sha": "1363c7be7666bcf360569068f70416b3ef4cf3dd"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "pull 482 after the merge",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete the branch",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/branch",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete the branch by an outsider",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/482/branch",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete the branch of 9999",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/pulls/acme/orbit/9999/branch",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "merged list",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github/pulls?filter=merged",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

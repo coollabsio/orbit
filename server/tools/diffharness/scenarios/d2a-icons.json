@@ -1,0 +1,431 @@
+{
+ "version": 1,
+ "name": "d2a-icons",
+ "description": "Hand-written (D2a): project icons: set, read, replace, remove, with permission, id and multipart errors. Base: d2a-base.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "owner": "d2a-owner-token",
+  "admin": "d2a-admin-token",
+  "member": "d2a-member-token",
+  "guest": "d2a-guest-token",
+  "outsider": "d2a-outsider-token"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "no session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/projects/${project}/icon",
+   "name": "bad workspace id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/nope/icon",
+   "name": "bad project id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "no icon yet",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "JSON body",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "file": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "no session",
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMQ=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/nope/projects/${project}/icon",
+   "name": "bad workspace id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMQ=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "member is no manager",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMQ=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "guest",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMQ=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "outsider",
+   "header": {
+    "authorization": "Bearer ${outsider}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMQ=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${private_project}/icon",
+   "name": "member, private project",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMQ=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "no file field",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "other",
+     "filename": "i.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMQ=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "empty file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "image/png"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "not an image",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "text/plain",
+     "text": "hello"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "truncated body",
+   "header": {
+    "content-type": "multipart/form-data; boundary=diffh-boundary",
+    "authorization": "Bearer ${owner}"
+   },
+   "text": "--diffh-boundary\r\nContent-Disposition: form-data; name=\"file\"\r\n\r\nabc"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "just over 512 KiB",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "text/plain",
+     "text": "x",
+     "repeat": 524289
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "over the body limit",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "text/plain",
+     "text": "x",
+     "repeat": 614400
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "png",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "note",
+     "text": "ignored"
+    },
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMQ=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "owner reads",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "member reads",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "guest reads",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "two file fields: the last wins",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMg=="
+    },
+    {
+     "name": "file",
+     "filename": "b.webp",
+     "content_type": "image/webp",
+     "binary": "UklGRhAAAABXRUJQVlA4IGQyYQ=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "webp",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${private_project}/icon",
+   "name": "private project",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMg=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${private_project}/icon",
+   "name": "member cannot see the private icon",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${private_project}/icon",
+   "name": "admin sees it",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "member removes",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "remove without session"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/nope/icon",
+   "name": "remove bad id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "remove",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "remove again",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "gone",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${private_project}/icon",
+   "name": "admin removes the private icon",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   }
+  }
+ ]
+}

@@ -34,8 +34,8 @@ The video stays local. Do not upload it to the GitHub release, and do not upload
 ## Requirements
 
 - `bun install` at the repo root (Playwright and `@fontsource-variable/noto-sans` come from the root `node_modules`).
-- `ffmpeg`, `jq`, `cargo`, `bun` on the host.
-- About 3 GB free on the main disk. Do not build in `/tmp`: it is a 16 GB RAM disk, and a cargo build fills it.
+- `ffmpeg`, `jq`, `go`, `bun` on the host.
+- About 3 GB free on the main disk. Do not build in `/tmp`: it is a 16 GB RAM disk, and a Go build fills it.
 
 ## Steps
 

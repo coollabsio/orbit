@@ -1,0 +1,1518 @@
+{
+ "version": 1,
+ "name": "d7a-reading",
+ "description": "Writes d7a-reading.json: D7a S2, reading mail. Thread lists (folders, mailbox, label, starred, unread, sent, pages), a thread, changes to one or many threads, counts, search (each operator), me, the view document with its parts, raw, attachment downloads, sender prefs, file links, and their error and permission paths.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "dev_mailbox": "01a23dc1-aafa-7777-9b30-ef4ce6338fa3",
+  "member_mailbox": "01a23dc1-aafc-74f0-9abf-b266a912025f",
+  "support_mailbox": "01a23dc1-aaff-77a8-a3ff-45ff1eb1bfca",
+  "support_thread": "01a23dc1-ab4f-7721-bc1a-ca50836b29cc",
+  "welcome": "01a23dc1-ab43-71d5-836d-8ade3c8687b5",
+  "demo": "01a23dc1-ab38-73ba-b736-338069cc49d7",
+  "quarterly": "01a23dc1-ab20-7100-a30b-b2c8485da23a",
+  "invoice": "01a23dc1-ab16-71d2-9328-29d9c0fff7a9",
+  "invoice_message": "01a23dc1-ab16-71d2-9328-29d7f7dd0dec",
+  "attachment": "01a23dc1-ab16-71d2-9328-29d8fc2f9760",
+  "newsletter": "01a23dc1-ab0b-70d8-b93b-aceb78fa3c8c",
+  "newsletter_message": "01a23dc1-ab0a-75b1-b98e-23b0b3e8b539",
+  "unknown": "01a23dc1-0000-7000-8000-000000000000"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "name": "threads without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads"
+  },
+  {
+   "kind": "http",
+   "name": "threads in unknown workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${unknown}/mail/threads",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads bad workspace id",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/mail/threads",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads unified",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads folder inbox",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?folder=inbox",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads folder archive",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?folder=archive",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads folder spam",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?folder=spam",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads folder trash",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?folder=trash",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads folder nope",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?folder=nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads dev mailbox",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?mailbox_id=${dev_mailbox}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads member mailbox as owner",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?mailbox_id=${member_mailbox}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads unknown mailbox",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?mailbox_id=${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads bad mailbox id",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?mailbox_id=nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads bad label id",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?label_id=nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads unknown label",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?label_id=${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads starred none",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?starred=true",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads unread",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?unread=true",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads sent",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?sent=true",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads bad flag",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?starred=maybe",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads limit 0",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?limit=0",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads limit 1",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?limit=1",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads limit 100",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?limit=100",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads limit 101",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?limit=101",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads limit -1",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?limit=-1",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads limit x",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?limit=x",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads page 1",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?limit=2",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "capture": {
+    "cursor1": "/cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads page 2",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?limit=2&cursor=${cursor1}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "capture": {
+    "cursor2": "/cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads page 3",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?limit=2&cursor=${cursor2}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads bad cursor",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?cursor=nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "thread get",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${quarterly}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "thread get html",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${newsletter}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "thread get attachment",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${invoice}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "thread get as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${quarterly}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "thread get shared as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${support_thread}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "thread get unknown",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "thread get bad id",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label create",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/labels",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "Reading",
+    "color": "#336699"
+   },
+   "capture": {
+    "label": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch read",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${quarterly}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "read": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch unread",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${demo}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "read": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch star",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${invoice}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "starred": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch add label",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${invoice}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "add_labels": [
+     "${label}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch unknown label",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${invoice}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "add_labels": [
+     "${unknown}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch bad label id",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${invoice}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "add_labels": [
+     "nope"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch archive",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${newsletter}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "folder": "archive"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch spam",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${demo}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "folder": "spam"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch trash",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${welcome}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "folder": "trash"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch bad folder",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${demo}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "folder": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch bad body",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${demo}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "read": "yes"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch empty",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${demo}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "patch not a reader",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${welcome}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "read": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch unknown",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "read": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads label",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?label_id=${label}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads starred",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?starred=true",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads archive after",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?folder=archive",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads spam after",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?folder=spam",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "threads trash as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads?folder=trash",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch restore",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${welcome}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "restore": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "patch remove label",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${invoice}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "remove_labels": [
+     "${label}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk read",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/bulk",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "ids": [
+     "${quarterly}",
+     "${invoice}",
+     "${welcome}"
+    ],
+    "read": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk star and label",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/bulk",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "ids": [
+     "${quarterly}",
+     "${support_thread}"
+    ],
+    "starred": true,
+    "add_labels": [
+     "${label}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk inbox",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/bulk",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "ids": [
+     "${newsletter}",
+     "${demo}"
+    ],
+    "folder": "inbox"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk empty ids",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/bulk",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "ids": [],
+    "read": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk bad id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/bulk",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "ids": [
+     "nope"
+    ],
+    "read": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk no ids",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/bulk",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "read": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk too many",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/bulk",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "ids": [
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}",
+     "${unknown}"
+    ],
+    "read": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk unknown only",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/bulk",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "ids": [
+     "${unknown}"
+    ],
+    "read": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/bulk",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "ids": [
+     "${quarterly}",
+     "${welcome}"
+    ],
+    "starred": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "counts",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/counts",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "counts as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/counts",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "counts without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/counts"
+  },
+  {
+   "kind": "http",
+   "name": "me",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/me",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "me as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/me",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "me in unknown workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${unknown}/mail/me",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search empty",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search blank",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=%20%20%20",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search word",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=report",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search prefix",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=quart",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search two words",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=quarterly%20draft",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search quoted",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=%22report%20draft%22",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search from",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=from%3Asam",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search from address",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=from%3Adana%40acme.example",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search to",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=to%3Asupport",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search subject",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=subject%3Ainvoice",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search label",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=label%3AReading",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search label unknown",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=label%3Anope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search in archive",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=in%3Aarchive",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search in inbox",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=in%3Ainbox",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search in sent",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=in%3Asent",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search in nope",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=in%3Anope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search is unread",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=is%3Aunread",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search is starred",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=is%3Astarred",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search has attachment",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=has%3Aattachment",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search before",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=before%3A2000-01-01",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search after",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=after%3A2000-01-01",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search bad date",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=after%3A2000-13-45",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search operators and words",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=from%3Asam%20sign",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search punctuation",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=%22%28%29%2A%3A%5E",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search unicode",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=%C3%A9t%C3%A9",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=sign",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search member mail as owner",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=welcome",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search page 1",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=is%3Aunread&limit=1",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "capture": {
+    "scursor": "/cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search page 2",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=is%3Aunread&limit=1&cursor=${scursor}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search bad cursor",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=report&cursor=nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search limit 0",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=report&limit=0",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "search without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/search?q=report"
+  },
+  {
+   "kind": "http",
+   "name": "view-url",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${newsletter_message}/view-url",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "load_images": false
+   },
+   "capture": {
+    "view": "/url|after:/api/v1/mail/content/"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "view-url images",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${newsletter_message}/view-url",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "load_images": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "view-url attachment message",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${invoice_message}/view-url",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "load_images": false
+   },
+   "capture": {
+    "view_invoice": "/url|after:/api/v1/mail/content/"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "view-url as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${invoice_message}/view-url",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "load_images": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "view-url unknown",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${unknown}/view-url",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "load_images": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "view-url bad id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/nope/view-url",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "load_images": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "view-url bad body",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${invoice_message}/view-url",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "load_images": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "view-url no body field",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${invoice_message}/view-url",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "content",
+   "method": "GET",
+   "path": "/api/v1/mail/content/${view}",
+   "capture": {
+    "nonce1": "header:content-security-policy|after:'nonce-|before:'"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "content invoice",
+   "method": "GET",
+   "path": "/api/v1/mail/content/${view_invoice}",
+   "capture": {
+    "nonce2": "header:content-security-policy|after:'nonce-|before:'"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "content bad token",
+   "method": "GET",
+   "path": "/api/v1/mail/content/nope"
+  },
+  {
+   "kind": "http",
+   "name": "content tampered token",
+   "method": "GET",
+   "path": "/api/v1/mail/content/${view}x"
+  },
+  {
+   "kind": "http",
+   "name": "part unknown",
+   "method": "GET",
+   "path": "/api/v1/mail/parts/${view_invoice}/${unknown}"
+  },
+  {
+   "kind": "http",
+   "name": "part bad token",
+   "method": "GET",
+   "path": "/api/v1/mail/parts/nope/${attachment}"
+  },
+  {
+   "kind": "http",
+   "name": "image without sig",
+   "method": "GET",
+   "path": "/api/v1/mail/image?u=https%3A%2F%2Fexample.com%2Fa.png"
+  },
+  {
+   "kind": "http",
+   "name": "raw",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${invoice_message}/raw",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "raw as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${invoice_message}/raw",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "raw unknown",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${unknown}/raw",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "raw without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${invoice_message}/raw"
+  },
+  {
+   "kind": "http",
+   "name": "attachment",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/attachments/${attachment}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "attachment as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/attachments/${attachment}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "attachment unknown",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/attachments/${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "attachment bad id",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/attachments/nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "sender prefs on",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/sender-prefs",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "address": "News@Updates.Example",
+    "load_images": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "view-url after pref",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/messages/${newsletter_message}/view-url",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "load_images": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "thread after pref",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${newsletter}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "sender prefs off",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/sender-prefs",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "address": "news@updates.example",
+    "load_images": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "sender prefs bad address",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/sender-prefs",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "address": "",
+    "load_images": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "sender prefs bad body",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/sender-prefs",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "address": "a@b.example"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "sender prefs without session",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/sender-prefs",
+   "json": {
+    "address": "a@b.example",
+    "load_images": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "file link unknown",
+   "method": "GET",
+   "path": "/mail/f/nope"
+  },
+  {
+   "kind": "http",
+   "name": "file link revoke unknown",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${invoice}/messages/${invoice_message}/file-links/${unknown}/revoke",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "file link revoke bad id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/threads/${invoice}/messages/${invoice_message}/file-links/nope/revoke",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  }
+ ]
+}

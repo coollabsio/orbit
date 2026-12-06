@@ -1,0 +1,886 @@
+{
+ "request": {
+  "base": [
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "Garden plan",
+      "type": "text"
+     }
+    ],
+    "id": "h1",
+    "props": {
+     "level": 1,
+     "textColor": "red"
+    },
+    "type": "heading"
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "content": [
+       {
+        "styles": {},
+        "text": "hidden under toggle",
+        "type": "text"
+       }
+      ],
+      "id": "th-c",
+      "props": {},
+      "type": "paragraph"
+     }
+    ],
+    "content": [
+     {
+      "styles": {},
+      "text": "Toggle",
+      "type": "text"
+     }
+    ],
+    "id": "th",
+    "props": {
+     "isToggleable": true,
+     "level": 2
+    },
+    "type": "heading"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {
+       "textColor": "green"
+      },
+      "text": "Plant ",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "tomatoes",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": " and beans with ",
+      "type": "text"
+     },
+     {
+      "props": {
+       "name": "Ann Lee",
+       "userId": "0199a0b0-0000-7000-8000-0000000000a1"
+      },
+      "type": "mention"
+     },
+     {
+      "styles": {
+       "textColor": "blue"
+      },
+      "text": " today ",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {},
+        "text": "seeds",
+        "type": "text"
+       }
+      ],
+      "href": "https://e.com/seeds",
+      "type": "link"
+     }
+    ],
+    "id": "p1",
+    "props": {
+     "backgroundColor": "yellow"
+    },
+    "type": "paragraph"
+   },
+   {
+    "children": [],
+    "content": [],
+    "id": "e1",
+    "props": {},
+    "type": "paragraph"
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "content": [
+       {
+        "styles": {},
+        "text": "Morning",
+        "type": "text"
+       }
+      ],
+      "id": "b1-n",
+      "props": {
+       "start": 3
+      },
+      "type": "numberedListItem"
+     },
+     {
+      "children": [],
+      "content": [
+       {
+        "styles": {},
+        "text": "Evening",
+        "type": "text"
+       }
+      ],
+      "id": "b1-c",
+      "props": {
+       "checked": true
+      },
+      "type": "checkListItem"
+     }
+    ],
+    "content": [
+     {
+      "styles": {},
+      "text": "Water",
+      "type": "text"
+     }
+    ],
+    "id": "b1",
+    "props": {},
+    "type": "bulletListItem"
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "content": [
+       {
+        "styles": {},
+        "text": "rake",
+        "type": "text"
+       }
+      ],
+      "id": "tg-c",
+      "props": {},
+      "type": "paragraph"
+     }
+    ],
+    "content": [
+     {
+      "styles": {},
+      "text": "Tools",
+      "type": "text"
+     }
+    ],
+    "id": "tg",
+    "props": {},
+    "type": "toggleListItem"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {
+       "italic": true
+      },
+      "text": "Quoted",
+      "type": "text"
+     }
+    ],
+    "id": "q1",
+    "props": {},
+    "type": "quote"
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "content": [
+       {
+        "styles": {},
+        "text": "inside callout",
+        "type": "text"
+       }
+      ],
+      "id": "co-c",
+      "props": {},
+      "type": "paragraph"
+     }
+    ],
+    "content": [
+     {
+      "styles": {},
+      "text": "Sprout",
+      "type": "text"
+     }
+    ],
+    "id": "co",
+    "props": {
+     "backgroundColor": "green",
+     "emoji": "🌱"
+    },
+    "type": "callout"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "dig()",
+      "type": "text"
+     }
+    ],
+    "id": "cb",
+    "props": {
+     "language": "text"
+    },
+    "type": "codeBlock"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "fn grow() {}",
+      "type": "text"
+     }
+    ],
+    "id": "cb2",
+    "props": {
+     "language": "rust"
+    },
+    "type": "codeBlock"
+   },
+   {
+    "children": [],
+    "id": "dv",
+    "props": {},
+    "type": "divider"
+   },
+   {
+    "children": [],
+    "id": "im",
+    "props": {
+     "caption": "Bed",
+     "name": "",
+     "previewWidth": 300,
+     "url": "https://e.com/bed.png"
+    },
+    "type": "image"
+   },
+   {
+    "children": [],
+    "id": "im2",
+    "props": {
+     "caption": "",
+     "name": "row.png",
+     "url": "https://e.com/row.png"
+    },
+    "type": "image"
+   },
+   {
+    "children": [],
+    "id": "fi",
+    "props": {
+     "caption": "The plan",
+     "name": "",
+     "url": "https://e.com/files/plan.pdf"
+    },
+    "type": "file"
+   },
+   {
+    "children": [],
+    "id": "fi2",
+    "props": {
+     "caption": "",
+     "name": "Walkthrough",
+     "url": "https://e.com/v.mp4"
+    },
+    "type": "video"
+   },
+   {
+    "children": [],
+    "id": "pg",
+    "props": {
+     "pageId": "0199a0b0-0000-7000-8000-000000000001"
+    },
+    "type": "page"
+   },
+   {
+    "children": [],
+    "id": "db",
+    "props": {
+     "databaseId": "0199a0b0-0000-7000-8000-000000000002",
+     "linkId": "v"
+    },
+    "type": "database"
+   },
+   {
+    "children": [],
+    "content": {
+     "columnWidths": [
+      100,
+      null,
+      80
+     ],
+     "headerRows": 1,
+     "rows": [
+      {
+       "cells": [
+        {
+         "content": [
+          {
+           "styles": {},
+           "text": "Crop",
+           "type": "text"
+          }
+         ],
+         "props": {
+          "backgroundColor": "red",
+          "colspan": 2
+         },
+         "type": "tableCell"
+        },
+        {
+         "content": [
+          {
+           "styles": {},
+           "text": "Month",
+           "type": "text"
+          }
+         ],
+         "props": {},
+         "type": "tableCell"
+        }
+       ]
+      },
+      {
+       "cells": [
+        {
+         "content": [
+          {
+           "styles": {
+            "textColor": "green"
+           },
+           "text": "Kale",
+           "type": "text"
+          }
+         ],
+         "props": {
+          "textColor": "blue"
+         },
+         "type": "tableCell"
+        },
+        {
+         "content": [
+          {
+           "styles": {},
+           "text": "Leaf",
+           "type": "text"
+          }
+         ],
+         "props": {},
+         "type": "tableCell"
+        },
+        {
+         "content": [
+          {
+           "styles": {},
+           "text": "May",
+           "type": "text"
+          }
+         ],
+         "props": {},
+         "type": "tableCell"
+        }
+       ]
+      }
+     ],
+     "type": "tableContent"
+    },
+    "id": "tb",
+    "props": {
+     "textColor": "default"
+    },
+    "type": "table"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "Last words",
+      "type": "text"
+     }
+    ],
+    "id": "p2",
+    "props": {},
+    "type": "paragraph"
+   },
+   {
+    "children": [],
+    "content": [],
+    "id": "e2",
+    "props": {},
+    "type": "paragraph"
+   }
+  ],
+  "markdown": "# Garden plan\n\n## Toggle\n\nhidden under toggle\n\nPlant **tomatoes** and beans with @Ann Lee tonight [seeds](https://e.com/seeds)\n\n- Water\n\n  3. Morning\n  - [x] Evening\n- Tools\n\n  rake\n\n> *Quoted*\n\n> 🌱 Sprout\n>\n> inside callout\n\n```\ndig()\n```\n\n```rust\nfn grow() {}\n```\n\n---\n\n![Bed](https://e.com/bed.png)\n\n*Bed*\n\n![row.png](https://e.com/row.png)\n\n[plan.pdf](https://e.com/files/plan.pdf)\n\n*The plan*\n\n[Walkthrough](https://e.com/v.mp4)\n\n[Untitled](/docs/0199a0b0-0000-7000-8000-000000000001)\n\n[Untitled](/docs/0199a0b0-0000-7000-8000-000000000002)\n\n| Crop |  | Month |\n| --- | --- | --- |\n| Kale | Leaf | May |\n\nLast words\n",
+  "members": [
+   [
+    "0199a0b0-0000-7000-8000-0000000000a1",
+    "Ann Lee"
+   ],
+   [
+    "0199a0b0-0000-7000-8000-0000000000b2",
+    "Bob Stone"
+   ]
+  ],
+  "op": "merge"
+ },
+ "rust": {
+  "ok": [
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "Garden plan",
+      "type": "text"
+     }
+    ],
+    "id": "h1",
+    "props": {
+     "level": 1,
+     "textColor": "red"
+    },
+    "type": "heading"
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "content": [
+       {
+        "styles": {},
+        "text": "hidden under toggle",
+        "type": "text"
+       }
+      ],
+      "id": "th-c",
+      "props": {},
+      "type": "paragraph"
+     }
+    ],
+    "content": [
+     {
+      "styles": {},
+      "text": "Toggle",
+      "type": "text"
+     }
+    ],
+    "id": "th",
+    "props": {
+     "isToggleable": true,
+     "level": 2
+    },
+    "type": "heading"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {
+       "textColor": "green"
+      },
+      "text": "Plant ",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "bold": true
+      },
+      "text": "tomatoes",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": " and beans with ",
+      "type": "text"
+     },
+     {
+      "props": {
+       "name": "Ann Lee",
+       "userId": "0199a0b0-0000-7000-8000-0000000000a1"
+      },
+      "type": "mention"
+     },
+     {
+      "styles": {
+       "textColor": "blue"
+      },
+      "text": " to",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": "night",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "textColor": "blue"
+      },
+      "text": " ",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {},
+        "text": "seeds",
+        "type": "text"
+       }
+      ],
+      "href": "https://e.com/seeds",
+      "type": "link"
+     }
+    ],
+    "id": "p1",
+    "props": {
+     "backgroundColor": "yellow"
+    },
+    "type": "paragraph"
+   },
+   {
+    "children": [],
+    "content": [],
+    "id": "e1",
+    "props": {},
+    "type": "paragraph"
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "content": [
+       {
+        "styles": {},
+        "text": "Morning",
+        "type": "text"
+       }
+      ],
+      "id": "b1-n",
+      "props": {
+       "start": 3
+      },
+      "type": "numberedListItem"
+     },
+     {
+      "children": [],
+      "content": [
+       {
+        "styles": {},
+        "text": "Evening",
+        "type": "text"
+       }
+      ],
+      "id": "b1-c",
+      "props": {
+       "checked": true
+      },
+      "type": "checkListItem"
+     }
+    ],
+    "content": [
+     {
+      "styles": {},
+      "text": "Water",
+      "type": "text"
+     }
+    ],
+    "id": "b1",
+    "props": {},
+    "type": "bulletListItem"
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "content": [
+       {
+        "styles": {},
+        "text": "rake",
+        "type": "text"
+       }
+      ],
+      "id": "tg-c",
+      "props": {},
+      "type": "paragraph"
+     }
+    ],
+    "content": [
+     {
+      "styles": {},
+      "text": "Tools",
+      "type": "text"
+     }
+    ],
+    "id": "tg",
+    "props": {},
+    "type": "toggleListItem"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {
+       "italic": true
+      },
+      "text": "Quoted",
+      "type": "text"
+     }
+    ],
+    "id": "q1",
+    "props": {},
+    "type": "quote"
+   },
+   {
+    "children": [
+     {
+      "children": [],
+      "content": [
+       {
+        "styles": {},
+        "text": "inside callout",
+        "type": "text"
+       }
+      ],
+      "id": "co-c",
+      "props": {},
+      "type": "paragraph"
+     }
+    ],
+    "content": [
+     {
+      "styles": {},
+      "text": "Sprout",
+      "type": "text"
+     }
+    ],
+    "id": "co",
+    "props": {
+     "backgroundColor": "green",
+     "emoji": "🌱"
+    },
+    "type": "callout"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "dig()",
+      "type": "text"
+     }
+    ],
+    "id": "cb",
+    "props": {
+     "language": "text"
+    },
+    "type": "codeBlock"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "fn grow() {}",
+      "type": "text"
+     }
+    ],
+    "id": "cb2",
+    "props": {
+     "language": "rust"
+    },
+    "type": "codeBlock"
+   },
+   {
+    "children": [],
+    "id": "dv",
+    "props": {},
+    "type": "divider"
+   },
+   {
+    "children": [],
+    "id": "im",
+    "props": {
+     "caption": "Bed",
+     "name": "",
+     "previewWidth": 300,
+     "url": "https://e.com/bed.png"
+    },
+    "type": "image"
+   },
+   {
+    "children": [],
+    "id": "im2",
+    "props": {
+     "caption": "",
+     "name": "row.png",
+     "url": "https://e.com/row.png"
+    },
+    "type": "image"
+   },
+   {
+    "children": [],
+    "id": "fi",
+    "props": {
+     "caption": "The plan",
+     "name": "",
+     "url": "https://e.com/files/plan.pdf"
+    },
+    "type": "file"
+   },
+   {
+    "children": [],
+    "id": "fi2",
+    "props": {
+     "caption": "",
+     "name": "Walkthrough",
+     "url": "https://e.com/v.mp4"
+    },
+    "type": "video"
+   },
+   {
+    "children": [],
+    "id": "pg",
+    "props": {
+     "pageId": "0199a0b0-0000-7000-8000-000000000001"
+    },
+    "type": "page"
+   },
+   {
+    "children": [],
+    "id": "db",
+    "props": {
+     "databaseId": "0199a0b0-0000-7000-8000-000000000002",
+     "linkId": "v"
+    },
+    "type": "database"
+   },
+   {
+    "children": [],
+    "content": {
+     "columnWidths": [
+      100,
+      null,
+      80
+     ],
+     "headerRows": 1,
+     "rows": [
+      {
+       "cells": [
+        {
+         "content": [
+          {
+           "styles": {},
+           "text": "Crop",
+           "type": "text"
+          }
+         ],
+         "props": {
+          "backgroundColor": "red",
+          "colspan": 2
+         },
+         "type": "tableCell"
+        },
+        {
+         "content": [
+          {
+           "styles": {},
+           "text": "Month",
+           "type": "text"
+          }
+         ],
+         "props": {},
+         "type": "tableCell"
+        }
+       ]
+      },
+      {
+       "cells": [
+        {
+         "content": [
+          {
+           "styles": {
+            "textColor": "green"
+           },
+           "text": "Kale",
+           "type": "text"
+          }
+         ],
+         "props": {
+          "textColor": "blue"
+         },
+         "type": "tableCell"
+        },
+        {
+         "content": [
+          {
+           "styles": {},
+           "text": "Leaf",
+           "type": "text"
+          }
+         ],
+         "props": {},
+         "type": "tableCell"
+        },
+        {
+         "content": [
+          {
+           "styles": {},
+           "text": "May",
+           "type": "text"
+          }
+         ],
+         "props": {},
+         "type": "tableCell"
+        }
+       ]
+      }
+     ],
+     "type": "tableContent"
+    },
+    "id": "tb",
+    "props": {
+     "textColor": "default"
+    },
+    "type": "table"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "Last words",
+      "type": "text"
+     }
+    ],
+    "id": "p2",
+    "props": {},
+    "type": "paragraph"
+   },
+   {
+    "children": [],
+    "content": [],
+    "id": "e2",
+    "props": {},
+    "type": "paragraph"
+   }
+  ]
+ }
+}

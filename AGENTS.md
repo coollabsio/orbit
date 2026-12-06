@@ -31,68 +31,70 @@ views, and change an old view to it when you edit that view. Mobile has no hover
 ## Databases: SQLite and Postgres
 
 Orbit runs on SQLite (default, `ORBIT_DATABASE_PATH`) or Postgres (`ORBIT_DATABASE_URL`).
-Every change must work on both.
+Every change must work on both. The database code is in `server/internal/platform/db`.
 
-- **SQL:** all queries use the sqlx `Any` driver. Write placeholders as `$1, $2, …` (never `?`). Build dynamic SQL
-  with `orbit_platform::SqlBuilder`, not `sqlx::QueryBuilder`.
-- **Rows and types:** import `orbit_platform::Row`, not `sqlx::Row`. Flags are 0/1 `BIGINT` columns: bind `i64`
-  (never `bool`, `u32` or `u64`), and decode boolean results such as `EXISTS (…)` as `orbit_platform::Flag`.
+- **SQL:** all queries go through `database/sql`. Write placeholders as `$1, $2, …` (never `?`): on SQLite, `db`
+  rewrites them. Build dynamic SQL with `db.NewSqlBuilder` (`Push`, `PushBind`, `Separated`), not with string
+  concatenation of values.
+- **Rows and types:** flags are 0/1 `BIGINT` columns: bind `int64` (never `bool`), and scan boolean results such as
+  `EXISTS (…)` into `db.Flag`.
 - **Portable SQL:** use `ON CONFLICT` (not `INSERT OR IGNORE`), `IS [NOT] DISTINCT FROM` (not `IS $n`),
   `CAST(SUM(…) AS BIGINT)`, and `lower(…)` for case-insensitive text. When SQL must differ (search, JSON, time),
-  branch on `database.backend()` (`Backend::Sqlite` / `Backend::Postgres`).
+  branch on `database.Backend()` (`db.Sqlite` / `db.Postgres`).
 - **Transactions:** on Postgres, an error ends the whole transaction, so do not catch a database error and continue
   in the same transaction.
 - **Write locks:** on Postgres, write transactions take advisory locks that all servers share. On SQLite, every scope is
   `BEGIN IMMEDIATE`. Choose the scope for each new write transaction
   (classification: [`docs/specs/2026-11-19-write-lock-scopes.md`](docs/specs/2026-11-19-write-lock-scopes.md)):
-  - `workspace_transaction(workspace_id)`: the transaction reads and writes rows of one workspace only, and you know
-    the workspace id before it starts. It can also write a shared row, but only when a unique constraint,
-    `ON CONFLICT` or one atomic statement protects that row. Writes to other workspaces continue in parallel.
-  - `immediate_transaction()` (global, blocks every writer on every server): the transaction reads and then writes
-    rows that more than one workspace shares (users, sessions, instance settings, billing), or it touches more than
-    one workspace. If you are not sure, use this scope.
-  - `jobs_transaction()`: only for the job store.
+  - `database.WorkspaceTransaction(ctx, workspaceID)`: the transaction reads and writes rows of one workspace only,
+    and you know the workspace id before it starts. It can also write a shared row, but only when a unique
+    constraint, `ON CONFLICT` or one atomic statement protects that row. Writes to other workspaces continue in
+    parallel.
+  - `database.ImmediateTransaction(ctx)` (global, blocks every writer on every server): the transaction reads and then
+    writes rows that more than one workspace shares (users, sessions, instance settings, billing), or it touches
+    more than one workspace. If you are not sure, use this scope.
+  - `database.JobsTransaction(ctx)`: only for the job store.
 - **Keep write transactions short.** Every writer of the scope waits for a write transaction, and after 30 s
   (`lock_timeout`) the waiting writers fail.
   - Do not make a network call inside a write transaction: no S3 or blob store call, HTTP, mail or DNS. Do the call
-    before the transaction (for files, use `prepare` / `prepare_bytes`, then `finalize_*_in_transaction`) or after
-    the commit (for example, a job or an outbox row).
-  - Do not wait (`sleep`, a channel, an in-process lock) and do not do heavy CPU work (document merges, imports,
-    search reindex) inside a write transaction. Do that work before the transaction, then check a version inside it.
+    before the transaction (for files, use `Prepare` / `PrepareBytes` of `files.UploadFinalization`, then
+    `Finalize…InTransaction`) or after the commit (for example, a job or an outbox row).
+  - Do not wait (`time.Sleep`, a channel, a mutex) and do not do heavy CPU work (document merges, imports, search
+    reindex) inside a write transaction. Do that work before the transaction, then check a version inside it.
   - Put a limit on loops: use batches of about 200 items per transaction, and multi-row `INSERT` statements built
     with `SqlBuilder`. A batch job must be safe to run again after a stop.
-  - A background loop treats `is_transient_lock_error` (lock timeout, pool timeout) and S3 errors as "retry on the
+  - A background loop treats `db.IsTransientLockError` (lock timeout, pool timeout) and S3 errors as "retry on the
     next round". Such an error must never stop the server.
   - The monitor logs `slow write transaction holds a write lock` for each transaction that is older than 2 s. Its
     `application_name` field gives the file and line. Fix a new warning before you ship.
 - **Migrations:** make a new one with `just new-migration <name>` (add `destructive` if it needs a backup first). It
-  makes a SQLite and a Postgres file with the same UTC timestamp version, so parallel worktrees do not collide. Write
-  the same change in both files. `crates/platform/build.rs` finds the files and refuses a new 4-digit number, a
-  duplicate version or a missing Postgres file. Do not add migrations by hand to a list, and never rename or edit
-  0001–0099.
-- **Tests:** run the tests that cover your change on both databases:
-  `cargo nextest run -p orbit-server --test it <file>::`, then the same with
-  `ORBIT_TEST_POSTGRES_URL=postgres://orbit:orbit@127.0.0.1:15432/orbit`. Tests that only make sense on SQLite
-  start with `if orbit_platform::testing_postgres() { return; }` and a one-line reason.
+  makes a SQLite and a Postgres file in `apps/server/migrations` with the same UTC timestamp version, so parallel
+  worktrees do not collide. Write the same change in both files. The server embeds the files
+  (`apps/server/migrations/embed.go`), and `TestEmbeddedCatalogFollowsTheRules` (`server/internal/platform/db`)
+  refuses a new 4-digit number, a duplicate version or a missing Postgres file. Never rename or edit 0001–0099.
+- **Tests:** run the tests that cover your change on both databases: `go test ./server/internal/<package>/`, then
+  the same with `ORBIT_TEST_POSTGRES_URL=postgres://orbit:orbit@127.0.0.1:15432/orbit`. Get a database with
+  `testdb.EachBackend(t, func(t *testing.T, database *db.Database) { … })`: it runs on SQLite, and on a new Postgres
+  database when the variable is set. A test that only makes sense on SQLite uses `testdb.Sqlite(t)` and says why in
+  one line.
 - **Postgres setup:** the database must use `LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8' LOCALE 'C.UTF-8'`
   (Orbit refuses other databases), and the server needs `ORBIT_APP_KEY`. S3 for files and backups stays optional
   and is set in Admin → Storage or with `ORBIT_S3_*`. Operator details: [`docs/operations.md`](docs/operations.md).
 
-## Tests: one test binary, run only the tests you need
+## Server code and tests
 
-All files in `apps/server/tests/` are modules of one test binary, `it` (`tests/it.rs`, about 430 MB). Each file is
-one module: a new test file needs a `mod <file>;` line in `tests/it.rs`. Shared helpers (`shared_postgres`,
-`collab_support`, …) are declared once there; a test file imports them with `use crate::<helper>;`.
+The server is Go: `server/cmd/orbit` (the CLI and `serve`) and `server/internal/<package>`. Read
+[`server/PORTING.md`](server/PORTING.md) for the package layers, hooks and conventions. A package imports only
+packages of its own layer or a lower one; `server/internal/app/layers_test.go` fails on an import that goes up. A
+new route also needs its OpenAPI entry: `TestRoutesMatchOpenAPI` compares the routes with
+`packages/api/src/generated/openapi.json`, and `just api-check` checks that `orbit openapi` gives the same file.
 
-- Run the tests with `cargo nextest run`. It runs each test in its own process, so one crash does not stop the
-  others. Run one file with `cargo nextest run -p orbit-server --test it <file>::`, several files with
-  `-E 'test(/^tasks_api::/) | test(/^pages_api::/)'`, and one test with `<file>::<test_name>`. Find the files with
-  a search in `apps/server/tests/` for the route, function or table you changed. For another crate, use
-  `cargo nextest run -p <crate> --lib`.
-- A filtered run still compiles the whole `it` binary: a test-only edit takes about 6 s, a server edit about 24 s.
-- In a worktree, do not run the full Rust suite (`just test`, `just check`, `cargo test --workspace`, or a run of
-  `it` without a filter) unless the user asks for it. It takes about 3 minutes on 12 cores.
-- When you change a signature that other code calls, run `cargo check -p orbit-server --tests`.
+- Run only the tests you need: `go test ./server/internal/<package>/` or `-run <TestName>`. A package builds and
+  runs in seconds.
+- In a worktree, do not run the full suite (`just test`, `just check`, `go test ./server/...`) unless the user asks
+  for it, or the change touches shared code (`platform`, `httpx`, `hooks`, `app`). Then run it once at the end.
+- When you change a signature that other packages call, run `go build ./server/... && go vet ./server/...`.
+- Format with `gofmt -w` on the files you changed. `just check` fails when `gofmt -l server` lists a file.
 
 ## Development servers: one per worktree
 

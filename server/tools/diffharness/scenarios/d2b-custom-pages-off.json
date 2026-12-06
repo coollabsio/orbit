@@ -1,0 +1,107 @@
+{
+ "version": 1,
+ "name": "d2b-custom-pages-off",
+ "description": "Hand-written: custom pages with the policy off. Base: d2b-prep.sh sqlite off.",
+ "origin": "https://orbit.test",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "owner list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "member list"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "create when off",
+   "json": {
+    "slug": "more",
+    "name": "More",
+    "url": "https://status.example.com/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url when off",
+   "json": {
+    "slug": "more",
+    "name": "More",
+    "url": "http://status.example.com/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/01a23dc1-0000-7000-8000-0000002b00e1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "rename when off",
+   "json": {
+    "expected_version": 0,
+    "name": "Renamed"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/01a23dc1-0000-7000-8000-0000002b00e1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "new url when off",
+   "json": {
+    "expected_version": 1,
+    "url": "https://status.example.com/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "document as owner"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/01a23dc1-0000-7000-8000-0000002b00e1?expected_version=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "delete when off"
+  }
+ ]
+}

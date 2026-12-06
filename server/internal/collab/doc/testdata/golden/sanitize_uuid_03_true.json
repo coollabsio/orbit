@@ -1,0 +1,10 @@
+{
+ "request": {
+  "lowercase_only": true,
+  "op": "is_uuid",
+  "value": ""
+ },
+ "rust": {
+  "ok": false
+ }
+}

@@ -1,0 +1,1025 @@
+{
+ "version": 1,
+ "name": "d2-invitations",
+ "description": "Hand-written (D2): invitations (create with manual delivery, smtp without mail, list, revoke, preview) and acceptance while signed in and by registering a new account. Base: d2-prep.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "list without session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "owner list",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "member list",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "guest list",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "outsider list",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/invitations",
+   "name": "list bad workspace id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/invitations?limit=2",
+   "name": "first page",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "capture": {
+    "cursor": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/invitations?limit=2&cursor=${cursor}",
+   "name": "second page",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/invitations?cursor=x",
+   "name": "bad cursor",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "create without session",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "email": "a@b.c",
+    "role": "member",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "create, missing delivery",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "a@b.c",
+    "role": "member"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "create, unknown delivery",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "a@b.c",
+    "role": "member",
+    "delivery": "fax"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "create, unknown role",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "a@b.c",
+    "role": "boss",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "create, unknown field",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "a@b.c",
+    "role": "member",
+    "delivery": "manual",
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "create, no @",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "nobody",
+    "role": "member",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "create, blank email",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "  ",
+    "role": "member",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/nope/invitations",
+   "name": "create bad workspace id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "a@b.c",
+    "role": "member",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "create, smtp without mail",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "a@b.c",
+    "role": "member",
+    "delivery": "smtp"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "create, email alias without mail",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "a@b.c",
+    "role": "member",
+    "delivery": "email"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "create owner",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "a@b.c",
+    "role": "owner",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "guest without channels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "g@b.c",
+    "role": "guest",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "member with channels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "g@b.c",
+    "role": "member",
+    "delivery": "manual",
+    "conversation_ids": [
+     "${channel}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "guest, bad channel id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "g@b.c",
+    "role": "guest",
+    "delivery": "manual",
+    "conversation_ids": [
+     "nope"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "guest, unknown channel",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "g@b.c",
+    "role": "guest",
+    "delivery": "manual",
+    "conversation_ids": [
+     "01a23dc1-0000-7000-8000-0000002dffff"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "member invites",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "email": "m@b.c",
+    "role": "member",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "guest invites",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "email": "m@b.c",
+    "role": "member",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "outsider invites",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "email": "m@b.c",
+    "role": "member",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "admin invites an admin",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "email": "boss@b.c",
+    "role": "admin",
+    "delivery": "manual"
+   },
+   "capture": {
+    "boss_token": "/url|after:token="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "invite an existing member",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "MEMBER@example.com",
+    "role": "member",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "invite",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "  Fresh2d@Example.com ",
+    "role": "member",
+    "delivery": "manual"
+   },
+   "capture": {
+    "fresh": "/invitation/id",
+    "fresh_token": "/url|after:token="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "invite the same email again",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "email": "fresh2d@example.com",
+    "role": "admin",
+    "delivery": "manual"
+   },
+   "capture": {
+    "fresh2": "/invitation/id",
+    "fresh2_token": "/url|after:token="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "invite a guest",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "guest-new@example.com",
+    "role": "guest",
+    "delivery": "manual",
+    "conversation_ids": [
+     "${channel}",
+     "${channel}"
+    ]
+   },
+   "capture": {
+    "guest_inv": "/invitation/id",
+    "guest_token": "/url|after:token="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "list after invites",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview, body not JSON",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "x"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview, missing token",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview, unknown field",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "x",
+    "y": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview, unknown token",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview with a session",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "token": "${inv_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview expired",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_expired}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview revoked",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_revoked}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview replaced",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${fresh_token}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview new",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${fresh2_token}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview guest",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${guest_token}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/invitations/${inv_mismatch_id}",
+   "name": "revoke without session",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/invitations/nope",
+   "name": "revoke bad id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/invitations/01a23dc1-0000-7000-8000-0000002dffff",
+   "name": "revoke unknown id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/invitations/${fresh2}",
+   "name": "member revokes",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/invitations/${fresh2}",
+   "name": "guest revokes",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${foreign}/invitations/${fresh2}",
+   "name": "revoke through another workspace",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/invitations/${inv_revoked_id}",
+   "name": "revoke a revoked one",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/invitations/${inv_expired_id}",
+   "name": "revoke an expired one",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/invitations/${fresh2}",
+   "name": "admin revokes",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/invitations/${fresh2}",
+   "name": "revoke again",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview after revoke",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${fresh2_token}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept, body not JSON",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept, missing token",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept, unknown field",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "token": "x",
+    "y": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept unknown token",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "token": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept expired",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "token": "${inv_expired}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept revoked",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "token": "${inv_revoked}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept, email mismatch",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "token": "${inv_mismatch}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "existing member accepts",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "token": "${inv_mismatch}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept with a dead session",
+   "header": {
+    "authorization": "Bearer not-a-session"
+   },
+   "json": {
+    "token": "${inv_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "token": "${inv_joiner}",
+    "email": "ignored@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept again",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   },
+   "json": {
+    "token": "${inv_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "name": "joiner's workspaces",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/members",
+   "name": "joiner lists members",
+   "header": {
+    "authorization": "Bearer ${tok_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview accepted",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_joiner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "list after accepts",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/members",
+   "name": "members after accepts",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register, missing email",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_newbie}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register, missing display name",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_newbie}",
+    "email": "newbie2d@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register, missing password",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_newbie}",
+    "email": "newbie2d@example.com",
+    "display_name": "Newbie"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register, blank display name",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_newbie}",
+    "email": "newbie2d@example.com",
+    "display_name": " ",
+    "password": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register, email without @",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_newbie}",
+    "email": "newbie",
+    "display_name": "Newbie",
+    "password": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register, unknown token",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "nope",
+    "email": "newbie2d@example.com",
+    "display_name": "Newbie",
+    "password": "Long enough pass 2d!"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register, email mismatch",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_newbie}",
+    "email": "else2d@example.com",
+    "display_name": "Newbie",
+    "password": "Long enough pass 2d!"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register, account exists",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_mismatch}",
+    "email": "member@example.com",
+    "display_name": "M",
+    "password": "Long enough pass 2d!"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register, weak password",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_newbie}",
+    "email": "newbie2d@example.com",
+    "display_name": "Newbie",
+    "password": "short"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_newbie}",
+    "email": " NEWBIE2d@example.com ",
+    "display_name": "  Newbie Two  ",
+    "password": "Long enough pass 2d!"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "name": "new account's workspaces (cookie)",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register again (cookie session)",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_newbie}"
+   }
+  }
+ ]
+}
