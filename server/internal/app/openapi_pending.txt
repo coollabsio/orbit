@@ -1,0 +1,15 @@
+DELETE /api/v1/push/voip/{id}
+GET /api/v1/admin/calls/ice-test
+GET /api/v1/admin/settings/calls
+GET /api/v1/workspaces/{workspace_id}/chat/calls
+GET /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/signals
+PATCH /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/participants/{participant_id}
+POST /api/v1/call-rings/{call_id}/decline
+POST /api/v1/push/voip
+POST /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/decline
+POST /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/leave
+POST /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/participants/{participant_id}/heartbeat
+POST /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/sfu
+POST /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/signals
+POST /api/v1/workspaces/{workspace_id}/chat/conversations/{conversation_id}/call
+PUT /api/v1/admin/settings/calls

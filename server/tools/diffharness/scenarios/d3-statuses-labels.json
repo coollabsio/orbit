@@ -1,0 +1,2057 @@
+{
+ "version": 1,
+ "name": "d3-statuses-labels",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Meta D3S",
+    "key": "D3S",
+    "color": "#123ABC",
+    "private": false
+   },
+   "capture": {
+    "ps": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Meta D3SP",
+    "key": "D3SP",
+    "color": "#123ABC",
+    "private": true
+   },
+   "capture": {
+    "ps_private": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "s_backlog": "/items/0/id",
+    "s_todo": "/items/1/id",
+    "s_progress": "/items/2/id",
+    "s_done": "/items/3/id",
+    "s_dup": "/items/5/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects?limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "seed": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${seed}/statuses?limit=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "cur": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${seed}/statuses?limit=2&cursor=${cur}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps_private}/statuses?cursor=${cur}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses?cursor=nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses?limit=x",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses?other=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/nope/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps_private}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps_private}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": " Review ",
+    "description": "Look again",
+    "color": "#ABCDEF",
+    "category": "started"
+   },
+   "capture": {
+    "s_review": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Shipped",
+    "color": "#000000",
+    "category": "completed",
+    "position": -5
+   },
+   "capture": {
+    "s_shipped": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "No",
+    "color": "#000000",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "name": "No",
+    "color": "#000000",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "name": "No",
+    "color": "#000000",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "No",
+    "color": "#000000",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "json": {
+    "name": "No",
+    "color": "#000000",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Dup",
+    "color": "#000000",
+    "category": "duplicate"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "color": "#000000",
+    "category": "done"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "color": "000000",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "  ",
+    "color": "#000000",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "color": "#000000",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "description": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "color": "#000000",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "description": null,
+    "color": "#000000",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "color": "#000000",
+    "category": "started",
+    "position": "1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/nope/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "color": "#000000",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 3
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 0,
+    "description": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 1,
+    "description": ""
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "duplicate",
+    "position": 7,
+    "expected_version": 2
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_dup}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Dup",
+    "color": "#000000",
+    "category": "cancelled",
+    "position": 5,
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_dup}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Duplicate!",
+    "color": "#111111",
+    "category": "duplicate",
+    "position": 9,
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/01a23dc1-0000-7000-8000-0000000000ff",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Review 2",
+    "color": "#000000",
+    "category": "started",
+    "position": 7,
+    "expected_version": 2,
+    "description": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${ps}",
+    "title": "Meta status task",
+    "status_id": "${s_progress}"
+   },
+   "capture": {
+    "st_task": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_progress}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Doing",
+    "color": "#000000",
+    "category": "completed",
+    "position": 2,
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${st_task}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "items": [
+     {
+      "id": "${s_backlog}",
+      "expected_version": 0,
+      "position": 10
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 0,
+      "position": 11
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "items": [
+     {
+      "id": "${s_backlog}",
+      "expected_version": 1,
+      "position": 12
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "items": [
+     {
+      "id": "${s_backlog}",
+      "expected_version": 1,
+      "position": 12
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "items": [
+     {
+      "id": "${s_backlog}",
+      "expected_version": 1,
+      "position": 12
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "items": [
+     {
+      "id": "${s_backlog}",
+      "expected_version": 1,
+      "position": 12
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "json": {
+    "items": [
+     {
+      "id": "${s_backlog}",
+      "expected_version": 1,
+      "position": 12
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "items": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "items": [
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 2
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "items": [
+     {
+      "id": "${s_todo}",
+      "expected_version": 0,
+      "position": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "items": [
+     {
+      "id": "01a23dc1-0000-7000-8000-0000000000ff",
+      "expected_version": 0,
+      "position": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "items": [
+     {
+      "id": "nope",
+      "expected_version": 0,
+      "position": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "items": [
+     {
+      "id": "${s_todo}",
+      "position": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "items": [
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     },
+     {
+      "id": "${s_todo}",
+      "expected_version": 1,
+      "position": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/reorder",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_dup}?expected_version=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_progress}?expected_version=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}?expected_version=0",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}?expected_version=2",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}?expected_version=2",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}?expected_version=2",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}?expected_version=2",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}?expected_version=2"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}?expected_version=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses/${s_review}?expected_version=2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": " Bug ",
+    "color": "#FF0000"
+   },
+   "capture": {
+    "l_bug": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Feature",
+    "color": "#00ff00"
+   },
+   "capture": {
+    "l_feature": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps_private}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Secret",
+    "color": "#0000ff"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "No",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "name": "No",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "name": "No",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "No",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "json": {
+    "name": "No",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bug",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": " ",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "color": "#ff00"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "color": "#000000",
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/nope/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/labels"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/labels?limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "lcur": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/labels?limit=1&cursor=${lcur}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels?cursor=${lcur}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/labels?cursor=zz",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels?limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "plcur": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels?limit=1&cursor=${plcur}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps_private}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Defect",
+    "color": "#000000",
+    "expected_version": 5
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "Defect",
+    "color": "#000000",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "name": "Defect",
+    "color": "#000000",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "name": "Defect",
+    "color": "#000000",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "Defect",
+    "color": "#000000",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}",
+   "json": {
+    "name": "Defect",
+    "color": "#000000",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Feature",
+    "color": "#000000",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "",
+    "color": "#000000",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/01a23dc1-0000-7000-8000-0000000000ff",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Defect",
+    "color": "#000000",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Defect",
+    "color": "#000000",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}?expected_version=0",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}?expected_version=1",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}?expected_version=1",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}?expected_version=1",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}?expected_version=1",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}?expected_version=1"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}?expected_version=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels/${l_bug}?expected_version=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

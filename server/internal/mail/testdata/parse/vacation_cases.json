@@ -1,0 +1,2268 @@
+[
+ {
+  "name": "base case",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "null sender",
+  "mail_from": "<>",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "empty sender",
+  "mail_from": "",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "no sender",
+  "mail_from": null,
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-replied",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    "auto-replied"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-generated, lowercase name",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "auto-submitted",
+    "auto-generated"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted no",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    "no"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "bulk",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Precedence",
+    "bulk"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "list",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Precedence",
+    "List"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "junk",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Precedence",
+    "junk"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "other precedence",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Precedence",
+    "first-class"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "list-id",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "List-Id",
+    "<x.example.org>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "list-unsubscribe",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "List-Unsubscribe",
+    "<mailto:u@example.org>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "bcc only",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "team@example.org"
+   ],
+   [
+    "Bcc",
+    "bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "in cc, different case",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "team@example.org"
+   ],
+   [
+    "CC",
+    "Bob <BOB@Example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "workspace sender",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": true,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "spam",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": false,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "dmarc fail",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": true,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "unauthenticated envelope sender",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": false,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "replied within 7 days",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": true
+ },
+ {
+  "name": "to uppercase",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "BOB@EXAMPLE.COM"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to trailing dot",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "bob@example.com."
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to uppercase and trailing dot",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "Bob <BOB@EXAMPLE.com.>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to idn matches a-label mailbox",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "bob@bücher.example"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@xn--bcher-kva.example"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to idn uppercase",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "Bob <bob@BÜCHER.example>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@xn--bcher-kva.example"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to kelvin sign domain",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "bob@Kexample.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@kexample.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to encoded display name",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "=?utf-8?q?B=C3=B6b?= <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to encoded address",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "=?utf-8?q?bob=40example.com?="
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to folded",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "Ann <ann@example.org>,\r\n Bob <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to folded tab",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "ann@example.org,\r\n\tbob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to group",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "Team: carol@example.com, bob@example.com;"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to undisclosed",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "Undisclosed recipients:;"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to comment",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "bob@example.com (Bob)"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to address in comment only",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "(bob@example.com) carol@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to plus tag",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "bob+news@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mailbox with plus tag",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "bob+news@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob+news@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to quoted local",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "\"bob\"@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to quoted name",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "\"bob@example.com\" <carol@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to double at",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "bob@@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to percent route",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "bob%example.com@relay.example"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to no angle brackets",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "Bob bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to unterminated angle",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "Bob <bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to leading whitespace",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "   <bob@example.com>   "
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to empty",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    ""
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to whitespace",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "   "
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to semicolon list",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "carol@example.com; bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to header injection",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "carol@example.com\r\nCc: bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to blank line injection",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "carol@example.com\r\n\r\nbob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to raw newline in name",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "Bob\n <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "multiple to headers",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "carol@example.com"
+   ],
+   [
+    "To",
+    "bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to lowercase name",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "to",
+    "bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to uppercase name",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "TO",
+    "bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "cc lowercase name",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "cc",
+    "bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to name trailing space",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "To ",
+    "bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to name non ascii",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "Tö",
+    "bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "resent-to only",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "Resent-To",
+    "bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "delivered-to only",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "Delivered-To",
+    "bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "no headers",
+  "mail_from": "ann@example.org",
+  "headers": [],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mailbox empty",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mailbox second matches",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "alias@example.com",
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mailbox not normalized",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "Bob@Example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to many addresses match last",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "u0@example.com, u1@example.com, u2@example.com, u3@example.com, u4@example.com, u5@example.com, u6@example.com, u7@example.com, u8@example.com, u9@example.com, u10@example.com, u11@example.com, u12@example.com, u13@example.com, u14@example.com, u15@example.com, u16@example.com, u17@example.com, u18@example.com, u19@example.com, u20@example.com, u21@example.com, u22@example.com, u23@example.com, u24@example.com, u25@example.com, u26@example.com, u27@example.com, u28@example.com, u29@example.com, u30@example.com, u31@example.com, u32@example.com, u33@example.com, u34@example.com, u35@example.com, u36@example.com, u37@example.com, u38@example.com, u39@example.com, u40@example.com, u41@example.com, u42@example.com, u43@example.com, u44@example.com, u45@example.com, u46@example.com, u47@example.com, u48@example.com, u49@example.com, u50@example.com, u51@example.com, u52@example.com, u53@example.com, u54@example.com, u55@example.com, u56@example.com, u57@example.com, u58@example.com, u59@example.com, u60@example.com, u61@example.com, u62@example.com, u63@example.com, u64@example.com, u65@example.com, u66@example.com, u67@example.com, u68@example.com, u69@example.com, u70@example.com, u71@example.com, u72@example.com, u73@example.com, u74@example.com, u75@example.com, u76@example.com, u77@example.com, u78@example.com, u79@example.com, u80@example.com, u81@example.com, u82@example.com, u83@example.com, u84@example.com, u85@example.com, u86@example.com, u87@example.com, u88@example.com, u89@example.com, u90@example.com, u91@example.com, u92@example.com, u93@example.com, u94@example.com, u95@example.com, u96@example.com, u97@example.com, u98@example.com, u99@example.com, u100@example.com, u101@example.com, u102@example.com, u103@example.com, u104@example.com, u105@example.com, u106@example.com, u107@example.com, u108@example.com, u109@example.com, u110@example.com, u111@example.com, u112@example.com, u113@example.com, u114@example.com, u115@example.com, u116@example.com, u117@example.com, u118@example.com, u119@example.com, u120@example.com, u121@example.com, u122@example.com, u123@example.com, u124@example.com, u125@example.com, u126@example.com, u127@example.com, u128@example.com, u129@example.com, u130@example.com, u131@example.com, u132@example.com, u133@example.com, u134@example.com, u135@example.com, u136@example.com, u137@example.com, u138@example.com, u139@example.com, u140@example.com, u141@example.com, u142@example.com, u143@example.com, u144@example.com, u145@example.com, u146@example.com, u147@example.com, u148@example.com, u149@example.com, u150@example.com, u151@example.com, u152@example.com, u153@example.com, u154@example.com, u155@example.com, u156@example.com, u157@example.com, u158@example.com, u159@example.com, u160@example.com, u161@example.com, u162@example.com, u163@example.com, u164@example.com, u165@example.com, u166@example.com, u167@example.com, u168@example.com, u169@example.com, u170@example.com, u171@example.com, u172@example.com, u173@example.com, u174@example.com, u175@example.com, u176@example.com, u177@example.com, u178@example.com, u179@example.com, u180@example.com, u181@example.com, u182@example.com, u183@example.com, u184@example.com, u185@example.com, u186@example.com, u187@example.com, u188@example.com, u189@example.com, u190@example.com, u191@example.com, u192@example.com, u193@example.com, u194@example.com, u195@example.com, u196@example.com, u197@example.com, u198@example.com, u199@example.com, bob@example.com"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to nested group comments",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "Team (x: y;): (c) bob@example.com (d);"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "to two angles",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "ann@example.org"
+   ],
+   [
+    "To",
+    "Bob <carol@example.com> <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted padded no",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    "  No  "
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted uppercase no",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    "NO"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted empty",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    ""
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted no with comment",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    "no (manual)"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted no with params",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    "no; owner=x"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted auto-notified",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    "auto-notified"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted no then auto",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    "no"
+   ],
+   [
+    "Auto-Submitted",
+    "auto-replied"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted uppercase name",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "AUTO-SUBMITTED",
+    "auto-generated"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted no with ideographic space",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    "no　"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted no with nbsp",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    " no"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "auto-submitted no folded",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Auto-Submitted",
+    "no\r\n "
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "precedence padded uppercase bulk",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Precedence",
+    " BULK "
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "precedence list trailing tab",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Precedence",
+    "list\t"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "precedence bulk with params",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Precedence",
+    "bulk; x"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "precedence empty",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Precedence",
+    ""
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "precedence bulk nbsp",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Precedence",
+    "bulk "
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "precedence junk kelvin",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "Precedence",
+    "junK"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "precedence lowercase name",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "precedence",
+    "junk"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "list-id empty",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "List-Id",
+    ""
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "list-unsubscribe empty",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "List-Unsubscribe",
+    ""
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "list-id lowercase name",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "list-id",
+    "<x>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "list-post only",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "List-Post",
+    "<mailto:l@example.org>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "list-help only",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "List-Help",
+    "<mailto:l@example.org>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "x-auto-response-suppress only",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ],
+   [
+    "X-Auto-Response-Suppress",
+    "All"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mail_from whitespace",
+  "mail_from": "   ",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mail_from padded null",
+  "mail_from": " <> ",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mail_from bracketed",
+  "mail_from": "<ann@example.org>",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mail_from tab",
+  "mail_from": "\t",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mail_from crlf null",
+  "mail_from": "<>\r\n",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mail_from nbsp",
+  "mail_from": " ",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mail_from ideographic space null",
+  "mail_from": "　<>　",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mail_from zero width space",
+  "mail_from": "​",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "mail_from garbage",
+  "mail_from": "not an address",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": false,
+  "in_inbox": true,
+  "dmarc_failed": false,
+  "sender_authenticated": true,
+  "replied_within_7_days": false
+ },
+ {
+  "name": "everything false",
+  "mail_from": "ann@example.org",
+  "headers": [
+   [
+    "From",
+    "Ann <ann@example.org>"
+   ],
+   [
+    "To",
+    "\"Doe, Bob\" <bob@example.com>"
+   ]
+  ],
+  "mailbox_addresses": [
+   "bob@example.com"
+  ],
+  "sender_is_workspace_mailbox": true,
+  "in_inbox": false,
+  "dmarc_failed": true,
+  "sender_authenticated": false,
+  "replied_within_7_days": true
+ }
+]

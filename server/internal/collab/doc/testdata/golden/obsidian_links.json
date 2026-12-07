@@ -1,0 +1,38 @@
+{
+ "request": {
+  "markdown": "[[Note#H|x]] ![[pic.png]] [a](My%20Note.md) [b](https://x.example) [c](mailto:a@b.example) [d](C:/win) [e](%C3%A9t%C3%A9.md) [f](bad%ZZ%e2%82.md) [g](a+b-c.d:x) [h](1x:y) %%[[Hidden]]%% [[ ]]\n\n```\n[[InCode]]\n```\n\n![alt](assets/pic.png) ![r](https://r.example/x.png)\n",
+  "op": "obsidian_links"
+ },
+ "rust": {
+  "ok": [
+   [
+    "Note#H",
+    "link"
+   ],
+   [
+    "pic.png",
+    "embed"
+   ],
+   [
+    "My Note.md",
+    "link"
+   ],
+   [
+    "été.md",
+    "link"
+   ],
+   [
+    "bad%ZZ�.md",
+    "link"
+   ],
+   [
+    "1x:y",
+    "link"
+   ],
+   [
+    "assets/pic.png",
+    "embed"
+   ]
+  ]
+ }
+}

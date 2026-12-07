@@ -42,7 +42,7 @@ const SECTIONS: Record<SettingsArea, { label: string; hrefs?: readonly string[] 
       label: 'Mail',
       hrefs: ['/settings/mail/domains', '/settings/mail/providers', '/settings/mail/mailboxes', '/settings/mail/labels', '/settings/mail/sending', '/settings/mail/suppressions', '/settings/mail/failed', '/settings/mail/me'],
     },
-    { label: 'Integrations', hrefs: ['/settings/file-storage', '/settings/github', '/settings/workspace-agentic', '/settings/api-tokens', '/settings/webhooks'] },
+    { label: 'Integrations', hrefs: ['/settings/file-storage', '/settings/github', '/settings/api', '/settings/webhooks'] },
     { label: 'Advanced', hrefs: ['/settings/import', '/settings/export', '/settings/danger-zone'] },
   ],
   account: [

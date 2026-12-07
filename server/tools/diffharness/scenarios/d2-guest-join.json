@@ -1,0 +1,119 @@
+{
+ "version": 1,
+ "name": "d2-guest-join",
+ "description": "Hand-written (D2): a guest invitation with a private channel, accepted by registering a new account, then the guest's view through the session cookie. Base: d2-prep.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/invitations",
+   "name": "invite a guest",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "email": "Guest-New2d@example.com",
+    "role": "guest",
+    "delivery": "manual",
+    "conversation_ids": [
+     "${channel}"
+    ]
+   },
+   "capture": {
+    "guest_token": "/url|after:token="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/preview",
+   "name": "preview",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${guest_token}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "register the guest",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${guest_token}",
+    "email": "guest-new2d@EXAMPLE.com",
+    "display_name": "New guest",
+    "password": "Long enough pass 2d!"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "name": "guest's workspaces (cookie)",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}",
+   "name": "guest's workspace (cookie)",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/members",
+   "name": "guest lists members (cookie)",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces",
+   "name": "guest creates a workspace (cookie)",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "name": "Guest's own"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept the used token again (cookie)",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${guest_token}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/invitations/accept",
+   "name": "accept another one signed in (cookie)",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "${inv_mismatch}"
+   }
+  }
+ ]
+}

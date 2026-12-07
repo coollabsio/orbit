@@ -1,0 +1,81 @@
+{
+ "version": 1,
+ "name": "w5-w5c-export",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "ws_open",
+   "conn": "wait",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/exports",
+   "name": "export create",
+   "header": {
+    "authorization": "Bearer ${tok_export}"
+   },
+   "json": {
+    "mode": "full"
+   },
+   "capture": {
+    "ex": "/id"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/exports/${ex}",
+   "name": "export status",
+   "header": {
+    "authorization": "Bearer ${tok_export}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/exports",
+   "name": "personal export create",
+   "header": {
+    "authorization": "Bearer ${tok_personal}"
+   },
+   "json": {
+    "mode": "personal"
+   },
+   "capture": {
+    "ex2": "/id"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "wait"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/exports/${ex2}",
+   "name": "personal export status",
+   "header": {
+    "authorization": "Bearer ${tok_personal}"
+   }
+  }
+ ]
+}

@@ -1,0 +1,1088 @@
+{
+ "version": 1,
+ "name": "d3-recurrence",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "RC Recurrence",
+    "key": "RCR",
+    "color": "#335577"
+   },
+   "capture": {
+    "project": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "s_backlog": "/items/0/id",
+    "s_todo": "/items/1/id",
+    "s_progress": "/items/2/id",
+    "s_done": "/items/3/id",
+    "s_cancelled": "/items/4/id",
+    "s_duplicate": "/items/5/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/cycles",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "RC One",
+    "starts_at": "2030-01-01T00:00:00.000Z",
+    "ends_at": "2030-03-01T00:00:00.000Z"
+   },
+   "capture": {
+    "cycle": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_todo}",
+    "title": "RC Daily",
+    "due_at": "2030-01-31T09:00:00.000Z",
+    "assignee_ids": [
+     "01a23dc1-0000-7000-8000-00000000d3a1"
+    ],
+    "priority": "high"
+   },
+   "capture": {
+    "daily": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 1,
+     "base": "due"
+    },
+    "cycle_id": "${cycle}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_todo}",
+    "title": "RC Weekly",
+    "due_start_at": "2030-01-28T14:00:00.000Z",
+    "due_at": "2030-01-30T14:00:00.000Z"
+   },
+   "capture": {
+    "weekly": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${weekly}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "recurrence": {
+     "frequency": "weekly",
+     "interval": 2,
+     "base": "due",
+     "weekdays": [
+      "wed",
+      "mon"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_todo}",
+    "title": "RC Monthly",
+    "due_at": "2030-01-31T23:30:00.000Z"
+   },
+   "capture": {
+    "monthly": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${monthly}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "recurrence": {
+     "frequency": "monthly",
+     "interval": 1,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_todo}",
+    "title": "RC Yearly",
+    "due_at": "2028-02-29T12:00:00.000Z"
+   },
+   "capture": {
+    "yearly": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${yearly}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "recurrence": {
+     "frequency": "yearly",
+     "interval": 1,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_todo}",
+    "title": "RC After done",
+    "due_at": "2030-01-10T08:00:00.000Z"
+   },
+   "capture": {
+    "after": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${after}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "recurrence": {
+     "frequency": "weekly",
+     "interval": 3,
+     "base": "completion"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_todo}",
+    "title": "RC Undated"
+   },
+   "capture": {
+    "undated": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${undated}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 2,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${weekly}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${monthly}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "monthly",
+     "interval": 2,
+     "base": "due"
+    },
+    "due_at": "2030-01-31T22:30:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${monthly}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\":2,\"recurrence\":[\"monthly\",1,[],\"due\"]}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${monthly}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\":3,\"recurrence\":{\"frequency\":{\"monthly\":null},\"interval\":1,\"base\":\"due\"}}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 0,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 366,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 1,
+     "base": "due",
+     "weekdays": [
+      "mon"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "weekly",
+     "interval": 1,
+     "base": "completion",
+     "weekdays": [
+      "fri"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "monthly",
+     "interval": 1,
+     "base": "due",
+     "weekdays": [
+      "sun"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 1
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "interval": 1,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "hourly",
+     "interval": 1,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "Daily",
+     "interval": 1,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 70000,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": -1,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": "1",
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 1.5,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 1,
+     "base": "due",
+     "weekdays": null
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "weekly",
+     "interval": 1,
+     "base": "due",
+     "weekdays": [
+      "monday"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 1,
+     "base": "due",
+     "until": "2031-01-01"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": null,
+     "interval": 1,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": "daily"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\":1,\"recurrence\":{\"frequency\":\"daily\",\"interval\":1,\"base\":\"due\",\"base\":\"completion\"}}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\":1,\"recurrence\":{\"frequency\":\"daily\",\"interval\":1.0,\"base\":\"due\"}}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\":1,\"recurrence\":[\"daily\",1,\"due\"]}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\":1,\"recurrence\":{\"frequency\":{\"daily\":1},\"interval\":1,\"base\":\"due\"}}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {},
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 1,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {},
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 0,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {},
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "x": 1
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 2,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 2,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "status_id": "${s_done}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}&search=RC%20Daily&sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "daily_next": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${weekly}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "status_id": "${s_done}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}&search=RC%20Weekly&sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "weekly_next": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${monthly}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 4,
+    "status_id": "${s_done}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}&search=RC%20Monthly&sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${yearly}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "status_id": "${s_done}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}&search=RC%20Yearly&sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${after}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "status_id": "${s_done}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}&search=RC%20After%20done&sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${undated}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "status_id": "${s_done}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}&search=RC%20Undated&sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily_next}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily_next}/activity",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/notifications",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${weekly_next}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "status_id": "${s_cancelled}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}&search=RC%20Weekly&sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 2,
+    "status_id": "${s_todo}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 3,
+    "status_id": "${s_done}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}&search=RC%20Daily&sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_todo}",
+    "title": "RC Local",
+    "due_at": "2030-03-30T08:00:00.000Z"
+   },
+   "capture": {
+    "local": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${local}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "expected_version": 0,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 1,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${local}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "expected_version": 1,
+    "status_id": "${s_done}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}&search=RC%20Local&sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_todo}",
+    "title": "RC Owner zone",
+    "due_at": "2030-03-09T14:00:00.000Z"
+   },
+   "capture": {
+    "owner_local": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${owner_local}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "recurrence": {
+     "frequency": "daily",
+     "interval": 1,
+     "base": "due"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${owner_local}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "status_id": "${s_done}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}&search=RC%20Owner%20zone&sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily_next}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "recurrence": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily_next}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "recurrence": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${daily_next}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 2,
+    "status_id": "${s_done}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}&search=RC%20Daily&sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

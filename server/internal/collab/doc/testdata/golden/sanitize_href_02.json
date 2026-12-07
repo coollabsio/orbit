@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "HtTpS://x.y/p?q#f",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": "HtTpS://x.y/p?q#f"
+ }
+}

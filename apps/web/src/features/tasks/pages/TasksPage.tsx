@@ -45,6 +45,7 @@ import {
   useTaskComments,
   useTaskGithubLinks,
   useTaskRelations,
+  useTaskWorkspace,
   useSubIssues,
 } from '@/features/tasks/api/tasks'
 import { TaskBoard } from '@/features/tasks/components/TaskBoard'
@@ -55,7 +56,8 @@ import { TaskSearchBox } from '@/features/tasks/components/TaskSearchBox'
 import { NewProjectModal } from '@/features/tasks/components/NewProjectModal'
 import { ProjectLock } from '@/features/tasks/components/ProjectLock'
 import { ProjectMark } from '@/components/common/ProjectMark'
-import { taskUnavailableDescription } from '@/features/tasks/taskAvailability'
+import { isTaskNotFound, taskUnavailableDescription } from '@/features/tasks/taskAvailability'
+import { switchWorkspaceHref } from '@/features/workspaces/navigation'
 import { quickSearchTasks, resolveStatusId } from '@/features/tasks/tasksLib'
 import { TaskTimeline, type TimelineHandle } from '@/features/tasks/timeline/TaskTimeline'
 import { TimelineControls } from '@/features/tasks/timeline/TimelineControls'
@@ -113,7 +115,7 @@ export function TasksPage() {
 }
 
 function WorkspaceTasksPage() {
-  const { workspace } = useWorkspace()
+  const { workspace, workspaces } = useWorkspace()
   const { taskId: taskParam, viewId } = useParams()
   const taskRoute = useTaskRouteId(workspace.id, taskParam)
   /** The open task's id, once the route segment is resolved. */
@@ -198,6 +200,18 @@ function WorkspaceTasksPage() {
   const [shownTaskId, setShownTaskId] = useState<string>()
   if (taskId && !detailPending && shownTaskId !== taskId) setShownTaskId(taskId)
   const detailLoading = detailPending && shownTaskId !== taskId
+
+  // A task link does not name its workspace: one this workspace does not have opens in the user's workspace that
+  // has it. A link that names its workspace (`?workspace=`) is not searched elsewhere.
+  const taskNotFound = isTaskNotFound(taskRoute.error) || isTaskNotFound(detailQuery.error)
+  const workspaceIds = useMemo(() => workspaces.map((item) => item.id), [workspaces])
+  const taskWorkspace = useTaskWorkspace(workspace.id, workspaceIds, taskParam, taskNotFound && !searchParams.has('workspace'))
+  const taskElsewhere = taskNotFound && (taskWorkspace.isFetching || Boolean(taskWorkspace.data))
+  useEffect(() => {
+    if (taskNotFound && taskWorkspace.data) {
+      navigate(switchWorkspaceHref(location.pathname, location.search, taskWorkspace.data), { replace: true, state: location.state })
+    }
+  }, [location.pathname, location.search, location.state, navigate, taskNotFound, taskWorkspace.data])
 
   const records = tasksQuery.tasks
   const tasks = useMemo(() => records.map((record) => taskFromRecord(record, projects.find((project) => project.id === record.project_id))), [projects, records])
@@ -386,6 +400,7 @@ function WorkspaceTasksPage() {
     return <TaskBoundary title="Tasks unavailable" description="The server could not load the settings for this page." />
   }
   // On a list, the task query loads and fails inside the list area, so the filter stays reachable to fix it.
+  if (taskElsewhere) return <div className="flex-1 bg-background" />
   if (taskRoute.error) {
     return <TaskBoundary title="Task unavailable" description={taskUnavailableDescription(taskRoute.error)} />
   }

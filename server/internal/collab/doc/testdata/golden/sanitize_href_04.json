@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "MAILTO:A@B.C",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": "MAILTO:A@B.C"
+ }
+}

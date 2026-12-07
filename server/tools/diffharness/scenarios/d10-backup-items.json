@@ -1,0 +1,665 @@
+{
+ "version": 1,
+ "name": "d10-backup-items",
+ "description": "Hand-written: backup workspaces, items and restores of pages and tasks, with every error (66 steps). Base: d10-backup-items-prep.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/01a23dc1-0000-7000-8000-0000000c0ffe/workspaces",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/not%20a%20backup/workspaces",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/..%2Fsnapshots/workspaces",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${broken}/workspaces",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${broken}/workspaces/${ws}/items?kind=page",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${broken}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=page",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=task",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=page&q=%20ROOT%20",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=page&q=",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=task&q=bi",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=page&q=leaf",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=page&q=%C3%A9",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=bogus",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=page&extra=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=page&kind=task",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=Page",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=page"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=page",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/items?kind=page",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${side_ws}/items?kind=page",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/not-an-id/items?kind=task",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/01a23dc1-0000-7000-8000-0000000c0ffe/workspaces/${ws}/items?kind=page",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer d10bi-unknown-token",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer d10bi-unknown-token"
+   },
+   "json": {
+    "kind": "page"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer d10bi-unknown-token"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "folder",
+    "id": "${bi_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_root}",
+    "extra": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_root}",
+    "include_children": "yes"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_root}",
+    "include_children": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "01a23dc1-0000-7000-8000-0000000c0ffe"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_task}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "task",
+    "id": "${bi_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/01a23dc1-0000-7000-8000-0000000c0ffe/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/nope/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${side_ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_team_page}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/01a23dc1-0000-7000-8000-0000000c0ffe/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_root}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_root}",
+    "include_children": true
+   },
+   "capture": {
+    "new_root": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${new_root}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_root}"
+   },
+   "capture": {
+    "new_root2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_gone}",
+    "include_children": true
+   },
+   "capture": {
+    "new_gone": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${new_gone}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_db}"
+   },
+   "capture": {
+    "new_db": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/databases/${new_db}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_first}"
+   },
+   "capture": {
+    "new_first": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/databases/${bi_db}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_trashed}",
+    "include_children": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "page",
+    "id": "${bi_private}"
+   },
+   "capture": {
+    "new_private": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${new_private}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "task",
+    "id": "${bi_task}",
+    "include_children": true
+   },
+   "capture": {
+    "new_task": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${new_task}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "kind": "task",
+    "id": "${bi_temp_task}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/backups/${backup}/workspaces/${ws}/items?kind=page&q=bi",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

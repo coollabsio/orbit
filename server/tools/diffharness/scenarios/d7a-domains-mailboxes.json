@@ -1,0 +1,1923 @@
+{
+ "version": 1,
+ "name": "d7a-domains-mailboxes",
+ "description": "D7a S1: mail domains (list, get, create errors, enabled, catch-all, route, send route, DKIM rotate, check, admin move errors), mailboxes (CRUD, status, members, addresses, sender names, bulk personal preview, vacation), labels and contacts. Base: /tmp/d7a/base.sqlite with --var owner, member, ws. No DNS check runs on a real domain: no domain is created (a new domain has a random verify token and DKIM key), and the check route is called only on its error paths.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "domain": "01a23dc1-aaef-726b-b2b8-220e82f36293",
+  "dev_mailbox": "01a23dc1-aafa-7777-9b30-ef4ce6338fa3",
+  "member_mailbox": "01a23dc1-aafc-74f0-9abf-b266a912025f",
+  "support_mailbox": "01a23dc1-aaff-77a8-a3ff-45ff1eb1bfca",
+  "support_address": "01a23dc1-aaff-77a8-a3ff-46006f95f03c",
+  "owner_membership": "01a23dc1-8f8b-7427-81f0-db1f7a477432",
+  "member_membership": "01a23dc1-8f91-77a0-9dbb-d378e561d059",
+  "unknown": "01a23dc1-0000-7000-8000-000000000000"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "name": "domains without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains"
+  },
+  {
+   "kind": "http",
+   "name": "domains list",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domains list as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domains in unknown workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${unknown}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain get",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain get as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain get unknown",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain get bad id",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/not-an-id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain create unknown field",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "x.test",
+    "extra": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain create missing name",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "domain create name null",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain create text body",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${owner}",
+    "content-type": "text/plain"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "name": "domain create invalid name",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "localhost"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain create empty name",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "  "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain create taken",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "ORBIT.test."
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain create as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "name": "member.test"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain create unknown provider",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "prov.test",
+    "provider_id": "${unknown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain create bad provider id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "prov.test",
+    "provider_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "enabled missing",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/enabled",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "enabled as member",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/enabled",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "enabled": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "disable",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/enabled",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "enabled": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "disable again",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/enabled",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "enabled": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "enable",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/enabled",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "enabled": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain after enable",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "rotate as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/dkim/rotate",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "check as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/check",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "check unknown",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${unknown}/check",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "catch-all unknown mailbox",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/catch-all",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mailbox_id": "${unknown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "catch-all bad id",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/catch-all",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mailbox_id": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "catch-all unknown field",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/catch-all",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mailbox": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "catch-all support",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/catch-all",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mailbox_id": "${support_mailbox}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "catch-all as member",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/catch-all",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "mailbox_id": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "catch-all clear",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/catch-all",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mailbox_id": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "catch-all clear empty body",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/catch-all",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "route unknown provider",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "provider_id": "${unknown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "route bad id",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "provider_id": 5
+   }
+  },
+  {
+   "kind": "http",
+   "name": "route none",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "provider_id": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "route as member",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/route",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "provider_id": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "send route unknown",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/send-route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "route_id": "${unknown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "send route none",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/send-route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "route_id": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "send route as member",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/send-route",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "route_id": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "move as workspace owner (not root)",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/domains/orbit.test/workspace",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "workspace_id": "${ws}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "move without session",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/domains/orbit.test/workspace",
+   "json": {
+    "workspace_id": "${ws}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "move bad body",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/domains/orbit.test/workspace",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "workspace": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "move unknown domain",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/domains/nope.test/workspace",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "workspace_id": "${ws}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "move unknown workspace",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/domains/orbit.test/workspace",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "workspace_id": "${unknown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "move bad workspace id",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/domains/orbit.test/workspace",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "workspace_id": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "move with mailboxes",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/domains/orbit.test/workspace",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "workspace_id": "${ws}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailboxes without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes"
+  },
+  {
+   "kind": "http",
+   "name": "mailboxes list",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailboxes list as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox get",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${support_mailbox}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox get dev as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${dev_mailbox}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox get own as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox get unknown",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox get bad id",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/zzz",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create unknown kind",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "team",
+    "name": "Harness",
+    "domain_id": "${domain}",
+    "local_part": "harness"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create unknown field",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "shared",
+    "name": "Harness",
+    "domain_id": "${domain}",
+    "local_part": "harness",
+    "extra": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create missing local_part",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "shared",
+    "name": "Harness",
+    "domain_id": "${domain}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create bad domain id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "shared",
+    "name": "Harness",
+    "domain_id": "x",
+    "local_part": "harness"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create unknown domain",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "shared",
+    "name": "Harness",
+    "domain_id": "${unknown}",
+    "local_part": "harness"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create bad local",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "shared",
+    "name": "Harness",
+    "domain_id": "${domain}",
+    "local_part": "a b"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create reserved",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "shared",
+    "name": "Harness",
+    "domain_id": "${domain}",
+    "local_part": "bounce"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create taken",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "shared",
+    "name": "Harness",
+    "domain_id": "${domain}",
+    "local_part": "Support"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create blank name",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "shared",
+    "name": "  ",
+    "domain_id": "${domain}",
+    "local_part": "harness"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create shared with owner",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "shared",
+    "name": "Harness",
+    "domain_id": "${domain}",
+    "local_part": "harness",
+    "owner_membership_id": "${member_membership}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create personal without owner",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "personal",
+    "name": "Harness",
+    "domain_id": "${domain}",
+    "local_part": "harness"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create personal taken",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "personal",
+    "name": "Harness",
+    "domain_id": "${domain}",
+    "local_part": "harness",
+    "owner_membership_id": "${member_membership}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "kind": "shared",
+    "name": "Harness",
+    "domain_id": "${domain}",
+    "local_part": "harness"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox create shared",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "shared",
+    "name": "Harness",
+    "domain_id": "${domain}",
+    "local_part": "harness",
+    "member_ids": [
+     "${member_membership}",
+     "${member_membership}"
+    ]
+   },
+   "capture": {
+    "harness": "/id",
+    "harness_primary": "/addresses/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox get new as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox rename",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "  Harness box "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox rename blank",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox rename as member",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox rename missing",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "status bad value",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/status",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "status": "paused"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "status suspend",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/status",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "status": "suspended"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "status suspend as member",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/status",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "status": "active"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "status active",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/status",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "status": "active"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "member add owner",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/members",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "membership_id": "${owner_membership}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "member add again",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/members",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "membership_id": "${owner_membership}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "member add unknown",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/members",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "membership_id": "${unknown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "member add bad id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/members",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "membership_id": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "member add as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/members",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "membership_id": "${owner_membership}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "member add to personal",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/members",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "membership_id": "${owner_membership}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "member remove owner",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/members/${owner_membership}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "member remove absent",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/members/${owner_membership}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "member remove from personal",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/members/${member_membership}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "member remove bad id",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/members/x",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "alias add",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "local_part": "Harness.Alias",
+    "sender_name": " Harness Team "
+   },
+   "capture": {
+    "alias": "/addresses/1/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "alias add taken",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "local_part": "DEV"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "alias add bad",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "local_part": ".x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "alias add other domain",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${unknown}",
+    "local_part": "harness"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "alias add unknown field",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "local": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "alias add as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "local_part": "y"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "sender name set",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses/${alias}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "sender_name": "Team"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "sender name clear",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses/${alias}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "sender_name": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "sender name too long",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses/${alias}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "sender_name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "sender name control",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses/${alias}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "sender_name": "a\nb"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "sender name other mailbox",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses/${support_address}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "sender_name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "address remove primary",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses/${harness_primary}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "address remove other mailbox",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses/${support_address}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "address remove alias",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses/${alias}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "address remove again",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/addresses/${alias}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk preview",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/bulk-personal/preview",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "pattern": "first_dot_last"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk preview flast",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/bulk-personal/preview",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "pattern": "flast"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk preview bad pattern",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/bulk-personal/preview",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "pattern": "last"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk preview unknown domain",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/bulk-personal/preview",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${unknown}",
+    "pattern": "first"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk preview as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/bulk-personal/preview",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "pattern": "first"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk create override missing field",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/bulk-personal",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "pattern": "first",
+    "overrides": [
+     {
+      "membership_id": "${owner_membership}"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk create override unknown field",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/bulk-personal",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "pattern": "first",
+    "overrides": [
+     {
+      "membership_id": "${owner_membership}",
+      "local_part": "x",
+      "y": 1
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "bulk create nothing to do",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/bulk-personal",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${domain}",
+    "pattern": "first",
+    "overrides": [
+     {
+      "membership_id": "${unknown}",
+      "local_part": "x"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation get none",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/vacation",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation get by owner (not its member)",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/vacation",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation put by owner on personal",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/vacation",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "enabled": true,
+    "body_html": "<p>x</p>"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation put missing enabled",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/vacation",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "body_html": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation put no body",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/vacation",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "enabled": true,
+    "body_html": "  "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation put bad time",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/vacation",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "enabled": true,
+    "body_html": "x",
+    "starts_at": "tomorrow"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation put ends before starts",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/vacation",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "enabled": true,
+    "body_html": "x",
+    "starts_at": "2027-02-02",
+    "ends_at": "2027-02-01T10:00:00Z"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation put",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/vacation",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "enabled": true,
+    "subject": " Away ",
+    "body_html": "<p>Back <b>soon</b></p><script>x</script>",
+    "starts_at": "2027-02-01",
+    "ends_at": "2027-02-10T12:30:00+01:00",
+    "contacts_only": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation get",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/vacation",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation off",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${member_mailbox}/vacation",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "enabled": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation shared as member",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/vacation",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "enabled": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation shared get as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/vacation",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation shared by owner",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}/vacation",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "enabled": true,
+    "body_html": "Away"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "vacation unknown mailbox",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${unknown}/vacation",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "catch-all harness",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}/catch-all",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mailbox_id": "${harness}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox delete as member",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox delete",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "mailbox delete again",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/mailboxes/${harness}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain after mailbox delete",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain delete with mailboxes",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain delete as member",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${domain}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain delete unknown",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "domain delete bad id",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/domains/x",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "labels without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/labels"
+  },
+  {
+   "kind": "http",
+   "name": "labels list as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/labels",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label create",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/labels",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "  Harness ",
+    "color": "#AABBCC"
+   },
+   "capture": {
+    "label": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label create same name",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/labels",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "HARNESS",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label create bad color",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/labels",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "Other",
+    "color": "red"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label create blank",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/labels",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": " ",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label create missing color",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/labels",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "Other"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label create as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/labels",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "name": "Mine",
+    "color": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label create second",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/labels",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "Later",
+    "color": "#123456"
+   },
+   "capture": {
+    "label2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label rename to taken",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/labels/${label2}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "harness"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label recolor",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/labels/${label}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "color": "#FFFFFF"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label rename own case",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/labels/${label}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "harness"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label patch empty",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/labels/${label}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "label patch unknown field",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/labels/${label}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "colour": "#000000"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label patch unknown",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/labels/${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label patch as member",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/labels/${label}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "labels list",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/labels",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label delete as member",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/labels/${label}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label delete",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/labels/${label}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label delete again",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/labels/${label}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "label delete bad id",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/labels/x",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contacts without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts"
+  },
+  {
+   "kind": "http",
+   "name": "contacts empty q",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contacts by name",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts?q=orbit",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contacts by address",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts?q=support%40",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contacts limit",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts?q=o&limit=2",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contacts bad limit",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts?q=o&limit=x",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contact hide",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts/someone%40elsewhere.test",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contact hide invalid",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts/not-an-address",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contacts after hide",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/contacts?q=someone",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "contacts in unknown workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${unknown}/mail/contacts",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  }
+ ]
+}

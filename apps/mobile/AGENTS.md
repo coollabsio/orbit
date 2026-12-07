@@ -12,27 +12,23 @@ Read `README.md` first. It explains how the app signs in to an Orbit server (bea
   - A `style` key whose value is `undefined` replaces the class value (React Native merges every key). Write `...(pressed ? { backgroundColor: … } : {})`, never `backgroundColor: pressed ? … : undefined`, for a property that a class also sets.
 - The custom theme and the New UI colors reach a part of the screen through `ColorScope` (`src/theme/ColorScope.tsx`), not through one-off props. `useTheme()` reads the nearest scope.
 
-This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
+## Expo APIs change every SDK release
 
-## Expo has changed — do not trust your training data
-
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
+Expo ships breaking changes in each SDK release, so APIs from older SDKs are often renamed, moved, or removed. Before you write code that uses an Expo, EAS, or React Native API:
 
 1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+2. Check the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
+3. For anything else, start from https://docs.expo.dev/llms.txt, an index of all Expo docs, and follow its links to the page you need.
 
 ## Commands
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
-
 ```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+bunx expo install <package>  # use instead of bun add: resolves SDK-compatible versions
+bunx expo start              # start the dev server
+bunx expo lint               # lint
+bunx tsc --noEmit            # typecheck
+bunx expo-doctor             # diagnose dependency and config issues
+bunx expo install --fix      # fix incompatible package versions
 ```
 
 Run lint and typecheck before declaring any task done.
@@ -54,5 +50,5 @@ App icons and the splash image are in `assets/` and configured in `app.json`.
 ## Rules
 
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally.
+- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `bunx expo run:ios|android` locally.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md

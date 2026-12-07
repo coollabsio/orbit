@@ -1,0 +1,5754 @@
+{
+ "version": 1,
+ "name": "d3-filter",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects?limit=100",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "project": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "s_backlog": "/items/0/id",
+    "s_todo": "/items/1/id",
+    "s_progress": "/items/2/id",
+    "s_done": "/items/3/id",
+    "s_cancelled": "/items/4/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 Bug",
+    "color": "#ff0000"
+   },
+   "capture": {
+    "bug": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 UI",
+    "color": "#00ff00"
+   },
+   "capture": {
+    "ui": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/milestones",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 M1"
+   },
+   "capture": {
+    "m1": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/cycles",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 c_prev",
+    "starts_at": "2025-01-01T00:00:00.000Z",
+    "ends_at": "2025-02-01T00:00:00.000Z"
+   },
+   "capture": {
+    "c_prev": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/cycles",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 c_cur",
+    "starts_at": "2025-02-01T00:00:00.000Z",
+    "ends_at": "2099-01-01T00:00:00.000Z"
+   },
+   "capture": {
+    "c_cur": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/cycles",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 c_next",
+    "starts_at": "2099-01-01T00:00:00.000Z",
+    "ends_at": "2099-02-01T00:00:00.000Z"
+   },
+   "capture": {
+    "c_next": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/task-fields",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 Customer",
+    "kind": "select",
+    "options": [
+     {
+      "name": "Acme",
+      "color": "#112233"
+     },
+     {
+      "name": "Beta",
+      "color": "#112233"
+     },
+     {
+      "name": "Cobalt",
+      "color": "#112233"
+     }
+    ]
+   },
+   "capture": {
+    "f_customer": "/id",
+    "o_acme": "/options/0/id",
+    "o_beta": "/options/1/id",
+    "o_cobalt": "/options/2/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/task-fields",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 Tags",
+    "kind": "multi_select",
+    "options": [
+     {
+      "name": "x",
+      "color": "#112233"
+     },
+     {
+      "name": "y",
+      "color": "#112233"
+     }
+    ]
+   },
+   "capture": {
+    "f_tags": "/id",
+    "o_x": "/options/0/id",
+    "o_y": "/options/1/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/task-fields",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 Budget",
+    "kind": "number"
+   },
+   "capture": {
+    "f_budget": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/task-fields",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 Deadline",
+    "kind": "date"
+   },
+   "capture": {
+    "f_deadline": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/task-fields",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 Notes",
+    "kind": "text"
+   },
+   "capture": {
+    "f_notes": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/task-fields",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 Link",
+    "kind": "url"
+   },
+   "capture": {
+    "f_link": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/task-fields",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "F3 Signed",
+    "kind": "checkbox"
+   },
+   "capture": {
+    "f_signed": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/fields",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "field_ids": [
+     "${f_customer}",
+     "${f_tags}",
+     "${f_budget}",
+     "${f_deadline}",
+     "${f_notes}",
+     "${f_link}",
+     "${f_signed}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_backlog}",
+    "title": "F3 Member task"
+   },
+   "capture": {
+    "t_member": "/id",
+    "member_id": "/creator_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_backlog}",
+    "title": "F3 Alpha",
+    "priority": "urgent",
+    "label_ids": [
+     "${bug}"
+    ],
+    "due_at": "2030-01-15T10:00:00.000Z",
+    "milestone_id": "${m1}",
+    "cycle_id": "${c_cur}",
+    "estimate": 3
+   },
+   "capture": {
+    "t1": "/id",
+    "owner_id": "/creator_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "assignee_ids": [
+     "${owner_id}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_progress}",
+    "title": "F3 Bravo",
+    "priority": "high",
+    "assignee_ids": [
+     "${member_id}"
+    ],
+    "label_ids": [
+     "${bug}",
+     "${ui}"
+    ],
+    "due_at": "2030-01-16T02:00:00.000Z",
+    "cycle_id": "${c_prev}",
+    "parent_task_id": "${t1}"
+   },
+   "capture": {
+    "t2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_done}",
+    "title": "F3 Charlie"
+   },
+   "capture": {
+    "t3": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_todo}",
+    "title": "F3 Delta",
+    "priority": "low",
+    "description": "Ship 100% of the done_ish work",
+    "assignee_ids": [
+     "${member_id}"
+    ],
+    "label_ids": [
+     "${ui}"
+    ],
+    "due_at": "2030-01-20T01:00:00.000Z",
+    "cycle_id": "${c_next}",
+    "parent_task_id": "${t1}"
+   },
+   "capture": {
+    "t4": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${s_cancelled}",
+    "title": "F3 Echo",
+    "priority": "medium",
+    "assignee_ids": [
+     "${owner_id}",
+     "${member_id}"
+    ],
+    "due_at": "2030-01-19T23:59:59.999Z",
+    "estimate": 0
+   },
+   "capture": {
+    "t5": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t1}/fields/${f_customer}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": "${o_acme}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t1}/fields/${f_budget}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": 10
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t1}/fields/${f_deadline}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": "2026-01-10"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t1}/fields/${f_notes}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": "Hello World"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t1}/fields/${f_link}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": "https://example.com/a"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t1}/fields/${f_signed}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t1}/fields/${f_tags}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": [
+     "${o_x}",
+     "${o_y}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t2}/fields/${f_customer}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": "${o_beta}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t2}/fields/${f_budget}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": 2.5
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t2}/fields/${f_deadline}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": "2026-02-01"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t2}/fields/${f_notes}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": "other"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t2}/fields/${f_tags}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": [
+     "${o_y}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t3}/fields/${f_customer}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": "${o_cobalt}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t3}/fields/${f_budget}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": 100
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t3}/fields/${f_deadline}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": "2026-01-31"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t5}/fields/${f_customer}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": "${o_acme}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/tasks/${t5}/fields/${f_budget}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "value": -1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "status",
+       "operator": "is",
+       "value": [
+        "started:in progress"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "status",
+       "operator": "is",
+       "value": [
+        "started:  IN Progress "
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "status",
+       "operator": "is_not",
+       "value": [
+        "unstarted:backlog",
+        "unstarted:todo"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "status",
+       "operator": "is",
+       "value": [
+        "${s_done}",
+        "unstarted:todo"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "status",
+       "operator": "is_not",
+       "value": [
+        "${s_done}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "status",
+       "operator": "is",
+       "value": [
+        "0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "status_category",
+       "operator": "is",
+       "value": [
+        "completed",
+        "cancelled"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "status_category",
+       "operator": "is_not",
+       "value": [
+        "completed",
+        "cancelled",
+        "duplicate"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "assignee",
+       "operator": "is",
+       "value": [
+        "me"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "assignee",
+       "operator": "is",
+       "value": [
+        "${member_id}",
+        "${member_id}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "assignee",
+       "operator": "is_not",
+       "value": [
+        "me"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "assignee",
+       "operator": "is_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "assignee",
+       "operator": "is_not_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "creator",
+       "operator": "is",
+       "value": [
+        "me"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "creator",
+       "operator": "is_not",
+       "value": [
+        "${member_id}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "label",
+       "operator": "includes_any",
+       "value": [
+        "${bug}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "label",
+       "operator": "includes_all",
+       "value": [
+        "${bug}",
+        "${ui}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "label",
+       "operator": "includes_all",
+       "value": [
+        "${bug}",
+        "0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "label",
+       "operator": "excludes",
+       "value": [
+        "${bug}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "label",
+       "operator": "includes_any",
+       "value": [
+        "  f3 ui ",
+        "nothing"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "label",
+       "operator": "is_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "label",
+       "operator": "is_not_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "urgent",
+        "high"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "priority",
+       "operator": "is_not",
+       "value": [
+        "none"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "project",
+       "operator": "is",
+       "value": [
+        "${project}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "project",
+       "operator": "is_not",
+       "value": [
+        "${project}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "milestone",
+       "operator": "is",
+       "value": [
+        "${m1}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "milestone",
+       "operator": "is_not",
+       "value": [
+        "${m1}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "milestone",
+       "operator": "is_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "milestone",
+       "operator": "is_not_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "cycle",
+       "operator": "is",
+       "value": [
+        "${c_prev}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "cycle",
+       "operator": "is",
+       "value": [
+        "current"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "cycle",
+       "operator": "is",
+       "value": [
+        "next",
+        "previous"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "cycle",
+       "operator": "is_not",
+       "value": [
+        "current"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "cycle",
+       "operator": "is_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "cycle",
+       "operator": "is_not_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "estimate",
+       "operator": "is_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "estimate",
+       "operator": "is_not_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "before",
+       "value": {
+        "absolute": "2030-01-16"
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "after",
+       "value": {
+        "absolute": "2030-01-16"
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "between",
+       "value": [
+        {
+         "absolute": "2030-01-16"
+        },
+        {
+         "absolute": "2030-01-19"
+        }
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "before",
+       "value": {
+        "instant": 1894759200000
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "after",
+       "value": {
+        "instant": 1894759200000
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "between",
+       "value": [
+        {
+         "absolute": "2030-01-15"
+        },
+        {
+         "instant": 1895097599999
+        }
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "before",
+       "value": {
+        "relative": "today"
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "after",
+       "value": {
+        "relative": "end_of_week",
+        "offset_days": 3650
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "is_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "is_not_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "created_at",
+       "operator": "after",
+       "value": {
+        "relative": "today",
+        "offset_days": -1
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "created_at",
+       "operator": "before",
+       "value": {
+        "relative": "start_of_week",
+        "offset_days": -3650
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "updated_at",
+       "operator": "after",
+       "value": {
+        "relative": "today",
+        "offset_days": -1
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "text",
+       "operator": "contains",
+       "value": "alpha"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "text",
+       "operator": "contains",
+       "value": "100%"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "text",
+       "operator": "contains",
+       "value": "_ish"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "text",
+       "operator": "contains",
+       "value": "GEN-1"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "text",
+       "operator": "contains",
+       "value": " #2 "
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "text",
+       "operator": "contains",
+       "value": "3"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "text",
+       "operator": "contains",
+       "value": "Ωmega ΣΑΣ"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "parent",
+       "operator": "is",
+       "value": [
+        "${t1}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "parent",
+       "operator": "is",
+       "value": [
+        "none"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "parent",
+       "operator": "is",
+       "value": [
+        "none",
+        "${t1}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "parent",
+       "operator": "is_not",
+       "value": [
+        "${t1}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "parent",
+       "operator": "is_not",
+       "value": [
+        "none"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "sub_issues",
+       "operator": "is",
+       "value": [
+        "has"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "sub_issues",
+       "operator": "is",
+       "value": [
+        "none"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "sub_issues",
+       "operator": "is",
+       "value": [
+        "has",
+        "none"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is",
+       "field_id": "${f_customer}",
+       "value": [
+        "${o_acme}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is",
+       "field_id": "${f_customer}",
+       "value": [
+        "${o_acme}",
+        "${o_beta}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is_not",
+       "field_id": "${f_customer}",
+       "value": [
+        "${o_acme}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is_empty",
+       "field_id": "${f_customer}"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is_not_empty",
+       "field_id": "${f_customer}"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "less_than",
+       "field_id": "${f_budget}",
+       "value": 10
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "greater_than",
+       "field_id": "${f_budget}",
+       "value": 5
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is",
+       "field_id": "${f_budget}",
+       "value": 10.0
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is",
+       "field_id": "${f_budget}",
+       "value": 2.5
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "between",
+       "field_id": "${f_budget}",
+       "value": [
+        0,
+        10
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is_empty",
+       "field_id": "${f_budget}"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "before",
+       "field_id": "${f_deadline}",
+       "value": {
+        "absolute": "2026-01-31"
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "after",
+       "field_id": "${f_deadline}",
+       "value": {
+        "absolute": "2026-01-10"
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "between",
+       "field_id": "${f_deadline}",
+       "value": [
+        {
+         "absolute": "2026-01-10"
+        },
+        {
+         "absolute": "2026-01-31"
+        }
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "before",
+       "field_id": "${f_deadline}",
+       "value": {
+        "instant": 1769817600000
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is_empty",
+       "field_id": "${f_deadline}"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "contains",
+       "field_id": "${f_notes}",
+       "value": "WORLD"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "contains",
+       "field_id": "${f_notes}",
+       "value": "o"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is_not_empty",
+       "field_id": "${f_notes}"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "contains",
+       "field_id": "${f_link}",
+       "value": "example.com/"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is",
+       "field_id": "${f_signed}",
+       "value": true
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is",
+       "field_id": "${f_signed}",
+       "value": false
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "includes_any",
+       "field_id": "${f_tags}",
+       "value": [
+        "${o_x}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "includes_all",
+       "field_id": "${f_tags}",
+       "value": [
+        "${o_x}",
+        "${o_y}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "excludes",
+       "field_id": "${f_tags}",
+       "value": [
+        "${o_x}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is_empty",
+       "field_id": "${f_tags}"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is_empty",
+       "field_id": "0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is",
+       "field_id": "0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+       "value": [
+        "${o_acme}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is",
+       "field_id": "0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d",
+       "value": false
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "or",
+     "children": [
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "urgent"
+       ]
+      },
+      {
+       "field": "label",
+       "operator": "includes_any",
+       "value": [
+        "${ui}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "status_category",
+       "operator": "is_not",
+       "value": [
+        "completed",
+        "cancelled",
+        "duplicate"
+       ]
+      },
+      {
+       "op": "or",
+       "children": [
+        {
+         "field": "assignee",
+         "operator": "is_empty"
+        },
+        {
+         "op": "and",
+         "children": [
+          {
+           "field": "priority",
+           "operator": "is",
+           "value": [
+            "low"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "op": "or",
+       "children": []
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "urgent"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "or",
+     "children": [
+      {
+       "op": "and",
+       "children": []
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "urgent"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "past_week"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "past_month"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "none"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "nested"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "flat"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "hidden"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "parent_task_id": "${t1}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "parent_task_id": "0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "assignee",
+       "operator": "is",
+       "value": [
+        "me"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "assignee",
+       "operator": "is",
+       "value": [
+        "me"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "manual",
+    "order_direction": "desc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "priority",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "priority",
+    "order_direction": "desc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "created",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "created",
+    "order_direction": "desc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "updated",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "updated",
+    "order_direction": "desc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "desc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "due_date",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "due_date",
+    "order_direction": "desc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "estimate",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "estimate",
+    "order_direction": "desc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "${f_budget}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "order_field_id": "${f_budget}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "${f_customer}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "order_field_id": "${f_customer}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "${f_deadline}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "order_field_id": "${f_deadline}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "${f_notes}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "order_field_id": "${f_notes}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "${f_link}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "order_field_id": "${f_link}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "${f_signed}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "order_field_id": "${f_signed}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "${f_tags}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "order_field_id": "${f_tags}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "0190f5b4-7c1e-7a3b-8c4d-5e6f7a8b9c0d"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "limit": 1
+   },
+   "capture": {
+    "cur_title": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "cursor": "${cur_title}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "cursor": "${cur_title}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "none"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "desc",
+    "show_completed": "all",
+    "cursor": "${cur_title}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_field_id": "${f_budget}",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "limit": 5
+   },
+   "capture": {
+    "cur_budget": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_field_id": "${f_budget}",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "cursor": "${cur_budget}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_field_id": "${f_notes}",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "cursor": "${cur_budget}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_field_id": "${f_budget}",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "cursor": "not-a-cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "limit": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "limit": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "limit": 100
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "limit": 101
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "critical"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "priority",
+       "operator": "contains",
+       "value": "x"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "story_points",
+       "operator": "is",
+       "value": [
+        "1"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [],
+     "mode": "all",
+     "alpha": 1
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "xor",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and"
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": [
+     "not",
+     "a",
+     "group"
+    ],
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": null,
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "op": "and",
+       "children": [
+        {
+         "op": "and",
+         "children": [
+          {
+           "op": "and",
+           "children": [
+            {
+             "op": "and",
+             "children": []
+            }
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      },
+      {
+       "field": "priority",
+       "operator": "is",
+       "value": [
+        "high"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "text",
+       "operator": "contains",
+       "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "text",
+       "operator": "contains",
+       "value": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "text",
+       "operator": "contains",
+       "value": ""
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "label",
+       "operator": "includes_any",
+       "value": []
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "assignee",
+       "operator": "is_empty",
+       "value": [
+        "me"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "before",
+       "value": {
+        "absolute": "2026-02-29"
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "before",
+       "value": {
+        "relative": "today",
+        "offset_days": 6.0
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "before",
+       "value": {
+        "relative": "today",
+        "offset_days": 3651
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "before",
+       "value": {
+        "relative": "today",
+        "at": "noon"
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "before",
+       "value": {
+        "absolute": "2026-09-01",
+        "relative": "today"
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "before",
+       "value": {
+        "instant": 1.5
+       }
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "due_date",
+       "operator": "between",
+       "value": [
+        {
+         "relative": "today"
+        }
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "created_at",
+       "operator": "is_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "parent",
+       "operator": "is",
+       "value": [
+        "me"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "sub_issues",
+       "operator": "is_not",
+       "value": [
+        "has"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "sub_issues",
+       "operator": "is",
+       "value": [
+        "some"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "estimate",
+       "operator": "less_than",
+       "value": 3
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is_empty"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "estimate",
+       "operator": "is_empty",
+       "field_id": "${f_budget}"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is",
+       "field_id": "${f_budget}",
+       "value": "x"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "contains",
+       "field_id": "${f_budget}",
+       "value": "1"
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "includes_any",
+       "field_id": "${f_customer}",
+       "value": [
+        "${o_acme}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "before",
+       "field_id": "${f_deadline}",
+       "value": 3
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "custom_field",
+       "operator": "is",
+       "field_id": "${f_signed}",
+       "value": [
+        "${o_acme}"
+       ]
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": [
+      {
+       "field": "text",
+       "operator": "contains",
+       "value": "x",
+       "negate": true
+      }
+     ]
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "sub_issues": "tree"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "custom_field",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "order_field_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "parent_task_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "filter": {
+     "op": "and",
+     "children": []
+    },
+    "order_by": "title",
+    "order_direction": "asc",
+    "show_completed": "all",
+    "extra": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=${project}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?status_id=${s_done}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?assignee_id=${member_id}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?unassigned=true",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?label_id=${bug}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?priority=urgent",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?search=alpha",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?search=",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?search=GEN-2",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?parent_task_id=${t1}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=mine",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=mine&assignee_id=${member_id}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=my_week",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=overdue",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=due_soon",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=current_week",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=priority&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=created_at&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=updated_at",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=due_date&order=desc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=estimate",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=position",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?priority=high&assignee_id=${member_id}&label_id=${ui}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&order=desc&limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=someday",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=rank",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?order=up",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?priority=critical",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?project_id=nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?status_id=nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?search=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?limit=abc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?unknown=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?unassigned=yes",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?cursor=nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&order=desc&limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "cur_get": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&order=desc&cursor=${cur_get}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?sort=title&order=asc&cursor=${cur_get}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=mine",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks?view=mine",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

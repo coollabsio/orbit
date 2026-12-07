@@ -1,0 +1,168 @@
+{
+ "version": 1,
+ "name": "w5-w5c-imports",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "ws_open",
+   "conn": "wait",
+   "path": "/api/v1/workspaces/${ws}/live",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-000000005da1",
+   "name": "notion before start",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-000000005da1/start",
+   "name": "notion start",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "selection": {
+     "all": true
+    },
+    "destination": {
+     "private": true
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/linear/01a23dc1-0000-7000-8000-000000005da2",
+   "name": "linear before start",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/linear/01a23dc1-0000-7000-8000-000000005da2/start",
+   "name": "linear start",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "team_ids": [
+     "t-eng"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/asana/01a23dc1-0000-7000-8000-000000005da3",
+   "name": "asana before start",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/asana/01a23dc1-0000-7000-8000-000000005da3/start",
+   "name": "asana start",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_gids": [
+     "200"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/trello/01a23dc1-0000-7000-8000-000000005da4",
+   "name": "trello before start",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/imports/trello/01a23dc1-0000-7000-8000-000000005da4/start",
+   "name": "trello start",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "board_ids": [
+     "b1b1b1b1b1b1b1b1b1b1b1b1"
+    ]
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "wait"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "wait"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/notion/01a23dc1-0000-7000-8000-000000005da1",
+   "name": "notion after the run",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/linear/01a23dc1-0000-7000-8000-000000005da2",
+   "name": "linear after the run",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/asana/01a23dc1-0000-7000-8000-000000005da3",
+   "name": "asana after the run",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/imports/trello/01a23dc1-0000-7000-8000-000000005da4",
+   "name": "trello after the run",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

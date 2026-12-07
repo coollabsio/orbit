@@ -1,0 +1,111 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "content": [
+     {
+      "content": [
+       {
+        "content": [
+         {
+          "styles": {},
+          "text": "inner",
+          "type": "text"
+         }
+        ],
+        "href": "example.com",
+        "type": "link"
+       },
+       {
+        "styles": {},
+        "text": "outer",
+        "type": "text"
+       }
+      ],
+      "href": "javascript:x",
+      "type": "link"
+     },
+     {
+      "content": [
+       {
+        "styles": {},
+        "text": "no href",
+        "type": "text"
+       }
+      ],
+      "type": "link"
+     },
+     {
+      "content": "string content",
+      "href": 5,
+      "type": "link"
+     },
+     {
+      "content": "string content kept",
+      "extra": {
+       "href": "javascript:y",
+       "type": "link"
+      },
+      "href": "https://ok.example",
+      "type": "link"
+     },
+     {
+      "href": "https://ok.example",
+      "type": "link"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ],
+  "op": "sanitize_blocks_for",
+  "policy": {
+   "doc_id": "0199a0b0-0000-7000-8000-00000000bbbb",
+   "kind": "task",
+   "workspace_id": "0199a0b0-0000-7000-8000-00000000aaaa"
+  }
+ },
+ "rust": {
+  "ok": [
+   {
+    "content": [
+     {
+      "content": [
+       {
+        "styles": {},
+        "text": "inner",
+        "type": "text"
+       }
+      ],
+      "href": "https://example.com",
+      "type": "link"
+     },
+     {
+      "styles": {},
+      "text": "outer",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": "no href",
+      "type": "text"
+     },
+     {
+      "content": [],
+      "extra": {
+       "href": "javascript:y",
+       "type": "link"
+      },
+      "href": "https://ok.example",
+      "type": "link"
+     },
+     {
+      "content": [],
+      "href": "https://ok.example",
+      "type": "link"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ]
+ }
+}

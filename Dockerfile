@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1.7
-FROM oven/bun:1.4.4-alpine AS web
+# The Orbit server image.
+# The web and Go stages run on the build machine; Go cross-compiles for TARGETARCH, so an arm64 image needs no arm host.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.4-alpine AS web
 WORKDIR /src
 COPY package.json bun.lock bunfig.toml ./
 COPY apps/web/package.json apps/web/
@@ -15,30 +17,25 @@ COPY apps/web/ apps/web/
 WORKDIR /src/apps/web
 RUN bun run build
 
-# cargo-chef builds the Rust dependencies in their own layer. That layer changes only when
-# Cargo.toml or Cargo.lock change, so the GitHub Actions layer cache keeps it between builds.
-FROM lukemathwalker/cargo-chef:0.1.78-rust-1.97.1-alpine3.23 AS chef
-RUN apk add --no-cache musl-dev
+# The Go version of go.mod. The module download is its own layer: it changes only with go.mod and go.sum.
+FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine3.23 AS server
 WORKDIR /src
-
-FROM chef AS planner
-COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
-COPY crates/ crates/
-COPY apps/server/ apps/server/
-RUN cargo chef prepare --recipe-path recipe.json
-
-FROM chef AS server
-COPY --from=planner /src/recipe.json recipe.json
-RUN cargo chef cook --locked --release -p orbit-server --recipe-path recipe.json
-COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
-COPY crates/ crates/
-COPY apps/server/ apps/server/
-# The library does not embed the web build (only the `orbit` binary does), so it is built before `dist` is copied:
-# a web-only change reuses this layer and compiles only the small binary again.
-RUN cargo build --locked --release -p orbit-server --lib
+COPY go.mod go.sum ./
+COPY server/third_party/ server/third_party/
+RUN go mod download
+COPY server/ server/
+# The files that the Go packages outside server/ embed.
+COPY apps/server/migrations/ apps/server/migrations/
+COPY packages/api/embed.go packages/api/
+COPY packages/api/src/generated/openapi.json packages/api/src/generated/
+COPY apps/web/embed.go apps/web/embed_none.go apps/web/
 COPY --from=web /src/apps/web/dist/ apps/web/dist/
-RUN cargo build --locked --release -p orbit-server \
-    && cp target/release/orbit /orbit
+# `[workspace.package] version` in Cargo.toml (scripts/version.sh), as the Rust image: schema_migrations records it.
+ARG ORBIT_VERSION TARGETOS TARGETARCH
+RUN test -n "$ORBIT_VERSION" || { echo 'Set --build-arg ORBIT_VERSION=$(scripts/version.sh)' >&2; exit 1; }
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags webdist \
+      -ldflags "-s -w -X main.version=$ORBIT_VERSION" -o /orbit ./server/cmd/orbit
 
 FROM alpine:3.23
 RUN apk add --no-cache bash ca-certificates tzdata postgresql-client sqlite \
@@ -46,7 +43,7 @@ RUN apk add --no-cache bash ca-certificates tzdata postgresql-client sqlite \
     && chown -R 65532:65532 /var/lib/orbit /var/backups/orbit
 COPY --from=server /orbit /orbit
 # No ORBIT_TRUSTED_PROXIES default: production refuses to start until it lists the reverse proxy addresses.
-# Include 127.0.0.1/32 so the HEALTHCHECK (from inside the container) counts as HTTPS.
+# The HEALTHCHECK works without it: the health probes answer over plain HTTP.
 ENV ORBIT_ENV=production \
     ORBIT_BIND=0.0.0.0 \
     ORBIT_DATABASE_PATH=/var/lib/orbit/orbit.sqlite \

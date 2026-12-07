@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "/docs/not-a-uuid",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": null
+ }
+}

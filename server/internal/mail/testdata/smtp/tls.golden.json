@@ -1,0 +1,1257 @@
+{
+  "directory": {
+    "err": "Read",
+    "text": "cannot read /root/jean/orbit/grand-locust/server/internal/mail/testdata/smtp/certs: Is a directory (os error 21)"
+  },
+  "handshakes": [
+    {
+      "cert": "leaf.pem",
+      "info": {
+        "cipher": "TLS13_AES_256_GCM_SHA384",
+        "version": "TLSv1.3"
+      },
+      "suite": 4866
+    },
+    {
+      "cert": "leaf.pem",
+      "info": {
+        "cipher": "TLS13_AES_128_GCM_SHA256",
+        "version": "TLSv1.3"
+      },
+      "suite": 4865
+    },
+    {
+      "cert": "leaf.pem",
+      "info": {
+        "cipher": "TLS13_CHACHA20_POLY1305_SHA256",
+        "version": "TLSv1.3"
+      },
+      "suite": 4867
+    },
+    {
+      "cert": "leaf.pem",
+      "info": {
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+        "version": "TLSv1.2"
+      },
+      "suite": 49196
+    },
+    {
+      "cert": "leaf.pem",
+      "info": {
+        "cipher": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256",
+        "version": "TLSv1.2"
+      },
+      "suite": 49195
+    },
+    {
+      "cert": "leaf.pem",
+      "info": {
+        "cipher": "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256",
+        "version": "TLSv1.2"
+      },
+      "suite": 52393
+    },
+    {
+      "cert": "rsa_leaf.pem",
+      "info": {
+        "cipher": "TLS13_AES_256_GCM_SHA384",
+        "version": "TLSv1.3"
+      },
+      "suite": 4866
+    },
+    {
+      "cert": "rsa_leaf.pem",
+      "info": {
+        "cipher": "TLS13_AES_128_GCM_SHA256",
+        "version": "TLSv1.3"
+      },
+      "suite": 4865
+    },
+    {
+      "cert": "rsa_leaf.pem",
+      "info": {
+        "cipher": "TLS13_CHACHA20_POLY1305_SHA256",
+        "version": "TLSv1.3"
+      },
+      "suite": 4867
+    },
+    {
+      "cert": "rsa_leaf.pem",
+      "info": {
+        "cipher": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384",
+        "version": "TLSv1.2"
+      },
+      "suite": 49200
+    },
+    {
+      "cert": "rsa_leaf.pem",
+      "info": {
+        "cipher": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+        "version": "TLSv1.2"
+      },
+      "suite": 49199
+    },
+    {
+      "cert": "rsa_leaf.pem",
+      "info": {
+        "cipher": "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256",
+        "version": "TLSv1.2"
+      },
+      "suite": 52392
+    }
+  ],
+  "infos": [
+    {
+      "cert": "broken_char.pem",
+      "error": {
+        "err": "Pem",
+        "text": "cannot parse the certificate: base64 decode error: InvalidCharacter(33)"
+      }
+    },
+    {
+      "cert": "broken_garbage.pem",
+      "error": {
+        "err": "Certificate",
+        "text": "bad certificate in the certificate: Parsing requires 39 bytes/chars"
+      }
+    },
+    {
+      "cert": "broken_noend.pem",
+      "error": {
+        "err": "Pem",
+        "text": "cannot parse the certificate: missing section end marker: [67, 69, 82, 84, 73, 70, 73, 67, 65, 84, 69]"
+      }
+    },
+    {
+      "cert": "broken_padding.pem",
+      "error": {
+        "err": "Pem",
+        "text": "cannot parse the certificate: base64 decode error: PrematurePadding"
+      }
+    },
+    {
+      "cert": "broken_start.pem",
+      "error": {
+        "err": "Pem",
+        "text": "cannot parse the certificate: illegal section start: [45, 45, 45, 45, 45, 66, 69, 71, 73, 78, 32, 67, 69, 82, 84, 73, 70, 73, 67, 65, 84, 69, 45, 45, 45, 45]"
+      }
+    },
+    {
+      "cert": "broken_text.pem",
+      "error": {
+        "err": "NoCertificate",
+        "text": "no certificate in the certificate"
+      }
+    },
+    {
+      "cert": "ca.pem",
+      "covers": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "orbit test ca"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "chain.pem",
+      "covers": [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "leaf.orbit.test",
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "cn_rsa.pem",
+      "covers": [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "cr_only.pem",
+      "covers": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "ed25519.key.pem",
+      "error": {
+        "err": "NoCertificate",
+        "text": "no certificate in the certificate"
+      }
+    },
+    {
+      "cert": "ed25519.pem",
+      "covers": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "ed.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "expired.pem",
+      "covers": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "old.orbit.test"
+        ],
+        "not_after": 1609459200,
+        "not_before": 1577836800
+      }
+    },
+    {
+      "cert": "ip_only.pem",
+      "covers": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "ip.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "key_garbage.pem",
+      "error": {
+        "err": "NoCertificate",
+        "text": "no certificate in the certificate"
+      }
+    },
+    {
+      "cert": "key_then_cert.pem",
+      "covers": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "leaf.pem",
+      "covers": [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "leaf.orbit.test",
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "no_names.pem",
+      "covers": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "other.key.pem",
+      "error": {
+        "err": "NoCertificate",
+        "text": "no certificate in the certificate"
+      }
+    },
+    {
+      "cert": "p256.key.pem",
+      "error": {
+        "err": "NoCertificate",
+        "text": "no certificate in the certificate"
+      }
+    },
+    {
+      "cert": "p256.sec1.key.pem",
+      "error": {
+        "err": "NoCertificate",
+        "text": "no certificate in the certificate"
+      }
+    },
+    {
+      "cert": "p384.key.pem",
+      "error": {
+        "err": "NoCertificate",
+        "text": "no certificate in the certificate"
+      }
+    },
+    {
+      "cert": "p521.key.pem",
+      "error": {
+        "err": "NoCertificate",
+        "text": "no certificate in the certificate"
+      }
+    },
+    {
+      "cert": "p521.pem",
+      "covers": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "p521.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "rsa1024.key.pem",
+      "error": {
+        "err": "NoCertificate",
+        "text": "no certificate in the certificate"
+      }
+    },
+    {
+      "cert": "rsa1024.pem",
+      "covers": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "small.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "rsa2048.key.pem",
+      "error": {
+        "err": "NoCertificate",
+        "text": "no certificate in the certificate"
+      }
+    },
+    {
+      "cert": "rsa2048.pkcs1.key.pem",
+      "error": {
+        "err": "NoCertificate",
+        "text": "no certificate in the certificate"
+      }
+    },
+    {
+      "cert": "rsa_leaf.pem",
+      "covers": [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "leaf.orbit.test",
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "san_p256.pem",
+      "covers": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "two_cn.pem",
+      "covers": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "one.orbit.test",
+          "two.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "unknown_then_cert.pem",
+      "covers": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "info": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "wildcard_p384.pem",
+      "covers": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        true
+      ],
+      "info": {
+        "names": [
+          "*.orbit.test",
+          "orbit.example"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    }
+  ],
+  "missing": {
+    "err": "Read",
+    "text": "cannot read /root/jean/orbit/grand-locust/server/internal/mail/testdata/smtp/certs/nope.pem: No such file or directory (os error 2)"
+  },
+  "no_files": {
+    "err": "NoFiles",
+    "text": "the certificate does not come from files"
+  },
+  "not_loaded": "no TLS certificate loaded",
+  "pairs": [
+    {
+      "cert": "san_p256.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "san_p256.pem",
+      "key": "p256.sec1.key.pem",
+      "load": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "cn_rsa.pem",
+      "key": "rsa2048.key.pem",
+      "load": {
+        "names": [
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "cn_rsa.pem",
+      "key": "rsa2048.pkcs1.key.pem",
+      "load": {
+        "names": [
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "wildcard_p384.pem",
+      "key": "p384.key.pem",
+      "load": {
+        "names": [
+          "*.orbit.test",
+          "orbit.example"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "*.orbit.test",
+          "orbit.example"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "ip_only.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "names": [
+          "ip.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "ip.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "two_cn.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "names": [
+          "one.orbit.test",
+          "two.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "one.orbit.test",
+          "two.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "no_names.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "names": [],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "ed25519.pem",
+      "key": "ed25519.key.pem",
+      "load": {
+        "names": [
+          "ed.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "ed.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "p521.pem",
+      "key": "p521.key.pem",
+      "load": {
+        "err": "Rustls",
+        "text": "TLS configuration refused: unexpected error: failed to parse private key as RSA, ECDSA, or EdDSA"
+      },
+      "replace": {
+        "err": "Rustls",
+        "text": "TLS configuration refused: unexpected error: failed to parse private key as RSA, ECDSA, or EdDSA"
+      }
+    },
+    {
+      "cert": "rsa1024.pem",
+      "key": "rsa1024.key.pem",
+      "load": {
+        "err": "Rustls",
+        "text": "TLS configuration refused: unexpected error: failed to parse private key as RSA, ECDSA, or EdDSA"
+      },
+      "replace": {
+        "err": "Rustls",
+        "text": "TLS configuration refused: unexpected error: failed to parse private key as RSA, ECDSA, or EdDSA"
+      }
+    },
+    {
+      "cert": "expired.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "names": [
+          "old.orbit.test"
+        ],
+        "not_after": 1609459200,
+        "not_before": 1577836800
+      },
+      "replace": {
+        "names": [
+          "old.orbit.test"
+        ],
+        "not_after": 1609459200,
+        "not_before": 1577836800
+      }
+    },
+    {
+      "cert": "chain.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "names": [
+          "leaf.orbit.test",
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "leaf.orbit.test",
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "leaf.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "names": [
+          "leaf.orbit.test",
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "leaf.orbit.test",
+          "mx.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "san_p256.pem",
+      "key": "other.key.pem",
+      "load": {
+        "err": "Rustls",
+        "text": "TLS configuration refused: keys may not be consistent: KeyMismatch"
+      },
+      "replace": {
+        "err": "Rustls",
+        "text": "TLS configuration refused: keys may not be consistent: KeyMismatch"
+      }
+    },
+    {
+      "cert": "san_p256.pem",
+      "key": "rsa2048.key.pem",
+      "load": {
+        "err": "Rustls",
+        "text": "TLS configuration refused: keys may not be consistent: KeyMismatch"
+      },
+      "replace": {
+        "err": "Rustls",
+        "text": "TLS configuration refused: keys may not be consistent: KeyMismatch"
+      }
+    },
+    {
+      "cert": "san_p256.pem",
+      "key": "san_p256.pem",
+      "load": {
+        "err": "NoKey",
+        "text": "no private key in /root/jean/orbit/grand-locust/server/internal/mail/testdata/smtp/certs/san_p256.pem"
+      },
+      "replace": {
+        "err": "NoKey",
+        "text": "no private key in the stored key"
+      }
+    },
+    {
+      "cert": "san_p256.pem",
+      "key": "key_garbage.pem",
+      "load": {
+        "err": "Rustls",
+        "text": "TLS configuration refused: unexpected error: failed to parse private key as RSA, ECDSA, or EdDSA"
+      },
+      "replace": {
+        "err": "Rustls",
+        "text": "TLS configuration refused: unexpected error: failed to parse private key as RSA, ECDSA, or EdDSA"
+      }
+    },
+    {
+      "cert": "san_p256.pem",
+      "key": "key_then_cert.pem",
+      "load": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "key_then_cert.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "broken_text.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "err": "NoCertificate",
+        "text": "no certificate in /root/jean/orbit/grand-locust/server/internal/mail/testdata/smtp/certs/broken_text.pem"
+      },
+      "replace": {
+        "err": "NoCertificate",
+        "text": "no certificate in the stored certificate"
+      }
+    },
+    {
+      "cert": "broken_garbage.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "err": "Certificate",
+        "text": "bad certificate in /root/jean/orbit/grand-locust/server/internal/mail/testdata/smtp/certs/broken_garbage.pem: Parsing requires 39 bytes/chars"
+      },
+      "replace": {
+        "err": "Certificate",
+        "text": "bad certificate in the stored certificate: Parsing requires 39 bytes/chars"
+      }
+    },
+    {
+      "cert": "broken_char.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "err": "Pem",
+        "text": "cannot parse /root/jean/orbit/grand-locust/server/internal/mail/testdata/smtp/certs/broken_char.pem: base64 decode error: InvalidCharacter(33)"
+      },
+      "replace": {
+        "err": "Pem",
+        "text": "cannot parse the stored certificate: base64 decode error: InvalidCharacter(33)"
+      }
+    },
+    {
+      "cert": "broken_padding.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "err": "Pem",
+        "text": "cannot parse /root/jean/orbit/grand-locust/server/internal/mail/testdata/smtp/certs/broken_padding.pem: base64 decode error: PrematurePadding"
+      },
+      "replace": {
+        "err": "Pem",
+        "text": "cannot parse the stored certificate: base64 decode error: PrematurePadding"
+      }
+    },
+    {
+      "cert": "broken_noend.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "err": "Pem",
+        "text": "cannot parse /root/jean/orbit/grand-locust/server/internal/mail/testdata/smtp/certs/broken_noend.pem: missing section end marker: [67, 69, 82, 84, 73, 70, 73, 67, 65, 84, 69]"
+      },
+      "replace": {
+        "err": "Pem",
+        "text": "cannot parse the stored certificate: missing section end marker: [67, 69, 82, 84, 73, 70, 73, 67, 65, 84, 69]"
+      }
+    },
+    {
+      "cert": "broken_start.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "err": "Pem",
+        "text": "cannot parse /root/jean/orbit/grand-locust/server/internal/mail/testdata/smtp/certs/broken_start.pem: illegal section start: [45, 45, 45, 45, 45, 66, 69, 71, 73, 78, 32, 67, 69, 82, 84, 73, 70, 73, 67, 65, 84, 69, 45, 45, 45, 45]"
+      },
+      "replace": {
+        "err": "Pem",
+        "text": "cannot parse the stored certificate: illegal section start: [45, 45, 45, 45, 45, 66, 69, 71, 73, 78, 32, 67, 69, 82, 84, 73, 70, 73, 67, 65, 84, 69, 45, 45, 45, 45]"
+      }
+    },
+    {
+      "cert": "unknown_then_cert.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "cr_only.pem",
+      "key": "p256.key.pem",
+      "load": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "mx.orbit.test",
+          "mail.orbit.test"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    },
+    {
+      "cert": "san_p256.pem",
+      "key": "broken_noend.pem",
+      "load": {
+        "err": "Pem",
+        "text": "cannot parse /root/jean/orbit/grand-locust/server/internal/mail/testdata/smtp/certs/broken_noend.pem: missing section end marker: [67, 69, 82, 84, 73, 70, 73, 67, 65, 84, 69]"
+      },
+      "replace": {
+        "err": "Pem",
+        "text": "cannot parse the stored key: missing section end marker: [67, 69, 82, 84, 73, 70, 73, 67, 65, 84, 69]"
+      }
+    },
+    {
+      "cert": "san_p256.pem",
+      "key": "broken_text.pem",
+      "load": {
+        "err": "NoKey",
+        "text": "no private key in /root/jean/orbit/grand-locust/server/internal/mail/testdata/smtp/certs/broken_text.pem"
+      },
+      "replace": {
+        "err": "NoKey",
+        "text": "no private key in the stored key"
+      }
+    },
+    {
+      "cert": "ca.pem",
+      "key": "other.key.pem",
+      "load": {
+        "names": [
+          "orbit test ca"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      },
+      "replace": {
+        "names": [
+          "orbit test ca"
+        ],
+        "not_after": 1893456000,
+        "not_before": 1735689600
+      }
+    }
+  ],
+  "suites": [
+    {
+      "id": 4866,
+      "name": "TLS13_AES_256_GCM_SHA384"
+    },
+    {
+      "id": 4865,
+      "name": "TLS13_AES_128_GCM_SHA256"
+    },
+    {
+      "id": 4867,
+      "name": "TLS13_CHACHA20_POLY1305_SHA256"
+    },
+    {
+      "id": 49196,
+      "name": "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384"
+    },
+    {
+      "id": 49195,
+      "name": "TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"
+    },
+    {
+      "id": 52393,
+      "name": "TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256"
+    },
+    {
+      "id": 49200,
+      "name": "TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384"
+    },
+    {
+      "id": 49199,
+      "name": "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256"
+    },
+    {
+      "id": 52392,
+      "name": "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"
+    }
+  ]
+}

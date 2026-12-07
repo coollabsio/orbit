@@ -25,10 +25,10 @@ import { schemaTable } from '@orbit/editor/schemaTable'
 import { toEditorContent } from './content'
 import { EDITOR_BLOCK_TYPES, pageEditorSchema } from './schema'
 
-const SERVER = join(import.meta.dir, '../../../../../server')
-const SCHEMA_FILE = join(SERVER, 'src/collab/blocknote-schema.json')
-const NOTION_GOLDENS = join(SERVER, 'tests/fixtures/notion/expected')
-const COLLAB_GOLDENS = join(SERVER, 'tests/fixtures/collab')
+const SERVER = join(import.meta.dir, '../../../../../../server')
+const SCHEMA_FILE = join(SERVER, 'internal/collab/doc/blocknote-schema.json')
+const NOTION_GOLDENS = join(SERVER, 'testdata/fixtures/notion/expected')
+const COLLAB_GOLDENS = join(SERVER, 'testdata/fixtures/collab')
 /** Documents with editor-only marks (comments): the server must read them and keep the marks, never write them. */
 const MARK_GOLDENS = join(COLLAB_GOLDENS, 'marks')
 const FRAGMENT = 'prosemirror'

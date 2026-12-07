@@ -1,0 +1,1855 @@
+{
+ "version": 1,
+ "name": "w5-w5e-oauth",
+ "description": "Hand-written: OAuth tokens on /mcp, planted expired codes and tokens, token and revoke edge cases. Base: w5-w5e-prep.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "email": "test@example.com",
+  "password": "password"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/.well-known/oauth-authorization-server/mcp"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/.well-known/oauth-protected-resource/"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/.well-known/openid-configuration"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/.well-known/oauth-protected-resource/other"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize/",
+   "capture": {
+    "auto_req5": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/jwks"
+  },
+  {
+   "kind": "http",
+   "method": "HEAD",
+   "path": "/.well-known/oauth-authorization-server"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/.well-known/oauth-authorization-server",
+   "name": "metadata with another host",
+   "header": {
+    "host": "evil.example",
+    "x-forwarded-host": "evil.example"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/.well-known/oauth-authorization-server"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "mcp without token",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "mcp with a made-up token",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer orbit-mcp-a-nope"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "mcp with an empty bearer",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer "
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "mcp with basic auth",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Basic dGVzdDp0ZXN0"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/mcp",
+   "name": "mcp GET without token"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/mcp",
+   "name": "mcp DELETE without token"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "planted live access",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${w5e_a_live}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "planted live access list_projects",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${w5e_a_live}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_projects\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "planted old access",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${w5e_a_oldaccess}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "planted old refresh, access still valid",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${w5e_a_oldrefresh}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_projects\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "planted dead access",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${w5e_a_dead}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "refresh token as access token",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${w5e_r_live}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "planted refresh oldaccess",
+   "text": "grant_type=refresh_token&client_id=${w5e_client}&refresh_token=${w5e_r_oldaccess}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "pr_oldaccess": "/refresh_token",
+    "pa_oldaccess": "/access_token",
+    "auto_a22": "/access_token",
+    "auto_r22": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "planted refresh oldrefresh",
+   "text": "grant_type=refresh_token&client_id=${w5e_client}&refresh_token=${w5e_r_oldrefresh}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "pr_oldrefresh": "/refresh_token",
+    "pa_oldrefresh": "/access_token",
+    "auto_a23": "/access_token",
+    "auto_r23": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "planted refresh dead",
+   "text": "grant_type=refresh_token&client_id=${w5e_client}&refresh_token=${w5e_r_dead}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "pr_dead": "/refresh_token",
+    "pa_dead": "/access_token",
+    "auto_a24": "/access_token",
+    "auto_r24": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "access from the refreshed old access token",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${pa_oldaccess}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_projects\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "planted refresh replayed",
+   "text": "grant_type=refresh_token&client_id=${w5e_client}&refresh_token=${w5e_r_oldaccess}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a26": "/access_token",
+    "auto_r26": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "access after the replay revoked the connection",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${pa_oldaccess}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "planted live access after the revocation",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${w5e_a_live}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "expired authorization code",
+   "text": "grant_type=authorization_code&client_id=${w5e_client}&code=${w5e_expired_code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a29": "/access_token",
+    "auto_r29": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "expired code with scope",
+   "text": "grant_type=authorization_code&client_id=${w5e_client}&code=${w5e_expired_code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk&scope=tasks%3Aread",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a30": "/access_token",
+    "auto_r30": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register",
+   "json": {
+    "redirect_uris": [
+     "http://127.0.0.1:33418/callback",
+     "http://127.0.0.1/cb",
+     "http://localhost/cb",
+     "http://[::1]/cb",
+     "https://app.example/cb"
+    ],
+    "client_name": "W5e client"
+   },
+   "capture": {
+    "client": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register second",
+   "json": {
+    "redirect_uris": [
+     "https://b.example/cb"
+    ]
+   },
+   "capture": {
+    "client2": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "name": "sign in",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "email": "${email}",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "capture": {
+    "ws": "/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "capture": {
+    "project": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+   "name": "authorize without a method",
+   "capture": {
+    "auto_req36": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=s256",
+   "name": "authorize with method s256",
+   "capture": {
+    "auto_req37": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=",
+   "name": "authorize with empty method",
+   "capture": {
+    "auto_req38": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A55555%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+   "name": "loopback redirect, another port",
+   "capture": {
+    "auto_req39": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A55555%2Fother&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+   "name": "loopback redirect, another path",
+   "capture": {
+    "auto_req40": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2Flocalhost%3A55555%2Fcb&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+   "name": "localhost redirect, another port",
+   "capture": {
+    "auto_req41": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F[%3A%3A1]%3A55555%2Fcb&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+   "name": "ipv6 loopback redirect, another port",
+   "capture": {
+    "auto_req42": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=https%3A%2F%2Fapp.example%3A8443%2Fcb&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+   "name": "https redirect, another port",
+   "capture": {
+    "auto_req43": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=https%3A%2F%2Fapp.example%2Fcb&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+   "name": "https redirect, registered",
+   "capture": {
+    "auto_req44": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=https%3A%2F%2FAPP.example%2Fcb&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+   "name": "https redirect, other case",
+   "capture": {
+    "auto_req45": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback?x=1&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+   "name": "redirect with query",
+   "capture": {
+    "auto_req46": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&scope=tasks%3Aread&scope=docs%3Aread",
+   "name": "authorize with two scope params",
+   "capture": {
+    "auto_req47": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&scope=tasks%3Awrite%20docs%3Aread%20chat%3Aread%20mail%3Aread%20mail%3Awrite%20docs%3Awrite",
+   "name": "authorize with all scopes",
+   "capture": {
+    "auto_req48": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=",
+   "name": "authorize with empty state",
+   "capture": {
+    "auto_req49": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&resource=${origin}%2Fmcp%2F",
+   "name": "authorize resource with slash",
+   "capture": {
+    "auto_req50": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&resource=${origin}%2Fmcp&resource=${origin}%2Fmcp",
+   "name": "authorize with two resources",
+   "capture": {
+    "auto_req51": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&prompt=consent&nonce=n",
+   "name": "authorize with prompt",
+   "capture": {
+    "auto_req52": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&code_challenge_method=S256",
+   "name": "authorize with a long challenge",
+   "capture": {
+    "auto_req53": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&code_challenge_method=S256",
+   "name": "authorize with a 44 char challenge",
+   "capture": {
+    "auto_req54": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/authorize",
+   "name": "authorize by POST",
+   "text": "response_type=code&client_id=${client}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&resource=${origin}%2Fmcp&state=v",
+   "name": "v authorize",
+   "capture": {
+    "req_v": "header:location|after:request=",
+    "auto_req56": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${req_v}",
+   "name": "v consent",
+   "capture": {
+    "csrf_v": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${req_v}",
+   "name": "v approve",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf_v}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "project_ids": [
+       "${project}"
+      ]
+     }
+    ],
+    "scopes": [
+     "tasks:read",
+     "tasks:write"
+    ]
+   },
+   "capture": {
+    "code_v": "/redirect_uri|after:code=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "wrong verifier",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_v}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a59": "/access_token",
+    "auto_r59": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "right verifier, other redirect",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_v}&redirect_uri=http%3A%2F%2F127.0.0.1%3A55555%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a60": "/access_token",
+    "auto_r60": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "right verifier, other client",
+   "text": "grant_type=authorization_code&client_id=${client2}&code=${code_v}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a61": "/access_token",
+    "auto_r61": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "with another resource",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_v}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk&resource=${origin}%2Fmcp%2F",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a62": "/access_token",
+    "auto_r62": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "v token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_v}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "a_v": "/access_token",
+    "r_v": "/refresh_token",
+    "auto_a63": "/access_token",
+    "auto_r63": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "code reuse with a wrong verifier",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_v}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a64": "/access_token",
+    "auto_r64": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v list_projects",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_projects\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v tools/list",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v get_me",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"get_me\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v list_docs (no docs scope)",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_docs\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v list_mailboxes (no mail scope)",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_mailboxes\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v list_conversations (no chat scope)",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_conversations\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v initialize",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v create_task",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_task_statuses\", \"arguments\": {\"project_id\": \"${project}\"}}}",
+   "capture": {
+    "st": "/result/structuredContent/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v create_task",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"create_task\", \"arguments\": {\"project_id\": \"${project}\", \"status_id\": \"${st}\", \"title\": \"Via OAuth\"}}}",
+   "capture": {
+    "oauth_task": "/result/structuredContent/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v create_project (not all projects)",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"create_project\", \"arguments\": {\"name\": \"OAuth project\", \"key\": \"OAP\"}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v get_task",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"get_task\", \"arguments\": {\"task_id\": \"${oauth_task}\"}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "v list_members",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_members\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/me",
+   "name": "oauth token on /api/public/v1/me",
+   "header": {
+    "authorization": "Bearer ${a_v}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/projects",
+   "name": "oauth token on /api/public/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${a_v}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "name": "oauth token on /api/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${a_v}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "name": "oauth token on /api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${a_v}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/grants",
+   "name": "oauth token on /api/v1/oauth/grants",
+   "header": {
+    "authorization": "Bearer ${a_v}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "oauth token with a cookie",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_v}",
+    "cookie": "x=y"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "lowercase bearer scheme",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "bearer ${a_v}"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "two spaces after bearer",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer  ${a_v}"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp?access_token=${a_v}",
+   "name": "token in the query",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&resource=${origin}%2Fmcp&state=cs",
+   "name": "cs authorize",
+   "capture": {
+    "req_cs": "header:location|after:request=",
+    "auto_req86": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${req_cs}",
+   "name": "cs consent",
+   "capture": {
+    "csrf_cs": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${req_cs}",
+   "name": "cs approve",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf_cs}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "project_ids": [
+       "${project}"
+      ]
+     }
+    ],
+    "scopes": [
+     "tasks:read"
+    ]
+   },
+   "capture": {
+    "code_cs": "/redirect_uri|after:code=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "with client_secret",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_cs}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk&client_secret=x",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a89": "/access_token",
+    "auto_r89": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&resource=${origin}%2Fmcp&state=ba",
+   "name": "ba authorize",
+   "capture": {
+    "req_ba": "header:location|after:request=",
+    "auto_req90": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${req_ba}",
+   "name": "ba consent",
+   "capture": {
+    "csrf_ba": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${req_ba}",
+   "name": "ba approve",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf_ba}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "project_ids": [
+       "${project}"
+      ]
+     }
+    ],
+    "scopes": [
+     "tasks:read"
+    ]
+   },
+   "capture": {
+    "code_ba": "/redirect_uri|after:code=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token with basic auth and client_id",
+   "header": {
+    "authorization": "Basic Zm9vOmJhcg==",
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_ba}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "capture": {
+    "auto_a93": "/access_token",
+    "auto_r93": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token with basic auth, code used",
+   "header": {
+    "authorization": "Basic Zm9vOmJhcg==",
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_ba}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "capture": {
+    "auto_a94": "/access_token",
+    "auto_r94": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&resource=${origin}%2Fmcp&state=b",
+   "name": "b authorize",
+   "capture": {
+    "req_b": "header:location|after:request=",
+    "auto_req95": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${req_b}",
+   "name": "b consent",
+   "capture": {
+    "csrf_b": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${req_b}",
+   "name": "b approve",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf_b}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "all_projects": true
+     }
+    ],
+    "scopes": [
+     "tasks:read",
+     "docs:read",
+     "docs:write",
+     "chat:read"
+    ]
+   },
+   "capture": {
+    "code_b": "/redirect_uri|after:code=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&resource=${origin}%2Fmcp&state=bb",
+   "name": "bb authorize",
+   "capture": {
+    "req_bb": "header:location|after:request=",
+    "auto_req98": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${req_bb}",
+   "name": "bb consent",
+   "capture": {
+    "csrf_bb": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${req_bb}",
+   "name": "bb approve",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf_bb}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "project_ids": [
+       "${project}"
+      ]
+     }
+    ],
+    "scopes": [
+     "tasks:read"
+    ]
+   },
+   "capture": {
+    "code_bb": "/redirect_uri|after:code=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token with bearer auth",
+   "header": {
+    "authorization": "Bearer x",
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_bb}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "capture": {
+    "auto_a101": "/access_token",
+    "auto_r101": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token with empty client",
+   "text": "grant_type=authorization_code&client_id=&code=${code_b}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a102": "/access_token",
+    "auto_r102": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token with another case of grant_type",
+   "text": "grant_type=Authorization_Code&client_id=${client}&code=${code_b}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a103": "/access_token",
+    "auto_r103": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "verifier with space",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_b}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=%20dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a104": "/access_token",
+    "auto_r104": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token with fewer scopes",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_b}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk&scope=tasks%3Aread+docs%3Aread",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "a_b": "/access_token",
+    "r_b": "/refresh_token",
+    "auto_a105": "/access_token",
+    "auto_r105": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "b tools/list",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_b}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "b list_docs",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_b}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_docs\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "b list_conversations",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_b}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_conversations\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "b create_project (all projects, no tasks:write)",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_b}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"create_project\", \"arguments\": {\"name\": \"OAuth project\", \"key\": \"OAP\"}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "refresh asking for a scope not granted",
+   "text": "grant_type=refresh_token&client_id=${client}&refresh_token=${r_b}&scope=mail%3Awrite",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a110": "/access_token",
+    "auto_r110": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "refresh with a narrower scope",
+   "text": "grant_type=refresh_token&client_id=${client}&refresh_token=${r_b}&scope=tasks%3Aread",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a111": "/access_token",
+    "auto_r111": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "refresh replay with resource",
+   "text": "grant_type=refresh_token&client_id=${client}&refresh_token=${r_b}&resource=${origin}%2Fmcp",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a112": "/access_token",
+    "auto_r112": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "b access after the refresh replay",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_b}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_projects\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&resource=${origin}%2Fmcp&state=r",
+   "name": "r authorize",
+   "capture": {
+    "req_r": "header:location|after:request=",
+    "auto_req114": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${req_r}",
+   "name": "r consent",
+   "capture": {
+    "csrf_r": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${req_r}",
+   "name": "r approve",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf_r}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "all_projects": true
+     }
+    ]
+   },
+   "capture": {
+    "code_r": "/redirect_uri|after:code=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "r token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_r}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "a_r": "/access_token",
+    "r_r": "/refresh_token",
+    "auto_a117": "/access_token",
+    "auto_r117": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "r list_projects",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_r}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_projects\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/revoke",
+   "name": "revoke with another client",
+   "text": "token=${r_r}&client_id=${client2}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "r still works after a revoke by another client",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_r}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_projects\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/revoke",
+   "name": "revoke an unknown token",
+   "text": "token=nope&client_id=${client}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/revoke",
+   "name": "revoke a refresh token with a wrong hint",
+   "text": "token=${r_r}&client_id=${client}&token_type_hint=access_token",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "r after the revoke by refresh token",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_r}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_projects\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "refresh after the revoke",
+   "text": "grant_type=refresh_token&client_id=${client}&refresh_token=${r_r}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a124": "/access_token",
+    "auto_r124": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/revoke",
+   "name": "revoke twice",
+   "text": "token=${r_r}&client_id=${client}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/revoke",
+   "name": "revoke without fields",
+   "text": "",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/revoke",
+   "name": "revoke without token",
+   "text": "client_id=${client}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/revoke",
+   "name": "revoke as json",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"token\":\"x\",\"client_id\":\"y\"}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/revoke",
+   "name": "revoke by GET"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&resource=${origin}%2Fmcp&state=s",
+   "name": "s authorize",
+   "capture": {
+    "req_s": "header:location|after:request=",
+    "auto_req130": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${req_s}",
+   "name": "s consent",
+   "capture": {
+    "csrf_s": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${req_s}",
+   "name": "s approve",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf_s}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "all_projects": true
+     }
+    ]
+   },
+   "capture": {
+    "code_s": "/redirect_uri|after:code=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "s token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_s}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "a_s": "/access_token",
+    "r_s": "/refresh_token",
+    "auto_a133": "/access_token",
+    "auto_r133": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/revoke",
+   "name": "revoke an access token",
+   "text": "token=${a_s}&client_id=${client}&token_type_hint=refresh_token",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "s after the access revoke",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_s}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_projects\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "refresh after the access revoke",
+   "text": "grant_type=refresh_token&client_id=${client}&refresh_token=${r_s}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "auto_a136": "/access_token",
+    "auto_r136": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/logout",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "create two projects",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer orb_d8b_full"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"create_project\", \"arguments\": {\"name\": \"Oauth gone\", \"key\": \"OGN\"}}}",
+   "capture": {
+    "gone": "/result/structuredContent/id",
+    "gone_v": "/result/structuredContent/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "create the project that stays",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer orb_d8b_full"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"create_project\", \"arguments\": {\"name\": \"Oauth stays\", \"key\": \"OST\"}}}",
+   "capture": {
+    "stays": "/result/structuredContent/id",
+    "stays_v": "/result/structuredContent/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "name": "sign in again",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "email": "${email}",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&resource=${origin}%2Fmcp&state=p",
+   "name": "p authorize",
+   "capture": {
+    "req_p": "header:location|after:request=",
+    "auto_req141": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${req_p}",
+   "name": "p consent",
+   "capture": {
+    "csrf_p": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${req_p}",
+   "name": "p approve",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf_p}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "project_ids": [
+       "${gone}",
+       "${stays}"
+      ]
+     }
+    ],
+    "scopes": [
+     "tasks:read",
+     "tasks:write"
+    ]
+   },
+   "capture": {
+    "code_p": "/redirect_uri|after:code=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "p token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code_p}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "a_p": "/access_token",
+    "r_p": "/refresh_token",
+    "auto_a144": "/access_token",
+    "auto_r144": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "p list_projects (two)",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_p}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_projects\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "p delete a project",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_p}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"delete_project\", \"arguments\": {\"project_id\": \"${gone}\", \"expected_version\": ${gone_v}}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "p refresh with one project left",
+   "text": "grant_type=refresh_token&client_id=${client}&refresh_token=${r_p}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "a_p2": "/access_token",
+    "auto_a147": "/access_token",
+    "auto_r147": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "p list_projects (one)",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_p2}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"list_projects\", \"arguments\": {}}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/mcp",
+   "name": "p create_project (not all projects)",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "authorization": "Bearer ${a_p2}"
+   },
+   "text": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"create_project\", \"arguments\": {\"name\": \"Nope\", \"key\": \"NOP\"}}}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/grants",
+   "name": "grants after"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/oauth/grants/not-uuid",
+   "name": "disconnect a bad id",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${req_p}",
+   "name": "consent of a used request"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${req_p}",
+   "name": "deny a used request",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "x",
+    "approved": false
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/",
+   "name": "consent without id"
+  }
+ ]
+}

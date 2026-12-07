@@ -1,0 +1,243 @@
+{
+ "version": 1,
+ "name": "d4-files",
+ "description": "Hand-written: page file upload and download, with every error. Base: d4-prep.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title": "D4 Files"
+   },
+   "capture": {
+    "page": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "shot one.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4DwABAQEABRjYTgAAAABJRU5ErkJggg=="
+    }
+   ],
+   "capture": {
+    "url": "/url",
+    "file": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files/${file}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files/${file}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files/${file}",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files/${file}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files/${file}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files/nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "other",
+     "filename": "a.txt",
+     "text": "x"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.txt",
+     "text": "x"
+    },
+    {
+     "name": "file",
+     "filename": "b.txt",
+     "text": "y"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "../",
+     "text": "x"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "notes.txt",
+     "content_type": "text/plain",
+     "text": "plain text"
+    }
+   ],
+   "capture": {
+    "txt": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files/${txt}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/lock",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "locked": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "locked.txt",
+     "text": "x"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files/${file}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}?expected_version=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/files/${file}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

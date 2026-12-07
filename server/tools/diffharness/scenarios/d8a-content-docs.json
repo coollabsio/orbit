@@ -1,0 +1,2086 @@
+{
+ "version": 1,
+ "name": "d8a-content-docs",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "capture": {
+    "p1": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${p1}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "capture": {
+    "st1": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "project_id": "${p1}",
+    "status_id": "${st1}",
+    "title": "Trash me"
+   },
+   "capture": {
+    "t": "/id",
+    "t_ident": "/identifier",
+    "t_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Hidden",
+    "key": "HID"
+   },
+   "capture": {
+    "hid": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${hid}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "capture": {
+    "hst": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "project_id": "${hid}",
+    "status_id": "${hst}",
+    "title": "Secret"
+   },
+   "capture": {
+    "ht": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "First"
+   },
+   "capture": {
+    "c1": "/id",
+    "c1_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_tread}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${c1_v}, \"body\": \"no\"}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_bot}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${c1_v}, \"body\": \"no\"}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${c1_v}, \"body\": \"no\"}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${c1_v}, \"body\": \"   \"}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${c1_v}}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${c1_v}, \"body\": \"x\", \"extra\": 1}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/not-an-id",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 0,
+    "body": "no"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 0,
+    "body": "no"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/NOPE-9/comments/${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 0,
+    "body": "no"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${c1_v}, \"body\": \"Second @Nobody\"}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   },
+   "capture": {
+    "c1_v2": "/items/0/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}?expected_version=${c1_v}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}?expected_version=${c1_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}?expected_version=${c1_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}?expected_version=${c1_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}?expected_version=${c1_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}?expected_version=${c1_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${t_v}, \"title\": \"Renamed task\"}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/activity",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/activity?limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   },
+   "capture": {
+    "act_cursor": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/activity?limit=1&cursor=${act_cursor}",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/activity?limit=0",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/activity?limit=101",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/activity?cursor=bogus",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/activity?limit=1&limit=2",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/activity?other=1",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t_ident}/activity",
+   "header": {
+    "authorization": "Bearer ${tok_granted}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${ht}/activity",
+   "header": {
+    "authorization": "Bearer ${tok_granted}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${ht}/activity",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/activity",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/activity",
+   "header": {}
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_twrite}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Docs team",
+    "icon": "📚"
+   },
+   "capture": {
+    "ts": "/id",
+    "ts_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "   "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Ok",
+    "icon": " "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Ok",
+    "icon": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "icon": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "name": "Read only"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   },
+   "json": {
+    "name": "Bot space"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_granted}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 99,
+    "name": "Stale"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${ts_v}, \"name\": \" \"}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${ts_v}, \"icon\": \"\"}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}",
+   "header": {
+    "authorization": "Bearer ${tok_granted}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${ts_v}, \"project_id\": \"${hid}\"}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${ts_v}, \"project_id\": \"01a23dc1-0000-7000-8000-0000000c0ffe\"}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${ts_v}, \"name\": \" Renamed \", \"icon\": null}",
+   "capture": {
+    "ts_v2": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${ts_v2}, \"project_id\": \"${hid}\"}",
+   "capture": {
+    "ts_v3": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_granted}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${ts_v3}, \"project_id\": null}",
+   "capture": {
+    "ts_v4": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 0,
+    "name": "Ghost"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/bad",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 0,
+    "name": "Ghost"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${ts_v4}, \"position\": -1}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 99,
+    "position": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${ts_v4}, \"position\": 0}",
+   "capture": {
+    "ts_v5": "/items/0/version",
+    "general": "/items/1/id",
+    "general_v": "/items/1/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${general}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${general_v}, \"position\": 0}",
+   "capture": {
+    "ts_v6": "/items/1/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "name": "Busy"
+   },
+   "capture": {
+    "busy": "/id",
+    "busy_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Lives in Busy",
+    "teamspace_id": "${busy}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${busy}?expected_version=${busy_v}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}?expected_version=${ts_v6}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}?expected_version=99",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}?expected_version=${ts_v6}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}?expected_version=${ts_v6}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/teamspaces/${ts}?expected_version=${ts_v6}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Spec",
+    "markdown": "The plan is here.\n\n# Heading\n\n- item"
+   },
+   "capture": {
+    "doc": "/id",
+    "doc_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Child",
+    "parent_id": "${doc}"
+   },
+   "capture": {
+    "child": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Grandchild",
+    "parent_id": "${child}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/search?q=Spec",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/search?q=",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/search?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/search",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/search?q=Spec",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/search?q=Spec",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/recent",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/recent?limit=0",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/recent?limit=51",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/recent?limit=-1",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/recent?limit=3",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/favorites",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${child}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/public/v1/workspaces/${ws}/docs/01a23dc1-0000-7000-8000-0000000c0ffe/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/public/v1/workspaces/${ws}/docs/zzz/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/favorites",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/favorites/${child}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "position": -1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/favorites/${child}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "position": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/favorites/${child}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "position": 9
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/favorites/${child}/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/favorites/01a23dc1-0000-7000-8000-0000000c0ffe/move",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "position": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${child}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${child}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${child}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/favorites",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/descendants",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/01a23dc1-0000-7000-8000-0000000c0ffe/descendants",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/descendants",
+   "header": {
+    "authorization": "Bearer ${tok_twrite}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/duplicate",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/duplicate",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "include_children": true
+   },
+   "capture": {
+    "copy": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/duplicate",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "include_children": "yes"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/duplicate",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/01a23dc1-0000-7000-8000-0000000c0ffe/duplicate",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${copy}/descendants",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${copy}/lock",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "locked": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${copy}/lock",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "locked": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${copy}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 0,
+    "title": "Locked?"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${copy}/lock",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "locked": false
+   },
+   "capture": {
+    "copy_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${copy}/lock",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${copy}/lock",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   },
+   "json": {
+    "locked": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/versions",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/versions/01a23dc1-0000-7000-8000-0000000c0ffe/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${doc_v}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/versions/01a23dc1-0000-7000-8000-0000000c0ffe/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 99
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/versions/bad/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/versions/01a23dc1-0000-7000-8000-0000000c0ffe/restore",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_twrite}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Both",
+    "quote": "plan",
+    "thread_id": "01a23dc1-0000-7000-8000-0000000c0ffe"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Neither"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": " ",
+    "quote": "plan"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Long quote",
+    "quote": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Blank quote",
+    "quote": "  "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "body": "Read only",
+    "quote": "plan"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   },
+   "json": {
+    "body": "Bot",
+    "quote": "plan"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/01a23dc1-0000-7000-8000-0000000c0ffe/comments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Ghost",
+    "quote": "plan"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Is this **final**?\n\n# A heading\n\n- a list item",
+    "quote": "plan"
+   },
+   "capture": {
+    "th": "/thread_id",
+    "cm": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Yes, see [docs](https://example.com)",
+    "thread_id": "${th}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Reply to nothing",
+    "thread_id": "01a23dc1-0000-7000-8000-0000000c0ffe"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "body": "Member reply",
+    "thread_id": "${th}"
+   },
+   "capture": {
+    "mcm": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/comments/${cm}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Edited _here_"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/comments/${cm}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": ""
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/comments/${cm}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "body": "Not mine"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/comments/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Ghost"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/01a23dc1-0000-7000-8000-0000000c0ffe/comments/${cm}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Ghost"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/comments/${cm}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "json": {
+    "body": "Read only"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/resolve",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/resolve",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/reopen",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/resolve",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/01a23dc1-0000-7000-8000-0000000c0ffe/resolve",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/comments/${cm}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/comments/${mcm}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}/comments/${mcm}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/threads/${th}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "capture": {
+    "doc_v2": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}?expected_version=${doc_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/trash",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/trash",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "capture": {
+    "trash_v": "/items/0/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/trash",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 99
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_dread}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${trash_v}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${child}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/01a23dc1-0000-7000-8000-0000000c0ffe/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${trash_v}}",
+   "capture": {
+    "doc_v3": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${trash_v}}"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${child}/permanent?expected_version=0",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/01a23dc1-0000-7000-8000-0000000c0ffe/permanent?expected_version=0",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}?expected_version=${doc_v3}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/trash",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "capture": {
+    "trash_v2": "/items/0/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/permanent?expected_version=99",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/permanent",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/permanent?expected_version=${trash_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/permanent?expected_version=${trash_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/permanent?expected_version=${trash_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/permanent?expected_version=${trash_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${copy}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "capture": {
+    "copy_v2": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${copy}?expected_version=${copy_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/trash/empty",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/trash/empty",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/trash/empty",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/trash",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "capture": {
+    "t_v2": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}?expected_version=${t_v2}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${ht}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "capture": {
+    "ht_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${ht}?expected_version=${ht_v}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash",
+   "header": {
+    "authorization": "Bearer ${tok_granted}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash?limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   },
+   "capture": {
+    "trash_cursor": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash?limit=1&cursor=${trash_cursor}",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash?limit=0",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash/${t_ident}",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   },
+   "capture": {
+    "tt_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash/${t}",
+   "header": {
+    "authorization": "Bearer ${tok_granted}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash/${ht}",
+   "header": {
+    "authorization": "Bearer ${tok_granted}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash/${ht}",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash/NOPE-1",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/trash/${t}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_tread}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${tt_v}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": 99
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "expected_version": -1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${ht}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_granted}"
+   },
+   "json": {
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t_ident}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${tt_v}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/restore",
+   "header": {
+    "authorization": "Bearer ${tok_full}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${tt_v}}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  }
+ ]
+}

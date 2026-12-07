@@ -1,0 +1,1387 @@
+{
+ "version": 1,
+ "name": "d10-github-settings",
+ "description": "GitHub workspace and project settings, the App manifest and client, and the member connect flow (d10-github-prep.sh)",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "name": "workspace settings by owner",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace settings by member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace settings by guest",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace settings by outsider",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace settings by None",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github"
+  },
+  {
+   "kind": "http",
+   "name": "workspace settings of a bad id",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace settings of an unknown workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-000000d10fff/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace settings without an app",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws2}/github",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "project settings by owner",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "project settings by member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "project settings by guest",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "project settings by outsider",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "project settings by None",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github"
+  },
+  {
+   "kind": "http",
+   "name": "project settings of an unknown project",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/01a23dc1-0000-7000-8000-000000d10fff/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection without session",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": "Orbit"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection by a member",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": "Orbit"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection by a guest",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": "Orbit"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection with an extra field",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": "Orbit",
+    "extra": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection without a body",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection with a text label",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": 5
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection with label ''",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection with label '   '",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": "   "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection with label 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection with label 'a,b'",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": "a,b"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection with label 'Orbit\\n'",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": "Orbit\n"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection to acme",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme",
+    "label": "Orbit"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection to acme/orbit/x",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit/x",
+    "label": "Orbit"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection to -acme/orbit",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "-acme/orbit",
+    "label": "Orbit"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection to acme/.git",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/.git",
+    "label": "Orbit"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection to acme/zzz",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/zzz",
+    "label": "Orbit"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection to ACME/orbit",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "ACME/orbit",
+    "label": "Orbit"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection of an unknown installation",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 1,
+    "repository": "acme/orbit",
+    "label": "Orbit"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save connection with a new label",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": "orbit-sync"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "project settings after the label",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save the same connection again",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": "orbit-sync"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete connection by a member",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete connection",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete connection again",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "project settings without connection",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace settings without connection",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect the project back",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "installation_id": 999001,
+    "repository": "acme/orbit",
+    "label": "Orbit"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest without session",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/manifest",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {},
+   "capture": {
+    "mstate41": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest by a member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/manifest",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {},
+   "capture": {
+    "mstate42": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest of a workspace with an app",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/manifest",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {},
+   "capture": {
+    "mstate43": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest with a bad organization",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "organization": "bad org"
+   },
+   "capture": {
+    "mstate44": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest with a long organization",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "organization": "oooooooooooooooooooooooooooooooooooooooo"
+   },
+   "capture": {
+    "mstate45": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest with an extra field",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "x": 1
+   },
+   "capture": {
+    "mstate46": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest for an organization",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "organization": "acme"
+   },
+   "capture": {
+    "mstate47": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest from 'http://orbit.d10g.test'",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "origin": "http://orbit.d10g.test",
+    "authorization": "Bearer ${tok_admin2}"
+   },
+   "json": {},
+   "capture": {
+    "mstate48": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest from 'https://orbit.d10g.test/app'",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "origin": "https://orbit.d10g.test/app",
+    "authorization": "Bearer ${tok_admin2}"
+   },
+   "json": {},
+   "capture": {
+    "mstate49": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest from 'https://user@orbit.d10g.test'",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "origin": "https://user@orbit.d10g.test",
+    "authorization": "Bearer ${tok_admin2}"
+   },
+   "json": {},
+   "capture": {
+    "mstate50": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest from 'https://ORBIT.d10g.test:443'",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "origin": "https://ORBIT.d10g.test:443",
+    "authorization": "Bearer ${tok_admin2}"
+   },
+   "json": {},
+   "capture": {
+    "mstate51": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest from 'https://orbit.d10g.test:8443'",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "origin": "https://orbit.d10g.test:8443",
+    "authorization": "Bearer ${tok_admin2}"
+   },
+   "json": {},
+   "capture": {
+    "mstate52": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest from ' https://orbit.d10g.test'",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "origin": " https://orbit.d10g.test",
+    "authorization": "Bearer ${tok_admin2}"
+   },
+   "json": {},
+   "capture": {
+    "mstate53": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest without origin",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "origin": "",
+    "authorization": "Bearer ${tok_admin2}"
+   },
+   "json": {},
+   "capture": {
+    "mstate54": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest for the account",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "organization": null
+   },
+   "capture": {
+    "manifest_state": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest by an outsider",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/manifest",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {},
+   "capture": {
+    "mstate56": "/action|after:state="
+   }
+  },
+  {
+   "kind": "http",
+   "name": "manifest callback without query",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/manifest/callback"
+  },
+  {
+   "kind": "http",
+   "name": "manifest callback without code",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/manifest/callback?state=${manifest_state}"
+  },
+  {
+   "kind": "http",
+   "name": "manifest callback with a repeated code",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/manifest/callback?code=a&code=b&state=x"
+  },
+  {
+   "kind": "http",
+   "name": "manifest callback with an unknown state",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/manifest/callback?code=abc&state=unknown-state"
+  },
+  {
+   "kind": "http",
+   "name": "manifest callback with a bad code",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/manifest/callback?code=a%20b&state=${manifest_state}"
+  },
+  {
+   "kind": "http",
+   "name": "manifest callback that GitHub refuses",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/manifest/callback?code=demo&state=${manifest_state}"
+  },
+  {
+   "kind": "http",
+   "name": "manifest callback again",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/manifest/callback?code=demo&state=${manifest_state}"
+  },
+  {
+   "kind": "http",
+   "name": "workspace settings after the manifest",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws2}/github",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "client without session",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/client",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "client_id": "Iv1.d10g",
+    "client_secret": "d10g-client-secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "client by a member",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/client",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "client_id": "Iv1.d10g",
+    "client_secret": "d10g-client-secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "client of a workspace without an app",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws2}/github/client",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "client_id": "Iv1.d10g",
+    "client_secret": "d10g-client-secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "client with an empty id",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/client",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "client_id": " ",
+    "client_secret": "d10g-client-secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "client with an empty secret",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/client",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "client_id": "Iv1.d10g",
+    "client_secret": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "client with a long id",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/client",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "client_id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "client_secret": "d10g-client-secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "client with a missing secret",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/client",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "client_id": "Iv1.x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connection of owner",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connection of member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connection of guest",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connection of outsider",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connection of None",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/me"
+  },
+  {
+   "kind": "http",
+   "name": "connection in a workspace without an app",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws2}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect without session",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "client": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect with a bad client",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "client": "desktop"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect web with a return URL",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "client": "web",
+    "return_url": "https://x.test/"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect mobile without a return URL",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "client": "mobile"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect mobile to another scheme",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "client": "mobile",
+    "return_url": "evil://auth/callback"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect without an app",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws2}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}"
+   },
+   "json": {
+    "client": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect by an outsider",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "client": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect by a guest",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "client": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect member2 (web)",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "client": "web"
+   },
+   "capture": {
+    "state1": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "user callback without code",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/user/callback?state=${state1}"
+  },
+  {
+   "kind": "http",
+   "name": "user callback with an unknown state",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/user/callback?code=demo&state=nope"
+  },
+  {
+   "kind": "http",
+   "name": "user callback with a repeated state",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/user/callback?code=demo&state=a&state=b"
+  },
+  {
+   "kind": "http",
+   "name": "user callback",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/user/callback?code=demo&state=${state1}",
+   "capture": {
+    "finish1": "header:location|after:token=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "user callback twice",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/user/callback?code=demo&state=${state1}"
+  },
+  {
+   "kind": "http",
+   "name": "finish without session",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me/finish",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "token": "${finish1}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "finish with an unknown token",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me/finish",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "token": "unknown-finish-token"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "finish with an extra field",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me/finish",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "token": "${finish1}",
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "finish",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me/finish",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "token": "${finish1}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "finish twice",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me/finish",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "token": "${finish1}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connection of member2 after finish",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace settings after member2 connected",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect member2 (mobile)",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "client": "mobile",
+    "return_url": "orbit://auth/callback"
+   },
+   "capture": {
+    "state2": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "user callback to the app",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/user/callback?code=demo&state=${state2}",
+   "capture": {
+    "finish2": "header:location|after:token=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "finish by another member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me/finish",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "token": "${finish2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "finish after another member tried",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me/finish",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "token": "${finish2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect member2 again",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "client": "web"
+   },
+   "capture": {
+    "state5": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "user callback of the second connect",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/user/callback?code=demo&state=${state5}",
+   "capture": {
+    "finish5": "header:location|after:token=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "finish again with a new account",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me/finish",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   },
+   "json": {
+    "token": "${finish5}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connection of member2 with the new account",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "disconnect without session",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "origin": "${origin}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "disconnect member2",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "disconnect member2 again",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connection of member2 after disconnect",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "disconnect an outsider",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save the client of the demo app",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/github/client",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "client_id": "Iv1.d10g",
+    "client_secret": "d10g-client-secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "settings of an app without client",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws3}/github",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect to an app without client",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws3}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}"
+   },
+   "json": {
+    "client": "web"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save the client from another origin",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws3}/github/client",
+   "header": {
+    "origin": "https://other.d10g.test:8443",
+    "authorization": "Bearer ${tok_admin2}"
+   },
+   "json": {
+    "client_id": "Iv1.d10g",
+    "client_secret": "d10g-client-secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "save the client again",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws3}/github/client",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}",
+    "origin": "https://orbit.d10g.test"
+   },
+   "json": {
+    "client_id": "Iv1.d10g",
+    "client_secret": "d10g-client-secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "settings of the app with its client",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws3}/github",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect with the saved client",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws3}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_admin2}"
+   },
+   "json": {
+    "client": "web"
+   },
+   "capture": {
+    "state4": "/authorize_url|after:state=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "callback to the client's origin",
+   "method": "GET",
+   "path": "/api/v1/integrations/github/user/callback?code=demo&state=${state4}",
+   "capture": {
+    "finish4": "header:location|after:token=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace settings after the client",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/github",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "connect with the new client",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/github/me",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "client": "web"
+   },
+   "capture": {
+    "state3": "/authorize_url|after:state=|before:&"
+   }
+  }
+ ]
+}

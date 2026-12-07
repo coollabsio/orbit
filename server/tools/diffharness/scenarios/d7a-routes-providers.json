@@ -1,0 +1,1815 @@
+{
+ "version": 1,
+ "name": "d7a-routes-providers",
+ "description": "Writes d7a-routes-providers.json (D7a S4a): send routes of the instance and of a workspace with their host rules, the instance default route, mail providers, a send route made from a provider, and the listener certificate's routes on their paths that end before the CA, Cloudflare or DNS.  Base: /tmp/d7a/base.sqlite with --var owner (instance admin and workspace owner), member (plain member), ws. Every SMTP host is an IP literal, so no host is resolved; the route test only checks (delivery is skipped).",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "name": "admin routes without session",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-routes"
+  },
+  {
+   "kind": "http",
+   "name": "admin routes as member",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin routes",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin route bad kind",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "carrier-pigeon",
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin route unknown field",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "X",
+    "other": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin route as member",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 203.0.113.9",
+    "settings": {
+     "host": "203.0.113.9",
+     "security": "tls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin route empty name",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": " ",
+    "settings": {
+     "host": "203.0.113.9",
+     "security": "tls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin route without host",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "No host"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin route username without password",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 203.0.113.9",
+    "settings": {
+     "host": "203.0.113.9",
+     "security": "tls"
+    },
+    "secrets": {
+     "username": "u"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin route secret of another kind",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 203.0.113.9",
+    "settings": {
+     "host": "203.0.113.9",
+     "security": "tls"
+    },
+    "secrets": {
+     "api_key": "k"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin smtp tls",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 203.0.113.9",
+    "settings": {
+     "host": "203.0.113.9",
+     "security": "tls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   },
+   "capture": {
+    "admin_smtp": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin plain smtp to a private host",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 10.0.0.5",
+    "settings": {
+     "host": "10.0.0.5",
+     "security": "none"
+    }
+   },
+   "capture": {
+    "admin_plain": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin plain smtp to a public host",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 203.0.113.9",
+    "settings": {
+     "host": "203.0.113.9",
+     "security": "none"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin plain smtp to link local",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 169.254.169.254",
+    "settings": {
+     "host": "169.254.169.254",
+     "security": "none"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin postshiba plain",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "postshiba",
+    "name": "PS",
+    "settings": {
+     "host": "10.0.0.5",
+     "security": "none"
+    },
+    "secrets": {
+     "smtp_username": "u",
+     "smtp_password": "p",
+     "webhook_secret": "w"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin direct without host name",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "direct",
+    "name": "Direct"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin resend",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "resend",
+    "name": "Resend",
+    "secrets": {
+     "api_key": "re_key",
+     "webhook_secret": "whsec_1"
+    }
+   },
+   "capture": {
+    "admin_resend": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin resend without api key",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "resend",
+    "name": "Resend",
+    "secrets": {
+     "webhook_secret": "w"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin mailgun eu with base url",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "mailgun",
+    "name": "Mailgun",
+    "secrets": {
+     "api_key": "k",
+     "webhook_signing_key": "s"
+    },
+    "settings": {
+     "region": "eu",
+     "base_url": "https://203.0.113.10/v3/"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin mailgun bad base url",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "mailgun",
+    "name": "Mailgun",
+    "secrets": {
+     "api_key": "k",
+     "webhook_signing_key": "s"
+    },
+    "settings": {
+     "base_url": "ftp://x"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin ses bad region",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "ses",
+    "name": "SES",
+    "secrets": {
+     "access_key_id": "a",
+     "secret_access_key": "b"
+    },
+    "settings": {
+     "region": "x@169.254.169.254/?"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin ses",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "ses",
+    "name": "SES",
+    "secrets": {
+     "access_key_id": "a",
+     "secret_access_key": "b"
+    },
+    "settings": {
+     "region": "EU-west-1",
+     "topic_arn": "arn:aws-us-gov:sns:us-gov-west-1:1:t"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin cloudflare bad account",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "cloudflare",
+    "name": "CF",
+    "secrets": {
+     "api_token": "t",
+     "event_secret": "e"
+    },
+    "settings": {
+     "account_id": "../../x"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin cloudflare",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "cloudflare",
+    "name": "CF",
+    "secrets": {
+     "api_token": "t",
+     "event_secret": "e"
+    },
+    "settings": {
+     "account_id": "0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A0A"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin routes after create",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin patch bad id",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/send-routes/nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin patch unknown id",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/send-routes/01a23dc1-0000-7000-8000-000000000000",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin patch as member",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/send-routes/${admin_smtp}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin patch name and port",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/send-routes/${admin_smtp}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": " Renamed relay ",
+    "settings": {
+     "host": "203.0.113.9",
+     "port": 2525,
+     "security": "starttls"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin patch one secret",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/send-routes/${admin_resend}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "secrets": {
+     "webhook_secret": "whsec_2"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin patch wrong secret name",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/send-routes/${admin_resend}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "secrets": {
+     "username": "u"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin patch clear login",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/send-routes/${admin_smtp}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "clear_login": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin patch clear resend login",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/send-routes/${admin_resend}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "clear_login": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin patch plain to public",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/send-routes/${admin_plain}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "settings": {
+     "host": "203.0.113.9",
+     "security": "none"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin test bad address",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes/${admin_smtp}/test",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "to": "not an address"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin test as member",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes/${admin_smtp}/test",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "to": "me@example.net"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin test smtp",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes/${admin_smtp}/test",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "to": " me@example.net "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin test plain",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes/${admin_plain}/test",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "to": "me@example.net"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "send default as member",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-default",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "route_id": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "send default bad id",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-default",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "route_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "send default unknown route",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-default",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "route_id": "01a23dc1-0000-7000-8000-000000000000"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "send default",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-default",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "route_id": "${admin_smtp}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete default route",
+   "method": "DELETE",
+   "path": "/api/v1/admin/mail/send-routes/${admin_smtp}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete as member",
+   "method": "DELETE",
+   "path": "/api/v1/admin/mail/send-routes/${admin_plain}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete plain route",
+   "method": "DELETE",
+   "path": "/api/v1/admin/mail/send-routes/${admin_plain}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "delete again",
+   "method": "DELETE",
+   "path": "/api/v1/admin/mail/send-routes/${admin_plain}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws routes without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes"
+  },
+  {
+   "kind": "http",
+   "name": "ws routes as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws routes",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws routes bad workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws route as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 203.0.113.9",
+    "settings": {
+     "host": "203.0.113.9",
+     "security": "starttls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws plain smtp",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 10.0.0.5",
+    "settings": {
+     "host": "10.0.0.5",
+     "security": "none"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws route to 10.0.0.5",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 10.0.0.5",
+    "settings": {
+     "host": "10.0.0.5",
+     "security": "starttls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws route to 127.0.0.1",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 127.0.0.1",
+    "settings": {
+     "host": "127.0.0.1",
+     "security": "starttls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws route to 169.254.169.254",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 169.254.169.254",
+    "settings": {
+     "host": "169.254.169.254",
+     "security": "starttls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws route to ::1",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay ::1",
+    "settings": {
+     "host": "::1",
+     "security": "starttls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws route to [::1]",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay [::1]",
+    "settings": {
+     "host": "[::1]",
+     "security": "starttls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws route to fd00::1",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay fd00::1",
+    "settings": {
+     "host": "fd00::1",
+     "security": "starttls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws route to ::ffff:10.0.0.5",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay ::ffff:10.0.0.5",
+    "settings": {
+     "host": "::ffff:10.0.0.5",
+     "security": "starttls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws route to 0.0.0.0",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 0.0.0.0",
+    "settings": {
+     "host": "0.0.0.0",
+     "security": "starttls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws route bad host",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay not a host",
+    "settings": {
+     "host": "not a host",
+     "security": "starttls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws mailgun base url",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "mailgun",
+    "name": "MG",
+    "secrets": {
+     "api_key": "k",
+     "webhook_signing_key": "s"
+    },
+    "settings": {
+     "base_url": "https://203.0.113.10"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws direct",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "direct",
+    "name": "Direct"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws smtp",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "smtp",
+    "name": "Relay 203.0.113.9",
+    "settings": {
+     "host": "203.0.113.9",
+     "security": "starttls"
+    },
+    "secrets": {
+     "username": "relay-user",
+     "password": "relay-password"
+    }
+   },
+   "capture": {
+    "ws_smtp": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws routes after create",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws patch as member",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes/${ws_smtp}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws patch to a private host",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes/${ws_smtp}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "settings": {
+     "host": "10.0.0.5"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws patch an instance route",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes/${admin_resend}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws patch name",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes/${ws_smtp}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "Own relay"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws test",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes/${ws_smtp}/test",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "to": "me@example.net"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws test as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes/${ws_smtp}/test",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "to": "me@example.net"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws default an own route",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-default",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "route_id": "${ws_smtp}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws delete as member",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes/${ws_smtp}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws delete instance route",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes/${admin_resend}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws delete",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes/${ws_smtp}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin providers without session",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/providers"
+  },
+  {
+   "kind": "http",
+   "name": "admin providers as member",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/providers",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin providers",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/providers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin provider bad kind",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/providers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "ftp",
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin provider empty name",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/providers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "resend",
+    "name": ""
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin provider resend",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/providers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "resend",
+    "name": "Resend in",
+    "secrets": {
+     "api_key": "re_in",
+     "webhook_secret": "wh_in"
+    }
+   },
+   "capture": {
+    "admin_provider": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin provider secrets of another kind",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/providers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "resend",
+    "name": "X",
+    "secrets": {
+     "signing_key": "s"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin provider ses",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/providers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "ses",
+    "name": "SES in",
+    "secrets": {
+     "access_key_id": "a",
+     "secret_access_key": "b"
+    },
+    "settings": {
+     "region": "us-east-1",
+     "bucket": "mail-in",
+     "prefix": "in/",
+     "topic_arn": "arn:aws:sns:us-east-1:1:t"
+    }
+   },
+   "capture": {
+    "admin_ses": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin provider ses gov topic",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/providers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "ses",
+    "name": "SES gov",
+    "secrets": {
+     "access_key_id": "a",
+     "secret_access_key": "b"
+    },
+    "settings": {
+     "region": "us-gov-west-1",
+     "bucket": "b",
+     "topic_arn": "arn:aws-us-gov:sns:us-gov-west-1:1:t"
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin provider cloudflare",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/providers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "cloudflare",
+    "name": "CF in"
+   },
+   "capture": {
+    "cf_provider": "/id",
+    "cf_secret": "/generated_secrets/signing_secret"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin providers after create",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/providers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin provider patch",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/providers/${admin_provider}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": " Resend renamed ",
+    "settings": {
+     "mx_hosts": [
+      "MX.Example.test",
+      "mx.example.test"
+     ]
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin provider patch as member",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/providers/${admin_provider}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin provider patch bad id",
+   "method": "PATCH",
+   "path": "/api/v1/admin/mail/providers/nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider route as member",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/providers/${admin_provider}/send-route",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "provider route unknown",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/providers/01a23dc1-0000-7000-8000-000000000000/send-route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "provider route",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/providers/${admin_provider}/send-route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "secrets": {
+     "webhook_secret": "wh_events"
+    }
+   },
+   "capture": {
+    "provider_route": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "provider route ses",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/providers/${admin_ses}/send-route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "SES out"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws provider route of an instance provider",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/providers/${admin_provider}/send-route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "delete provider with a send route",
+   "method": "DELETE",
+   "path": "/api/v1/admin/mail/providers/${admin_provider}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws providers without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/providers"
+  },
+  {
+   "kind": "http",
+   "name": "ws providers as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/providers",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws provider",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/providers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "mailgun",
+    "name": "Own Mailgun",
+    "secrets": {
+     "signing_key": "s"
+    },
+    "settings": {
+     "region": "eu"
+    }
+   },
+   "capture": {
+    "ws_provider": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws providers",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/providers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws provider patch an instance provider",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/mail/providers/${admin_provider}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws provider route without api key",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/providers/${ws_provider}/send-route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "ws provider route",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/providers/${ws_provider}/send-route",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "name": "Own out",
+    "secrets": {
+     "api_key": "k"
+    }
+   },
+   "capture": {
+    "ws_provider_route": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws provider delete with a send route",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/providers/${ws_provider}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws provider route delete",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/send-routes/${ws_provider_route}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws provider delete as member",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/providers/${ws_provider}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "ws provider delete",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/providers/${ws_provider}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "certificate without session",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/certificate"
+  },
+  {
+   "kind": "http",
+   "name": "certificate as member",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/certificate",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "certificate",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/certificate",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "certificate start bad method",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/certificate",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "method": "tls-alpn"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "certificate start as member",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/certificate",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "method": "http"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "certificate start without host name",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/certificate",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "method": "http"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "certificate verify without order",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/certificate/verify",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "certificate cancel",
+   "method": "DELETE",
+   "path": "/api/v1/admin/mail/certificate/order",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "dns provider bad body",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/certificate/dns-provider",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "provider": "route53"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "dns provider as member",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/certificate/dns-provider",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "provider": "cloudflare",
+    "zone_id": "z",
+    "api_token": "t"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "dns provider without host name",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/certificate/dns-provider",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "provider": "cloudflare",
+    "zone_id": "00000000000000000000000000000000",
+    "api_token": "t"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "dns provider clear",
+   "method": "DELETE",
+   "path": "/api/v1/admin/mail/certificate/dns-provider",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "hostname as member",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/hostname",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "hostname": "mx.example.test"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "hostname invalid",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/hostname",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "hostname": "not a host!"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "hostname",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/hostname",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "hostname": " MX.Example.test "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "dns provider bad zone",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/certificate/dns-provider",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "provider": "cloudflare",
+    "zone_id": "../x",
+    "api_token": "t"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "dns provider bad token",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/certificate/dns-provider",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "provider": "cloudflare",
+    "zone_id": "00000000000000000000000000000000",
+    "api_token": " "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin direct with host name",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "kind": "direct",
+    "name": "Direct"
+   },
+   "capture": {
+    "direct": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin test direct",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes/${direct}/test",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "to": "me@example.net"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "certificate verify without order, with host name",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/certificate/verify",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "certificate cancel with host name",
+   "method": "DELETE",
+   "path": "/api/v1/admin/mail/certificate/order",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "certificate with host name",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/certificate",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "hostname cleared",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/hostname",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "hostname": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin test direct without host name",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-routes/${direct}/test",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "to": "me@example.net"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "acme challenge unknown token",
+   "method": "GET",
+   "path": "/.well-known/acme-challenge/token-a"
+  },
+  {
+   "kind": "http",
+   "name": "admin routes at the end",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-routes",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  }
+ ]
+}

@@ -1,0 +1,129 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "  x  ",
+      "type": "text"
+     }
+    ],
+    "type": "codeBlock"
+   },
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "  ",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "code": true
+      },
+      "text": " c ",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": " d ",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "styles": {
+       "code": "true"
+      },
+      "text": " e ",
+      "type": "text"
+     },
+     {
+      "content": " f ",
+      "href": "https://x.y",
+      "type": "link"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "  y  ",
+      "type": "text"
+     }
+    ],
+    "type": "codeBlock"
+   }
+  ],
+  "op": "trim_comment_blocks"
+ },
+ "rust": {
+  "ok": [
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "  x  ",
+      "type": "text"
+     }
+    ],
+    "type": "codeBlock"
+   },
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "  ",
+      "type": "text"
+     },
+     {
+      "styles": {
+       "code": true
+      },
+      "text": " c ",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": " d ",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "styles": {
+       "code": "true"
+      },
+      "text": " e ",
+      "type": "text"
+     },
+     {
+      "content": " f ",
+      "href": "https://x.y",
+      "type": "link"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "  y  ",
+      "type": "text"
+     }
+    ],
+    "type": "codeBlock"
+   }
+  ]
+ }
+}

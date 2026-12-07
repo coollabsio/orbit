@@ -1,0 +1,1065 @@
+{
+ "version": 1,
+ "name": "d7a-admin-limits",
+ "description": "Writes d7a-admin-limits.json (D7a S4b): the Admin mail page, send tiers and policies, resume, the workspace send policy, suppressions, failed receipts, recipient retry and the provider webhooks' error paths.  Base: /tmp/d7a/base.sqlite with --var owner (instance admin and workspace owner), member (plain member), ws. No test address is made on success (its local part is random), no PTR lookup runs (no mail host name in the base), and the webhooks are only called on paths that end before a provider or a signature check.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "domain": "01a23dc1-aaef-726b-b2b8-220e82f36293",
+  "route": "01a23dc1-aaf5-7477-a1a9-695937a6611f",
+  "unknown": "01a23dc1-0000-7000-8000-000000000000"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "name": "admin mail without session",
+   "method": "GET",
+   "path": "/api/v1/admin/mail"
+  },
+  {
+   "kind": "http",
+   "name": "admin mail as member",
+   "method": "GET",
+   "path": "/api/v1/admin/mail",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin mail",
+   "method": "GET",
+   "path": "/api/v1/admin/mail",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin mail put bad body",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mail_enabled": "yes"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin mail put unknown field",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "other": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin mail put as member",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "mail_enabled": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin mail put nothing",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "admin mail providers off",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "workspace_providers_enabled": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin mail both on",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mail_enabled": true,
+    "workspace_providers_enabled": true
+   }
+  },
+  {
+   "kind": "http",
+   "name": "admin mail null switch",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "mail_enabled": null
+   }
+  },
+  {
+   "kind": "http",
+   "name": "test address without session",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/test-address",
+   "json": {
+    "domain_id": "${domain}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "test address as member",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/test-address",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "domain_id": "${domain}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "test address bad domain id",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/test-address",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "test address unknown domain",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/test-address",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "domain_id": "${unknown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "test address missing field",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/test-address",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "test result unknown",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/test-address/${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "test result bad id",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/test-address/nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "test result as member",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/test-address/${unknown}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "tiers without session",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-tiers"
+  },
+  {
+   "kind": "http",
+   "name": "tiers as member",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-tiers",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "tiers",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-tiers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "tiers put zero",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-tiers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "new": {
+     "per_user_hour": 0,
+     "per_user_day": 100,
+     "per_ws_hour": 60,
+     "per_ws_day": 200,
+     "max_recipients": 50
+    },
+    "standard": {
+     "per_user_hour": 500,
+     "per_user_day": 2000,
+     "per_ws_hour": 2000,
+     "per_ws_day": 10000,
+     "max_recipients": 100
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "tiers put missing number",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-tiers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "new": {
+     "per_user_hour": 30,
+     "per_user_day": 100,
+     "per_ws_hour": 60,
+     "per_ws_day": 200
+    },
+    "standard": {
+     "per_user_hour": 500,
+     "per_user_day": 2000,
+     "per_ws_hour": 2000,
+     "per_ws_day": 10000,
+     "max_recipients": 100
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "tiers put unknown number",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-tiers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "new": {
+     "per_user_hour": 30,
+     "per_user_day": 100,
+     "per_ws_hour": 60,
+     "per_ws_day": 200,
+     "max_recipients": 50,
+     "extra": 1
+    },
+    "standard": {
+     "per_user_hour": 500,
+     "per_user_day": 2000,
+     "per_ws_hour": 2000,
+     "per_ws_day": 10000,
+     "max_recipients": 100
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "tiers put missing tier",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-tiers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "new": {
+     "per_user_hour": 30,
+     "per_user_day": 100,
+     "per_ws_hour": 60,
+     "per_ws_day": 200,
+     "max_recipients": 50
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "tiers put as member",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-tiers",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "new": {
+     "per_user_hour": 30,
+     "per_user_day": 100,
+     "per_ws_hour": 60,
+     "per_ws_day": 200,
+     "max_recipients": 50
+    },
+    "standard": {
+     "per_user_hour": 500,
+     "per_user_day": 2000,
+     "per_ws_hour": 2000,
+     "per_ws_day": 10000,
+     "max_recipients": 100
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "tiers put",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-tiers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "new": {
+     "per_user_hour": 40,
+     "per_user_day": 100,
+     "per_ws_hour": 60,
+     "per_ws_day": 200,
+     "max_recipients": 50
+    },
+    "standard": {
+     "per_user_hour": 500,
+     "per_user_day": 2000,
+     "per_ws_hour": 2000,
+     "per_ws_day": 10000,
+     "max_recipients": 100
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "tiers after put",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-tiers",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policies without session",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-policies"
+  },
+  {
+   "kind": "http",
+   "name": "policies as member",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-policies",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policies",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-policies",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-policies/${ws}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy unknown workspace",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-policies/${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy bad id",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-policies/nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy as member",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-policies/${ws}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy put bad tier",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-policies/${ws}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "tier": "huge"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy put missing tier",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-policies/${ws}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "policy put custom without limits",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-policies/${ws}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "tier": "custom"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy put custom with a zero",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-policies/${ws}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "tier": "custom",
+    "custom_limits": {
+     "per_user_hour": 2,
+     "per_user_day": 5,
+     "per_ws_hour": 10,
+     "per_ws_day": 0,
+     "max_recipients": 3
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy put custom missing number",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-policies/${ws}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "tier": "custom",
+    "custom_limits": {
+     "per_user_hour": 1
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy put as member",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-policies/${ws}",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "tier": "standard"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy put unknown workspace",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-policies/${unknown}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "tier": "new"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy put bad body before auth",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-policies/${ws}",
+   "json": {
+    "tier": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy put custom",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-policies/${ws}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "tier": "custom",
+    "custom_limits": {
+     "per_user_hour": 2,
+     "per_user_day": 5,
+     "per_ws_hour": 10,
+     "per_ws_day": 50,
+     "max_recipients": 3
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policy put standard drops limits",
+   "method": "PUT",
+   "path": "/api/v1/admin/mail/send-policies/${ws}",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "tier": "standard",
+    "custom_limits": {
+     "per_user_hour": 2,
+     "per_user_day": 5,
+     "per_ws_hour": 10,
+     "per_ws_day": 50,
+     "max_recipients": 3
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "name": "resume as member",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-policies/${ws}/resume",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "resume unknown workspace",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-policies/${unknown}/resume",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "resume bad id",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-policies/nope/resume",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "resume",
+   "method": "POST",
+   "path": "/api/v1/admin/mail/send-policies/${ws}/resume",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace policy without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/send-policy"
+  },
+  {
+   "kind": "http",
+   "name": "workspace policy",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/send-policy",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace policy as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/send-policy",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "workspace policy unknown workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${unknown}/mail/send-policy",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "policies after changes",
+   "method": "GET",
+   "path": "/api/v1/admin/mail/send-policies",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppressions without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions"
+  },
+  {
+   "kind": "http",
+   "name": "suppressions as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppressions empty",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppression add bad body",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "address": 5
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppression add unknown field",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "address": "a@b.test",
+    "note": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppression add invalid address",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "address": "not an address"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppression add as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "address": "a@b.test"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppression add",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "address": " Someone@Example.COM ",
+    "detail": "  asked us  "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppression add again",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "address": "someone@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppression add second",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "address": "other_1@example.com",
+    "detail": "   "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppressions list",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppressions query",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions?q=OTHER",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppressions query literal underscore",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions?q=r_1",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppressions bad cursor",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions?cursor=nope",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppressions cursor past end",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions?cursor=0:a",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppressions unknown parameter",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions?page=2",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppressions unknown workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${unknown}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppression delete as member",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions/someone@example.com",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppression delete any case",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions/SOMEONE@example.com",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppression delete again",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions/someone@example.com",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "suppression delete without session",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions/other_1@example.com"
+  },
+  {
+   "kind": "http",
+   "name": "suppressions after delete",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/suppressions",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "receipts without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/receipts"
+  },
+  {
+   "kind": "http",
+   "name": "receipts as member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/receipts",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "receipts",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/receipts",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "receipt retry unknown",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/receipts/${unknown}/retry",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "receipt retry bad id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/receipts/nope/retry",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "receipt retry as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/receipts/${unknown}/retry",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recipient retry without session",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/outbound/${unknown}/recipients/${unknown}/retry"
+  },
+  {
+   "kind": "http",
+   "name": "recipient retry unknown",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/outbound/${unknown}/recipients/${unknown}/retry",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recipient retry as member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/outbound/${unknown}/recipients/${unknown}/retry",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recipient retry bad outbound id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/outbound/nope/recipients/${unknown}/retry",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "recipient retry bad recipient id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/mail/outbound/${unknown}/recipients/nope/retry",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "events unknown kind",
+   "method": "POST",
+   "path": "/api/v1/mail/events/bogus/${route}",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"event-data\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "events kind without events",
+   "method": "POST",
+   "path": "/api/v1/mail/events/smtp/${route}",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"event-data\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "events bad route id",
+   "method": "POST",
+   "path": "/api/v1/mail/events/mailgun/nope",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"event-data\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "events unknown route",
+   "method": "POST",
+   "path": "/api/v1/mail/events/mailgun/${unknown}",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"event-data\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "events route of another kind",
+   "method": "POST",
+   "path": "/api/v1/mail/events/mailgun/${route}",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"event-data\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "events with a session",
+   "method": "POST",
+   "path": "/api/v1/mail/events/resend/${route}",
+   "header": {
+    "authorization": "Bearer ${owner}",
+    "content-type": "application/json"
+   },
+   "text": "{\"event-data\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "inbound unknown kind",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/bogus/${unknown}",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "name": "inbound bad provider id",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/cloudflare/nope",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "name": "inbound unknown provider",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${unknown}",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "name": "inbound mime unknown provider",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/mailgun/${unknown}/mime",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "text": "a=b"
+  }
+ ]
+}

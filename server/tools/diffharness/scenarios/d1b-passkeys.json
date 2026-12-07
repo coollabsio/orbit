@@ -1,0 +1,735 @@
+{
+ "version": 1,
+ "name": "d1b-passkeys",
+ "description": "Hand-written: the passkey routes (auth_routes/passkeys.rs) up to the authenticator, with every rejection. Base: dev seed, localhost origin.",
+ "origin": "http://localhost:8888",
+ "vars": {
+  "email": "test@example.com",
+  "password": "password"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/passkeys",
+   "name": "list needs a session",
+   "header": {
+    "origin": "http://localhost:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/start",
+   "name": "register start needs a session",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "password": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "x",
+    "name": "a",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "attestationObject": "oA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/passkeys/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "name": "delete needs a session",
+   "header": {
+    "origin": "http://localhost:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/start",
+   "name": "login start",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "capture": {
+    "login1": "/challenge_token",
+    "c1": "/options/publicKey/challenge"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/start",
+   "name": "login start without an Origin",
+   "header": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/start",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "capture": {
+    "login2": "/challenge_token",
+    "c2": "/options/publicKey/challenge"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/finish",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": ""
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/finish",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/finish",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"challenge_token\":\"x\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/finish",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"challenge_token\":\"x\",\"credential\":{},\"extra\":1}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/finish",
+   "name": "login finish with an unknown challenge",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "unknown",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "authenticatorData": "AA",
+      "signature": "AA",
+      "userHandle": "AA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/finish",
+   "name": "login finish with a credential that does not parse",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "${login1}",
+    "credential": {
+     "x": 1
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/finish",
+   "name": "the challenge is used up",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "${login1}",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "authenticatorData": "AA",
+      "signature": "AA",
+      "userHandle": "AA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/finish",
+   "name": "login finish with a bad signature",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "${login2}",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "authenticatorData": "AA",
+      "signature": "AA",
+      "userHandle": "AA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/app/start",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": ""
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/app/start",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/app/start",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"code_challenge\":\"x\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/app/start",
+   "name": "app start refused: orbit://auth/callback",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "code_challenge": "short",
+    "redirect": "orbit://auth/callback"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/app/start",
+   "name": "app start refused: https://evil.example/cb",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "https://evil.example/cb"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/app/start",
+   "name": "app start refused: orbit://auth/callback/",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "orbit://auth/callback/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/app/start",
+   "name": "app start",
+   "header": {},
+   "json": {
+    "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+    "redirect": "orbit://auth/callback"
+   },
+   "capture": {
+    "flow": "/authorize_url|after:#flow="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/login/start",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "capture": {
+    "login3": "/challenge_token",
+    "c3": "/options/publicKey/challenge"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/app/finish",
+   "name": "app finish with a bad passkey",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "flow": "${flow}",
+    "challenge_token": "${login3}",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "authenticatorData": "AA",
+      "signature": "AA",
+      "userHandle": "AA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/app/finish",
+   "name": "app finish with an unknown challenge",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "flow": "${flow}",
+    "challenge_token": "unknown",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "authenticatorData": "AA",
+      "signature": "AA",
+      "userHandle": "AA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/app/finish",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": ""
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkey/app/finish",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"flow\":\"x\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/providers/exchange",
+   "name": "an app flow is not a handoff",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "handoff": "${flow}",
+    "code_verifier": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "email": "${email}",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/passkeys",
+   "name": "no passkeys yet",
+   "header": {
+    "origin": "http://localhost:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/start",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": ""
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/start",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "[]"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/start",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"password\":5}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/start",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"password\":\"x\",\"extra\":1}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/start",
+   "name": "register start without the password",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/start",
+   "name": "wrong password",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "password": "wrong password"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/start",
+   "name": "register start",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "password": "${password}"
+   },
+   "capture": {
+    "reg1": "/challenge_token",
+    "rc1": "/options/publicKey/challenge"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/start",
+   "name": "register start again",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "password": "${password}"
+   },
+   "capture": {
+    "reg2": "/challenge_token",
+    "rc2": "/options/publicKey/challenge"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": ""
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"challenge_token\":\"x\",\"name\":\"a\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"challenge_token\":\"x\",\"credential\":{}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "header": {
+    "origin": "http://localhost:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"challenge_token\":\"x\",\"name\":\"a\",\"credential\":{},\"extra\":1}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "name": "name ''",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "${reg1}",
+    "name": "",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "attestationObject": "oA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "name": "name ' '",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "${reg1}",
+    "name": " ",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "attestationObject": "oA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "name": "name 'xxxxx'",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "${reg1}",
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "attestationObject": "oA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "name": "unknown registration",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "unknown",
+    "name": "Laptop",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "attestationObject": "oA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "name": "a credential that does not verify",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "${reg1}",
+    "name": "Laptop",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "attestationObject": "oA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "name": "the registration is used up",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "${reg1}",
+    "name": "Laptop",
+    "credential": {
+     "id": "AAAA",
+     "rawId": "AAAA",
+     "type": "public-key",
+     "response": {
+      "clientDataJSON": "e30",
+      "attestationObject": "oA"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/passkeys/register/finish",
+   "name": "a credential that does not parse",
+   "header": {
+    "origin": "http://localhost:8888"
+   },
+   "json": {
+    "challenge_token": "${reg2}",
+    "name": "Laptop",
+    "credential": {
+     "id": 1
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/passkeys/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "name": "delete 01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "origin": "http://localhost:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/passkeys/nope",
+   "name": "delete nope",
+   "header": {
+    "origin": "http://localhost:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/passkeys/x",
+   "name": "passkey GET is not a route",
+   "header": {
+    "origin": "http://localhost:8888"
+   }
+  }
+ ]
+}

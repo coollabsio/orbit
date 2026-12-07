@@ -79,9 +79,8 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         items: [
           { to: '/settings/file-storage', label: 'File storage', icon: CloudConnection },
           { to: '/settings/github', label: 'GitHub', icon: Link2 },
-          { to: '/settings/agentic', label: 'Agentic', icon: RobotIcon },
-          // every member but a guest may create a personal export token there
-          { to: '/settings/api-tokens', label: 'API tokens', icon: Key, permission: 'workspace.export_personal' },
+          // MCP setup, API tokens (every member but a guest may create a personal export token) and connected apps
+          { to: '/settings/api', label: 'API & MCP', icon: Key },
           { to: '/settings/webhooks', label: 'Webhooks', icon: Global, permission: 'integrations.manage' },
           { to: '/settings/custom-pages', label: 'Custom pages', icon: Monitor, permission: 'workspace.update' },
         ],
@@ -138,6 +137,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         label: 'Instance',
         items: [
           { to: '/admin', label: 'General', icon: Settings, end: true },
+          { to: '/admin/alerts', label: 'Alerts', icon: TriangleAlert },
           { to: '/admin/users', label: 'Users', icon: Users },
           { to: '/admin/sign-in-providers', label: 'Sign-in providers', icon: Login },
           { to: '/admin/limits', label: 'Limits', icon: Chart },
@@ -147,7 +147,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         // the Mail app's server settings, and the SMTP server of Orbit's own messages
         label: 'Mail',
         items: [
-          { to: '/admin/mail', label: 'Server', icon: DirectInbox, end: true },
+          { to: '/admin/mail/server', label: 'Server', icon: DirectInbox },
           { to: '/admin/mail/providers', label: 'Providers', icon: Routing },
           { to: '/admin/email', label: 'System email', icon: Mail },
         ],

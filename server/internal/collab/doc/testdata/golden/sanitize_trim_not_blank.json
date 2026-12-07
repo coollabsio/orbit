@@ -1,0 +1,113 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "content": "a string",
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "props": {
+       "userId": "x"
+      },
+      "type": "mention"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "text": 5,
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "children": [
+     {
+      "type": "paragraph"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "children": "x",
+    "content": [],
+    "type": "paragraph"
+   },
+   {
+    "content": [],
+    "type": "heading"
+   },
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "  x  ",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ],
+  "op": "trim_comment_blocks"
+ },
+ "rust": {
+  "ok": [
+   {
+    "content": "a string",
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "props": {
+       "userId": "x"
+      },
+      "type": "mention"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "text": 5,
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "children": [
+     {
+      "type": "paragraph"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "children": "x",
+    "content": [],
+    "type": "paragraph"
+   },
+   {
+    "content": [],
+    "type": "heading"
+   },
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "  x",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ]
+ }
+}

@@ -1,0 +1,898 @@
+{
+ "version": 1,
+ "name": "w5-w5a-account",
+ "description": "Hand-written: avatar and TOTP setup",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {},
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    }
+   ],
+   "name": "no session"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer nope"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    }
+   ],
+   "name": "unknown session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "me before"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "me after"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.jpg",
+     "content_type": "image/jpeg",
+     "binary": "/9j/4AAQSkZJRgBmYWtlIGpwZWc="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.webp",
+     "content_type": "image/webp",
+     "binary": "UklGRhAAAABXRUJQVlA4IGZha2U="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpzZWNvbmQgcGljdHVyZQ=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpzZWNvbmQgcGljdHVyZQ=="
+    }
+   ],
+   "name": "replace"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "x.txt",
+     "content_type": "text/plain",
+     "binary": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    }
+   ],
+   "name": "png named txt"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.svg",
+     "content_type": "image/svg+xml",
+     "binary": "PHN2ZyBvbmxvYWQ9YWxlcnQoMSkvPg=="
+    }
+   ],
+   "name": "svg"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.gif",
+     "content_type": "image/gif",
+     "binary": "R0lGODlhLi4uLg=="
+    }
+   ],
+   "name": "gif"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.wav",
+     "content_type": "audio/wav",
+     "binary": "UklGRgAAAABXQVZFZm10IA=="
+    }
+   ],
+   "name": "riff wave"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw=="
+    }
+   ],
+   "name": "short png magic"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": ""
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "other",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    }
+   ],
+   "name": "wrong field name"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [],
+   "name": "no parts"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{}",
+   "name": "json body"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "text/plain"
+   },
+   "text": "plain",
+   "name": "text body"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "multipart/form-data; boundary=x"
+   },
+   "text": "--x\r\nbroken",
+   "name": "broken multipart"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "other",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    },
+    {
+     "name": "file",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpzZWNvbmQgcGljdHVyZQ=="
+    }
+   ],
+   "name": "file after another field"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    },
+    {
+     "name": "file",
+     "filename": "a.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpzZWNvbmQgcGljdHVyZQ=="
+    }
+   ],
+   "name": "two file fields"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "big.webp",
+     "content_type": "image/webp",
+     "text": "RIFFabcdWEBPxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "repeat": 512
+    }
+   ],
+   "name": "exactly 512 KiB"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "name": "me after exactly 512 KiB"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "big.webp",
+     "content_type": "image/webp",
+     "text": "RIFFabcdWEBPxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "repeat": 513
+    }
+   ],
+   "name": "513 KiB"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "name": "me after 513 KiB"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "big.webp",
+     "content_type": "image/webp",
+     "text": "RIFFabcdWEBPxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "repeat": 600
+    }
+   ],
+   "name": "600 KiB"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "name": "me after 600 KiB"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "big.webp",
+     "content_type": "image/webp",
+     "text": "RIFFabcdWEBPxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "repeat": 3072
+    }
+   ],
+   "name": "3 MiB"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "name": "me after 3 MiB"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "owner_id": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "capture": {
+    "admin_id": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "capture": {
+    "out_id": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "capture": {
+    "member_id": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${owner_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "own"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${owner_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "name": "admin reads owner"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${owner_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "name": "outsider reads owner: no shared workspace"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${out_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "name": "outsider reads own"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${out_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "owner reads outsider"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${admin_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "name": "jpeg replaced by png"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${member_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "member avatar after big uploads"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${owner_id}/avatar?v=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "with v"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${owner_id}/avatar",
+   "header": {},
+   "name": "no session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${owner_id}/avatar",
+   "header": {
+    "authorization": "Bearer nope"
+   },
+   "name": "unknown session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/nope/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "bad id"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/01a23dc1-0000-7000-8000-00000005a0ff/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "unknown user"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${owner_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "if-none-match": "\"x\""
+   },
+   "name": "if-none-match"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${owner_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "range": "bytes=0-3"
+   },
+   "name": "range"
+  },
+  {
+   "kind": "http",
+   "method": "HEAD",
+   "path": "/api/v1/users/${owner_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "head"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/users/${owner_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "post not allowed"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/avatar",
+   "header": {},
+   "name": "no session"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "name": "again"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${admin_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "after delete"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/me",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "name": "me after delete"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/auth/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "a.jpg",
+     "content_type": "image/jpeg",
+     "binary": "/9j/4AAQSkZJRgBmYWtlIGpwZWc="
+    }
+   ],
+   "name": "upload again"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/users/${admin_id}/avatar",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "admin avatar again"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {},
+   "json": {
+    "password": "password"
+   },
+   "name": "no session"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{",
+   "name": "no session before the body"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {},
+   "name": "no password"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "password": null
+   },
+   "name": "null password"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "password": "wrong"
+   },
+   "name": "wrong password"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "password": ""
+   },
+   "name": "empty password"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "password": "password",
+    "extra": 1
+   },
+   "name": "unknown field"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "password": 5
+   },
+   "name": "number password"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{",
+   "name": "bad json"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "text/plain"
+   },
+   "text": "x",
+   "name": "text body"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "empty body"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "password": "password"
+   },
+   "name": "user without a usable password"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {},
+   "name": "user without a usable password, no password"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "password": "password"
+   },
+   "capture": {
+    "secret": "/secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "password": "password"
+   },
+   "name": "second setup replaces the first"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/auth/two-factor/totp/setup",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "name": "get not allowed"
+  }
+ ]
+}

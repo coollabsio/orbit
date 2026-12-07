@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "#frag",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": null
+ }
+}

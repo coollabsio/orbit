@@ -1,0 +1,675 @@
+{
+ "version": 1,
+ "name": "d2a-storage",
+ "description": "Hand-written (D2a): workspace storage: totals, largest files, deleting a stored file, and the workspace bucket settings with their validation and permission errors. Base: d2a-base.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "owner": "d2a-owner-token",
+  "admin": "d2a-admin-token",
+  "member": "d2a-member-token",
+  "guest": "d2a-guest-token",
+  "outsider": "d2a-outsider-token"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "a file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "big.txt",
+     "content_type": "text/plain",
+     "text": "z",
+     "repeat": 4000
+    }
+   ],
+   "capture": {
+    "big": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "another",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "small.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMg=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/attachments",
+   "name": "a comment file",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "c.txt",
+     "content_type": "text/plain",
+     "text": "cc"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "an icon",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgpkMmEtZmFrZS1wbmctMQ=="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage",
+   "name": "no session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/storage",
+   "name": "bad workspace id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage",
+   "name": "outsider",
+   "header": {
+    "authorization": "Bearer ${outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage",
+   "name": "guest",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage",
+   "name": "member: totals only",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage",
+   "name": "owner: largest files",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "capture": {
+    "file1": "/largest_files/0/id",
+    "file2": "/largest_files/1/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage?files=1",
+   "name": "one file",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage?files=0&offset=1",
+   "name": "files 0 lists one, after one",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage?files=1000",
+   "name": "files over 500",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage?files=abc",
+   "name": "files not a number",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage?other=1",
+   "name": "unknown parameter",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage?offset=1&offset=2",
+   "name": "repeated offset",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/files/${file1}",
+   "name": "delete without session"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/nope/storage/files/${file1}",
+   "name": "bad workspace id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/files/nope",
+   "name": "bad file id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/files/${file1}",
+   "name": "member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/files/${file1}",
+   "name": "guest",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/files/${file1}",
+   "name": "outsider",
+   "header": {
+    "authorization": "Bearer ${outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/files/${task}",
+   "name": "unknown file",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/files/${file1}",
+   "name": "admin deletes the largest file",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/files/${file1}",
+   "name": "again",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "its attachment says deleted",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments/${big}/download",
+   "name": "deleted file image",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage",
+   "name": "after the delete",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "bucket without session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/nope/storage/bucket",
+   "name": "bucket bad workspace id",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "no bucket",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "admin reads",
+   "header": {
+    "authorization": "Bearer ${admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "guest",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "outsider",
+   "header": {
+    "authorization": "Bearer ${outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "not JSON",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "text": "x"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "unknown field",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret",
+    "extra": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "missing bucket",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "save without session",
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "member",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "member, invalid body",
+   "header": {
+    "authorization": "Bearer ${member}"
+   },
+   "json": {
+    "endpoint": "ftp://x",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "guest",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "endpoint not http",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "s3.example.com",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "bucket too short",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "bucket": " ab ",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "region too long",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret",
+    "region": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "bad prefix",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret",
+    "prefix": "a/../b"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "prefix characters",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret",
+    "prefix": "a b"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "no access key",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "bucket": "orbit-files",
+    "access_key_id": "  ",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "no secret, none saved",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": ""
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "loopback endpoint",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://127.0.0.1:9000",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "http endpoint",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "http://s3.example.com",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "uppercase bucket",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com",
+    "bucket": "Orbit",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "endpoint with a path",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://s3.example.com/x/",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "unreachable endpoint",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "json": {
+    "endpoint": "https://localhost:1",
+    "bucket": "orbit-files",
+    "access_key_id": "key",
+    "secret_access_key": "secret",
+    "prefix": "/p/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "remove without session"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "member removes",
+   "header": {
+    "authorization": "Bearer ${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "guest removes",
+   "header": {
+    "authorization": "Bearer ${guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/storage/bucket",
+   "name": "remove without a bucket",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  }
+ ]
+}

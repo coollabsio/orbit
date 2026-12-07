@@ -1,0 +1,110 @@
+{
+ "request": {
+  "links": {
+   "Folder/Note.md": {
+    "page": {
+     "href": "/docs/folder-note"
+    }
+   },
+   "My Note.md": {
+    "page": {
+     "href": "/docs/my-note"
+    }
+   },
+   "Note": {
+    "page": {
+     "href": "/docs/note"
+    }
+   },
+   "Note#Part": {
+    "page": {
+     "href": "/docs/note#part"
+    }
+   },
+   "assets/pic.png": {
+    "image": {
+     "url": "/files/assets-pic"
+    }
+   },
+   "doc.pdf": {
+    "file": {
+     "name": "Doc file.pdf",
+     "url": "/files/doc"
+    }
+   },
+   "pic.png": {
+    "image": {
+     "url": "/files/pic"
+    }
+   },
+   "sheet.csv#ignore": {
+    "file": {
+     "name": "sheet.csv",
+     "url": "/files/sheet"
+    }
+   }
+  },
+  "markdown": "a %%hidden%% b\n%%\nmulti\n%%\n```\n%%kept%%\n```\n`%%code%%` %%open\nstill hidden\n%% shown\n",
+  "op": "obsidian_to_blocks"
+ },
+ "rust": {
+  "ok": [
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "a  b",
+      "type": "text"
+     }
+    ],
+    "id": "01a23df3-9520-747a-bb47-8ec4aeb40834",
+    "props": {
+     "backgroundColor": "default",
+     "textAlignment": "left",
+     "textColor": "default"
+    },
+    "type": "paragraph"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "%%kept%%",
+      "type": "text"
+     }
+    ],
+    "id": "01a23df3-9520-747a-bb47-8ec50cafa9c0",
+    "props": {
+     "language": ""
+    },
+    "type": "codeBlock"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {
+       "code": true
+      },
+      "text": "%%code%%",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": "  shown",
+      "type": "text"
+     }
+    ],
+    "id": "01a23df3-9520-747a-bb47-8ec680e6fbe1",
+    "props": {
+     "backgroundColor": "default",
+     "textAlignment": "left",
+     "textColor": "default"
+    },
+    "type": "paragraph"
+   }
+  ]
+ }
+}

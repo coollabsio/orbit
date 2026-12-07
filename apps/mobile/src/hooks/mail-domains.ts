@@ -1,6 +1,7 @@
 /** Settings → Mail → Domains and Providers: queries and writes over `data/mail-domains-api.ts`, with the web's refreshes. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { mailKeys } from '../data/keys'
 import * as api from '../data/mail-domains-api'
 import { useOrbit } from '../orbit-context'
 
@@ -43,13 +44,15 @@ export function useDomainWrites() {
   const queryClient = useQueryClient()
   const refresh = (...queryKeys: readonly (readonly string[])[]) => () => void Promise.all(queryKeys.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
   const domainsKey = keys.domains(workspaceId)
+  // the Sending page shows limits only while a domain sends through a shared route
+  const sendPolicyKey = mailKeys.sendPolicy(workspaceId)
   return {
     create: useMutation({
       mutationFn: ({ name, providerId }: { name: string; providerId: string | null }) => api.createDomain(client, workspaceId, name, providerId),
-      onSuccess: refresh(domainsKey),
+      onSuccess: refresh(domainsKey, sendPolicyKey),
     }),
     check: useMutation({ mutationFn: (domainId: string) => api.checkDomain(client, workspaceId, domainId) }),
-    remove: useMutation({ mutationFn: (domainId: string) => api.deleteDomain(client, workspaceId, domainId), onSettled: refresh(domainsKey) }),
+    remove: useMutation({ mutationFn: (domainId: string) => api.deleteDomain(client, workspaceId, domainId), onSettled: refresh(domainsKey, sendPolicyKey) }),
     setCatchAll: useMutation({
       mutationFn: ({ domainId, mailboxId }: { domainId: string; mailboxId: string | null }) => api.setCatchAll(client, workspaceId, domainId, mailboxId),
       onSettled: refresh(domainsKey),
@@ -60,7 +63,7 @@ export function useDomainWrites() {
     }),
     setSendRoute: useMutation({
       mutationFn: ({ domainId, routeId }: { domainId: string; routeId: string | null }) => api.setDomainSendRoute(client, workspaceId, domainId, routeId),
-      onSettled: refresh(domainsKey, keys.sendRoutes(workspaceId), keys.fromAddresses(workspaceId)),
+      onSettled: refresh(domainsKey, keys.sendRoutes(workspaceId), keys.fromAddresses(workspaceId), sendPolicyKey),
     }),
     setEnabled: useMutation({
       mutationFn: ({ domainId, enabled }: { domainId: string; enabled: boolean }) => api.setDomainEnabled(client, workspaceId, domainId, enabled),

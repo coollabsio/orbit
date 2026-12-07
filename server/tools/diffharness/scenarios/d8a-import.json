@@ -1,0 +1,2381 @@
+{
+ "version": 1,
+ "name": "d8a-import",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "capture": {
+    "open": "/items/1/id",
+    "started": "/items/2/id",
+    "done": "/items/3/id",
+    "cancelled": "/items/4/id",
+    "dup": "/items/5/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${sess_owner}"
+   },
+   "json": {
+    "name": "Read import",
+    "scopes": [
+     "tasks:read",
+     "tasks:import"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${sess_owner}"
+   },
+   "json": {
+    "name": "Import only",
+    "scopes": [
+     "tasks:import"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${sess_owner}"
+   },
+   "json": {
+    "name": "Import",
+    "scopes": [
+     "tasks:write",
+     "tasks:import"
+    ],
+    "project_ids": [
+     "${pa}"
+    ]
+   },
+   "capture": {
+    "new_imp": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${sess_admin}"
+   },
+   "json": {
+    "name": "Admin import",
+    "scopes": [
+     "tasks:write",
+     "tasks:import"
+    ],
+    "all_projects": true
+   },
+   "capture": {
+    "new_adm": "/token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${new_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Via new token",
+    "number": 40
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${new_adm}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Via new admin token",
+    "number": 41
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Old",
+    "number": 7
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Old",
+    "external_id": "x:1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Old",
+    "created_at": "2024-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Old",
+    "updated_at": "2024-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Old",
+    "completed_at": "2024-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Old",
+    "creator_id": "${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Fine"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_ri}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Read import",
+    "number": 8
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks?project_id=${pa}&limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_ri}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_mi}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Member import",
+    "number": 9
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_mi}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Member plain"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks?project_id=${pa}&limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_mi}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/labels/01a23dc1-0000-7000-8000-0000000000ff",
+   "header": {
+    "authorization": "Bearer ${tok_mi}"
+   },
+   "json": {
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_sai}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Service import",
+    "number": 10,
+    "creator_id": "${member}",
+    "external_id": "sa:10"
+   },
+   "capture": {
+    "sa": "/id",
+    "sa_v": "/version",
+    "sa_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_sai}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Service plain"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Old",
+    "number": 7
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/members/${admin_m}",
+   "header": {
+    "authorization": "Bearer ${sess_owner}"
+   },
+   "json": {
+    "role": "member",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "New"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks?project_id=${pa}&limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_adm}"
+   },
+   "json": {
+    "name": "Demoted"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${new_adm}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "New"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/api-tokens",
+   "header": {
+    "authorization": "Bearer ${sess_admin}"
+   },
+   "json": {
+    "name": "Late",
+    "scopes": [
+     "tasks:write",
+     "tasks:import"
+    ],
+    "all_projects": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${done}",
+    "title": "From Plane",
+    "assignee_ids": [
+     "${member}"
+    ],
+    "number": 166,
+    "creator_id": "${member}",
+    "created_at": "2024-01-02T03:04:05.000Z",
+    "updated_at": "2024-02-03T04:05:06.000Z",
+    "completed_at": "2024-02-01T00:00:00.000Z"
+   },
+   "capture": {
+    "plane": "/id",
+    "plane_v": "/version",
+    "plane_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${plane}",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/GEN-166",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Again",
+    "number": 166
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Next"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${cancelled}",
+    "title": "Cancelled with time",
+    "completed_at": "2024-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Open with completed_at",
+    "completed_at": "2024-03-01T00:00:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${done}",
+    "title": "Done without time"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${done}",
+    "title": "Done created only",
+    "created_at": "2020-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Only created",
+    "created_at": "2021-06-01T12:00:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Equal dates",
+    "created_at": "2021-06-01T12:00:00.000Z",
+    "updated_at": "2021-06-01T12:00:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Bad order",
+    "created_at": "2024-02-01T00:00:00.000Z",
+    "updated_at": "2024-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Updated only",
+    "updated_at": "2024-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Bad time",
+    "created_at": "yesterday"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Offset time",
+    "created_at": "2024-01-02T05:04:05+02:00"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Guest creator",
+    "creator_id": "${guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Unknown creator",
+    "creator_id": "01a23dc1-0000-7000-8000-0000000000ff"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Bad creator",
+    "creator_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Admin creator",
+    "creator_id": "${admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Number 0",
+    "number": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Number -1",
+    "number": -1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Number 2147483647",
+    "number": 2147483647
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Number 2147483648",
+    "number": 2147483648
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Number 12",
+    "number": "12"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Number null",
+    "number": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Big number next"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Other project",
+    "number": 500,
+    "external_id": "x:pb"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pb}",
+    "status_id": "${open}",
+    "title": "Hidden",
+    "number": 5
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "",
+    "number": 600
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Bad priority",
+    "number": 601,
+    "priority": "urgent!"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Guest assignee",
+    "number": 602,
+    "assignee_ids": [
+     "${guest}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Once",
+    "external_id": "plane:abc"
+   },
+   "capture": {
+    "once": "/id",
+    "once_v": "/version",
+    "once_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Once",
+    "external_id": "plane:abc"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${done}",
+    "title": "Changed title",
+    "external_id": "plane:abc",
+    "number": 999
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_sai}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Same id, other token",
+    "external_id": "plane:abc"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Same id, bad time",
+    "external_id": "plane:abc",
+    "created_at": "2024-02-01T00:00:00.000Z",
+    "updated_at": "2024-01-01T00:00:00.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Same id, bad number",
+    "external_id": "plane:abc",
+    "number": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_ri}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Same id, no write",
+    "external_id": "plane:abc"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "External 0",
+    "external_id": ""
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "External 3",
+    "external_id": "   "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "External 200",
+    "external_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "External 201",
+    "external_id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "External 200",
+    "external_id": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "External 201",
+    "external_id": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "External 8",
+    "external_id": " padded "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Case",
+    "external_id": "PLANE:ABC"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}",
+    "idempotency-key": "imp-1"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Keyed",
+    "external_id": "plane:key"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}",
+    "idempotency-key": "imp-1"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Keyed",
+    "external_id": "plane:key"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}",
+    "idempotency-key": "imp-2"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Keyed",
+    "external_id": "plane:key"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${once}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Hi",
+    "external_id": "plane:c1"
+   },
+   "capture": {
+    "c1": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${once}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Hi",
+    "external_id": "plane:c1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${once}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Other body",
+    "external_id": "plane:c1",
+    "author_id": "${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${plane}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Hi",
+    "external_id": "plane:c1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${once}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Shared with a task id",
+    "external_id": "plane:abc"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${once}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Long",
+    "external_id": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${once}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Blank",
+    "external_id": " "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${once}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "body": "No scope",
+    "external_id": "plane:c9"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${once}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${once}",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${once}?expected_version=${once_v}",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Once",
+    "external_id": "plane:abc"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${once}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Hi",
+    "external_id": "plane:c1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${plane}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Moved",
+    "external_id": "plane:c1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_sai}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Service again",
+    "external_id": "sa:10"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Talk"
+   },
+   "capture": {
+    "talk": "/id",
+    "talk_v": "/version",
+    "talk_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "First",
+    "author_id": "${member}",
+    "created_at": "2023-05-06T07:08:09.000Z",
+    "external_id": "plane:first"
+   },
+   "capture": {
+    "first": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Reply",
+    "author_name": "Ada *Lovelace*",
+    "parent_id": "${first}",
+    "external_id": "plane:reply"
+   },
+   "capture": {
+    "reply": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Reply to reply",
+    "parent_id": "${reply}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "  Edited  ",
+    "author_id": "${admin}",
+    "created_at": "2023-05-06T07:08:09.000Z",
+    "updated_at": "2023-06-06T07:08:09.000Z",
+    "parent_id": "${first}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Both",
+    "author_name": "Ada",
+    "author_id": "${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Guest",
+    "author_id": "${guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Unknown",
+    "author_id": "01a23dc1-0000-7000-8000-0000000000ff"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Bad",
+    "author_id": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Name",
+    "author_name": "   "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Name",
+    "author_name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Name",
+    "author_name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Name",
+    "author_name": "Line\r\nbreak [x](y) _a_ `b` #h"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Order",
+    "created_at": "2023-05-06T07:08:09.000Z",
+    "updated_at": "2023-05-05T07:08:09.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Updated only",
+    "updated_at": "2023-05-05T07:08:09.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Mention",
+    "mentioned_user_ids": [
+     "${member}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_sai}"
+   },
+   "json": {
+    "body": "Mention",
+    "mentioned_user_ids": [
+     "${member}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "body": "Mention @Member",
+    "mentioned_user_ids": [
+     "${member}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "body": "Author",
+    "author_id": "${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "body": "Name",
+    "author_name": "Ada"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "body": "Dated",
+    "created_at": "2023-05-06T07:08:09.000Z"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Missing parent",
+    "parent_id": "01a23dc1-0000-7000-8000-0000000000ff"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Parent of another task",
+    "parent_id": "${c1}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "   ",
+    "author_name": "Ada"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Bogus",
+    "bogus": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_mi}"
+   },
+   "json": {
+    "body": "Member import",
+    "author_id": "${member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_sai}"
+   },
+   "json": {
+    "body": "Service import",
+    "author_id": "${member}",
+    "external_id": "sa:c"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${task_b}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "Hidden",
+    "external_id": "x:hidden"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/GEN-166/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "body": "By identifier",
+    "author_name": "Grace"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${talk}",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "name": "In review",
+    "category": "started"
+   },
+   "capture": {
+    "rev": "/id",
+    "rev_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/statuses/${rev}",
+   "header": {
+    "authorization": "Bearer ${tok_w}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${rev_v}, \"name\": \"Review\", \"category\": \"completed\"}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/statuses/${rev}",
+   "header": {
+    "authorization": "Bearer ${tok_w}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${rev_v}, \"name\": \"Stale\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "name": "Dup",
+    "category": "duplicate"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "name": "Imported",
+    "category": "cancelled"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_mi}"
+   },
+   "json": {
+    "name": "Member",
+    "category": "cancelled"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "name": "Bug",
+    "color": "#EB5757"
+   },
+   "capture": {
+    "bug": "/id",
+    "bug_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "name": "Bug"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "name": "bug"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/labels/${bug}",
+   "header": {
+    "authorization": "Bearer ${tok_w}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${bug_v}, \"name\": \"Defect\"}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/labels/${bug}",
+   "header": {
+    "authorization": "Bearer ${tok_w}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${bug_v}, \"name\": \"Stale\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "name": "Imported"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "capture": {
+    "pa_v": "/items/0/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}",
+   "header": {
+    "authorization": "Bearer ${tok_w}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${pa_v}, \"name\": \"Platform\"}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pa}",
+   "header": {
+    "authorization": "Bearer ${tok_w}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${pa_v}, \"name\": \"Stale\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pb}/labels",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pb}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "name": "X",
+    "category": "started"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${pb}",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "expected_version": 0,
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Blocker"
+   },
+   "capture": {
+    "blocker": "/id",
+    "blocker_v": "/version",
+    "blocker_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Blocked"
+   },
+   "capture": {
+    "blocked": "/id",
+    "blocked_v": "/version",
+    "blocked_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Copy"
+   },
+   "capture": {
+    "copy": "/id",
+    "copy_v": "/version",
+    "copy_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocker}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "type": "blocks",
+    "task_id": "${blocked}"
+   },
+   "capture": {
+    "rel": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocked}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocker}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocker}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "type": "blocks",
+    "task_id": "${blocked}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocker}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "type": "related",
+    "task_id": "${task_b}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${task_b}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "type": "related",
+    "task_id": "${blocker}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocker}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "type": "related",
+    "task_id": "${blocker}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocker}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "type": "nope",
+    "task_id": "${blocked}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocker}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "type": "related",
+    "task_id": "01a23dc1-0000-7000-8000-0000000000ff"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocker}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_imp}"
+   },
+   "json": {
+    "type": "related",
+    "task_id": "${plane}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocker}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_mi}"
+   },
+   "json": {
+    "type": "related",
+    "task_id": "${talk}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocker}/relations/${rel}",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocker}/relations/${rel}",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${copy}",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "capture": {
+    "copy_v2": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${copy}",
+   "header": {
+    "authorization": "Bearer ${tok_w}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${copy_v2}, \"duplicate_of_id\": \"${blocker}\"}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${copy}/relations",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${blocked}",
+   "header": {
+    "authorization": "Bearer ${tok_w}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${blocked_v}, \"duplicate_of_id\": \"${task_b}\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Parent i"
+   },
+   "capture": {
+    "ipar": "/id",
+    "ipar_v": "/version",
+    "ipar_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Kid i",
+    "parent_task_id": "${ipar}"
+   },
+   "capture": {
+    "ikid": "/id",
+    "ikid_v": "/version",
+    "ikid_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${ikid}",
+   "header": {
+    "authorization": "Bearer ${tok_imp}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${ikid_v}, \"status_id\": \"${done}\", \"assignee_ids\": [\"${member}\"]}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${ipar}",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Bulk i"
+   },
+   "capture": {
+    "ib1": "/id",
+    "ib1_v": "/version",
+    "ib1_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Bulk kid i",
+    "parent_task_id": "${ib1}"
+   },
+   "capture": {
+    "ib2": "/id",
+    "ib2_v": "/version",
+    "ib2_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/bulk",
+   "header": {
+    "authorization": "Bearer ${tok_imp}",
+    "content-type": "application/json"
+   },
+   "text": "{\"updates\": [{\"task\": \"${ib2}\", \"expected_version\": ${ib2_v}, \"status_id\": \"${done}\", \"assignee_ids\": [\"${member}\"]}]}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${ib1}",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Parent w"
+   },
+   "capture": {
+    "wpar": "/id",
+    "wpar_v": "/version",
+    "wpar_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Kid w",
+    "parent_task_id": "${wpar}"
+   },
+   "capture": {
+    "wkid": "/id",
+    "wkid_v": "/version",
+    "wkid_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${wkid}",
+   "header": {
+    "authorization": "Bearer ${tok_w}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${wkid_v}, \"status_id\": \"${done}\", \"assignee_ids\": [\"${member}\"]}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${wpar}",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Bulk w"
+   },
+   "capture": {
+    "wb1": "/id",
+    "wb1_v": "/version",
+    "wb1_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   },
+   "json": {
+    "project_id": "${pa}",
+    "status_id": "${open}",
+    "title": "Bulk kid w",
+    "parent_task_id": "${wb1}"
+   },
+   "capture": {
+    "wb2": "/id",
+    "wb2_v": "/version",
+    "wb2_ident": "/identifier"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/bulk",
+   "header": {
+    "authorization": "Bearer ${tok_w}",
+    "content-type": "application/json"
+   },
+   "text": "{\"updates\": [{\"task\": \"${wb2}\", \"expected_version\": ${wb2_v}, \"status_id\": \"${done}\", \"assignee_ids\": [\"${member}\"]}]}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${wb1}",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${plane}",
+   "header": {
+    "authorization": "Bearer ${tok_imp}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${plane_v}, \"number\": 5}"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${plane}",
+   "header": {
+    "authorization": "Bearer ${tok_imp}",
+    "content-type": "application/json"
+   },
+   "text": "{\"expected_version\": ${plane_v}, \"external_id\": \"x\"}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks?project_id=${pa}&limit=100",
+   "header": {
+    "authorization": "Bearer ${tok_w}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/notifications",
+   "header": {
+    "authorization": "Bearer ${sess_owner}"
+   }
+  }
+ ]
+}

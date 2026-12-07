@@ -1,0 +1,509 @@
+{
+ "kind": "header",
+ "cases": [
+  {
+   "name": "strip_rust_forged_and_quoted",
+   "op": "strip",
+   "raw": "Authentication-Results: orbit.example; spf=pass smtp.mailfrom=evil.example\r\nAuthentication-Results: mx.other.example; spf=fail\r\nAuthentication-Results: (comment) \"ORBIT.example\"; dkim=pass\r\nFrom: Ann <ann@example.com>\r\nAuthentication-Results: orbit.example.evil; dmarc=pass\r\n\r\nAuthentication-Results: orbit.example; body text\r\n",
+   "id": "orbit.example"
+  },
+  {
+   "name": "strip_rust_bare_lf",
+   "op": "strip",
+   "raw": "Authentication-Results: orbit.example; spf=pass\nSubject: hi\n\nbody\n",
+   "id": "orbit.example"
+  },
+  {
+   "name": "strip_folded",
+   "op": "strip",
+   "raw": "Authentication-Results: orbit.test;\r\n\tspf=pass smtp.mailfrom=a.example;\r\n dkim=none\r\nSubject: x\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_case_name",
+   "op": "strip",
+   "raw": "AUTHENTICATION-RESULTS: Orbit.Test; spf=pass\r\nauthentication-results: orbit.test; x\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_name_space",
+   "op": "strip",
+   "raw": "Authentication-Results : orbit.test; spf=pass\r\nSubject: x\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_name_tab",
+   "op": "strip",
+   "raw": "Authentication-Results\t: orbit.test; spf=pass\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_no_space_value",
+   "op": "strip",
+   "raw": "Authentication-Results:orbit.test;spf=pass\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_id_then_comment",
+   "op": "strip",
+   "raw": "Authentication-Results: orbit.test(comment); spf=pass\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_nested_comment",
+   "op": "strip",
+   "raw": "Authentication-Results: (a (b) \\) c) orbit.test; spf=pass\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_quoted_escape",
+   "op": "strip",
+   "raw": "Authentication-Results: \"orbit\\.test\"; spf=pass\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_quoted_unclosed",
+   "op": "strip",
+   "raw": "Authentication-Results: \"orbit.test\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_id_only",
+   "op": "strip",
+   "raw": "Authentication-Results: orbit.test\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_id_version",
+   "op": "strip",
+   "raw": "Authentication-Results: orbit.test 1; spf=pass\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_empty_value",
+   "op": "strip",
+   "raw": "Authentication-Results:\r\nSubject: x\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_prefix_id",
+   "op": "strip",
+   "raw": "Authentication-Results: orbit.testing; spf=pass\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_last_header_no_body",
+   "op": "strip",
+   "raw": "Subject: x\r\nAuthentication-Results: orbit.test; spf=pass\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_no_final_newline",
+   "op": "strip",
+   "raw": "Subject: x\r\nAuthentication-Results: orbit.test; spf=pass",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_continuation_first",
+   "op": "strip",
+   "raw": " folded first\r\nAuthentication-Results: orbit.test; spf=pass\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_colonless",
+   "op": "strip",
+   "raw": "garbage line\r\nAuthentication-Results: orbit.test; spf=pass\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_multiple",
+   "op": "strip",
+   "raw": "Authentication-Results: orbit.test; a\r\nX: 1\r\nAuthentication-Results: orbit.test; b\r\nAuthentication-Results: other; c\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_cr_only",
+   "op": "strip",
+   "raw": "Authentication-Results: orbit.test; spf=pass\rSubject: x\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_empty",
+   "op": "strip",
+   "raw": "",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_body_only",
+   "op": "strip",
+   "raw": "\r\nAuthentication-Results: orbit.test; spf=pass\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_utf8",
+   "op": "strip",
+   "raw": "Subject: héllo\r\nAuthentication-Results: orbit.test; spf=pass (é)\r\n\r\nbödy\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_arc_lookalike",
+   "op": "strip",
+   "raw": "ARC-Authentication-Results: i=1; orbit.test; spf=pass\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "strip_lf_folded",
+   "op": "strip",
+   "raw": "Authentication-Results: orbit.test;\n spf=pass\nSubject: x\n\nb\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "trusted_rust_own_results",
+   "op": "trusted",
+   "raw": "Authentication-Results: relay.example; spf=pass smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=quarantine header.from=example.com\r\nSubject: hi\r\n\r\nbody\r\n",
+   "id": "relay.example"
+  },
+  {
+   "name": "trusted_rust_gmail_topmost",
+   "op": "trusted",
+   "raw": "Authentication-Results: mx.google.com;\r\n       dkim=pass header.i=@example.com header.s=s1 header.b=abc;\r\n       spf=pass (google.com: domain of ann@example.com designates 192.0.2.10 as permitted sender) smtp.mailfrom=ann@example.com;\r\n       dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=example.com\r\nAuthentication-Results: mx.google.com; spf=fail smtp.mailfrom=evil.example\r\n\r\nbody\r\n",
+   "id": "mx.google.com"
+  },
+  {
+   "name": "trusted_rust_temp",
+   "op": "trusted",
+   "raw": "Authentication-Results: relay.example; spf=temperror; dkim=none; dmarc=temperror\r\n\r\nbody\r\n",
+   "id": "relay.example"
+  },
+  {
+   "name": "trusted_rust_none",
+   "op": "trusted",
+   "raw": "Authentication-Results: relay.example; none\r\n\r\nbody\r\n",
+   "id": "relay.example"
+  },
+  {
+   "name": "trusted_rust_missing",
+   "op": "trusted",
+   "raw": "Authentication-Results: other.example; spf=pass\r\n\r\nbody\r\n",
+   "id": "relay.example"
+  },
+  {
+   "name": "trusted_gmail_fail_comment",
+   "op": "trusted",
+   "raw": "Authentication-Results: mx.google.com; dmarc=fail (p=QUARANTINE sp=NONE dis=QUARANTINE) header.from=example.com\r\n\r\nb\r\n",
+   "id": "mx.google.com"
+  },
+  {
+   "name": "trusted_gmail_fail_comment_lower",
+   "op": "trusted",
+   "raw": "Authentication-Results: mx.google.com; dmarc=fail (P=reject) header.from=x.example\r\n\r\nb\r\n",
+   "id": "mx.google.com"
+  },
+  {
+   "name": "trusted_policy_bad_then_comment",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dmarc=fail policy.dmarc=bogus (p=reject)\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_comment_bad_policy",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dmarc=fail (p=bogus p=reject)\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_dmarc_fail_no_policy",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dmarc=fail\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_dmarc_bestguesspass",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dmarc=bestguesspass header.from=a.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_dmarc_two_entries",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dmarc=pass header.from=a.example; dmarc=fail\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_dkim_multi_rank",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dkim=fail header.d=a.example; dkim=neutral header.d=b.example; dkim=pass header.d=c.example; dkim=temperror header.d=d.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_dkim_multi_tie",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dkim=fail header.d=a.example; dkim=policy header.d=b.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_dkim_header_i",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dkim=pass header.i=ann@Sub.Example.COM.\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_dkim_softfail",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dkim=softfail header.d=a.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_spf_helo",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; spf=pass smtp.helo=mail.example.com\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_spf_prefers_mailfrom",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; spf=none smtp.helo=h.example; spf=fail smtp.mailfrom=a@m.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_spf_hardfail",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; spf=hardfail smtp.mailfrom=a.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_spf_unknown",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; spf=weird smtp.mailfrom=a.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_spf_upper",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; SPF=PASS SMTP.MAILFROM=A@B.EXAMPLE\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_spf_unsafe_domain",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; spf=pass smtp.mailfrom=a@b<script>.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_spf_quoted_semicolon",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; spf=pass smtp.mailfrom=\"a;b\"@c.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_method_version",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dkim/1=pass header.d=a.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_escaped_comment",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dmarc=fail (x \\) p=reject) header.from=a.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_quoted_id",
+   "op": "trusted",
+   "raw": "Authentication-Results: \"R\"; spf=pass\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_no_results",
+   "op": "trusted",
+   "raw": "Authentication-Results: r;\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_comment_id",
+   "op": "trusted",
+   "raw": "Authentication-Results: (c) r (d); spf=pass\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_folded_lf",
+   "op": "trusted",
+   "raw": "Authentication-Results: r;\n spf=pass\n smtp.mailfrom=a.example\n\nb\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_utf8_comment",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; spf=pass (é) smtp.mailfrom=a.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_arc_ignored",
+   "op": "trusted",
+   "raw": "ARC-Authentication-Results: i=1; r; spf=pass\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_unterminated_comment",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; spf=pass (open smtp.mailfrom=a.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "trusted_long_domain",
+   "op": "trusted",
+   "raw": "Authentication-Results: r; dmarc=pass header.from=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example\r\n\r\nb\r\n",
+   "id": "r"
+  },
+  {
+   "name": "provider_received_rust_topmost",
+   "op": "provider_received",
+   "raw": "Received-SPF: pass (provider: domain designates sender) client-ip=192.0.2.10; envelope-from=\"ann@example.com\"; helo=mail.example.com;\r\nReceived-SPF: fail (forged)\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\nSubject: x\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_rust_below_received",
+   "op": "provider_received",
+   "raw": "Received: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\nReceived-SPF: pass envelope-from=ann@example.com\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_rust_no_received",
+   "op": "provider_received",
+   "raw": "Received-SPF: pass envelope-from=ann@example.com\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_helo_only",
+   "op": "provider_received",
+   "raw": "Received-SPF: softfail helo=Mail.Example.COM.\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_no_pairs",
+   "op": "provider_received",
+   "raw": "Received-SPF: Neutral\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_empty",
+   "op": "provider_received",
+   "raw": "Received-SPF:\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_envelope_no_at",
+   "op": "provider_received",
+   "raw": "Received-SPF: pass envelope-from=example.com; helo=h.example\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_envelope_empty",
+   "op": "provider_received",
+   "raw": "Received-SPF: none envelope-from=<>; helo=h.example\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_uppercase_keys",
+   "op": "provider_received",
+   "raw": "Received-SPF: PASS (x) ENVELOPE-FROM=a@B.example; HELO=c\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_key_after_comment",
+   "op": "provider_received",
+   "raw": "Received-SPF: pass (comment; with semicolon) receiver=x; envelope-from=a@d.example\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_folded",
+   "op": "provider_received",
+   "raw": "Received-SPF: pass (x)\r\n\tclient-ip=192.0.2.1;\r\n\tenvelope-from=a@f.example;\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_unknown_result",
+   "op": "provider_received",
+   "raw": "Received-SPF: maybe envelope-from=a@g.example\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_hardfail",
+   "op": "provider_received",
+   "raw": "Received-SPF: hardfail envelope-from=a@g.example\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_name_case",
+   "op": "provider_received",
+   "raw": "received-spf: pass envelope-from=a@h.example\r\nRECEIVED: x\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_two_above",
+   "op": "provider_received",
+   "raw": "Received-SPF: temperror envelope-from=a@i.example\r\nReceived-SPF: pass envelope-from=a@j.example\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_received_first",
+   "op": "provider_received",
+   "raw": "Received: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_quoted_with_spaces",
+   "op": "provider_received",
+   "raw": "Received-SPF: pass envelope-from = \" a@k.example \" ;\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_received_equals_in_value",
+   "op": "provider_received",
+   "raw": "Received-SPF: pass identity=mailfrom; envelope-from=a=b@l.example\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "orbit.test"
+  },
+  {
+   "name": "provider_ar_rust_provider_ar",
+   "op": "provider_ar",
+   "raw": "Authentication-Results: mx.provider.example; spf=pass smtp.mailfrom=ann@example.com\r\nAuthentication-Results: mx.provider.example; spf=fail\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "mx.provider.example"
+  },
+  {
+   "name": "provider_ar_rust_other_id",
+   "op": "provider_ar",
+   "raw": "Authentication-Results: other.example; spf=pass smtp.mailfrom=ann@example.com\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "mx.provider.example"
+  },
+  {
+   "name": "provider_ar_below_received",
+   "op": "provider_ar",
+   "raw": "Received: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\nAuthentication-Results: mx.provider.example; spf=pass\r\n\r\nb\r\n",
+   "id": "mx.provider.example"
+  },
+  {
+   "name": "provider_ar_helo_domain",
+   "op": "provider_ar",
+   "raw": "Authentication-Results: MX.Provider.Example; spf=softfail smtp.helo=h.example\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "mx.provider.example"
+  },
+  {
+   "name": "provider_ar_no_spf",
+   "op": "provider_ar",
+   "raw": "Authentication-Results: mx.provider.example; dkim=pass\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "mx.provider.example"
+  },
+  {
+   "name": "provider_ar_quoted_id",
+   "op": "provider_ar",
+   "raw": "Authentication-Results: \"mx.provider.example\"; spf=pass smtp.mailfrom=a@q.example\r\nReceived: from mx.provider.example by relay.provider.example; Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nb\r\n",
+   "id": "mx.provider.example"
+  },
+  {
+   "name": "provider_ar_no_received",
+   "op": "provider_ar",
+   "raw": "Authentication-Results: mx.provider.example; spf=pass\r\n\r\nb\r\n",
+   "id": "mx.provider.example"
+  }
+ ]
+}

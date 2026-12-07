@@ -1,0 +1,6187 @@
+{
+ "version": 1,
+ "name": "d3-views",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects?limit=100",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "project": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "status": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "project_id": "${project}",
+    "status_id": "${status}",
+    "title": "S3 Member view task"
+   },
+   "capture": {
+    "tm": "/id",
+    "member_id": "/creator_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000000ff/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "S3 View 0",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   },
+   "capture": {
+    "v0": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "S3 View 1",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high",
+         "urgent"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   },
+   "capture": {
+    "v1": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "S3 View 2",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "or",
+      "children": [
+       {
+        "field": "assignee",
+        "operator": "is",
+        "value": [
+         "me"
+        ]
+       },
+       {
+        "op": "and",
+        "children": [
+         {
+          "field": "label",
+          "operator": "is_empty"
+         }
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "board",
+      "group_by": "priority",
+      "sub_group_by": "assignee",
+      "order_by": "due_date",
+      "order_direction": "desc",
+      "properties": [
+       "id",
+       "status"
+      ],
+      "show_completed": "past_week",
+      "show_empty_groups": true,
+      "sub_issues": "flat"
+     }
+    }
+   },
+   "capture": {
+    "v2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "S3 View 3",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "text",
+        "operator": "contains",
+        "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+       },
+       {
+        "field": "status",
+        "operator": "is",
+        "value": [
+         "${status}"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   },
+   "capture": {
+    "v3": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "S3 View 4",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "due_date",
+        "operator": "before",
+        "value": {
+         "relative": "today",
+         "offset_days": 3
+        }
+       },
+       {
+        "field": "project",
+        "operator": "is",
+        "value": [
+         "${project}"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "project",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   },
+   "capture": {
+    "v4": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "S3 View 5",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "created_at",
+        "operator": "after",
+        "value": "2026-01-01"
+       }
+      ]
+     },
+     "display": {
+      "layout": "board",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "hidden"
+     }
+    }
+   },
+   "capture": {
+    "v5": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "S3 View 6",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list"
+     }
+    }
+   },
+   "capture": {
+    "v6": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "  S3 Shared  ",
+    "description": "for everyone",
+    "icon": "star-filled_2",
+    "color": "#ABCDEF",
+    "visibility": "workspace",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high",
+         "urgent"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   },
+   "capture": {
+    "shared": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "S3 member personal",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   },
+   "capture": {
+    "mine": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "name": "s3 member shared",
+    "visibility": "workspace",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   },
+   "capture": {
+    "mshared": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "name": "S3 admin shared",
+    "visibility": "workspace",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   },
+   "capture": {
+    "ashared": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "text",
+        "operator": "contains",
+        "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "nope"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": []
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "contains",
+        "value": "x"
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "status",
+        "operator": "is",
+        "value": [
+         "not-an-id"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "due_date",
+        "operator": "before",
+        "value": {
+         "relative": "today",
+         "offset_days": 100000
+        }
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "due_date",
+        "operator": "before",
+        "value": "2026-02-30"
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "custom",
+        "operator": "is",
+        "value": [
+         "a"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "op": "or",
+        "children": [
+         {
+          "op": "and",
+          "children": [
+           {
+            "op": "or",
+            "children": [
+             {
+              "op": "and",
+              "children": [
+               {
+                "field": "priority",
+                "operator": "is",
+                "value": [
+                 "high"
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       },
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high",
+         "high"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "id"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "status",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     },
+     "x": 1
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "xor",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "grid",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority"
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": "state"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Bad",
+    "visibility": "personal",
+    "state": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "   ",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "ok",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    },
+    "description": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "ok",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    },
+    "icon": "a b"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "ok",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    },
+    "icon": ""
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "ok",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    },
+    "icon": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "ok",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    },
+    "color": "#GGGGGG"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "ok",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    },
+    "color": "abcdef"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "ok",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    },
+    "color": "#abc"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "visibility": "team",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "visibility": "personal"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    },
+    "extra": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": null,
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    },
+    "description": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "json": {
+    "name": "x",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "name": "x",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "name": "x",
+    "visibility": "personal",
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/${mine}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/${mine}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/${mine}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/${mine}",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/${mine}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/bad",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views/01a23dc1-0000-7000-8000-0000000000ff",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": "1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "visibility": "team"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "icon": 5
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "name": " "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "description": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "icon": "a b"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "color": "#12345"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "text",
+        "operator": "contains",
+        "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 7,
+    "name": "stale"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "expected_version": 1,
+    "name": "member edit"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "expected_version": 1,
+    "name": "guest edit"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "expected_version": 1,
+    "name": "outsider edit"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "json": {
+    "expected_version": 1,
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "expected_version": 1,
+    "name": "S3 Shared by admin",
+    "description": "",
+    "state": {
+     "filter": {
+      "op": "or",
+      "children": [
+       {
+        "field": "assignee",
+        "operator": "is",
+        "value": [
+         "me"
+        ]
+       },
+       {
+        "op": "and",
+        "children": [
+         {
+          "field": "label",
+          "operator": "is_empty"
+         }
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "board",
+      "group_by": "priority",
+      "sub_group_by": "assignee",
+      "order_by": "due_date",
+      "order_direction": "desc",
+      "properties": [
+       "id",
+       "status"
+      ],
+      "show_completed": "past_week",
+      "show_empty_groups": true,
+      "sub_issues": "flat"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "expected_version": 2,
+    "visibility": "personal"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "expected_version": 2,
+    "visibility": "workspace",
+    "icon": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 3,
+    "color": null,
+    "name": "S3 Shared"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 4,
+    "icon": "bolt",
+    "color": "#00FF00",
+    "state": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 5
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${mine}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "name": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${mshared}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "expected_version": 1,
+    "name": "admin edits member's"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${ashared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1,
+    "name": "owner edits admin's"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${ashared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 2,
+    "visibility": "personal"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/bad",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/${v0}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/${v1}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/${v1}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/${mshared}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/${mine}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/bad/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}/favorite"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/${mshared}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/views/${mine}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "view_ids": [
+     "${v0}",
+     "${shared}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "view_ids": [
+     "${v0}",
+     "${v0}",
+     "${shared}",
+     "${v1}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "view_ids": [
+     "${v0}",
+     "${shared}",
+     "${v1}",
+     "${mshared}",
+     "${mine}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "view_ids": [
+     "bad",
+     "${v0}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "view_ids": [
+     "01a23dc1-0000-7000-8000-0000000000ff"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "view_ids": [
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}",
+     "${v0}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "view_ids": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "view_ids": [
+     1
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "view_ids": [],
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "view_ids": [
+     "${v0}",
+     "${shared}",
+     "${v1}",
+     "${mshared}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "view_ids": [
+     "${mshared}",
+     "${v1}",
+     "${shared}",
+     "${v0}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "view_ids": [
+     "${mine}",
+     "${shared}",
+     "${mshared}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "view_ids": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "view_ids": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "json": {
+    "view_ids": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/views/${v1}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/views/${v1}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/views/${mine}/favorite",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/views/${shared}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 6,
+    "visibility": "personal"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-favorites/order",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "view_ids": [
+     "${mine}",
+     "${mshared}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/views/${mshared}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/views/${ashared}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/views/${mshared}"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/views/bad",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/views/${mshared}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/views/${mshared}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/views/${mine}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/views/${v0}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/views",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:mine",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/project:${project}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/mine",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/mine",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:nope",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/project:bad",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/project:bad",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/project:",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/project:",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/x:y",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/x:y",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all:x",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all:x",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/ALL",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/ALL",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "or",
+      "children": [
+       {
+        "field": "assignee",
+        "operator": "is",
+        "value": [
+         "me"
+        ]
+       },
+       {
+        "op": "and",
+        "children": [
+         {
+          "field": "label",
+          "operator": "is_empty"
+         }
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "board",
+      "group_by": "priority",
+      "sub_group_by": "assignee",
+      "order_by": "due_date",
+      "order_direction": "desc",
+      "properties": [
+       "id",
+       "status"
+      ],
+      "show_completed": "past_week",
+      "show_empty_groups": true,
+      "sub_issues": "flat"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:mine",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "or",
+      "children": [
+       {
+        "field": "assignee",
+        "operator": "is",
+        "value": [
+         "me"
+        ]
+       },
+       {
+        "op": "and",
+        "children": [
+         {
+          "field": "label",
+          "operator": "is_empty"
+         }
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "board",
+      "group_by": "priority",
+      "sub_group_by": "assignee",
+      "order_by": "due_date",
+      "order_direction": "desc",
+      "properties": [
+       "id",
+       "status"
+      ],
+      "show_completed": "past_week",
+      "show_empty_groups": true,
+      "sub_issues": "flat"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:overdue",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "or",
+      "children": [
+       {
+        "field": "assignee",
+        "operator": "is",
+        "value": [
+         "me"
+        ]
+       },
+       {
+        "op": "and",
+        "children": [
+         {
+          "field": "label",
+          "operator": "is_empty"
+         }
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "board",
+      "group_by": "priority",
+      "sub_group_by": "assignee",
+      "order_by": "due_date",
+      "order_direction": "desc",
+      "properties": [
+       "id",
+       "status"
+      ],
+      "show_completed": "past_week",
+      "show_empty_groups": true,
+      "sub_issues": "flat"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:due_soon",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "or",
+      "children": [
+       {
+        "field": "assignee",
+        "operator": "is",
+        "value": [
+         "me"
+        ]
+       },
+       {
+        "op": "and",
+        "children": [
+         {
+          "field": "label",
+          "operator": "is_empty"
+         }
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "board",
+      "group_by": "priority",
+      "sub_group_by": "assignee",
+      "order_by": "due_date",
+      "order_direction": "desc",
+      "properties": [
+       "id",
+       "status"
+      ],
+      "show_completed": "past_week",
+      "show_empty_groups": true,
+      "sub_issues": "flat"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:current_week",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "or",
+      "children": [
+       {
+        "field": "assignee",
+        "operator": "is",
+        "value": [
+         "me"
+        ]
+       },
+       {
+        "op": "and",
+        "children": [
+         {
+          "field": "label",
+          "operator": "is_empty"
+         }
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "board",
+      "group_by": "priority",
+      "sub_group_by": "assignee",
+      "order_by": "due_date",
+      "order_direction": "desc",
+      "properties": [
+       "id",
+       "status"
+      ],
+      "show_completed": "past_week",
+      "show_empty_groups": true,
+      "sub_issues": "flat"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:my_week",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "or",
+      "children": [
+       {
+        "field": "assignee",
+        "operator": "is",
+        "value": [
+         "me"
+        ]
+       },
+       {
+        "op": "and",
+        "children": [
+         {
+          "field": "label",
+          "operator": "is_empty"
+         }
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "board",
+      "group_by": "priority",
+      "sub_group_by": "assignee",
+      "order_by": "due_date",
+      "order_direction": "desc",
+      "properties": [
+       "id",
+       "status"
+      ],
+      "show_completed": "past_week",
+      "show_empty_groups": true,
+      "sub_issues": "flat"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/project:${project}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "or",
+      "children": [
+       {
+        "field": "assignee",
+        "operator": "is",
+        "value": [
+         "me"
+        ]
+       },
+       {
+        "op": "and",
+        "children": [
+         {
+          "field": "label",
+          "operator": "is_empty"
+         }
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "board",
+      "group_by": "priority",
+      "sub_group_by": "assignee",
+      "order_by": "due_date",
+      "order_direction": "desc",
+      "properties": [
+       "id",
+       "status"
+      ],
+      "show_completed": "past_week",
+      "show_empty_groups": true,
+      "sub_issues": "flat"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/project:01a23dc1-0000-7000-8000-0000000000ff",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "due_date",
+        "operator": "before",
+        "value": {
+         "relative": "today",
+         "offset_days": 3
+        }
+       },
+       {
+        "field": "project",
+        "operator": "is",
+        "value": [
+         "${project}"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "project",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "nope"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": []
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    },
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:my_week",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/project:${project}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/all"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:mine",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high",
+         "urgent"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:mine",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high",
+         "urgent"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:mine",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high",
+         "urgent"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:mine",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high",
+         "urgent"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:mine",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high",
+         "urgent"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:mine",
+   "json": {
+    "state": {
+     "filter": {
+      "op": "and",
+      "children": [
+       {
+        "field": "priority",
+        "operator": "is",
+        "value": [
+         "high",
+         "urgent"
+        ]
+       }
+      ]
+     },
+     "display": {
+      "layout": "list",
+      "group_by": "status",
+      "sub_group_by": "none",
+      "order_by": "manual",
+      "order_direction": "asc",
+      "properties": [
+       "id",
+       "status",
+       "assignee",
+       "priority",
+       "project",
+       "due_date",
+       "labels"
+      ],
+      "show_completed": "all",
+      "show_empty_groups": false,
+      "sub_issues": "nested"
+     }
+    }
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/view-preferences/preset:mine",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000000ff/view-preferences/all",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "S3 Order A",
+    "key": "S3ORDA",
+    "color": "#111111"
+   },
+   "capture": {
+    "pa": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "S3 Order Secret",
+    "key": "S3ORDS",
+    "color": "#222222",
+    "private": true
+   },
+   "capture": {
+    "ps": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_admin}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/project-order"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": [
+     "${pa}",
+     "${project}",
+     "${ps}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": [
+     "${pa}",
+     "${pa}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": [
+     "bad"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": [
+     "01a23dc1-0000-7000-8000-0000000000ff"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": [
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}",
+     "${pa}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": [],
+    "x": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "project_ids": [
+     "${ps}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "project_ids": [
+     "${project}",
+     "${pa}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "project_ids": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "project_ids": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "json": {
+    "project_ids": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": [
+     "${ps}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/projects/${ps}?expected_version=0",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": [
+     "${ps}"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "project_ids": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/project-order",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

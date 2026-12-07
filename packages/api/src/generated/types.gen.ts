@@ -104,6 +104,29 @@ export type AddMailSuppressionRequest = {
     detail?: string | null;
 };
 
+/**
+ * An open alert.
+ */
+export type AdminAlert = {
+    /**
+     * When the alert opened (Unix milliseconds).
+     */
+    created_at: number;
+    kind: AlertKind;
+    /**
+     * The web app path where the admin fixes it.
+     */
+    link: string;
+    /**
+     * What happened, for the admin.
+     */
+    message: string;
+    /**
+     * When the problem was seen last (Unix milliseconds).
+     */
+    updated_at: number;
+};
+
 export type AdminEmailBody = {
     /**
      * The new address.
@@ -161,6 +184,8 @@ export type AdminUserSummary = {
     users: number;
 };
 
+export type AlertKind = 'certificate_renewal_failed' | 'certificate_expiring' | 'dns_record_left' | 'backup_failed';
+
 export type ApiTokenRecord = {
     /**
      * Whether the task scope covers every live project of the workspace, including projects
@@ -186,9 +211,9 @@ export type ApiTokenRecord = {
  * What a credential may do. API tokens and OAuth grants use the same names; `tasks:write`
  * includes `tasks:read`, `docs:write` includes `docs:read`, and `mail:write` includes
  * `mail:read`. The two export scopes are for personal API tokens only, each as the token's only
- * scope (see [`ApiTokenScope::export_mode`]).
+ * scope (see [`ApiTokenScope::export_mode`]). `webhooks:manage` is for personal tokens only.
  */
-export type ApiTokenScope = 'tasks:read' | 'tasks:write' | 'tasks:import' | 'docs:read' | 'docs:write' | 'chat:read' | 'mail:read' | 'mail:write' | 'workspace:export' | 'workspace:export:personal';
+export type ApiTokenScope = 'tasks:read' | 'tasks:write' | 'tasks:import' | 'docs:read' | 'docs:write' | 'chat:read' | 'mail:read' | 'mail:write' | 'workspace:export' | 'workspace:export:personal' | 'webhooks:manage';
 
 export type ApnsDeviceBody = {
     /**
@@ -6871,6 +6896,13 @@ export type NotificationRecord = {
      * Set for task notifications.
      */
     task_id?: string | null;
+    task_status_category?: string | null;
+    task_status_color?: string | null;
+    /**
+     * The current status of a task notification's task (name, color and category: `unstarted`, `started`,
+     * `completed`, `cancelled` or `duplicate`), so the inbox shows which tasks are done.
+     */
+    task_status_name?: string | null;
     workspace_id: string;
 };
 
@@ -8055,6 +8087,13 @@ export type PageNotificationRecord = {
          * Set for task notifications.
          */
         task_id?: string | null;
+        task_status_category?: string | null;
+        task_status_color?: string | null;
+        /**
+         * The current status of a task notification's task (name, color and category: `unstarted`, `started`,
+         * `completed`, `cancelled` or `duplicate`), so the inbox shows which tasks are done.
+         */
+        task_status_name?: string | null;
         workspace_id: string;
     }>;
     next_cursor?: string | null;
@@ -8704,6 +8743,10 @@ export type PublicBulkTaskUpdate = {
      * `none`, `low`, `medium`, `high` or `urgent`.
      */
     priority?: string | null;
+    /**
+     * Moves the task to another approved project, as `PATCH /tasks/{task}` does.
+     */
+    project_id?: string | null;
     recurrence?: null | TaskRecurrence;
     status_id?: string | null;
     /**
@@ -8778,6 +8821,12 @@ export type PublicCommentBody = {
      * same ID answers `200` with the comment that the first one made. Up to 200 characters.
      */
     external_id?: string | null;
+    /**
+     * Members to notify of the comment (user IDs from `GET /members`, no duplicates). Members
+     * who cannot see the task are skipped. Write `@Display Name` in `body` to show the mention.
+     * Refused for service accounts and `tasks:import` tokens, which notify nobody.
+     */
+    mentioned_user_ids?: Array<string>;
     /**
      * A comment of the same task: the new comment is its reply.
      */
@@ -10830,6 +10879,13 @@ export type PublicUpdateTaskBody = {
      * `none`, `low`, `medium`, `high` or `urgent`.
      */
     priority?: string | null;
+    /**
+     * Moves the task to another approved project. `status_id`, if sent, must be a status of
+     * that project; without it the task takes the status with the same name and category, else
+     * one of the same category. Labels and the milestone move to the ones with the same name,
+     * and the cycle is cleared.
+     */
+    project_id?: string | null;
     recurrence?: null | TaskRecurrence;
     status_id?: string | null;
     /**
@@ -27681,6 +27737,683 @@ export type PublicFavoriteViewResponses = {
 };
 
 export type PublicFavoriteViewResponse = PublicFavoriteViewResponses[keyof PublicFavoriteViewResponses];
+
+export type PublicListWebhooksData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/webhooks';
+};
+
+export type PublicListWebhooksErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, webhook_manager_required
+     */
+    403: Problem;
+    /**
+     * not_found, webhook_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicListWebhooksError = PublicListWebhooksErrors[keyof PublicListWebhooksErrors];
+
+export type PublicListWebhooksResponses = {
+    /**
+     * The subscriptions
+     */
+    200: Array<WebhookSubscription>;
+};
+
+export type PublicListWebhooksResponse = PublicListWebhooksResponses[keyof PublicListWebhooksResponses];
+
+export type PublicCreateWebhookData = {
+    body: WebhookCreateBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/webhooks';
+};
+
+export type PublicCreateWebhookErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, webhook_manager_required
+     */
+    403: Problem;
+    /**
+     * not_found, webhook_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * app_key_missing
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicCreateWebhookError = PublicCreateWebhookErrors[keyof PublicCreateWebhookErrors];
+
+export type PublicCreateWebhookResponses = {
+    /**
+     * The subscription and its signing secret
+     */
+    201: WebhookCreated;
+};
+
+export type PublicCreateWebhookResponse = PublicCreateWebhookResponses[keyof PublicCreateWebhookResponses];
+
+export type PublicDeleteWebhookData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        webhook_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/webhooks/{webhook_id}';
+};
+
+export type PublicDeleteWebhookErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, webhook_manager_required
+     */
+    403: Problem;
+    /**
+     * not_found, webhook_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicDeleteWebhookError = PublicDeleteWebhookErrors[keyof PublicDeleteWebhookErrors];
+
+export type PublicDeleteWebhookResponses = {
+    /**
+     * The subscription is deleted
+     */
+    204: void;
+};
+
+export type PublicDeleteWebhookResponse = PublicDeleteWebhookResponses[keyof PublicDeleteWebhookResponses];
+
+export type PublicGetWebhookData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        webhook_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/webhooks/{webhook_id}';
+};
+
+export type PublicGetWebhookErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, webhook_manager_required
+     */
+    403: Problem;
+    /**
+     * not_found, webhook_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicGetWebhookError = PublicGetWebhookErrors[keyof PublicGetWebhookErrors];
+
+export type PublicGetWebhookResponses = {
+    /**
+     * The subscription
+     */
+    200: WebhookSubscription;
+};
+
+export type PublicGetWebhookResponse = PublicGetWebhookResponses[keyof PublicGetWebhookResponses];
+
+export type PublicUpdateWebhookData = {
+    body: WebhookUpdateBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        webhook_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/webhooks/{webhook_id}';
+};
+
+export type PublicUpdateWebhookErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, webhook_manager_required
+     */
+    403: Problem;
+    /**
+     * not_found, webhook_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * validation_failed
+     */
+    422: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicUpdateWebhookError = PublicUpdateWebhookErrors[keyof PublicUpdateWebhookErrors];
+
+export type PublicUpdateWebhookResponses = {
+    /**
+     * The subscription
+     */
+    200: WebhookSubscription;
+};
+
+export type PublicUpdateWebhookResponse = PublicUpdateWebhookResponses[keyof PublicUpdateWebhookResponses];
+
+export type PublicListWebhookDeliveriesData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        webhook_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/webhooks/{webhook_id}/deliveries';
+};
+
+export type PublicListWebhookDeliveriesErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, webhook_manager_required
+     */
+    403: Problem;
+    /**
+     * not_found, webhook_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicListWebhookDeliveriesError = PublicListWebhookDeliveriesErrors[keyof PublicListWebhookDeliveriesErrors];
+
+export type PublicListWebhookDeliveriesResponses = {
+    /**
+     * The deliveries, newest first
+     */
+    200: Array<WebhookDelivery>;
+};
+
+export type PublicListWebhookDeliveriesResponse = PublicListWebhookDeliveriesResponses[keyof PublicListWebhookDeliveriesResponses];
+
+export type PublicRetryWebhookDeliveryData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        webhook_id: string;
+        delivery_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/webhooks/{webhook_id}/deliveries/{delivery_id}/retry';
+};
+
+export type PublicRetryWebhookDeliveryErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, webhook_manager_required
+     */
+    403: Problem;
+    /**
+     * not_found, webhook_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch, webhook_delivery_not_retryable
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicRetryWebhookDeliveryError = PublicRetryWebhookDeliveryErrors[keyof PublicRetryWebhookDeliveryErrors];
+
+export type PublicRetryWebhookDeliveryResponses = {
+    /**
+     * The delivery, queued again
+     */
+    200: WebhookDelivery;
+};
+
+export type PublicRetryWebhookDeliveryResponse = PublicRetryWebhookDeliveryResponses[keyof PublicRetryWebhookDeliveryResponses];
+
+export type PublicRotateWebhookSecretData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        /**
+         * The token's workspace, from `GET /me`.
+         */
+        workspace_id: string;
+        webhook_id: string;
+    };
+    query?: never;
+    url: '/api/public/v1/workspaces/{workspace_id}/webhooks/{webhook_id}/rotate-secret';
+};
+
+export type PublicRotateWebhookSecretErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: Problem;
+    /**
+     * unauthorized
+     */
+    401: Problem;
+    /**
+     * insufficient_scope, webhook_manager_required
+     */
+    403: Problem;
+    /**
+     * not_found, webhook_not_found
+     */
+    404: Problem;
+    /**
+     * contract_mismatch
+     */
+    409: Problem;
+    /**
+     * request_too_large
+     */
+    413: Problem;
+    /**
+     * rate_limit_exceeded
+     */
+    429: Problem;
+    /**
+     * internal_error
+     */
+    500: Problem;
+    /**
+     * app_key_missing
+     */
+    503: Problem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: Problem;
+};
+
+export type PublicRotateWebhookSecretError = PublicRotateWebhookSecretErrors[keyof PublicRotateWebhookSecretErrors];
+
+export type PublicRotateWebhookSecretResponses = {
+    /**
+     * The new signing secret, shown once
+     */
+    200: WebhookSigningSecret;
+};
+
+export type PublicRotateWebhookSecretResponse = PublicRotateWebhookSecretResponses[keyof PublicRotateWebhookSecretResponses];
+
+export type ListAdminAlertsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/alerts';
+};
+
+export type ListAdminAlertsErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * installation_admin_required
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListAdminAlertsError = ListAdminAlertsErrors[keyof ListAdminAlertsErrors];
+
+export type ListAdminAlertsResponses = {
+    200: Array<AdminAlert>;
+};
+
+export type ListAdminAlertsResponse = ListAdminAlertsResponses[keyof ListAdminAlertsResponses];
+
+export type DismissAdminAlertData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        kind: AlertKind;
+    };
+    query?: never;
+    url: '/api/v1/admin/alerts/{kind}/dismiss';
+};
+
+export type DismissAdminAlertErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: WorkspaceProblem;
+    /**
+     * alert_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DismissAdminAlertError = DismissAdminAlertErrors[keyof DismissAdminAlertErrors];
+
+export type DismissAdminAlertResponses = {
+    204: void;
+};
+
+export type DismissAdminAlertResponse = DismissAdminAlertResponses[keyof DismissAdminAlertResponses];
 
 export type StartImageCompressionData = {
     body?: never;

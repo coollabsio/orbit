@@ -28,6 +28,10 @@ its pending deliveries. You can send a cancelled or failed delivery again with
 **Deliveries → Retry**. **Delete** removes the webhook, its delivery log and
 any delivery not yet sent.
 
+A script can do the same through the public REST API, with a personal API token
+that has the `webhooks:manage` scope. See
+[Webhooks in the public API](public-api.md#webhooks).
+
 The same actions are available in the internal API under
 `/api/v1/workspaces/{workspace_id}/webhooks`.
 

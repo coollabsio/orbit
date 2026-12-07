@@ -1,0 +1,238 @@
+{
+ "kind": "sign",
+ "cases": [
+  {
+   "name": "basic",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "multi_body",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nHello BODYTOKEN  world \t\r\n\r\nsecond line\r\n\r\n\r\n\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "empty_body",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\n\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "all_headers",
+   "raw": "From: Ann <ann@example.com>\r\nTo: a@x.example\r\nCc: b@x.example\r\nSubject: Hi\r\nReply-To: r@example.com\r\nIn-Reply-To: <0@x.example>\r\nReferences: <a@x> <b@x>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nMessage-ID: <1@example.com>\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\n\r\nbody\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "only_from",
+   "raw": "From: ann@example.com\r\n\r\nbody\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "no_signed_headers",
+   "raw": "X-Only: 1\r\n\r\nbody\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "empty_message",
+   "raw": "",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "body_only",
+   "raw": "\r\nbody\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "lowercase_names",
+   "raw": "from: ann@example.com\r\nto: b@x.example\r\nsubject: hi\r\nmime-version: 1.0\r\n\r\nb\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "uppercase_names",
+   "raw": "FROM: ann@example.com\r\nTO: b@x.example\r\nSUBJECT: hi\r\n\r\nb\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "repeated_headers",
+   "raw": "From: ann@example.com\r\nTo: a@x.example\r\nTo: a@x.example\r\nTo: a@x.example\r\nTo: a@x.example\r\nTo: a@x.example\r\nTo: a@x.example\r\nReferences: <a@x>\r\nReferences: <a@x>\r\nReferences: <a@x>\r\nReferences: <a@x>\r\nContent-Type: text/plain\r\nContent-Type: text/plain\r\nContent-Type: text/plain\r\n\r\nb\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "folded_values",
+   "raw": "From: Ann\r\n <ann@example.com>\r\nSubject:   lots   of\r\n\t  space  \r\nTo: a@x.example,\r\n b@x.example\r\n\r\nline  with  spaces  \r\n\r\n\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "bare_lf",
+   "raw": "From: Ann <ann@example.com>\nTo: support@orbit.test\nSubject: Hello\nDate: Thu, 22 Oct 2026 10:00:00 +0000\nMessage-ID: <1@example.com>\n\nHello BODYTOKEN  world \t\n\nsecond line\n\n\n\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "no_final_newline",
+   "raw": "From: ann@example.com\r\nSubject: hi\r\n\r\nbody without newline",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "headers_only",
+   "raw": "From: ann@example.com\r\nSubject: hi\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "header_no_newline",
+   "raw": "From: ann@example.com",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "long_subject",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "utf8",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: =?utf-8?q?h=C3=A9llo?=\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhéllo wörld\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "long_domain",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa",
+   "domain": "a-very-long-subdomain-name-for-testing.mail.example-company-domain.com",
+   "selector": "o2026zz"
+  },
+  {
+   "name": "whitespace_name",
+   "raw": "From : ann@example.com\r\nSubject: hi\r\n\r\nb\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "colonless_line",
+   "raw": "From: ann@example.com\r\nnot a header\r\nSubject: hi\r\n\r\nb\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "key_3072",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa3072",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "key_4096",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa4096",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "key_rsa_b",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa_b",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "key_rsa1024",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa1024",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "key_rsa512",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa512",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "key_rsa2047",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa2047",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "key_rsa_e3",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa_e3",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "key_ec256",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "ec256",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "key_ed_ossl",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "ed_ossl",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "key_ed25519",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "ed25519",
+   "domain": "example.com",
+   "selector": "o2026a"
+  },
+  {
+   "name": "key_garbage",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a",
+   "key_b64": "bm90IGEga2V5"
+  },
+  {
+   "name": "key_empty",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "key": "rsa",
+   "domain": "example.com",
+   "selector": "o2026a",
+   "key_b64": ""
+  }
+ ]
+}

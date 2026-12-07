@@ -1,0 +1,210 @@
+{
+ "version": 1,
+ "name": "d4-collab-socket",
+ "description": "Hand-written: the page collab socket: sync of a stored page, and the rejections before and after the upgrade. Base: d4-prep.sh.",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title": "D4 Collab"
+   },
+   "capture": {
+    "page": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "expected_version": 0,
+    "content": [
+     {
+      "type": "paragraph",
+      "props": {},
+      "content": [
+       {
+        "type": "text",
+        "text": "stored text",
+        "styles": {}
+       }
+      ],
+      "children": [],
+      "id": "b1"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "epoch": "/collab_epoch"
+   }
+  },
+  {
+   "kind": "ws_open",
+   "conn": "ok",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=${epoch}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "ok"
+  },
+  {
+   "kind": "ws_send",
+   "conn": "ok",
+   "binary": "AAABAA=="
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "ok"
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "ok"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "ok"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "v2",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=2&epoch=${epoch}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "v2"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "v2"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "epoch",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&epoch=stale",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_recv",
+   "conn": "epoch"
+  },
+  {
+   "kind": "ws_close",
+   "conn": "epoch"
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad0",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad1",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad2",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "https://evil.example"
+   }
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad3",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad4",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1",
+   "header": {
+    "authorization": "Bearer ${tok_guest}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad5",
+   "path": "/api/v1/workspaces/${ws}/pages/01a23dc1-0000-7000-8000-0000000c0ffe/collab?v=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad6",
+   "path": "/api/v1/workspaces/${ws}/pages/nope/collab?v=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad7",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1&ticket=nope",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "ws_open",
+   "conn": "bad8",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=x",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/collab?v=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "http://127.0.0.1:8888"
+   }
+  }
+ ]
+}

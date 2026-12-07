@@ -1,0 +1,16 @@
+{
+  "empty_domain": "orbit.test; spf=pass; dkim=pass; dmarc=pass",
+  "empty_id": "; spf=pass smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com",
+  "long_domain_ok": "orbit.test; spf=pass smtp.mailfrom=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example; dkim=pass header.d=example.com; dmarc=pass header.from=example.com",
+  "long_domain_too_long": "orbit.test; spf=pass; dkim=pass header.d=example.com; dmarc=pass header.from=example.com",
+  "permerror": "orbit.test; spf=permerror smtp.mailfrom=example.com; dkim=permerror header.d=example.com; dmarc=fail policy.dmarc=none header.from=example.com",
+  "quarantine": "orbit.test; spf=neutral smtp.mailfrom=example.com; dkim=neutral header.d=example.com; dmarc=fail policy.dmarc=quarantine header.from=example.com",
+  "rust_unsafe": "orbit.example; spf=pass; dkim=pass; dmarc=pass header.from=ok.example",
+  "rust_value": "orbit.example; spf=pass smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=reject header.from=example.com",
+  "rust_without_domains": "orbit.example; spf=none; dkim=none; dmarc=none",
+  "softfail_dkim": "orbit.test; spf=pass smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=pass header.from=example.com",
+  "temperror_all": "orbit.test; spf=temperror smtp.mailfrom=example.com; dkim=temperror header.d=example.com; dmarc=temperror header.from=example.com",
+  "underscore_domain": "orbit.test; spf=pass smtp.mailfrom=example.com; dkim=pass header.d=_s.example; dmarc=pass header.from=example.com",
+  "unicode_domain": "orbit.test; spf=pass smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass",
+  "uppercase_domain": "orbit.test; spf=pass smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=EXAMPLE.com"
+}

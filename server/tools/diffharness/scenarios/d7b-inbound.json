@@ -1,0 +1,219 @@
+{
+ "version": 1,
+ "name": "d7b-inbound",
+ "description": "Hand-written (D7b): mail from a Postmark webhook. Base: d7b-base.sh BASE; replay with --snapshot BASE $(cat BASE.vars). Clean result: no step differs and only attachment_blobs differs (a sealed mail blob has a random nonce, so its sha256 and storage_key differ even Rust against Rust; the byte sizes match).",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${pm}",
+   "name": "no credentials",
+   "header": {},
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: dev@orbit.test\r\nSubject: Webhook parity 1\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-1@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 1.\r\n",
+    "OriginalRecipient": "dev@orbit.test",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${pm}",
+   "name": "wrong credentials",
+   "header": {
+    "authorization": "Basic ${pm_bad_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: dev@orbit.test\r\nSubject: Webhook parity 1\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-1@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 1.\r\n",
+    "OriginalRecipient": "dev@orbit.test",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/01a23e62-0000-7000-8000-000000000000",
+   "name": "unknown provider",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: dev@orbit.test\r\nSubject: Webhook parity 1\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-1@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 1.\r\n",
+    "OriginalRecipient": "dev@orbit.test",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/nope/${pm}",
+   "name": "unknown kind",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: dev@orbit.test\r\nSubject: Webhook parity 1\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-1@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 1.\r\n",
+    "OriginalRecipient": "dev@orbit.test",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/not-an-id",
+   "name": "provider id not an id",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: dev@orbit.test\r\nSubject: Webhook parity 1\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-1@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 1.\r\n",
+    "OriginalRecipient": "dev@orbit.test",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/resend/${pm}",
+   "name": "kind of another provider",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: dev@orbit.test\r\nSubject: Webhook parity 1\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-1@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 1.\r\n",
+    "OriginalRecipient": "dev@orbit.test",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${pm}",
+   "name": "body not json",
+   "header": {
+    "authorization": "Basic ${pm_auth}",
+    "content-type": "application/json"
+   },
+   "text": "{not json"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${pm}",
+   "name": "no raw email",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "OriginalRecipient": "dev@orbit.test"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${pm}",
+   "name": "no recipient",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: dev@orbit.test\r\nSubject: Webhook parity 2\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-2@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 2.\r\n"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${pm}",
+   "name": "delivered",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: dev@orbit.test\r\nSubject: Webhook parity 3\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-3@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 3.\r\n",
+    "OriginalRecipient": "dev@orbit.test",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${pm}",
+   "name": "the same message again",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: dev@orbit.test\r\nSubject: Webhook parity 3\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-3@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 3.\r\n",
+    "OriginalRecipient": "dev@orbit.test",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${pm}",
+   "name": "plus tag and upper case",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: Support+tag@ORBIT.TEST\r\nSubject: Webhook parity 4\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-4@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 4.\r\n",
+    "OriginalRecipient": "Support+tag@ORBIT.TEST",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${pm}",
+   "name": "unknown mailbox",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: nobody@orbit.test\r\nSubject: Webhook parity 5\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-5@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 5.\r\n",
+    "OriginalRecipient": "nobody@orbit.test",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${pm}",
+   "name": "domain of no workspace",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: someone@elsewhere.example\r\nSubject: Webhook parity 6\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-6@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 6.\r\n",
+    "OriginalRecipient": "someone@elsewhere.example",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/mail/inbound/postmark/${pm_other}",
+   "name": "domain routed to another provider",
+   "header": {
+    "authorization": "Basic ${pm_auth}"
+   },
+   "json": {
+    "RawEmail": "Received-SPF: pass (inbound.postmarkapp.com: domain of alice@example.com designates 192.0.2.10 as permitted sender) client-ip=192.0.2.10; envelope-from=alice@example.com;\r\nFrom: Alice Example <alice@example.com>\r\nTo: dev@orbit.test\r\nSubject: Webhook parity 7\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <webhook-7@example.com>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello through Postmark, 7.\r\n",
+    "OriginalRecipient": "dev@orbit.test",
+    "From": "alice@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/mail/providers",
+   "name": "providers",
+   "header": {
+    "authorization": "Bearer d7b-owner-token"
+   }
+  }
+ ]
+}

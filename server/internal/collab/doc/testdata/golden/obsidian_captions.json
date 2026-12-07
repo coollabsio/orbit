@@ -1,0 +1,114 @@
+{
+ "request": {
+  "links": {
+   "Folder/Note.md": {
+    "page": {
+     "href": "/docs/folder-note"
+    }
+   },
+   "My Note.md": {
+    "page": {
+     "href": "/docs/my-note"
+    }
+   },
+   "Note": {
+    "page": {
+     "href": "/docs/note"
+    }
+   },
+   "Note#Part": {
+    "page": {
+     "href": "/docs/note#part"
+    }
+   },
+   "assets/pic.png": {
+    "image": {
+     "url": "/files/assets-pic"
+    }
+   },
+   "doc.pdf": {
+    "file": {
+     "name": "Doc file.pdf",
+     "url": "/files/doc"
+    }
+   },
+   "pic.png": {
+    "image": {
+     "url": "/files/pic"
+    }
+   },
+   "sheet.csv#ignore": {
+    "file": {
+     "name": "sheet.csv",
+     "url": "/files/sheet"
+    }
+   }
+  },
+  "markdown": "![[pic.png]]\n\n*Embed caption*\n\n[[doc.pdf]]\n\n*not after a file*\n",
+  "op": "obsidian_to_blocks"
+ },
+ "rust": {
+  "ok": [
+   {
+    "children": [],
+    "id": "01a23df3-952b-75b6-85a7-f1e7b9437d0f",
+    "props": {
+     "backgroundColor": "default",
+     "caption": "Embed caption",
+     "name": "pic.png",
+     "showPreview": true,
+     "textAlignment": "left",
+     "url": "/files/pic"
+    },
+    "type": "image"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "doc.pdf",
+      "type": "text"
+     }
+    ],
+    "id": "01a23df3-952b-75b6-85a7-f1eac996a32b",
+    "props": {
+     "backgroundColor": "default",
+     "textAlignment": "left",
+     "textColor": "default"
+    },
+    "type": "paragraph"
+   },
+   {
+    "children": [],
+    "id": "01a23df3-952b-75b6-85a7-f1e9351de230",
+    "props": {
+     "backgroundColor": "default",
+     "caption": "",
+     "name": "Doc file.pdf",
+     "url": "/files/doc"
+    },
+    "type": "file"
+   },
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {
+       "italic": true
+      },
+      "text": "not after a file",
+      "type": "text"
+     }
+    ],
+    "id": "01a23df3-952b-75b6-85a7-f1ebee62c8ff",
+    "props": {
+     "backgroundColor": "default",
+     "textAlignment": "left",
+     "textColor": "default"
+    },
+    "type": "paragraph"
+   }
+  ]
+ }
+}

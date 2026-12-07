@@ -1,0 +1,140 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "type": "unknown"
+   },
+   {
+    "type": 3
+   },
+   {
+    "id": "no-type"
+   },
+   "text",
+   4,
+   null,
+   [],
+   {
+    "props": {
+     "pageId": "0199a0b0-0000-7000-8000-00000000bbbb"
+    },
+    "type": "page"
+   },
+   {
+    "props": {
+     "databaseId": "0199a0b0-0000-7000-8000-00000000bbbb",
+     "linkId": ""
+    },
+    "type": "database"
+   },
+   {
+    "children": [
+     {
+      "type": "video"
+     },
+     {
+      "props": {
+       "pageId": "x"
+      },
+      "type": "page"
+     },
+     {
+      "children": [
+       {
+        "type": "nope"
+       },
+       {
+        "content": "c",
+        "type": "codeBlock"
+       }
+      ],
+      "content": [],
+      "type": "bulletListItem"
+     }
+    ],
+    "content": "kept",
+    "type": "paragraph"
+   },
+   {
+    "children": "not an array",
+    "type": "toggleListItem"
+   },
+   {
+    "content": {
+     "rows": [
+      {
+       "cells": [
+        [
+         {
+          "content": "cell",
+          "href": "javascript:x",
+          "type": "link"
+         }
+        ]
+       ]
+      }
+     ],
+     "type": "tableContent"
+    },
+    "type": "table"
+   }
+  ],
+  "op": "sanitize_blocks"
+ },
+ "rust": {
+  "ok": [
+   {
+    "props": {
+     "pageId": "0199a0b0-0000-7000-8000-00000000bbbb"
+    },
+    "type": "page"
+   },
+   {
+    "props": {
+     "databaseId": "0199a0b0-0000-7000-8000-00000000bbbb",
+     "linkId": ""
+    },
+    "type": "database"
+   },
+   {
+    "children": [
+     {
+      "props": {
+       "pageId": "x"
+      },
+      "type": "page"
+     },
+     {
+      "children": [
+       {
+        "content": "c",
+        "type": "codeBlock"
+       }
+      ],
+      "content": [],
+      "type": "bulletListItem"
+     }
+    ],
+    "content": "kept",
+    "type": "paragraph"
+   },
+   {
+    "children": "not an array",
+    "type": "toggleListItem"
+   },
+   {
+    "content": {
+     "rows": [
+      {
+       "cells": [
+        []
+       ]
+      }
+     ],
+     "type": "tableContent"
+    },
+    "type": "table"
+   }
+  ]
+ }
+}

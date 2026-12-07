@@ -4,8 +4,8 @@ import { Window } from 'happy-dom'
 
 // The message frame's script lives in the server's view document (crates/mail/src/html.rs). These tests run that very
 // script on a mail body in a page of its own, as the frame does.
-const source = readFileSync(new URL('../../../../../crates/mail/src/html.rs', import.meta.url), 'utf8')
-const script = source.match(/const FRAME_SCRIPT: &str = r#"([\s\S]*?)"#;/)?.[1] ?? ''
+const source = readFileSync(new URL('../../../../../server/internal/mail/html.go', import.meta.url), 'utf8')
+const script = source.match(/const frameScript = `([\s\S]*?)`/)?.[1] ?? ''
 
 function frame(body: string, htmlAttributes = '') {
   const window = new Window({ settings: { enableJavaScriptEvaluation: true, suppressInsecureJavaScriptEnvironmentWarning: true } })

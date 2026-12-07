@@ -2,11 +2,11 @@
 
 ## Product and milestone status
 
-Orbit is a self-hosted workspace application with a Rust server and a React web client. It keeps tasks, docs, and chat for a team in one place, in SQLite (default) or Postgres. The product goal is an AI assistant with the full context of the workspace. Because Orbit is self-hosted, that context stays on the team's own server.
+Orbit is a self-hosted workspace application with a Go server and a React web client. It keeps tasks, docs, and chat for a team in one place, in SQLite (default) or Postgres. The product goal is an AI assistant with the full context of the workspace. Because Orbit is self-hosted, that context stays on the team's own server.
 
 The production binary embeds the matching Vite build. It serves the SPA and `/api/v1` from one HTTP listener. Operators terminate HTTPS at a reverse proxy.
 
-## Persistent and mock-backed routes
+## Routes
 
 These routes use the production API and the database:
 
@@ -15,8 +15,7 @@ These routes use the production API and the database:
 - `/docs` (collaborative pages, trash, Notion import)
 - `/chat` (channels, DMs, threads); `/dm/*` redirects to `/chat`
 - `/activity` (`/inbox` redirects to it), `/profile`, `/settings`, and `/admin`
-
-Mail has no backend yet. Its UI in `features/mail` uses mock data, and `/mail` redirects to `/tasks`. `mail.rs` on the server sends only account email (invitations, registration, recovery).
+- `/mail` (mailboxes, threads, compose, mail domains): the `mail*` packages in `server/internal` receive mail over SMTP, store it and send it. `server/internal/mailer` sends account email (invitations, registration, recovery).
 
 AI: there is no built-in assistant yet. AI clients use tasks and docs, and read chat, through the scoped MCP endpoint (`/mcp`, see `docs/mcp.md`).
 
@@ -40,10 +39,11 @@ One Orbit process owns a SQLite database (file lock); on Postgres, servers share
 
 ```text
 apps/web/       React, Vite, generated API client, unit tests, Playwright
-apps/server/    orbit binary, Axum routes, SQLx repositories, composition
-crates/orbit/   domain rules and ports
-crates/platform reusable config, DB, jobs, files, backup, HTTP, health
-config/         deployment configuration example
+apps/server/    SQL migrations (embedded in the Go binary)
+server/cmd/orbit  orbit binary: the CLI and `serve`
+server/internal/  Go packages: platform, policy, domains, HTTP core, composition (see server/PORTING.md)
+packages/api/   committed OpenAPI contract and generated client
+deploy/         Docker Compose and Caddy example, smoke and backup scripts
 docs/           design, implementation plan, operations, traceability
 ```
 

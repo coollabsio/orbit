@@ -1,0 +1,58 @@
+{
+ "version": 1,
+ "name": "w5-w5c-docs",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${page}",
+   "name": "public doc get",
+   "header": {
+    "authorization": "Bearer ${tok_pub}"
+   },
+   "capture": {
+    "pv": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${page}/versions",
+   "name": "public versions",
+   "header": {
+    "authorization": "Bearer ${tok_pub}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${page}/versions/${page_version}/restore",
+   "name": "public version restore",
+   "header": {
+    "content-type": "application/json",
+    "authorization": "Bearer ${tok_pub}"
+   },
+   "text": "{\"expected_version\": ${pv}}"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${page}",
+   "name": "public doc after restore",
+   "header": {
+    "authorization": "Bearer ${tok_pub}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages/${page}/versions",
+   "name": "versions after restore",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

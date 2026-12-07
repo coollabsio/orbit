@@ -1,0 +1,1450 @@
+{
+ "kind": "check",
+ "cases": [
+  {
+   "name": "dmarc_p_none_fail",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=none"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_p_none_pass",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=none"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_p_quarantine_fail",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=quarantine"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_p_quarantine_pass",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=quarantine"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_p_reject_fail",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_p_reject_pass",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_p_bogus_fail",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=bogus"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_p_bogus_pass",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=bogus"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_p_REJECT_fail",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=REJECT"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_p_REJECT_pass",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=REJECT"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_p_empty_fail",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p="
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_p_empty_pass",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p="
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_no_p_with_rua",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; rua=mailto:d@example.com"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_no_p_without_rua",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; adkim=s"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_no_p_bad_rua",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; rua=https://example.com"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_no_p_rua_two",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; rua=mailto:a@example.com,mailto:b@example.com!10m"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_v_dmarc2",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC2; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_no_v",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_v_not_first",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "p=reject; v=DMARC1"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_uppercase",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "V=DMARC1; P=REJECT"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_no_spaces",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1;p=reject;"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_garbage",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "hello"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_pct_0",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject; pct=0"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_pct_bad",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject; pct=abc"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_t_y_reject",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject; t=y"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_t_y_quarantine",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=quarantine; t=y"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_t_y_none",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=none; t=y"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_t_n",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject; t=n"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_unknown_tags",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject; foo=bar; ri=86400; fo=1; rf=afrf"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_aspf_s_sub_mail_from",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject; aspf=s"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "b@mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_aspf_r_sub_mail_from",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject; aspf=r"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "b@mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_aspf_bad",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject; aspf=x"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "b@mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_sub_from_sp",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=none; sp=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@mail.example.com",
+   "raw": "From: Ann <ann@mail.example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_sub_from_no_sp",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=quarantine"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@mail.example.com",
+   "raw": "From: Ann <ann@mail.example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_sub_from_own_record",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.mail.example.com",
+     "v=DMARC1; p=quarantine"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=none; sp=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@mail.example.com",
+   "raw": "From: Ann <ann@mail.example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_sub_from_np",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=none; sp=quarantine; np=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@nx.example.com",
+   "raw": "From: Ann <ann@nx.example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_sub_from_np_existing",
+   "dns": [
+    [
+     "a",
+     "host.example.com",
+     "192.0.2.1"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=none; sp=quarantine; np=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@host.example.com",
+   "raw": "From: Ann <ann@host.example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_deep_sub_from",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@a.b.c.d.e.f.g.h.example.com",
+   "raw": "From: Ann <ann@a.b.c.d.e.f.g.h.example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_relaxed_org_spf",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "bounce@example.com",
+   "raw": "From: Ann <ann@mail.example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_relaxed_org_spf_sibling",
+   "dns": [
+    [
+     "txt",
+     "out.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "bounce@out.example.com",
+   "raw": "From: Ann <ann@mail.example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_psd_y",
+   "dns": [
+    [
+     "txt",
+     "other.brand.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.brand.example",
+     "v=DMARC1; p=reject; psd=y"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=none"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "b@other.brand.example",
+   "raw": "From: Ann <ann@shop.brand.example>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_psd_n_org",
+   "dns": [
+    [
+     "txt",
+     "b.org.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.org.example",
+     "v=DMARC1; p=reject; psd=n"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "b@b.org.example",
+   "raw": "From: Ann <ann@a.org.example>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_psd_y_tld",
+   "dns": [
+    [
+     "txt",
+     "b.org.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example",
+     "v=DMARC1; p=reject; psd=y"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "b@b.org.example",
+   "raw": "From: Ann <ann@a.org.example>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_psd_u",
+   "dns": [
+    [
+     "txt",
+     "b.org.example",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.org.example",
+     "v=DMARC1; p=reject; psd=u"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "b@b.org.example",
+   "raw": "From: Ann <ann@a.org.example>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_single_label_from",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.localhost",
+     "v=DMARC1; p=reject"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: ann@localhost\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_temp_record",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "temp",
+     "_dmarc.example.com"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_temp_record_spf_pass",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "temp",
+     "_dmarc.example.com"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_temp_org_record",
+   "dns": [
+    [
+     "temp",
+     "_dmarc.example.com"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@mail.example.com",
+   "raw": "From: Ann <ann@mail.example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_spf_temp",
+   "dns": [
+    [
+     "temp",
+     "example.com"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_spf_softfail",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ~all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_spf_neutral",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ?all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_spf_permerror",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 bogus"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_null_sender_helo_aligned",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": null,
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n",
+   "helo": "example.com"
+  },
+  {
+   "name": "dmarc_null_sender_helo_other",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": null,
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_two_from_domains",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: ann@example.com, bob@other.example\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_two_from_same_domain",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: ann@example.com, bob@EXAMPLE.com\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_two_from_headers",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\nFrom: bob@other.example\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_no_from",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "To: x@orbit.test\r\nSubject: hi\r\n\r\nbody\r\n"
+  },
+  {
+   "name": "dmarc_from_no_domain",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_empty",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: \r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_group",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Team: ann@example.com, bob@example.com;\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_group_empty",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: undisclosed-recipients:;\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_comment",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: ann@example.com (Ann)\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_name_comment",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: ann (Ann Example)\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_quoted_name",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: \"Example, Ann\" <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_quoted_at",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: \"bob@other.example\" <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_encoded_name",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: =?utf-8?q?Ann_=C3=A9?= <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_encoded_b",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: =?UTF-8?B?QW5u?= <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_encoded_latin1",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: =?iso-8859-1?q?Ann_=E9?= <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_uppercase",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ANN@EXAMPLE.COM>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_upper_spf_aligned",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ANN@EXAMPLE.COM>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_trailing_dot",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com.>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_angle_route",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <@relay.example:ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_unclosed_angle",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_bare_lf_folded",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann\n <ann@example.com>\nSubject: x\n\nbody\n"
+  },
+  {
+   "name": "dmarc_from_folded",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann\r\n\t<ann@example.com>\r\nSubject: x\r\n\r\nbody\r\n"
+  },
+  {
+   "name": "dmarc_from_lowercase_name",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "from: ann@example.com\r\nSubject: x\r\n\r\nbody\r\n"
+  },
+  {
+   "name": "dmarc_from_idn",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.xn--bcher-kva.example",
+     "v=DMARC1; p=quarantine"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: ann@bücher.example\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_idn_ulabel_record",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.bücher.example",
+     "v=DMARC1; p=quarantine"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: ann@bücher.example\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_escaped",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: \"Ann \\\"A\\\"\" <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_from_spaces_in_addr",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: ann @ example.com\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  }
+ ]
+}
