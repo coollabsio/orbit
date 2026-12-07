@@ -616,6 +616,9 @@ func (s *Store) EditMessage(ctx context.Context, workspaceID, actorID, messageID
 	if message.Bot != nil {
 		return nil, forbidden("Messages from integrations cannot be edited.")
 	}
+	if message.Call != nil {
+		return nil, forbidden("The row of a call cannot be edited.")
+	}
 	if !a.actor.CanEditChatMessage(message.AuthorID) {
 		return nil, forbidden("Only the author can edit a message.")
 	}
@@ -1196,6 +1199,48 @@ func (s *Store) addSystemRow(ctx context.Context, q db.Querier, conversationID i
 		return nil, err
 	}
 	return message, nil
+}
+
+// The body of a call's chat row while the call is open, after it, and when nobody answered. Clients show their own
+// text from MessageRecord.Call; the body is for previews and search.
+const (
+	callStartedBody = "started a call"
+	callEndedBody   = "Call ended"
+	callMissedBody  = "Missed call"
+)
+
+// addCallRow is the chat row of a new call, by its caller. Unlike a system row it counts as unread for the
+// others, so a missed call shows.
+func (s *Store) addCallRow(ctx context.Context, q db.Querier, conversationID, authorID, callID id.ID, now timestamp.Millis) (*MessageRecord, error) {
+	message, err := s.insertMessage(ctx, q, newMessage{
+		conversationID: conversationID,
+		kind:           KindMessage,
+		authorID:       authorID,
+		body:           callStartedBody,
+		now:            now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := q.ExecContext(ctx, "UPDATE chat_messages SET call_id = $1 WHERE id = $2", callID, message.ID); err != nil {
+		return nil, err
+	}
+	if _, err := q.ExecContext(ctx,
+		"UPDATE chat_conversations SET message_count = message_count + 1, last_message_at = $1 WHERE id = $2",
+		now, conversationID); err != nil {
+		return nil, err
+	}
+	if _, err := markReadTo(ctx, q, conversationID, authorID, &message.ID); err != nil {
+		return nil, err
+	}
+	row, err := s.loadMessage(ctx, q, message.ID)
+	if err != nil {
+		return nil, err
+	}
+	if row == nil {
+		return nil, ErrNotFound
+	}
+	return row, nil
 }
 
 // markReadTo moves a member's cursor to the newest message: nothing is unread after it. Returns whether that
