@@ -213,7 +213,9 @@ func (s *SFU) newPeer(call, participant id.ID, connection *string) (*peer, error
 			switch {
 			case p.gone:
 			case state == webrtc.PeerConnectionStateConnected:
+				// Its tracks reach the others from now on (see followDirections).
 				p.connected = true
+				s.followDirections(p)
 			case state == webrtc.PeerConnectionStateFailed || state == webrtc.PeerConnectionStateClosed:
 				p.dead = true
 			}
@@ -458,8 +460,12 @@ func remoteSections(pc *webrtc.PeerConnection) []section {
 }
 
 // followDirections follows the device's sections after a description: tracks it starts, pauses (camera off, share
-// ended), or sends again on their transceivers.
+// ended), or sends again on their transceivers. Not before the connection is up, as with str0m (the Rust SFU): the
+// others are never offered the tracks of a device that does not connect.
 func (s *SFU) followDirections(p *peer) {
+	if !p.connected {
+		return
+	}
 	sections := remoteSections(p.pc)
 	sending := map[string]section{}
 	for _, sec := range sections {

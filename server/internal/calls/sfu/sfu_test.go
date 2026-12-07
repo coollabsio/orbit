@@ -996,3 +996,39 @@ func TestEstimateDropsLayers(t *testing.T) {
 		t.Fatalf("with little room: %v", target())
 	}
 }
+
+// As str0m (the Rust SFU) did: a device's tracks reach the others only once its connection is up, so the others
+// are never offered the tracks of a device that does not connect.
+func TestTracksOfADeviceReachTheOthersOnlyOnceItConnects(t *testing.T) {
+	s, out := start(t, nil)
+	k := newCall(t, s, out)
+	listener, late := newClient(t), newClient(t)
+	k.join(listener, nil)
+	if !k.run(listener.isConnected) {
+		t.Fatal("the listener does not connect")
+	}
+	var held []Out
+	k.hold = func(message Out) bool {
+		if message.Participant == late.id {
+			held = append(held, message)
+			return true
+		}
+		return false
+	}
+	before := len(k.offersTo(listener.id))
+	k.join(late, nil)
+	until := time.Now().Add(1500 * time.Millisecond)
+	k.run(func() bool { return time.Now().After(until) })
+	if got := len(k.offersTo(listener.id)) - before; got != 0 || len(held) == 0 {
+		t.Fatalf("%d offers to the listener before the late device connected (%d held)", got, len(held))
+	}
+	k.hold = nil
+	for _, message := range held {
+		if answer := late.handle(message.Payload); answer != "" {
+			s.Signal(k.id, late.id, "description", answer)
+		}
+	}
+	if !k.run(func() bool { return late.isConnected() && len(k.offersTo(listener.id)) > before }) {
+		t.Fatalf("no offer to the listener after the late device connected: connected %v", late.isConnected())
+	}
+}
