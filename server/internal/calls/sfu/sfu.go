@@ -76,6 +76,8 @@ type SFU struct {
 
 	// The bandwidth estimator of each new connection, by its Pion id, until the engine takes it.
 	estimators sync.Map
+	// The ackTracker of each new connection (by its id), until its peer takes it.
+	trackers sync.Map
 	// Tests set the estimates themselves.
 	fixedEstimates atomic.Bool
 
@@ -204,7 +206,7 @@ func (s *SFU) newAPI(bound, public netip.AddrPort) (*webrtc.API, error) {
 
 	registry := &interceptor.Registry{}
 	// First, so next to the wire: the estimator (cc) counts the padding's bytes before it.
-	registry.Add(paddingFactory{})
+	registry.Add(wireFactory{trackers: &s.trackers})
 	// Before the NACK responder, as cc asks.
 	congestion, err := cc.NewInterceptor(func() (cc.BandwidthEstimator, error) {
 		return gcc.NewSendSideBWE(gcc.SendSideBWEInitialBitrate(300_000), gcc.SendSideBWEPacer(gcc.NewNoOpPacer()))

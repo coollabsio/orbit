@@ -42,7 +42,9 @@ const (
 	// Padding (probing) goes out every padEvery, in packets of paddingBytes, at most maxPadPackets at a time.
 	padEvery      = 20 * time.Millisecond
 	paddingBytes  = 255
-	maxPadPackets = 40
+	maxPadPackets = 80
+	// The prober looks at the link every probeLookTicks padding ticks (100 ms).
+	probeLookTicks = 5
 )
 
 // trackIn is a track a device sends.
@@ -148,7 +150,11 @@ type peer struct {
 	// The layer it wants of each other device's camera; Low until it says.
 	wants        map[id.ID]Layer
 	estimateKbps uint64
-	capKbps      uint64
+	// Pion's estimate; the probes that go past it; what the wanted layers need while a camera is below them.
+	gccKbps  uint64
+	probe    prober
+	goalKbps uint64
+	capKbps  uint64
 	// No camera steps up before upAfter (one stepped down for the link).
 	upAfter   time.Time
 	measured  time.Time
@@ -164,6 +170,9 @@ type peer struct {
 	// The padding its pacer sends (nil: none), and the end of the pacer.
 	padding atomic.Pointer[padPlan]
 	done    chan struct{}
+	// Pion's delay signal and loss for this connection, and what went out and arrived (either nil: no probing).
+	stats atomic.Pointer[func() (usage string, loss float64)]
+	acks  *ackTracker
 
 	keyframesMu    sync.Mutex
 	keyframesAsked map[string]time.Time
@@ -218,10 +227,22 @@ func (s *SFU) newPeer(call, participant id.ID, connection *string) (*peer, error
 	now := s.now()
 	p := &peer{
 		id: participant, call: call, pc: pc, connection: connection, refused: map[string]bool{},
-		wants: map[id.ID]Layer{}, estimateKbps: 300, capKbps: s.capKbps, measured: now, created: now,
+		wants: map[id.ID]Layer{}, estimateKbps: 300, gccKbps: 300, capKbps: s.capKbps, measured: now, created: now,
 		keyframesAsked: map[string]time.Time{}, done: make(chan struct{}),
 	}
+	if acks, ok := s.trackers.LoadAndDelete(pc.ID()); ok {
+		p.acks = acks.(*ackTracker)
+	}
 	if estimator, ok := s.estimators.LoadAndDelete(pc.ID()); ok {
+		if stats, ok := estimator.(interface{ GetStats() map[string]any }); ok && !s.fixedEstimates.Load() {
+			read := func() (string, float64) {
+				values := stats.GetStats()
+				usage, _ := values["usage"].(string)
+				loss, _ := values["averageLoss"].(float64)
+				return usage, loss
+			}
+			p.stats.Store(&read)
+		}
 		estimator.(interface{ OnTargetBitrateChange(func(int)) }).OnTargetBitrateChange(func(bps int) {
 			if s.fixedEstimates.Load() {
 				return
@@ -790,7 +811,8 @@ func (s *SFU) wished(p *peer, data []byte) {
 
 // estimated takes a new bandwidth estimate of the connection to the device.
 func (s *SFU) estimated(p *peer, kbps uint64) {
-	p.estimateKbps = kbps
+	p.gccKbps = kbps
+	p.estimateKbps = p.probe.estimate(kbps)
 	s.chooseLayers(p)
 }
 
@@ -885,7 +907,12 @@ func (s *SFU) planPadding(p *peer, cameras []*trackOut, wants, picked []Layer, f
 		sent += picked[i].Kbps(p.capKbps)
 		below = below || picked[i] < wants[i]
 	}
-	limit := min((wanted+fixed)*100/stepUpPercent+1, p.estimateKbps)
+	goal := (wanted+fixed)*100/stepUpPercent + 1
+	p.goalKbps = 0
+	if below {
+		p.goalKbps = goal
+	}
+	limit := min(goal, p.probe.ceiling(p.gccKbps))
 	if !below || limit <= sent+fixed {
 		p.padding.Store(nil)
 		return
@@ -908,11 +935,19 @@ func (s *SFU) pace(p *peer) {
 	ticker := time.NewTicker(padEvery)
 	defer ticker.Stop()
 	var credit float64
-	for {
+	for tick := 0; ; tick++ {
 		select {
 		case <-p.done:
 			return
 		case <-ticker.C:
+		}
+		if read := p.stats.Load(); read != nil && p.acks != nil && tick%probeLookTicks == 0 {
+			usage, loss := (*read)()
+			s.post(p.call, func() {
+				if !p.gone {
+					s.look(p, usage, loss)
+				}
+			})
 		}
 		plan := p.padding.Load()
 		if plan == nil {
@@ -929,6 +964,17 @@ func (s *SFU) pace(p *peer) {
 			n, credit = maxPadPackets, 0
 		}
 		plan.out.pad(n)
+	}
+}
+
+// look gives the prober what Pion sees of the link now; a probe that starts or ends changes the padding, and one
+// the link carried the estimate.
+func (s *SFU) look(p *peer, usage string, loss float64) {
+	estimate, ceiling := p.estimateKbps, p.probe.ceiling(p.gccKbps)
+	p.probe.step(s.now(), p.gccKbps, p.goalKbps, usage, loss, p.acks.window)
+	p.estimateKbps = p.probe.estimate(p.gccKbps)
+	if p.estimateKbps != estimate || p.probe.ceiling(p.gccKbps) != ceiling {
+		s.chooseLayers(p)
 	}
 }
 

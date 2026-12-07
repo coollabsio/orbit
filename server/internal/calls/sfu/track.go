@@ -4,11 +4,13 @@ package sfu
 // goroutine) that writes every packet to the tracks of its receivers, rewritten for each receiver's connection.
 
 import (
+	"encoding/binary"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/pion/interceptor"
+	"github.com/pion/rtcp"
 	"github.com/pion/rtp"
 	"github.com/pion/sdp/v3"
 	"github.com/pion/webrtc/v4"
@@ -419,21 +421,36 @@ func h264Keyframe(payload []byte) bool {
 	}
 }
 
-// paddingFactory makes the interceptor next to the wire that turns a padding packet's payload (written so that the
-// estimator counts its bytes) into the padding Pion's SRTP session writes.
-type paddingFactory struct{}
+// wireFactory makes the interceptor next to the wire, for each connection: it turns a padding packet's payload
+// (written so that the estimator counts its bytes) into the padding Pion's SRTP session writes, and it keeps what
+// goes out and what the device's feedback says arrived (trackers, by connection id: the probes' measure).
+type wireFactory struct{ trackers *sync.Map }
 
-func (paddingFactory) NewInterceptor(string) (interceptor.Interceptor, error) {
-	return &paddingInterceptor{}, nil
+func (f wireFactory) NewInterceptor(connection string) (interceptor.Interceptor, error) {
+	acks := newAckTracker()
+	if f.trackers != nil {
+		f.trackers.Store(connection, acks)
+	}
+	return &wireInterceptor{acks: acks}, nil
 }
 
-type paddingInterceptor struct{ interceptor.NoOp }
+type wireInterceptor struct {
+	interceptor.NoOp
+	acks *ackTracker
+}
 
 // BindLocalStream: a padding packet whose padding is its payload (the forwarded media never has the padding bit) goes
-// on with the padding in its header, as Pion's SRTP session writes it.
-func (*paddingInterceptor) BindLocalStream(
-	_ *interceptor.StreamInfo, writer interceptor.RTPWriter,
+// on with the padding in its header, as Pion's SRTP session writes it. Each packet's transport-wide number (set by
+// the interceptors before this one), time and size go to the tracker.
+func (w *wireInterceptor) BindLocalStream(
+	info *interceptor.StreamInfo, writer interceptor.RTPWriter,
 ) interceptor.RTPWriter {
+	var transport uint8
+	for _, extension := range info.RTPHeaderExtensions {
+		if extension.URI == sdp.TransportCCURI {
+			transport = uint8(extension.ID)
+		}
+	}
 	return interceptor.RTPWriterFunc(func(
 		header *rtp.Header, payload []byte, attributes interceptor.Attributes,
 	) (int, error) {
@@ -441,8 +458,33 @@ func (*paddingInterceptor) BindLocalStream(
 			int(payload[size-1]) == size {
 			padded := *header
 			padded.PaddingSize = byte(size)
-			return writer.Write(&padded, nil, attributes)
+			header, payload = &padded, nil
+		}
+		if value := header.GetExtension(transport); transport != 0 && len(value) >= 2 {
+			size := header.MarshalSize() + len(payload) + int(header.PaddingSize)
+			w.acks.sent(binary.BigEndian.Uint16(value), time.Now(), size)
 		}
 		return writer.Write(header, payload, attributes)
+	})
+}
+
+// BindRTCPReader gives the tracker the device's transport-wide feedback.
+func (w *wireInterceptor) BindRTCPReader(reader interceptor.RTCPReader) interceptor.RTCPReader {
+	return interceptor.RTCPReaderFunc(func(b []byte, a interceptor.Attributes) (int, interceptor.Attributes, error) {
+		n, attributes, err := reader.Read(b, a)
+		if err != nil {
+			return n, attributes, err
+		}
+		if attributes == nil {
+			attributes = interceptor.Attributes{}
+		}
+		if packets, err := attributes.GetRTCPPackets(b[:n]); err == nil {
+			for _, packet := range packets {
+				if feedback, ok := packet.(*rtcp.TransportLayerCC); ok {
+					w.acks.feedback(feedback)
+				}
+			}
+		}
+		return n, attributes, nil
 	})
 }

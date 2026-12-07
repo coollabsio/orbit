@@ -1299,7 +1299,7 @@ func TestPaddingCountsItsBytesForTheEstimatorAndGoesOutAsPadding(t *testing.T) {
 		wire = make([]byte, rtp.PacketMarshalSize(header, payload)) //nolint:staticcheck // what Pion's SRTP calls
 		return rtp.MarshalPacketTo(wire, header, payload)           //nolint:staticcheck
 	})
-	inner, err := (paddingFactory{}).NewInterceptor("")
+	inner, err := (wireFactory{}).NewInterceptor("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1328,7 +1328,7 @@ func TestPaddingCountsItsBytesForTheEstimatorAndGoesOutAsPadding(t *testing.T) {
 
 func TestPaddingStopsOnceTheCamerasHaveTheLayersTheyWantEvenWithAQuietScreenShare(t *testing.T) {
 	s := &SFU{}
-	p := &peer{estimateKbps: 10_000, capKbps: 2500}
+	p := &peer{estimateKbps: 10_000, gccKbps: 10_000, capKbps: 2500}
 	// A screen share that sends 100 kb/s of the 1500 it may need, and a camera at the layer it wants.
 	s.planPadding(p, []*trackOut{{}}, []Layer{High}, []Layer{High}, 40+100)
 	if plan := p.padding.Load(); plan != nil {
@@ -1344,7 +1344,7 @@ func TestPaddingProbesFarEnoughForTheLayerItWantsToFitWithRoomToSpare(t *testing
 		// Above (in the hold after a step down): up to where the high layer fits in 65 % of the estimate.
 		{5000, (2500+40)*100/65 + 1},
 	} {
-		p := &peer{estimateKbps: c.estimate, capKbps: 2500}
+		p := &peer{estimateKbps: c.estimate, gccKbps: c.estimate, capKbps: 2500}
 		s.planPadding(p, []*trackOut{{}}, []Layer{High}, []Layer{Medium}, 40)
 		plan := p.padding.Load()
 		if plan == nil || Medium.Kbps(2500)+40+plan.kbps != c.total {
@@ -1433,6 +1433,20 @@ func TestPaddingWhileTheTrackIsUnboundLeavesNoGap(t *testing.T) {
 	media(101)
 	if want := []uint16{100, 101}; !slices.Equal(seqs, want) {
 		t.Fatalf("sent %v, want %v", seqs, want)
+	}
+}
+
+func TestAViewerOnALinkThatCarriesMoreProbesUpToTheLayerItWants(t *testing.T) {
+	s, k, sender, viewer, _ := simulcastCall(t)
+	viewer.wish(t, sender.id, "h")
+	s.setEstimate(k.id, viewer.id, 500)
+	// Pion's estimate stays at 500 kb/s (it climbs 8 % a second); the link (loopback) shows no delay nor loss, and
+	// the viewer's feedback says what arrived.
+	calm := func() (string, float64) { return "normal", 0 }
+	s.wait(job{run: func() { s.find(k.id, viewer.id).stats.Store(&calm) }})
+	target := func() Layer { return s.targetOf(k.id, viewer.id, sender.id) }
+	if !k.run(func() bool { return target() == High }) {
+		t.Fatalf("the camera stays at %v", target())
 	}
 }
 
