@@ -16,6 +16,7 @@ import (
 
 // receive reads one stream (one layer of a section) of a device and forwards it until the connection closes.
 func (s *SFU) receive(p *peer, track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
+	defer s.guard(p)
 	mid := ""
 	for _, transceiver := range p.pc.GetTransceivers() {
 		if transceiver.Receiver() == receiver {
@@ -119,7 +120,7 @@ func (o *trackOut) forward(packet *rtp.Packet, layer Layer, codec webrtc.RTPCode
 func (o *trackOut) pad(n int) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if !o.sending || (o.current != Off && !o.ended) {
+	if !o.sending || (o.current != Off && !o.ended) || !o.local.isBound() {
 		return
 	}
 	if !o.started {
@@ -241,6 +242,13 @@ func (l *localTrack) Bind(ctx webrtc.TrackLocalContext) (webrtc.RTPCodecParamete
 	l.bound = b
 	l.mu.Unlock()
 	return codecs[0], nil
+}
+
+// isBound is whether the track has a stream on the receiver's connection (not while it is renegotiated).
+func (l *localTrack) isBound() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.bound != nil
 }
 
 // pad sends a padding-only packet. The caller holds the trackOut's mutex.

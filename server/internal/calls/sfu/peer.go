@@ -5,6 +5,7 @@ package sfu
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -409,7 +410,7 @@ func (s *SFU) negotiate(p *peer) error {
 				return err
 			}
 			o.transceiver, o.sender = transceiver, transceiver.Sender()
-			go s.readRTCP(o, o.sender)
+			go s.readRTCP(p, o, o.sender)
 			o.state = negotiating
 		case toPause:
 			// Off its transceiver, the sender stays (with its stream), and the section goes inactive.
@@ -487,7 +488,7 @@ func keepStreams(text, previous string, mids map[string]bool) string {
 		return text
 	}
 	streams := map[string][]string{}
-	for _, section := range splitSections(strings.Split(previous, "\r\n")) {
+	for _, section := range splitSections(sdpLines(previous)) {
 		for _, line := range section.lines {
 			if strings.HasPrefix(line, "a=ssrc:") || strings.HasPrefix(line, "a=ssrc-group:") {
 				streams[section.mid] = append(streams[section.mid], line)
@@ -495,7 +496,7 @@ func keepStreams(text, previous string, mids map[string]bool) string {
 		}
 	}
 	var out []string
-	for _, section := range splitSections(strings.Split(text, "\r\n")) {
+	for _, section := range splitSections(sdpLines(text)) {
 		lines := section.lines
 		named := slices.ContainsFunc(lines, func(line string) bool {
 			return strings.HasPrefix(line, "a=ssrc:") || strings.HasPrefix(line, "a=rid:")
@@ -511,6 +512,16 @@ func keepStreams(text, previous string, mids map[string]bool) string {
 		out = append(out, lines...)
 	}
 	return strings.Join(out, "\r\n")
+}
+
+// sdpLines are the lines of a description, ended by CRLF or (from some clients) a bare LF; they are joined with
+// CRLF again.
+func sdpLines(text string) []string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimSuffix(line, "\r")
+	}
+	return lines
 }
 
 // sdpSection is a part of a description: the session part (mid "") or a media section.
@@ -541,7 +552,7 @@ func redirect(text string, mids map[string]bool, directions map[string]string) (
 	if len(mids) == 0 {
 		return text, changed
 	}
-	lines := strings.Split(text, "\r\n")
+	lines := sdpLines(text)
 	start := -1
 	flush := func(end int) {
 		if start < 0 {
@@ -882,8 +893,18 @@ func (s *SFU) planPadding(p *peer, cameras []*trackOut, wants, picked []Layer, f
 	p.padding.Store(&padPlan{out: cameras[0], kbps: limit - sent - fixed})
 }
 
+// guard, deferred first in each goroutine of a connection, turns a panic into the end of that connection only: the
+// engine closes it, and its device connects again.
+func (s *SFU) guard(p *peer) {
+	if r := recover(); r != nil {
+		slog.Error("a call SFU connection failed; it connects again", "panic", fmt.Sprint(r))
+		s.post(p.call, func() { p.dead = true })
+	}
+}
+
 // pace sends a device's padding, every padEvery, until its connection closes.
 func (s *SFU) pace(p *peer) {
+	defer s.guard(p)
 	ticker := time.NewTicker(padEvery)
 	defer ticker.Stop()
 	var credit float64
@@ -956,7 +977,8 @@ func (s *SFU) requestKeyframe(p *peer, mid string, layer Layer, now time.Time) {
 }
 
 // readRTCP reads what the device says of a track it receives: its keyframe requests go to the track's sender.
-func (s *SFU) readRTCP(o *trackOut, sender *webrtc.RTPSender) {
+func (s *SFU) readRTCP(p *peer, o *trackOut, sender *webrtc.RTPSender) {
+	defer s.guard(p)
 	for {
 		packets, _, err := sender.ReadRTCP()
 		if err != nil {

@@ -1385,6 +1385,57 @@ func TestALatePacketFromBeforePaddingKeepsItsNumber(t *testing.T) {
 	}
 }
 
+func TestAPanicInAConnectionsLoopClosesThatConnectionOnly(t *testing.T) {
+	s, k, sender, viewer, _ := simulcastCall(t)
+	in := func(participant id.ID) bool {
+		found := false
+		s.wait(job{run: func() { found = s.find(k.id, participant) != nil }})
+		return found
+	}
+	// A padding plan on a track with no local track: the viewer's pacer panics.
+	s.wait(job{run: func() {
+		s.find(k.id, viewer.id).padding.Store(&padPlan{out: &trackOut{sending: true}, kbps: 1000})
+	}})
+	if !k.run(func() bool { return !in(viewer.id) }) {
+		t.Fatal("the viewer's connection stayed")
+	}
+	if !in(sender.id) {
+		t.Fatal("the sender's connection closed too")
+	}
+}
+
+func TestAPausedSectionInADescriptionWithBareLineFeedsStillReceives(t *testing.T) {
+	paused := "v=0\nm=video 9 UDP/TLS/RTP/SAVPF 96\na=mid:1\na=inactive\n"
+	previous := "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\na=sendonly\r\na=ssrc:5 cname:x\r\n"
+	text, changed := redirect(paused, map[string]bool{"1": true}, map[string]string{"inactive": "sendonly"})
+	text = keepStreams(text, previous, changed)
+	want := "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=mid:1\r\na=sendonly\r\na=ssrc:5 cname:x\r\n"
+	if !changed["1"] || text != want {
+		t.Fatalf("changed %v, description %q", changed, text)
+	}
+}
+
+func TestPaddingWhileTheTrackIsUnboundLeavesNoGap(t *testing.T) {
+	var seqs []uint16
+	vp8 := webrtc.RTPCodecParameters{PayloadType: 96, RTPCodecCapability: webrtc.RTPCodecCapability{
+		MimeType: webrtc.MimeTypeVP8, ClockRate: 90000}}
+	bound := &binding{ssrc: 7, writer: seqWriter{&seqs}, codecs: []webrtc.RTPCodecParameters{vp8},
+		types: map[uint8]uint8{96: 96}}
+	o := &trackOut{kind: webrtc.RTPCodecTypeVideo, sending: true, local: &localTrack{bound: bound}}
+	media := func(seq uint16) {
+		o.forward(&rtp.Packet{Header: rtp.Header{SequenceNumber: seq, Timestamp: uint32(seq) * 3000, Marker: true,
+			PayloadType: 96}, Payload: []byte{1}}, Off, vp8, &inputInfo{}, time.Now())
+	}
+	media(100)
+	o.local.bound = nil // renegotiating: nothing goes out
+	o.pad(3)
+	o.local.bound = bound
+	media(101)
+	if want := []uint16{100, 101}; !slices.Equal(seqs, want) {
+		t.Fatalf("sent %v, want %v", seqs, want)
+	}
+}
+
 func TestAMicrophoneSendingAgainBeforeItsOfferArrivesReachesTheOthers(t *testing.T) {
 	s, out := start(t, nil)
 	k := newCall(t, s, out)

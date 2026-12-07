@@ -307,6 +307,71 @@ func TestOfferAfterSfuRestartMakesNewPeer(t *testing.T) {
 	})
 }
 
+// reopened is database closed and opened again, as a server that restarts: a new handle, so a new cluster member.
+func reopened(t *testing.T, database *db.Database) *db.Database {
+	t.Helper()
+	ctx := context.Background()
+	config := db.NewConfig(database.Path())
+	if database.Backend() == db.Postgres {
+		var name string
+		if err := database.Pool().QueryRowContext(ctx, "SELECT current_database()").Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		server := os.Getenv("ORBIT_TEST_POSTGRES_URL")
+		config.PostgresURL = server[:strings.LastIndex(server, "/")+1] + name
+	}
+	database.Close()
+	again, err := db.Open(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { again.Close() })
+	return again
+}
+
+// A server that restarts is a new cluster member: a call on the SFU of the server it was moves to its own SFU (a
+// new epoch, so the devices connect again), and the device's next offer makes a peer there.
+func TestACallMovesToTheSfuOfARestartedServer(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		w, owner := callWorld(t, database, "calls_route = 'relay'")
+		_, stop := realSfu(t, database)
+		joined := owner.joinCall(a1General(owner), "a")
+		call, device := callID(joined), joined["participant_id"]
+		callUUID, _ := id.Parse(call)
+		owner.sfuSignal(call, device, "description", sfuOffer(t, "first"))
+		within(t, 3*time.Second, "the first SFU answers", func() bool {
+			return len(sfuAnswers(t, database, device)) == 1
+		})
+		stop()
+		w.server.Close()
+		restarted := reopened(t, database)
+		after, _ := realSfu(t, restarted)
+		again := user{w: onServer(w, restarted), id: owner.id, token: owner.token}
+		within(t, 5*time.Second, "the call moves to the restarted server", func() bool {
+			node := c2Strings(t, restarted, "SELECT sfu_node FROM calls WHERE id = $1", call)
+			return len(node) == 1 && node[0] == cluster.Of(restarted).Server()
+		})
+		if epoch := c2Strings(t, restarted, "SELECT CAST(sfu_epoch AS TEXT) FROM calls WHERE id = $1", call); epoch[0] !=
+			fmt.Sprint(num(callOf(joined), "sfu_epoch")+1) {
+			t.Fatalf("epoch %v", epoch)
+		}
+		if status, body := again.sfuSignal(call, device, "description", sfuOffer(t, "second")); status !=
+			http.StatusNoContent {
+			t.Fatalf("offer after the restart: %d %v", status, body)
+		}
+		within(t, 3*time.Second, "the new SFU answers", func() bool {
+			return after.Count()[callUUID] == 1 && len(sfuAnswers(t, restarted, device)) == 2
+		})
+		if status := again.heartbeat(joined); status != http.StatusNoContent {
+			t.Fatalf("heartbeat %d", status)
+		}
+		open := c2Strings(t, restarted, "SELECT id FROM call_participants WHERE id = $1 AND left_at IS NULL", device)
+		if len(open) != 1 {
+			t.Fatal("the device left the call")
+		}
+	})
+}
+
 // twoChatServers is two servers on one Postgres database: each its own database handle and cluster member.
 func twoChatServers(t *testing.T) (a, b *db.Database) {
 	t.Helper()
