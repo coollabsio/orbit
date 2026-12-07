@@ -12,11 +12,11 @@ import (
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 )
 
-// Search is full-text search (FTS5 on SQLite, tsvector on Postgres; migrations 0027 and 0083) over the titles,
-// body text and property values of live pages the caller can see. Every word must match (the last one as a
-// prefix); case and diacritics are ignored. Ranked by BM25 with title matches weighted 10x and property values
-// 2x body matches.
-func (s *Store) Search(ctx context.Context, workspaceID, actorID id.ID, query string) (Search, error) {
+// searchLegacy is the search of `page_search` (FTS5 on SQLite, tsvector on Postgres; migrations 0027 and 0090),
+// until the unified index is filled (see search_ranked.go): every word must match (the last one as a prefix);
+// case and diacritics are ignored. Ranked by BM25 with title matches weighted 10x and property values 2x body
+// matches.
+func (s *Store) searchLegacy(ctx context.Context, workspaceID, actorID id.ID, query string) (Search, error) {
 	if _, err := access.Require(ctx, s.db.Pool(), workspaceID, actorID); err != nil {
 		return Search{}, err
 	}

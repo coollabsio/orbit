@@ -26,6 +26,7 @@ export default function SearchScreen() {
   const [thisConversation, setThisConversation] = useState(true)
   const [authorId, setAuthorId] = useState<string | null>(null)
   const [hasFile, setHasFile] = useState(false)
+  const [relevant, setRelevant] = useState(false)
   const [pickAuthor, setPickAuthor] = useState(false)
   const conversation = conversations.find((item) => item.id === id)
   const title = conversation ? conversationTitle(conversation, people, user.id) : ''
@@ -36,7 +37,7 @@ export default function SearchScreen() {
     return () => clearTimeout(timer)
   }, [input])
 
-  const search = useChatSearch({ query, conversationId: thisConversation ? id : undefined, authorId: authorId ?? undefined, hasFile: hasFile || undefined })
+  const search = useChatSearch({ query, conversationId: thisConversation ? id : undefined, authorId: authorId ?? undefined, hasFile: hasFile || undefined, relevant: relevant && query !== '' ? true : undefined })
   const searching = query !== '' || authorId !== null || hasFile
   const hits = search.data?.pages.flatMap((page) => page.items) ?? []
   const channels: Person[] = conversations.filter((item) => item.kind !== 'dm').map((item) => ({ id: item.id, name: item.name }))
@@ -96,6 +97,7 @@ export default function SearchScreen() {
             <Icon name="chevronDown" size={16} color={colors.mutedForeground} />
           </Pressable>
           {toggle('Has file', hasFile, () => setHasFile(!hasFile))}
+          {toggle('Most relevant', relevant, () => setRelevant(!relevant))}
         </View>
       </View>
       {!searching ? (

@@ -67,8 +67,8 @@ export async function threadPage(client: OrbitClient, workspaceId: string, filte
 }
 
 /** One page of a search (the operators of the server's `parse_query`). */
-export async function searchPage(client: OrbitClient, workspaceId: string, q: string, cursor?: string): Promise<MailThreadPage> {
-  return (await searchMail({ ...at(client, workspaceId), query: { q, cursor } })).data
+export async function searchPage(client: OrbitClient, workspaceId: string, q: string, cursor?: string, relevant = false): Promise<MailThreadPage> {
+  return (await searchMail({ ...at(client, workspaceId), query: { q, cursor, ...(relevant ? { relevant: true } : {}) } })).data
 }
 
 export async function thread(client: OrbitClient, workspaceId: string, threadId: string): Promise<MailThreadDetail> {

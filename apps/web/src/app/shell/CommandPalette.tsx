@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { useContext, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router'
 import { cn } from 'cn'
 import { useAppSidebarTheme } from '@/lib/customTheme'
-import { DocumentText as FileText, Hashtag, Home2 as Home, Message as MessageSquare, Notification as Bell, People as Users, Setting2 as Settings, ShieldTick as ShieldCheck, Sms as Mail, TaskSquare as SquareCheck, Trash as Trash2, User as Person } from 'reicon-react'
+import { CloseCircle, DocumentText as FileText, Filter, Home2 as Home, Message as MessageSquare, Notification as Bell, People as Users, Setting2 as Settings, ShieldTick as ShieldCheck, Sms as Mail, TaskSquare as SquareCheck, Trash as Trash2 } from 'reicon-react'
 import type { IconComponent as LucideIcon } from 'reicon-react'
+import type { SearchItem, SearchResults, SearchSection, Suggestion } from '@orbit/api/generated/types.gen'
 import { RobotIcon } from '@/components/common/icons/RobotIcon'
-import { Emoji } from '@/components/common/Emoji'
 import {
   Command,
   CommandDialog,
@@ -18,36 +18,34 @@ import {
   CommandShortcut,
 } from '@/components/ui/command'
 import { Kbd } from '@/components/ui/kbd'
-import type { TextRange } from '@orbit/api/generated/types.gen'
-import { queryKeys } from '@/api/queryKeys'
+import { ChatContext } from '@/features/chat/api/chatContext'
 import { chatKeys } from '@/features/chat/api/keys'
 import type { Conversation } from '@/features/chat/api/types'
 import { conversationPath } from '@/features/chat/chatRoutes'
-import { conversationTitle } from '@/features/chat/lib/sidebar'
-import type { User } from '@/features/workspaces/models'
-import { useWorkspace } from '@/features/workspaces/workspaceContext'
-import { TaskStatusIcon } from '@/features/tasks/components/TaskStatusIcon'
-import { useTaskReferences, type TaskReference } from '@/features/tasks/taskReferences'
-import { usePageSearch } from '@/features/docs/api/pages'
-import { useRecentPages } from '@/features/docs/api/pageOptions'
 import { useTeamspaces } from '@/features/docs/api/teamspaces'
-import { pageTitle, spaceKey, spaceLabel } from '@/features/docs/pageTree'
-import { highlightSegments } from '@/features/docs/searchHighlights'
+import { useMailEnabled } from '@/features/mail/enabled'
+import { useRecentItems, useUnifiedSearch } from '@/features/search/api'
+import { itemKey, itemPath, itemSection, rowHasDetail } from '@/features/search/items'
+import { SCOPES, SCOPE_LABEL, nextScope, scopeHint, takeScope, targetHint, targetQuery, type ScopeTarget, type SearchScope } from '@orbit/api/searchScopes'
+import { SearchPreview } from '@/features/search/SearchPreview'
+import { SearchResultRow, type RowContext } from '@/features/search/SearchResultRow'
+import { statusesQuery, useProjects } from '@/features/tasks/api/projects'
+import type { TaskStatusDef } from '@/features/tasks/api/models'
+import { useMembers } from '@/features/workspaces/api'
+import { useIsGuest } from '@/features/workspaces/permissions'
+import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { useDebouncedValue } from '@/lib/useDebouncedValue'
 import type { CommandId, Group } from '@/shortcuts/commands'
 import { ShortcutKeys } from '@/shortcuts/Shortcut'
 import { useAvailableCommands, useBindings, useRunCommand } from '@/shortcuts/useCommand'
-import { useMailEnabled } from '@/features/mail/enabled'
 import { chatEnabled, docsHidden } from './productNavigation'
 import { namesDestination, paletteArea, sectionOrder, type PaletteArea, type PaletteSection } from './paletteOrder'
 
 const COMMAND_ICON: Record<Group, LucideIcon> = { General: Settings, Navigation: Home, List: SquareCheck, Task: SquareCheck, 'Pull requests': FileText, Docs: FileText, Chat: MessageSquare, Mail }
 
-type EntryKind = 'navigation' | 'command' | 'task' | 'page' | 'chat'
-
+/** A destination or a command: the entries the palette has without searching. */
 interface CommandEntry {
   id: string
-  kind: EntryKind
   icon: LucideIcon
   title: string
   meta: string
@@ -60,75 +58,16 @@ interface CommandEntry {
   keywords: string
   /** The part of the app a navigation entry belongs to: in that part, its entries lead the empty palette. */
   area?: PaletteArea
-  /** A task hit: status, ID and project. */
-  task?: TaskReference
-  /** A page's emoji, in place of the page icon. */
-  emoji?: string | null
-  /** Matched words in the title (the server's for pages, the query's for tasks), and body text around the match. */
-  titleHighlights?: TextRange[]
-  snippet?: { text: string; highlights: TextRange[] }
 }
 
-/** Text with the highlight ranges in bold (plain React text nodes, no HTML). */
-function Highlighted({ text, ranges }: { text: string; ranges: TextRange[] | undefined }) {
-  return (
-    <>
-      {highlightSegments(text, ranges).map((segment, index) =>
-        segment.match ? (
-          <strong key={index} className="font-semibold text-foreground" data-highlight>
-            {segment.text}
-          </strong>
-        ) : (
-          segment.text
-        ),
-      )}
-    </>
-  )
-}
-
-/** Where `query` first occurs in `text`, any case: the bold part of a task's title or ID. */
-function queryRanges(text: string, query: string): TextRange[] {
-  const needle = query.trim().toLowerCase().replace(/^#/, '')
-  const start = needle ? text.toLowerCase().indexOf(needle) : -1
-  return start === -1 ? [] : [{ start, end: start + needle.length }]
-}
-
-/** The leading glyph: a task's status, a page's emoji, a channel's #, or the entry's icon. */
-function EntryGlyph({ entry }: { entry: CommandEntry }) {
-  if (entry.task) return <span className="grid size-4 shrink-0 place-items-center"><TaskStatusIcon status={entry.task.status} size={14} /></span>
-  if (entry.emoji) return <Emoji value={entry.emoji} className="grid size-4 shrink-0 place-items-center text-[0.875rem] leading-none" />
-  return <entry.icon className="size-4 shrink-0 text-muted-foreground/70" />
-}
-
-/**
- * One result row. Each kind reads differently at a glance: a task shows its status, ID and project; a page its emoji,
- * matched words, body snippet and space; a conversation # or a person; navigation and commands their keys.
- */
-function PaletteItem({ entry, query, onSelect }: { entry: CommandEntry; query: string; onSelect: () => void }) {
+/** One local entry: navigation and commands show their keys. */
+function PaletteItem({ entry, onSelect }: { entry: CommandEntry; onSelect: () => void }) {
   const bindings = useBindings()
   const keys = entry.command ? bindings[entry.command] : null
   return (
-    <CommandItem value={entry.id} data-kind={entry.kind} className={cn('gap-2.5 px-2.5 text-[0.8125rem]', entry.snippet ? 'min-h-10 py-1.5' : 'h-10')} onSelect={onSelect}>
-      <EntryGlyph entry={entry} />
-      {entry.task ? (
-        <span className="min-w-[4.5rem] shrink-0 text-xs text-muted-foreground tabular-nums" data-task-id>
-          <Highlighted text={entry.task.identifier} ranges={queryRanges(entry.task.identifier, query)} />
-        </span>
-      ) : null}
-      {entry.snippet ? (
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate">
-            <Highlighted text={entry.title} ranges={entry.titleHighlights} />
-          </span>
-          <span className="truncate text-xs text-muted-foreground" data-snippet>
-            <Highlighted text={entry.snippet.text} ranges={entry.snippet.highlights} />
-          </span>
-        </span>
-      ) : (
-        <span className="min-w-0 flex-1 truncate">
-          {entry.titleHighlights ? <Highlighted text={entry.title} ranges={entry.titleHighlights} /> : entry.title}
-        </span>
-      )}
+    <CommandItem value={entry.id} data-kind="command" className="h-10 gap-2.5 px-2.5 text-[0.8125rem]" onSelect={onSelect}>
+      <entry.icon className="size-4 shrink-0 text-muted-foreground/70" />
+      <span className="min-w-0 flex-1 truncate">{entry.title}</span>
       <CommandShortcut className="max-w-[35%] truncate text-[0.6875rem] tracking-normal whitespace-nowrap text-muted-foreground/70">
         {entry.command && keys ? <ShortcutKeys keys={keys} /> : entry.meta}
       </CommandShortcut>
@@ -136,67 +75,118 @@ function PaletteItem({ entry, query, onSelect }: { entry: CommandEntry; query: s
   )
 }
 
-/** Hits shown per section, so one kind never crowds out the others. */
-const SECTION_LIMIT: Record<PaletteSection, number> = { tasks: 8, docs: 6, chat: 5, navigation: 6 }
-const SECTION_HEADING: Record<PaletteSection, string> = { tasks: 'Tasks', docs: 'Docs', chat: 'Chat', navigation: 'Navigation' }
+const SECTION_HEADING: Record<PaletteSection, string> = { tasks: 'Tasks', docs: 'Docs', chat: 'Chat', mail: 'Mail', people: 'People', navigation: 'Navigation' }
+/** Destinations shown while searching. */
+const NAVIGATION_LIMIT = 6
+/** Recent items the palette shows before typing; in a tab, of that kind. */
+const RECENT_LIMIT = 6
+const RECENT_SCOPED = 10
+/** Where the preview choice is kept on this device. */
+const PREVIEW_KEY = 'orbit.palette.preview'
 
-/**
- * The conversations in the user's chat sidebar, read once from the chat cache when the palette opens (the shell keeps
- * that cache current for the Chat badge). Empty when chat is off.
- */
-function useConversationEntries(workspaceId: string): CommandEntry[] {
-  const queryClient = useQueryClient()
-  const [entries] = useState<CommandEntry[]>(() => {
-    if (!chatEnabled) return []
-    const conversations = queryClient.getQueryData<Conversation[]>(chatKeys.conversations(workspaceId)) ?? []
-    const people = queryClient.getQueryData<User[]>(queryKeys.members(workspaceId)) ?? []
-    const currentUserId = queryClient.getQueryData<{ id: string } | null>(queryKeys.currentUser)?.id ?? ''
-    return conversations
-      .filter((conversation) => conversation.isMember && !conversation.archived)
-      .map((conversation) => {
-        const dm = conversation.kind === 'dm'
-        return {
-          id: `chat_${conversation.id}`,
-          kind: 'chat' as const,
-          icon: dm ? Person : Hashtag,
-          title: dm ? conversationTitle(conversation, people, currentUserId) : conversation.name,
-          meta: dm ? 'Direct message' : 'Channel',
-          to: conversationPath(conversation.id),
-          // "#general" finds the channel, as it is written in messages
-          keywords: dm ? 'dm' : `#${conversation.name} ${conversation.topic}`,
-        }
-      })
-  })
-  return entries
+function readPreviewChoice(): boolean {
+  try {
+    const stored = window.localStorage.getItem(PREVIEW_KEY)
+    if (stored !== null) return stored === '1'
+  } catch {
+    // storage may be blocked: the default applies
+  }
+  return typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 1024px)').matches
+}
+
+function savePreviewChoice(open: boolean) {
+  try {
+    window.localStorage.setItem(PREVIEW_KEY, open ? '1' : '0')
+  } catch {
+    // a choice that cannot be kept lasts until the palette closes
+  }
+}
+
+/** Statuses of the projects of the task results, for their icons; loaded once and then reused. */
+function useStatuses(workspaceId: string, results: SearchResults | undefined): Map<string, TaskStatusDef> {
+  const projectIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const item of [...(results?.top ?? []), ...(results?.sections.flatMap((section) => section.items) ?? [])]) {
+      if (item.kind === 'task') ids.add(item.project_id)
+    }
+    return [...ids]
+  }, [results])
+  const lists = useQueries({ queries: projectIds.map((id) => ({ ...statusesQuery(workspaceId, id), staleTime: 60_000 })) })
+  return useMemo(() => new Map(lists.flatMap((list) => list.data ?? []).map((status) => [status.id, status])), [lists])
 }
 
 export function CommandPalette({ onClose }: { onClose: () => void }) {
   const theme = useAppSidebarTheme()
   const { workspace } = useWorkspace()
-  const conversations = useConversationEntries(workspace.id)
   const navigate = useNavigate()
+  const location = useLocation()
   // the part of the app in view: its results lead
-  const here = paletteArea(useLocation().pathname)
-  const [query, setQuery] = useState('')
-  // Both searches wait for typing to pause and keep their last hits until the new ones arrive, so the list changes
-  // once per search instead of flickering on each key.
-  const debouncedQuery = useDebouncedValue(query, 250)
-  const search = debouncedQuery.trim()
-  const taskQuery = useTaskReferences(workspace.id, search, search.length > 0)
-  const pageQuery = usePageSearch(workspace.id, debouncedQuery)
-  const recentQuery = useRecentPages(workspace.id, !docsHidden)
-  const recentCount = recentQuery.data?.length ?? 0
-  const teamspaces = useTeamspaces(workspace.id, search.length > 0 || recentCount > 0)
-  const searching = query.trim().length > 0
-
+  const here = paletteArea(location.pathname)
+  const guest = useIsGuest()
   const mailEnabled = useMailEnabled()
+  const chat = useContext(ChatContext)
+
+  // The tabs this member has: a guest has chat only; mail and docs follow the product switches.
+  const available = useMemo(
+    () => SCOPES.filter((scope) => {
+      if (guest) return scope === 'chat' && chatEnabled
+      if (scope === 'mail') return mailEnabled
+      if (scope === 'docs') return !docsHidden
+      if (scope === 'chat') return chatEnabled
+      return true
+    }),
+    [guest, mailEnabled],
+  )
+
+  const [query, setQuery] = useState('')
+  const [scope, setScope] = useState<SearchScope | null>(null)
+  // A tab narrowed to one channel or project (`#general` ⇥): its filter goes with the query.
+  const [target, setTarget] = useState<ScopeTarget | null>(null)
+  // The words a chip was made from, so Backspace can give them back.
+  const [scopeText, setScopeText] = useState('')
+  // A `chat:` the user turned back into text: it stays text while the input starts with it.
+  const [keptText, setKeptText] = useState<string | null>(null)
+  const [selected, setSelected] = useState('')
+  const [previewOpen, setPreviewOpen] = useState(readPreviewChoice)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  // The search waits for typing to pause and keeps its last results until the new ones arrive, so the list changes
+  // once per search instead of flickering on each key.
+  const debouncedQuery = useDebouncedValue(query, 150)
+  const search = useUnifiedSearch(workspace.id, targetQuery(target, debouncedQuery), scope)
+  const searching = query.trim().length > 0 || target !== null
+  const results = searching ? search.data : undefined
+  const hint = scope ? null : scopeHint(query, available)
+
+  const members = useMembers(workspace.id).data ?? []
+  // The conversations of the chat sidebar, from the cache the shell keeps current (empty when chat is off).
+  const queryClient = useQueryClient()
+  const conversations = (chatEnabled ? queryClient.getQueryData<Conversation[]>(chatKeys.conversations(workspace.id)) : undefined) ?? NO_CONVERSATIONS
+  const projects = useProjects(workspace.id, !guest).data
+  const targetHinted = scope || hint ? null : targetHint(query, available, conversations.filter((conversation) => conversation.kind !== 'dm'), projects ?? [])
+  // Filters the words may mean ("from sam", "last week"): offered, never applied until taken. Only while the results
+  // are for what is typed, as their ranges point into that text.
+  const suggestions = !search.isPlaceholderData && debouncedQuery === query ? results?.suggestions ?? [] : []
+  // What the user opened last, of every kind; in a tab, that kind only.
+  const recentItems = useRecentItems(workspace.id)
+  const recent = useMemo(
+    () => (recentItems.data ?? [])
+      .filter((item) => !(docsHidden && item.kind === 'page') && (!scope || itemSection(item) === scope))
+      .slice(0, scope ? RECENT_SCOPED : RECENT_LIMIT),
+    [recentItems.data, scope],
+  )
+  const recentCount = recent.length
+  const teamspaces = useTeamspaces(workspace.id, !guest && (searching || recent.some((item) => item.kind === 'page')))
+  const statuses = useStatuses(workspace.id, results)
+  const context: RowContext = { members, conversations, teamspaces: teamspaces.data, statuses }
+
   const navigation = useMemo<CommandEntry[]>(() => {
-    const go = (entry: Omit<CommandEntry, 'kind' | 'meta'>): CommandEntry => ({ ...entry, kind: 'navigation', meta: 'Navigation' })
+    const go = (entry: Omit<CommandEntry, 'meta'>): CommandEntry => ({ ...entry, meta: 'Navigation' })
     const entries: CommandEntry[] = [
       go({ id: 'nav_home', icon: Home, title: 'Go to Home', to: '/', keywords: 'home' }),
       go({ id: 'nav_tasks', icon: SquareCheck, title: 'Go to Tasks', to: '/tasks', command: 'nav.tasks', keywords: 'tasks all', area: 'tasks' }),
       go({ id: 'nav_docs', icon: FileText, title: 'Go to Docs', to: '/docs', command: 'nav.docs', keywords: 'docs pages wiki documents', area: 'docs' }),
-      ...(mailEnabled ? [go({ id: 'nav_mail', icon: Mail, title: 'Go to Mail', to: '/mail', command: 'nav.mail', keywords: 'mail email inbox messages' })] : []),
+      ...(mailEnabled ? [go({ id: 'nav_mail', icon: Mail, title: 'Go to Mail', to: '/mail', command: 'nav.mail', keywords: 'mail email inbox messages', area: 'mail' })] : []),
       ...(chatEnabled ? [go({ id: 'nav_chat', icon: MessageSquare, title: 'Go to Chat', to: '/chat', command: 'nav.chat', keywords: 'chat messages channels', area: 'chat' })] : []),
       go({ id: 'nav_inbox', icon: Bell, title: 'Go to Activity', to: '/activity', command: 'nav.inbox', keywords: 'activity notifications mentions inbox' }),
       go({ id: 'nav_profile', icon: Users, title: 'Go to Profile', to: '/profile', command: 'nav.profile', keywords: 'profile account password name' }),
@@ -217,141 +207,330 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     return docsHidden ? entries.filter((entry) => !entry.to?.startsWith('/docs')) : entries
   }, [mailEnabled])
 
-  const sections = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const matches = (entry: CommandEntry) => `${entry.title} ${entry.keywords}`.toLowerCase().includes(q)
-    // Server hits: the server matched them (tasks also on their description and ID), so no local filter.
-    const tasks: CommandEntry[] = searching
-      ? (taskQuery.data ?? []).map((task) => ({
-          id: `task_${task.id}`,
-          kind: 'task',
-          icon: SquareCheck,
-          title: task.title,
-          meta: task.projectName,
-          to: task.path,
-          keywords: task.identifier,
-          task,
-          // the hits are for the debounced query: so are their highlights
-          titleHighlights: queryRanges(task.title, search),
-        }))
-      : []
-    const pages: CommandEntry[] = searching && !docsHidden
-      ? (pageQuery.data ?? []).map((page) => ({
-          id: `page_${page.id}`,
-          kind: 'page',
-          icon: FileText,
-          emoji: page.icon,
-          title: pageTitle(page),
-          // the Docs heading says it is a page: the hint says where it is (a row: its database)
-          meta: page.database_title !== null ? `Row · ${page.database_title || 'Untitled'}` : spaceLabel(spaceKey(page), teamspaces.data),
-          to: `/docs/${page.id}`,
-          keywords: page.snippet,
-          // Ranges index the page's own title; the "Untitled" fallback has none.
-          titleHighlights: page.title ? page.title_highlights : [],
-          snippet: page.snippet ? { text: page.snippet, highlights: page.snippet_highlights } : undefined,
-        }))
-      : []
-    const byKind: Record<PaletteSection, CommandEntry[]> = {
-      tasks,
-      docs: pages,
-      chat: searching ? conversations.filter(matches) : [],
-      // While searching, the destinations of the part in view come first (a stable sort keeps the rest in place). The
-      // empty list keeps one fixed order, so each entry is always in the same place.
-      navigation: searching
-        ? navigation.filter(matches).sort((a, b) => Number(b.area === here) - Number(a.area === here))
-        : navigation.slice(0, recentCount > 0 ? 5 : 9),
-    }
-    const navigationNamed = byKind.navigation.some((entry) => namesDestination(entry.title.replace(/^Go to /, ''), q))
-    return sectionOrder(here, query, navigationNamed)
-      .map((id) => ({ id, heading: SECTION_HEADING[id], entries: byKind[id].slice(0, searching ? SECTION_LIMIT[id] : undefined) }))
-      .filter((section) => section.entries.length > 0)
-  }, [query, search, searching, taskQuery.data, pageQuery.data, teamspaces.data, conversations, navigation, recentCount, here])
-
-  /** Recently opened pages, shown while the query is empty. */
-  const recent = useMemo<CommandEntry[]>(
-    () =>
-      searching || docsHidden
-        ? []
-        : (recentQuery.data ?? []).map((page) => ({
-            id: `recent_${page.id}`,
-            kind: 'page',
-            icon: FileText,
-            emoji: page.icon,
-            title: pageTitle(page),
-            // the Docs heading says it is a page: the hint says where it is (a row: its database)
-            meta: page.database_title !== null ? `Row · ${page.database_title || 'Untitled'}` : spaceLabel(spaceKey(page), teamspaces.data),
-            to: `/docs/${page.id}`,
-            keywords: '',
-          })),
-    [searching, recentQuery.data, teamspaces.data],
-  )
+  const matches = (entry: CommandEntry) => `${entry.title} ${entry.keywords}`.toLowerCase().includes(query.trim().toLowerCase())
 
   // what can act now, read once when the palette opens: a task command needs the task the pointer was on
-  const available = useAvailableCommands()
-  const [commands] = useState<CommandEntry[]>(() => available()
+  const availableCommands = useAvailableCommands()
+  const [commands] = useState<CommandEntry[]>(() => availableCommands()
     // not the keys that only move the focus or the selection: they mean nothing as a menu entry
     .filter((command) => !command.fixed && !command.repeat && command.group !== 'Navigation' && !command.id.startsWith('list.') && command.id !== 'palette.open' && command.id !== 'search.open')
     // the commands for the task come before those of the page
     .sort((a, b) => Number(b.group === 'Task') - Number(a.group === 'Task'))
-    .map((command) => ({ id: `command_${command.id}`, kind: 'command', icon: COMMAND_ICON[command.group], title: command.title, meta: command.group, command: command.id as CommandId, run: true, keywords: command.group })))
+    .map((command) => ({ id: `command_${command.id}`, icon: COMMAND_ICON[command.group], title: command.title, meta: command.group, command: command.id as CommandId, run: true, keywords: command.group })))
   const runCommand = useRunCommand()
-  const matches = (entry: CommandEntry) => `${entry.title} ${entry.keywords}`.toLowerCase().includes(query.trim().toLowerCase())
   /** Commands for the task or the page in view come before everything; the general ones go last. */
-  const contextual = commands.filter((entry) => entry.meta !== 'General' && matches(entry))
-  const general = commands.filter((entry) => entry.meta === 'General' && matches(entry))
+  const contextual = scope ? [] : commands.filter((entry) => entry.meta !== 'General' && matches(entry))
+  const general = scope ? [] : commands.filter((entry) => entry.meta === 'General' && matches(entry))
 
-  const open = (entry: CommandEntry | undefined) => {
-    if (!entry) return
+  // Search results by key, for the preview and ⌘↵.
+  const itemsByKey = useMemo(() => {
+    const map = new Map<string, SearchItem>()
+    for (const item of results?.top ?? []) map.set(itemKey(item), item)
+    for (const section of results?.sections ?? []) for (const item of section.items) map.set(itemKey(item), item)
+    if (!searching) for (const item of recent) map.set(itemKey(item), item)
+    return map
+  }, [results, recent, searching])
+
+  const openEntry = (entry: CommandEntry) => {
     onClose()
     if (entry.run && entry.command) runCommand(entry.command)
     else if (entry.to) navigate(entry.to)
   }
 
-  const group = (heading: string, entries: CommandEntry[], props: Record<string, string> = {}) =>
+  const openItem = (item: SearchItem, newTab = false) => {
+    if (item.kind === 'person') {
+      // a person: their direct message
+      const client = chat?.client
+      if (!client || !chatEnabled) return
+      onClose()
+      void client.openDm([item.id]).then((conversation) => navigate(conversationPath(conversation.id)))
+      return
+    }
+    const path = itemPath(item, location)
+    if (!path) return
+    onClose()
+    if (newTab || /^https?:/.test(path)) window.open(path, '_blank', 'noopener')
+    else navigate(path)
+  }
+
+  /** The feature's own search with the same words (⌘⇧↵): Mail has one that takes a query. */
+  const openInFeature = () => {
+    const words = query.trim()
+    if (scope === 'mail' && words) {
+      onClose()
+      navigate(`/mail/search?q=${encodeURIComponent(words)}`)
+    }
+  }
+
+  const takeChip = (next: SearchScope, text: string, rest: string, narrowed: ScopeTarget | null = null) => {
+    setScope(next)
+    setTarget(narrowed)
+    setScopeText(text)
+    setQuery(rest)
+    setSelected('')
+  }
+
+  const chooseScope = (next: SearchScope | null) => {
+    setScope(next)
+    setTarget(null)
+    setScopeText('')
+    setSelected('')
+  }
+
+  /** Puts the filter word in place of the phrase it was offered for; the search then applies it. */
+  const takeSuggestion = (suggestion: Suggestion) => {
+    // the ranges count from the start of what was sent: the trimmed text, after a tab's filter
+    const offset = query.length - query.trimStart().length - (target ? target.token.length + 1 : 0)
+    const start = suggestion.replace.start + offset
+    const end = suggestion.replace.end + offset
+    if (start < 0 || end > query.length) return
+    const after = query.slice(end)
+    setQuery(`${query.slice(0, start)}${suggestion.token}${after.startsWith(' ') ? '' : ' '}${after}`)
+    setSelected('')
+    inputRef.current?.focus()
+  }
+
+  const change = (value: string) => {
+    if (!scope) {
+      const taken = takeScope(value, available)
+      const text = taken ? value.slice(0, value.length - taken.rest.length) : ''
+      if (taken && !(keptText && value.toLowerCase().startsWith(keptText))) {
+        takeChip(taken.scope, text, taken.rest)
+        return
+      }
+    }
+    if (keptText && !value.toLowerCase().startsWith(keptText)) setKeptText(null)
+    setQuery(value)
+  }
+
+  const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const mod = event.metaKey || event.ctrlKey
+    if (event.key === 'Tab' && !mod && !event.altKey) {
+      event.preventDefault()
+      if (hint && !event.shiftKey) takeChip(hint, query, '')
+      else if (targetHinted && !event.shiftKey) takeChip(targetHinted.scope, query, '', targetHinted)
+      else chooseScope(nextScope(scope, available, event.shiftKey))
+      return
+    }
+    if (event.key === 'Backspace' && scope && !mod) {
+      const input = inputRef.current
+      if (input && input.selectionStart === 0 && input.selectionEnd === 0) {
+        event.preventDefault()
+        // the chip becomes the text it was, and that text stays text
+        setScope(null)
+        setTarget(null)
+        if (scopeText) {
+          setKeptText(scopeText.toLowerCase())
+          setQuery(`${scopeText}${query}`)
+        }
+        setScopeText('')
+      }
+      return
+    }
+    if (event.key === 'Enter' && mod && event.shiftKey) {
+      event.preventDefault()
+      openInFeature()
+      return
+    }
+    if (event.key === 'Enter' && mod) {
+      const item = itemsByKey.get(selected)
+      if (item) {
+        event.preventDefault()
+        openItem(item, true)
+      }
+      return
+    }
+    if ((event.key === 'p' || event.key === 'P') && mod && event.shiftKey) {
+      event.preventDefault()
+      setPreviewOpen((open) => {
+        savePreviewChoice(!open)
+        return !open
+      })
+    }
+  }
+
+
+  const navigationShown = scope || !searching ? [] : navigation.filter(matches).sort((a, b) => Number(b.area === here) - Number(a.area === here)).slice(0, NAVIGATION_LIMIT)
+  const navigationNamed = navigationShown.some((entry) => namesDestination(entry.title.replace(/^Go to /, ''), query.trim().toLowerCase()))
+  const order = sectionOrder(here, query, navigationNamed)
+  const serverSections = new Map<PaletteSection, SearchSection>((results?.sections ?? []).map((section) => [section.kind, section]))
+
+  const resultItem = (item: SearchItem) => (
+    <CommandItem
+      key={itemKey(item)}
+      value={itemKey(item)}
+      data-kind={item.kind}
+      className={cn('gap-2.5 px-2.5 text-[0.8125rem]', rowHasDetail(item) ? 'min-h-10 py-1.5' : 'h-10')}
+      onSelect={() => openItem(item)}
+    >
+      <SearchResultRow item={item} context={context} />
+    </CommandItem>
+  )
+
+  const entryGroup = (heading: string, entries: CommandEntry[], props: Record<string, string> = {}) =>
     entries.length > 0 ? (
       <CommandGroup key={heading} heading={heading} className="p-0" {...props}>
-        {entries.map((entry) => (
-          <PaletteItem key={entry.id} entry={entry} query={search} onSelect={() => open(entry)} />
-        ))}
+        {entries.map((entry) => <PaletteItem key={entry.id} entry={entry} onSelect={() => openEntry(entry)} />)}
       </CommandGroup>
     ) : null
-  const recentGroup = group('Recent docs', recent, { 'data-recent-pages': '' })
-  const describe = chatEnabled ? 'tasks, docs and chats' : 'tasks and docs'
+
+  const sectionGroup = (id: PaletteSection) => {
+    if (id === 'navigation') return entryGroup('Navigation', navigationShown, { 'data-section': 'navigation' })
+    const section = serverSections.get(id)
+    if (!section || section.items.length === 0) return null
+    const more = !scope && (section.total > section.items.length || section.more)
+    return (
+      <CommandGroup key={id} heading={`${SECTION_HEADING[id]}${section.total > 0 ? ` · ${section.more ? `${section.total}+` : section.total}` : ''}`} className="p-0" data-section={id}>
+        {section.items.map(resultItem)}
+        {more ? (
+          <CommandItem value={`more:${id}`} className="h-8 gap-2.5 px-2.5 text-xs text-muted-foreground" onSelect={() => takeChip(id as SearchScope, '', query)}>
+            <span className="size-4 shrink-0" />
+            Show all {SECTION_HEADING[id].toLowerCase()}
+            <Kbd className="ml-auto px-1.5 text-[0.6875rem]">⇥</Kbd>
+          </CommandItem>
+        ) : null}
+      </CommandGroup>
+    )
+  }
+
+  const recentGroup = !searching && recent.length > 0 ? (
+    <CommandGroup heading="Recent" className="p-0" data-section="recent">
+      {recent.map(resultItem)}
+    </CommandGroup>
+  ) : null
+  const describe = guest ? 'chats' : [available.includes('tasks') && 'tasks', available.includes('docs') && 'docs', available.includes('chat') && 'chats', available.includes('mail') && 'mail'].filter(Boolean).join(', ')
+  const selectedItem = itemsByKey.get(selected) ?? null
+  const showPreview = previewOpen && searching && (results?.top.length ?? 0) + (results?.sections.length ?? 0) > 0
+  const loading = searching && search.isFetching && !results
 
   return (
     <CommandDialog
       open
       onOpenChange={(next) => { if (!next) onClose() }}
       title="Command palette"
-      description={`Search ${describe}, or jump to a task by its ID.`}
+      description={`Search ${describe}, or jump to a task by its ID. Type a tab name and press Tab to search only there.`}
       // the pink tint of the dark shell, like the sidebar menus, with the custom theme (`theme` is empty without one)
-      className="top-[12vh] max-h-[min(60vh,28rem)] sm:max-w-[576px] bg-sidebar-popover dark:ring-sidebar-tint/22"
+      className={cn('top-[12vh] max-h-[min(70vh,34rem)] bg-sidebar-popover dark:ring-sidebar-tint/22', showPreview ? 'sm:max-w-[880px]' : 'sm:max-w-[576px]')}
       style={theme.style}
     >
-      {/* `shouldFilter={false}`: the entry list is already filtered here (tasks and pages are
-          filtered server-side), so cmdk only owns highlighting and keyboard navigation. */}
+      {/* `shouldFilter={false}`: the entry list is already filtered here (results come filtered from the server), so
+          cmdk only owns the selection and keyboard navigation. */}
       {/* the scheme class sets the default tokens again, so the theme's go on the same element */}
-      <Command shouldFilter={false} className={cn('min-h-0 bg-transparent p-0', theme.scheme)} style={theme.style}>
-        <div className="relative shrink-0">
-          <CommandInput
-            autoFocus
-            className="pr-9"
-            placeholder={`Search ${describe}, or type a task ID…`}
-            value={query}
-            onValueChange={setQuery}
-          />
-          <Kbd className="absolute top-1/2 right-3 -translate-y-1/2 px-1.5 text-[0.6875rem] text-muted-foreground/70">esc</Kbd>
+      <Command
+        shouldFilter={false}
+        value={selected}
+        onValueChange={setSelected}
+        onKeyDown={keyDown}
+        className={cn('min-h-0 bg-transparent p-0', theme.scheme)}
+        style={theme.style}
+      >
+        <div className="relative flex shrink-0 items-center">
+          {scope ? (
+            <button
+              type="button"
+              className="ml-3 flex h-6 shrink-0 items-center gap-1 rounded-md bg-sidebar-tint/15 px-2 text-xs font-medium text-foreground"
+              aria-label={`Searching ${target?.label ?? SCOPE_LABEL[scope]} only. Remove`}
+              onClick={() => { chooseScope(null); inputRef.current?.focus() }}
+              data-scope-chip={scope}
+            >
+              {target?.label ?? SCOPE_LABEL[scope]}
+              <CloseCircle className="size-3 text-muted-foreground" />
+            </button>
+          ) : null}
+          <div className="min-w-0 flex-1">
+            <CommandInput
+              ref={inputRef}
+              autoFocus
+              className="pr-36"
+              placeholder={target ? `Search ${target.label}…` : scope ? `Search ${SCOPE_LABEL[scope].toLowerCase()}…` : `Search ${describe}, or type a task ID…`}
+              value={query}
+              onValueChange={change}
+            />
+          </div>
+          <span className="pointer-events-none absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-1.5 text-[0.6875rem] text-muted-foreground/80">
+            {hint ? <span data-scope-hint={hint}>Search {SCOPE_LABEL[hint]} <Kbd className="px-1.5 text-[0.6875rem]">⇥ Tab</Kbd></span> : targetHinted ? <span data-scope-hint={targetHinted.token}>Search {targetHinted.label} <Kbd className="px-1.5 text-[0.6875rem]">⇥ Tab</Kbd></span> : <Kbd className="px-1.5 text-[0.6875rem] text-muted-foreground/70">esc</Kbd>}
+          </span>
         </div>
-        <CommandList className="mx-1.5 mt-1 mb-1.5 max-h-none min-h-0 flex-1 rounded-lg bg-background p-1 ring-1 ring-border dark:bg-[color-mix(in_oklab,var(--sidebar-popover),white_3%)] dark:ring-sidebar-tint/12 dark:**:data-[slot=command-item]:data-selected:bg-sidebar-tint/10">
-          <CommandEmpty className="p-6 text-[0.8125rem] text-muted-foreground">No results for “{query}”</CommandEmpty>
-          {group('Commands', contextual)}
-          {/* in Docs, the pages opened last come before navigation */}
-          {here === 'docs' ? recentGroup : null}
-          {sections.map((section) => group(section.heading, section.entries, { 'data-section': section.id }))}
-          {here === 'docs' ? null : recentGroup}
-          {group('General', general)}
-        </CommandList>
+        {available.length > 1 ? (
+          <div role="tablist" aria-label="Search in" className="flex shrink-0 gap-1 px-3 pb-1">
+            {[null, ...available].map((tab) => (
+              <button
+                key={tab ?? 'all'}
+                type="button"
+                role="tab"
+                aria-selected={scope === tab}
+                className={cn('h-6 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground', scope === tab && 'bg-sidebar-tint/12 text-foreground')}
+                onClick={() => { chooseScope(tab); inputRef.current?.focus() }}
+              >
+                {tab ? SCOPE_LABEL[tab] : 'All'}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="mx-1.5 mt-1 mb-1.5 flex min-h-0 flex-1 overflow-hidden rounded-lg bg-background ring-1 ring-border dark:bg-[color-mix(in_oklab,var(--sidebar-popover),white_3%)] dark:ring-sidebar-tint/12">
+          <CommandList className="max-h-none min-h-0 flex-1 p-1 dark:**:data-[slot=command-item]:data-selected:bg-sidebar-tint/10">
+            <CommandEmpty className="p-6 text-[0.8125rem] text-muted-foreground">
+              {loading ? 'Searching…' : scope && !searching ? `Type to search ${SCOPE_LABEL[scope].toLowerCase()}.` : `No results for “${query}”`}
+            </CommandEmpty>
+            {suggestions.length > 0 ? (
+              <CommandGroup heading="Filters" className="p-0" data-section="suggestions">
+                {suggestions.map((suggestion) => (
+                  <CommandItem
+                    key={`${suggestion.token}:${suggestion.replace.start}`}
+                    value={`suggest:${suggestion.token}:${suggestion.replace.start}`}
+                    data-kind="suggestion"
+                    className="h-8 gap-2.5 px-2.5 text-[0.8125rem]"
+                    onSelect={() => takeSuggestion(suggestion)}
+                  >
+                    <Filter className="size-4 shrink-0 text-muted-foreground/70" />
+                    <span className="min-w-0 flex-1 truncate">{suggestion.label}</span>
+                    <CommandShortcut className="max-w-[45%] truncate font-mono text-[0.6875rem] tracking-normal text-muted-foreground/70">{suggestion.token}</CommandShortcut>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : null}
+            {entryGroup('Commands', contextual)}
+            {results?.corrected ? (
+              <p className="px-2.5 pt-1.5 pb-1 text-xs text-muted-foreground" data-corrected>
+                Showing results for <strong className="font-semibold text-foreground">{results.corrected}</strong>
+              </p>
+            ) : null}
+            {/* a query that names a destination ("set" → Settings) puts navigation before everything found */}
+            {searching && navigationNamed ? sectionGroup('navigation') : null}
+            {results && results.top.length > 0 ? (
+              <CommandGroup heading="Top results" className="p-0" data-section="top">
+                {results.top.map(resultItem)}
+              </CommandGroup>
+            ) : null}
+            {/* in Docs, the items opened last come before navigation */}
+            {here === 'docs' ? recentGroup : null}
+            {searching
+              ? order.filter((id) => !(navigationNamed && id === 'navigation')).map(sectionGroup)
+              : scope ? null : entryGroup('Navigation', navigation.slice(0, recentCount > 0 ? 5 : 9), { 'data-section': 'navigation' })}
+            {here === 'docs' ? null : recentGroup}
+            {entryGroup('General', general)}
+            {results?.partial ? <p className="px-2.5 py-1.5 text-xs text-muted-foreground">Some results took too long and are left out.</p> : null}
+          </CommandList>
+          {showPreview ? <SearchPreview item={selectedItem} workspaceId={workspace.id} context={context} /> : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-3 px-3 pb-2 text-[0.6875rem] text-muted-foreground/80">
+          <span aria-hidden><Kbd className="px-1 text-[0.6875rem]">↑↓</Kbd> move</span>
+          <span aria-hidden><Kbd className="px-1 text-[0.6875rem]">↵</Kbd> open</span>
+          <span aria-hidden><Kbd className="px-1 text-[0.6875rem]">⌘↵</Kbd> new tab</span>
+          <span aria-hidden><Kbd className="px-1 text-[0.6875rem]">⇥</Kbd> {scope ? 'next tab' : 'tabs'}</span>
+          {scope === 'mail' ? <span aria-hidden><Kbd className="px-1 text-[0.6875rem]">⌘⇧↵</Kbd> open in Mail</span> : null}
+          <button
+            type="button"
+            className="ml-auto hidden hover:text-foreground md:inline"
+            onClick={() => setPreviewOpen((open) => { savePreviewChoice(!open); return !open })}
+          >
+            <Kbd className="px-1 text-[0.6875rem]">⌘⇧P</Kbd> {previewOpen ? 'hide preview' : 'preview'}
+          </button>
+        </div>
       </Command>
     </CommandDialog>
   )
 }
+
+const NO_CONVERSATIONS: Conversation[] = []
+

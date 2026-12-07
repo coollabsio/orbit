@@ -14,6 +14,7 @@ import (
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
+	"github.com/coollabsio/orbit/server/internal/searchindex"
 )
 
 const (
@@ -229,11 +230,9 @@ type TrashedPageDetail struct {
 	SubPages  []Summary `json:"sub_pages"`
 }
 
-// TextRange is a span of a string in UTF-16 code units: start inclusive, end exclusive.
-type TextRange struct {
-	Start uint32 `json:"start"`
-	End   uint32 `json:"end"`
-}
+// TextRange is a span of a string in UTF-16 code units: start inclusive, end exclusive. It is the search index's
+// range, so page hits share it with the other sources of ⌘K.
+type TextRange = searchindex.TextRange
 
 type SearchResult struct {
 	ID                id.ID       `json:"id"`

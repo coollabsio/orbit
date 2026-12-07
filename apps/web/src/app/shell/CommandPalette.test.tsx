@@ -28,9 +28,50 @@ function Location() {
   return <output data-testid="location">{location.pathname}</output>
 }
 
-let pageSearches: string[] = []
-let taskSearches: string[] = []
-let recentPages: unknown[] = []
+let searches: { q: string; section: string | null }[] = []
+let recentItems: unknown[] = []
+let corrected: string | null = null
+/** Filters the server offers for a query that has "from sam". */
+const SAM = { label: 'From Sam Lee', token: 'from:sam@acme.test' }
+
+const TASK_HIT = {
+  kind: 'task', id: 'task-ship-it', project_id: 'project-1', project_key: 'ENG', project_name: 'Engineering', number: 12,
+  title: 'Ship the invite flow', status_id: 'todo', title_highlights: [], snippet: '', snippet_highlights: [], updated_at: 0,
+}
+const PAGE_HITS = [
+  {
+    kind: 'page', id: 'page-handbook', parent_id: null, teamspace_id: 'teamspace-1', private: false, title: 'Team handbook', icon: null,
+    snippet: 'How we onboard new people', snippet_highlights: [{ start: 7, end: 14 }], title_highlights: [], database_title: null,
+  },
+  {
+    kind: 'page', id: 'page-diary', parent_id: null, teamspace_id: null, private: true, title: 'Onboarding diary', icon: null,
+    snippet: 'My <b>onboard</b> notes', snippet_highlights: [{ start: 6, end: 13 }], title_highlights: [{ start: 0, end: 10 }], database_title: null,
+  },
+  {
+    kind: 'page', id: 'row-paper', parent_id: 'db-research', teamspace_id: 'teamspace-1', private: false, title: 'Onboard paper', icon: null,
+    snippet: 'Status: Onboarding', snippet_highlights: [{ start: 8, end: 18 }], title_highlights: [{ start: 0, end: 7 }], database_title: 'Research',
+  },
+]
+const MAIL_HIT = {
+  kind: 'mail', id: 'thread-1', mailbox_id: 'mailbox-1', subject: 'Invite for Acme', snippet: 'Here is the invite', from: [{ name: 'Sam', address: 'sam@acme.test' }],
+  last_message_at: '2026-10-28T10:00:00Z', last_sent_at: null, message_count: 1, unread: false, starred: false, labels: [], has_attachments: false,
+  folder: 'inbox', sent_to: [], sent_to_more: 0,
+}
+const CHANNEL_HIT = { kind: 'conversation', id: 'c-general', conversation_kind: 'public', name: 'general', topic: 'Company news', member_ids: [], member_names: [], last_message_at: null }
+
+/** What the server finds for `q` in `section` (`null`: all). */
+function answer(q: string, section: string | null) {
+  const words = q.toLowerCase()
+  const sections = []
+  const wants = (kind: string) => section === null || section === kind
+  if (wants('tasks') && /invite|onboard|eng-12|ship/.test(words)) sections.push({ kind: 'tasks', total: 1, more: false, items: [TASK_HIT] })
+  if (wants('docs') && /onboard|eng-12/.test(words)) sections.push({ kind: 'docs', total: 3, more: false, items: PAGE_HITS })
+  if (wants('chat') && /gen|in:#general/.test(words)) sections.push({ kind: 'chat', total: 1, more: false, items: [CHANNEL_HIT] })
+  if (wants('mail') && /invite/.test(words)) sections.push({ kind: 'mail', total: 1, more: false, items: [MAIL_HIT] })
+  const at = words.indexOf('from sam')
+  const suggestions = at >= 0 ? [{ ...SAM, replace: { start: at, end: at + 'from sam'.length } }] : []
+  return { top: [], sections, corrected, partial: false, suggestions }
+}
 
 const ran: string[] = []
 /** Commands of the page in view, mounted before the palette opens as in the app. */
@@ -44,8 +85,8 @@ function PageCommands({ target, children }: { target: boolean; children: ReactNo
 }
 
 function setup(onClose = () => {}, target = false, path = '/tasks', mail = true) {
-  pageSearches = []
-  taskSearches = []
+  searches = []
+  corrected = null
   window.localStorage.clear()
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(chatKeys.conversations('workspace-1'), [
@@ -57,58 +98,21 @@ function setup(onClose = () => {}, target = false, path = '/tasks', mail = true)
   ])
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input)
+    const parsed = new URL(url)
     if (url.includes('/statuses')) {
       return Response.json({ items: [{ id: 'todo', project_id: 'project-1', name: 'Todo', description: '', color: '#888', category: 'unstarted', position: 0, version: 1 }], next_cursor: null })
     }
-    if (url.includes('/projects')) return Response.json({ items: [{ id: 'project-1', key: 'ENG', name: 'Engineering', color: '#888', version: 1 }], next_cursor: null })
-    if (url.includes('/pages/recent')) return recentPages.length ? Response.json({ items: recentPages }) : new Response('not found', { status: 404 })
-    if (url.includes('/pages/search')) {
-      pageSearches.push(new URL(url).searchParams.get('q') ?? '')
-      return Response.json({
-        items: [
-          {
-            id: 'page-handbook', parent_id: null, teamspace_id: 'teamspace-1', private: false, title: 'Team handbook', icon: null,
-            snippet: 'How we onboard new people', snippet_highlights: [{ start: 7, end: 14 }], title_highlights: [], database_title: null,
-          },
-          {
-            id: 'page-diary', parent_id: null, teamspace_id: null, private: true, title: 'Onboarding diary', icon: null,
-            snippet: 'My <b>onboard</b> notes', snippet_highlights: [{ start: 6, end: 13 }], title_highlights: [{ start: 0, end: 10 }], database_title: null,
-          },
-          {
-            id: 'row-paper', parent_id: 'db-research', teamspace_id: 'teamspace-1', private: false, title: 'Onboard paper', icon: null,
-            snippet: 'Status: Onboarding', snippet_highlights: [{ start: 8, end: 18 }], title_highlights: [{ start: 0, end: 7 }], database_title: 'Research',
-          },
-        ],
-      })
+    if (parsed.pathname.endsWith('/search')) {
+      const q = parsed.searchParams.get('q') ?? ''
+      const section = parsed.searchParams.get('section')
+      searches.push({ q, section })
+      return Response.json(answer(q, section))
     }
+    if (parsed.pathname.endsWith('/search/recent')) return Response.json({ items: recentItems })
     if (url.includes('/teamspaces')) {
       return Response.json({ items: [{ id: 'teamspace-1', workspace_id: 'workspace-1', name: 'General', icon: null, position: 0, version: 1, is_default: true, created_at: '2026-09-05T10:00:00Z', updated_at: '2026-09-05T10:00:00Z' }] })
     }
-    // a task by its identifier: the palette looks up the task a typed ID names
-    if (/\/tasks\/ENG-12$/.test(new URL(url).pathname)) return Response.json(SHIP_IT)
-    if (url.includes('/tasks')) {
-      taskSearches.push(new URL(url).searchParams.get('search') ?? '')
-      return Response.json({
-        items: [{
-          id: 'task-ship-it',
-          number: 12,
-          workspace_id: 'workspace-1',
-          project_id: 'project-1',
-          status_id: 'todo',
-          title: 'Ship the invite flow',
-          description: '',
-          position: 0,
-          priority: 'none',
-          assignee_ids: [],
-          creator_id: 'user-1',
-          label_ids: [],
-          created_at: '2026-09-05T10:00:00Z',
-          updated_at: '2026-09-05T10:00:00Z',
-          version: 1,
-        }],
-        next_cursor: null,
-      })
-    }
+    if (/\/tasks\/task-ship-it$/.test(parsed.pathname)) return Response.json(SHIP_IT)
     return new Response('not found', { status: 404 })
   }) as unknown as typeof fetch
   return render(
@@ -192,16 +196,16 @@ test('docs are reachable from the palette', async () => {
   expect(view.getByTestId('location').textContent).toBe('/docs')
 })
 
-test('page search runs only for a non-empty query and opens the page', async () => {
+test('search runs only for a non-empty query and opens the page', async () => {
   const view = setup()
   const input = await view.findByPlaceholderText(PLACEHOLDER)
   await new Promise((resolve) => setTimeout(resolve, 300))
-  expect(pageSearches).toEqual([])
+  expect(searches).toEqual([])
 
   await userEvent.type(input, 'onboard')
   const page = await view.findByRole('option', { name: /Team handbook/ }, { timeout: 2000 })
   // Debounced: one request for the settled query, not one per keystroke.
-  expect(pageSearches).toEqual(['onboard'])
+  expect(searches).toEqual([{ q: 'onboard', section: null }])
   // The secondary text names the page's space.
   await waitFor(() => expect(page.textContent).toContain('General'))
   expect(view.getByRole('option', { name: /Onboarding diary/ }).textContent).toContain('Private')
@@ -224,9 +228,8 @@ test('typing another key keeps the current hits until the new search answers', a
   // the debounced searches have not run yet: the last hits stay instead of blinking out
   expect(view.queryByRole('option', { name: /Team handbook/ })).not.toBeNull()
   expect(view.queryByRole('option', { name: /Ship the invite flow/ })).not.toBeNull()
-  await waitFor(() => expect(pageSearches).toEqual(['onboard', 'onboardi']))
-  // tasks are searched once per pause too, not once per key
-  expect(taskSearches).toEqual(['onboard', 'onboardi'])
+  // one search per pause, not one per key
+  await waitFor(() => expect(searches.map((search) => search.q)).toEqual(['onboard', 'onboardi']))
 })
 
 test('page hits show the snippet with the matched words in bold, as text', async () => {
@@ -245,34 +248,40 @@ test('page hits show the snippet with the matched words in bold, as text', async
   expect(diary.querySelector('b')).toBeNull()
 })
 
-test('an empty query lists recently opened pages first; typing hides them', async () => {
-  recentPages = [
-    { id: 'page-roadmap', parent_id: null, teamspace_id: 'teamspace-1', private: false, title: 'Roadmap', icon: null, kind: 'page', database_title: null, visited_at: '2026-09-25T10:00:00Z' },
-    { id: 'page-notes', parent_id: null, teamspace_id: null, private: true, title: '', icon: null, kind: 'page', database_title: null, visited_at: '2026-09-25T09:00:00Z' },
+test('an empty query lists what was opened last, of every kind; typing hides it; a tab keeps its kind', async () => {
+  recentItems = [
+    { kind: 'page', id: 'page-roadmap', parent_id: null, teamspace_id: 'teamspace-1', private: false, title: 'Roadmap', icon: null, snippet: '', snippet_highlights: [], title_highlights: [], database_title: null },
+    { kind: 'task', id: 'task-ship-it', project_id: 'project-1', project_key: 'ENG', project_name: 'Engineering', number: 7, title: 'Ship it', status_id: 'todo', title_highlights: [], snippet: '', snippet_highlights: [], updated_at: 0 },
+    { kind: 'page', id: 'page-notes', parent_id: null, teamspace_id: null, private: true, title: '', icon: null, snippet: '', snippet_highlights: [], title_highlights: [], database_title: null },
   ]
   try {
     const view = setup()
     const input = await view.findByPlaceholderText(PLACEHOLDER)
     const roadmap = await view.findByRole('option', { name: /Roadmap/ })
-    const group = roadmap.closest('[data-recent-pages]')!
+    const group = roadmap.closest('[data-section=recent]')!
     expect(group.textContent).toContain('Recent')
     expect([...group.querySelectorAll('[role=option]')].map((option) => option.textContent)).toEqual([
       expect.stringContaining('Roadmap'),
+      expect.stringContaining('Ship it'),
       expect.stringContaining('Untitled'),
     ])
-    await waitFor(() => expect(roadmap.textContent).toContain('General'))
-    expect(view.getByRole('option', { name: /Untitled/ }).textContent).toContain('Private')
     // Navigation stays below, shortened.
     expect(view.getByRole('option', { name: /Go to Tasks/ })).toBeTruthy()
 
     await userEvent.type(input, 'settings')
     await view.findByRole('option', { name: /Go to Settings/ })
-    expect(view.container.ownerDocument.querySelector('[data-recent-pages]')).toBeNull()
+    expect(view.container.ownerDocument.querySelector('[data-section=recent]')).toBeNull()
     await userEvent.type(input, '{Backspace}'.repeat('settings'.length))
-    fireEvent.click(await view.findByRole('option', { name: /Roadmap/ }))
-    expect(view.getByTestId('location').textContent).toBe('/docs/page-roadmap')
+
+    // In the Tasks tab, only the tasks opened last.
+    await userEvent.type(input, 'tasks:')
+    await waitFor(() => expect(view.container.ownerDocument.querySelector('[data-scope-chip=tasks]')).not.toBeNull())
+    const scoped = (await view.findByRole('option', { name: /Ship it/ })).closest('[data-section=recent]')!
+    expect(scoped.querySelectorAll('[role=option]')).toHaveLength(1)
+    fireEvent.click(view.getByRole('option', { name: /Ship it/ }))
+    expect(view.getByTestId('location').textContent).toBe('/tasks/ENG-7')
   } finally {
-    recentPages = []
+    recentItems = []
   }
 })
 
@@ -316,9 +325,9 @@ test('a task hit shows its ID, status and project, and a typed ID puts tasks fir
   const input = await view.findByPlaceholderText(PLACEHOLDER)
   await userEvent.type(input, 'eng-12')
   const task = await view.findByRole('option', { name: /Ship the invite flow/ }, { timeout: 2000 })
-  expect(task.querySelector('[data-task-id]')!.textContent).toBe('ENG-12')
-  await waitFor(() => expect(task.textContent).toContain('Engineering'))
-  expect(taskSearches).toContain('eng-12')
+  expect(task.querySelector('[data-lead]')!.textContent).toBe('ENG-12')
+  expect(task.textContent).toContain('Engineering')
+  expect(searches.map((search) => search.q)).toContain('eng-12')
   // in Docs, pages usually lead; an ID means the user wants the task
   await view.findByRole('option', { name: /Team handbook/ }, { timeout: 2000 })
   const sections = [...view.container.ownerDocument.querySelectorAll('[data-section]')].map((node) => node.getAttribute('data-section'))
@@ -341,4 +350,104 @@ test('a channel is found by "#name", as messages write it', async () => {
   const input = await view.findByPlaceholderText(PLACEHOLDER)
   await userEvent.type(input, '#gen')
   expect(await view.findByRole('option', { name: /general/ })).toBeTruthy()
+})
+
+test('a tab word with a colon becomes a chip that searches that tab only', async () => {
+  const view = setup()
+  const input = await view.findByPlaceholderText(PLACEHOLDER)
+  await userEvent.type(input, 'mail:invite')
+  expect(view.container.ownerDocument.querySelector('[data-scope-chip=mail]')).not.toBeNull()
+  expect((input as HTMLInputElement).value).toBe('invite')
+  await view.findByRole('option', { name: /Invite for Acme/ }, { timeout: 2000 })
+  await waitFor(() => expect(searches.at(-1)).toEqual({ q: 'invite', section: 'mail' }))
+  // only mail: no tasks, and no navigation or commands
+  expect(view.queryByRole('option', { name: /Ship the invite flow/ })).toBeNull()
+
+  // Backspace at the start gives the words back as text, and they stay text
+  fireEvent.keyDown(input, { key: 'ArrowLeft' })
+  ;(input as HTMLInputElement).setSelectionRange(0, 0)
+  fireEvent.keyDown(input, { key: 'Backspace' })
+  expect(view.container.ownerDocument.querySelector('[data-scope-chip]')).toBeNull()
+  expect((input as HTMLInputElement).value).toBe('mail:invite')
+})
+
+test('the start of a tab name offers the tab, and Tab takes it', async () => {
+  const view = setup()
+  const input = await view.findByPlaceholderText(PLACEHOLDER)
+  await userEvent.type(input, 'ma')
+  expect(view.container.ownerDocument.querySelector('[data-scope-hint=mail]')).not.toBeNull()
+  fireEvent.keyDown(input, { key: 'Tab' })
+  expect(view.container.ownerDocument.querySelector('[data-scope-chip=mail]')).not.toBeNull()
+  expect((input as HTMLInputElement).value).toBe('')
+  // without a hint, Tab moves to the next tab
+  fireEvent.keyDown(input, { key: 'Tab' })
+  expect(view.container.ownerDocument.querySelector('[data-scope-chip=people]')).not.toBeNull()
+})
+
+test('a tab word for a product that is off stays text', async () => {
+  const view = setup(() => {}, false, '/tasks', false)
+  const input = await view.findByPlaceholderText(PLACEHOLDER)
+  await userEvent.type(input, 'mail:x')
+  expect(view.container.ownerDocument.querySelector('[data-scope-chip]')).toBeNull()
+  expect(view.queryByRole('tab', { name: 'Mail' })).toBeNull()
+})
+
+test('"#gen" offers its channel, and Tab searches that channel only', async () => {
+  if (!chatEnabled) return
+  const view = setup()
+  const input = await view.findByPlaceholderText(PLACEHOLDER)
+  await userEvent.type(input, '#gen')
+  expect(view.container.ownerDocument.querySelector('[data-scope-hint="in:#general"]')?.textContent).toContain('Search #general')
+  fireEvent.keyDown(input, { key: 'Tab' })
+  expect(view.container.ownerDocument.querySelector('[data-scope-chip=chat]')?.textContent).toBe('#general')
+  expect((input as HTMLInputElement).value).toBe('')
+  // with no words yet, the channel's newest messages come
+  await waitFor(() => expect(searches.at(-1)).toEqual({ q: 'in:#general', section: 'chat' }))
+  await userEvent.type(input, 'deploy')
+  await waitFor(() => expect(searches.at(-1)).toEqual({ q: 'in:#general deploy', section: 'chat' }))
+  // Backspace gives the words back
+  ;(input as HTMLInputElement).setSelectionRange(0, 0)
+  fireEvent.keyDown(input, { key: 'Backspace' })
+  expect(view.container.ownerDocument.querySelector('[data-scope-chip]')).toBeNull()
+  expect((input as HTMLInputElement).value).toBe('#gendeploy')
+})
+
+test('a filter the words may mean is offered, and taking it puts the filter word in their place', async () => {
+  const view = setup()
+  const input = await view.findByPlaceholderText(PLACEHOLDER)
+  await userEvent.type(input, 'invite from sam')
+  const offer = await view.findByRole('option', { name: /From Sam Lee/ }, { timeout: 2000 })
+  // nothing is filtered until it is taken
+  expect(searches.at(-1)?.q).toBe('invite from sam')
+  fireEvent.click(offer)
+  expect((input as HTMLInputElement).value).toBe('invite from:sam@acme.test ')
+  await waitFor(() => expect(searches.at(-1)?.q).toBe('invite from:sam@acme.test'))
+})
+
+test('results found by corrected words say so', async () => {
+  const view = setup()
+  corrected = 'invite'
+  const input = await view.findByPlaceholderText(PLACEHOLDER)
+  await userEvent.type(input, 'ivnite')
+  const notice = await waitFor(() => {
+    const node = view.container.ownerDocument.querySelector('[data-corrected]')
+    if (!node) throw new Error('no notice yet')
+    return node
+  })
+  expect(notice.textContent).toBe('Showing results for invite')
+})
+
+test('the preview shows the selected result once the selection rests', async () => {
+  const shown = setup()
+  // the palette reads the choice when it opens, after the page's commands mount
+  window.localStorage.setItem('orbit.palette.preview', '1')
+  const input = await shown.findByPlaceholderText(PLACEHOLDER)
+  await userEvent.type(input, 'onboard')
+  await shown.findByRole('option', { name: /Team handbook/ }, { timeout: 2000 })
+  const preview = await waitFor(() => {
+    const node = shown.container.ownerDocument.querySelector('[data-search-preview]')
+    if (!node) throw new Error('no preview yet')
+    return node
+  })
+  await waitFor(() => expect(preview.textContent).toContain('Ship the invite flow'))
 })

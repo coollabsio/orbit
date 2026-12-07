@@ -5,9 +5,9 @@ import { keepPreviousData, QueryClientContext, useQuery, useQueryClient, type Qu
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
-import { getTask } from '@orbit/api/generated/sdk.gen'
+import { getTask, listSearchResults } from '@orbit/api/generated/sdk.gen'
 import type { TaskRecord } from '@orbit/api/generated/types.gen'
-import { parseTaskIdentifier, taskPath } from '@/lib/taskLinks'
+import { formatTaskIdentifier, parseTaskIdentifier, taskPath } from '@/lib/taskLinks'
 import { taskIdentifier, type TaskStatusDef } from './api/models'
 import { projectsQuery, statusesQuery } from './api/projects'
 import { taskListPage } from './api/tasks'
@@ -69,7 +69,36 @@ export async function searchTaskReferences(queryClient: QueryClient, workspaceId
   return queryClient.fetchQuery({ queryKey: searchKey(workspaceId, search), queryFn: () => loadReferences(queryClient, workspaceId, search), staleTime: 15_000 })
 }
 
+/**
+ * A typed search goes to the search engine (words in any order, word forms, typos, an ID); its task hits come in
+ * its order, an ID that the query starts first (`rankTaskReferences`).
+ */
+async function engineReferences(queryClient: QueryClient, workspaceId: string, search: string): Promise<TaskReference[]> {
+  const [results, projects] = await Promise.all([
+    listSearchResults({ client: apiClient, path: { workspace_id: workspaceId }, query: { q: search, section: 'tasks' }, throwOnError: true }).then(({ data }) => data),
+    queryClient.fetchQuery({ ...projectsQuery(workspaceId), staleTime: REUSE_MS }),
+  ])
+  const hits = (results?.sections ?? []).flatMap((section) => section.items).flatMap((item) => (item.kind === 'task' ? [item] : []))
+  const ranked = rankTaskReferences(
+    hits.map((hit) => ({ hit, identifier: hit.number ? formatTaskIdentifier(hit.project_key, hit.number) : taskIdentifier(hit.id, projects.find((project) => project.id === hit.project_id), hit.number), title: hit.title })),
+    search,
+  ).slice(0, TASK_REFERENCE_LIMIT)
+  const projectIds = [...new Set(ranked.map(({ hit }) => hit.project_id))]
+  // A failed status load only costs the icon.
+  const statusLists = await Promise.all(projectIds.map((id) => queryClient.fetchQuery({ ...statusesQuery(workspaceId, id), staleTime: REUSE_MS }).catch(() => [])))
+  const statuses = statusLists.flat()
+  return ranked.map(({ hit, identifier, title }) => ({
+    id: hit.id,
+    identifier,
+    title,
+    projectName: hit.project_name,
+    status: statuses.find((status) => status.id === hit.status_id),
+    path: taskPath({ id: hit.id, number: hit.number, projectKey: hit.project_key }),
+  }))
+}
+
 async function loadReferences(queryClient: QueryClient, workspaceId: string, search: string): Promise<TaskReference[]> {
+  if (search) return engineReferences(queryClient, workspaceId, search)
   const [page, projects, exact] = await Promise.all([
     // The server lists the latest hits, and a word ("mail") also matches many descriptions: a wide page lets the
     // ranking below put an older title hit before them.

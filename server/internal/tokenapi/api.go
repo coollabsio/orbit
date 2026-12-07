@@ -20,6 +20,7 @@ import (
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 	"github.com/coollabsio/orbit/server/internal/policy"
+	"github.com/coollabsio/orbit/server/internal/search"
 	"github.com/coollabsio/orbit/server/internal/tasks"
 )
 
@@ -102,6 +103,8 @@ type TokenApi struct {
 	uploads *files.UploadService
 	// mail is the server's mail store; nil without mail (no app key).
 	mail *mailstore.Store
+	// search is the search over everything (`search`); nil without it.
+	search *search.Service
 }
 
 func New(database *db.Database, webOrigin string) *TokenApi {

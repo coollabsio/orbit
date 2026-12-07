@@ -47,6 +47,9 @@ CREATE DATABASE orbit TEMPLATE template0 ENCODING 'UTF8'
   LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8' LOCALE 'C.UTF-8';
 ```
 
+Orbit enables the extensions `unaccent` and `btree_gin` (for search) in this database. Both are trusted: the
+database's owner can enable them, without a superuser. Another role needs the `CREATE` privilege on the database.
+
 ## 3. Make the settings file
 
 ```sh

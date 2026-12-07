@@ -11,16 +11,19 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/apitokens"
+	"github.com/coollabsio/orbit/server/internal/chat"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/mcp"
 	"github.com/coollabsio/orbit/server/internal/oauth"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
+	"github.com/coollabsio/orbit/server/internal/search"
 	"github.com/coollabsio/orbit/server/internal/teamspaces"
 	"github.com/coollabsio/orbit/server/internal/testdb"
 	"github.com/coollabsio/orbit/server/internal/tokenapi"
@@ -42,7 +45,8 @@ func eachBackend(t *testing.T, test func(t *testing.T, f *fixture)) {
 		router := httpx.NewRouter()
 		tokens := apitokens.NewStore(database)
 		server := mcp.NewServer(tokens, oauth.New(database, origin),
-			mcp.NewTools(mcp.NewCalls(tokenapi.New(database, origin))), origin, "test")
+			mcp.NewTools(mcp.NewCalls(tokenapi.New(database, origin).
+				WithSearch(search.NewService(database, chat.NewStore(database), nil)))), origin, "test")
 		mcp.Register(router, server)
 		ownerID := testdb.User(t, database, "owner@example.com")
 		workspaceID := testdb.Workspace(t, database, ownerID, "Orbit")
@@ -259,6 +263,64 @@ func TestTokenProjects(t *testing.T) {
 		after := f.ok(all, "list_projects", map[string]any{})["items"].([]any)
 		if len(after) != before+1 {
 			t.Errorf("all-projects token sees %d projects after a create, %d before", len(after), before)
+		}
+	})
+}
+
+// toolNames lists the tools a token sees.
+func (f *fixture) toolNames(token string) []string {
+	f.t.Helper()
+	status, body := f.post(token, `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`)
+	result, ok := body["result"].(map[string]any)
+	if status != http.StatusOK || !ok {
+		f.t.Fatalf("tools/list: status %d, body %v", status, body)
+	}
+	names := []string{}
+	for _, tool := range result["tools"].([]any) {
+		names = append(names, tool.(map[string]any)["name"].(string))
+	}
+	return names
+}
+
+func TestSearchIsListedForAReadScopeAndFindsOnlyApprovedProjects(t *testing.T) {
+	eachBackend(t, func(t *testing.T, f *fixture) {
+		writer := f.mustToken(apitokens.Projects{All: true}, apitokens.TasksRead, apitokens.TasksWrite).Token
+		approved, approvedStatus := f.project(writer, "MINE")
+		other, otherStatus := f.project(writer, "OTHER")
+		task := f.ok(writer, "create_task", map[string]any{"project_id": approved, "status_id": approvedStatus,
+			"title": "Approved task"})["id"].(string)
+		otherTask := f.ok(writer, "create_task", map[string]any{"project_id": other, "status_id": otherStatus,
+			"title": "Secret task"})["id"].(string)
+		approvedID, _ := id.Parse(approved)
+		issued := f.mustToken(apitokens.Projects{Only: []id.ID{approvedID}}, apitokens.TasksRead)
+		token := issued.Token
+
+		if !slices.Contains(f.toolNames(token), "search") {
+			t.Fatal("search is not listed for a tasks:read token")
+		}
+		found, _ := json.Marshal(f.ok(token, "search", map[string]any{"query": "task"}))
+		if !strings.Contains(string(found), task) || strings.Contains(string(found), otherTask) {
+			t.Errorf("search finds %s", found)
+		}
+		found, _ = json.Marshal(f.ok(token, "search", map[string]any{"query": "task", "section": "tasks"}))
+		if !strings.Contains(string(found), "Approved task") {
+			t.Errorf("tasks section finds %s", found)
+		}
+
+		if bad := f.call(token, "search", map[string]any{"query": strings.Repeat("a", 201)}); bad.result != nil {
+			t.Errorf("a 201-character query: %v", bad.result)
+		}
+
+		// a token without a read scope has no search
+		if _, err := f.database.Pool().ExecContext(context.Background(),
+			"UPDATE api_tokens SET scopes = 'workspace:export:personal' WHERE id = $1", issued.ID.String()); err != nil {
+			t.Fatal(err)
+		}
+		if names := f.toolNames(token); slices.Contains(names, "search") {
+			t.Errorf("search is listed without a read scope: %v", names)
+		}
+		if refused := f.call(token, "search", map[string]any{"query": "task"}); refused.result != nil {
+			t.Errorf("search without a read scope: %v", refused.result)
 		}
 	})
 }

@@ -56,13 +56,13 @@ export function useThreads(filter: ThreadFilter, enabled: boolean) {
 }
 
 /** A search; idle while `query` is blank. */
-export function useMailSearch(query: string) {
+export function useMailSearch(query: string, relevant = false) {
   const { client, workspaceId } = useOrbit()
   const q = query.trim()
   return useInfiniteQuery({
-    queryKey: mailKeys.search(workspaceId, q),
+    queryKey: [...mailKeys.search(workspaceId, q), relevant ? 'relevant' : 'newest'],
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) => mail.searchPage(client, workspaceId, q, pageParam),
+    queryFn: ({ pageParam }) => mail.searchPage(client, workspaceId, q, pageParam, relevant),
     getNextPageParam: (last) => last.cursor ?? undefined,
     select: flatten,
     enabled: q !== '',

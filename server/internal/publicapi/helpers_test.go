@@ -10,11 +10,13 @@ import (
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/apitokens"
+	"github.com/coollabsio/orbit/server/internal/chat"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 	"github.com/coollabsio/orbit/server/internal/publicapi"
+	"github.com/coollabsio/orbit/server/internal/search"
 	"github.com/coollabsio/orbit/server/internal/tasks"
 	"github.com/coollabsio/orbit/server/internal/testdb"
 	"github.com/coollabsio/orbit/server/internal/tokenapi"
@@ -37,7 +39,7 @@ func setup(t *testing.T, database *db.Database) *fixture {
 	t.Helper()
 	router := httpx.NewRouter()
 	publicapi.Register(router, publicapi.Deps{Tokens: apitokens.NewStore(database),
-		API: tokenapi.New(database, "http://orbit.test")})
+		API: tokenapi.New(database, "http://orbit.test").WithSearch(search.NewService(database, chat.NewStore(database), nil))})
 	f := &fixture{t: t, database: database, router: router}
 	f.owner = testdb.User(t, database, "owner@example.com")
 	f.member = testdb.User(t, database, "member@example.com")

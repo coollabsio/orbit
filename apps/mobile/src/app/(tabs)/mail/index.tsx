@@ -48,7 +48,9 @@ export default function MailScreen() {
   const listed = listFilter(tab, { mailboxId: params.mailbox, labelId: params.label })
   const threadFilter = listed ? (unreadOnly ? { ...listed, unread: true } : listed) : {}
   const list = useThreads(threadFilter, !searching && listed !== null)
-  const search = useMailSearch(query)
+  // a search lists the newest first, or the most relevant
+  const [relevant, setRelevant] = useState(false)
+  const search = useMailSearch(query, relevant)
   const drafts = useDrafts()
   const outbox = useOutbound('outbox')
   const scheduled = useOutbound('scheduled', tab === 'scheduled')
@@ -187,6 +189,13 @@ export default function MailScreen() {
       </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} className="grow-0 border-b border-border" contentContainerClassName="min-h-10 items-center gap-1.5 px-3 py-1">
+        {searching
+          ? [false, true].map((option) => (
+              <Pressable key={String(option)} accessibilityRole="tab" accessibilityState={{ selected: relevant === option }} onPress={() => setRelevant(option)} className={`h-7 justify-center rounded-md px-2.5 ${relevant === option ? 'bg-primary/10' : 'active:bg-muted'}`}>
+                <Text className={`text-[13px] ${relevant === option ? 'text-primary' : 'text-muted-foreground'}`}>{option ? 'Relevant' : 'Newest'}</Text>
+              </Pressable>
+            ))
+          : null}
         {shownTabs(showOutbox).map((entry) => {
           const active = !searching && !params.label && entry === tab
           return (

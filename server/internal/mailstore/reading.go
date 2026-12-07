@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 
@@ -18,8 +19,10 @@ import (
 	"github.com/coollabsio/orbit/server/internal/mail"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
+	"github.com/coollabsio/orbit/server/internal/platform/searchtext"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 	"github.com/coollabsio/orbit/server/internal/policy"
+	"github.com/coollabsio/orbit/server/internal/searchindex"
 )
 
 // ThreadPageDefault is the threads in a page when the caller names no limit.
@@ -514,7 +517,15 @@ func (s *Store) SearchThreads(ctx context.Context, workspaceID, userID id.ID, qu
 	if err != nil {
 		return MailThreadPage{}, err
 	}
-	sel := searchSelection(query, s.postgres())
+	filled, err := searchindex.Filled(ctx, tx, searchindex.Mail.Source)
+	if err != nil {
+		return MailThreadPage{}, err
+	}
+	var unified *unifiedSearch
+	if filled {
+		unified = &unifiedSearch{workspaceID: workspaceID, mode: searchtext.ModeAll}
+	}
+	sel := searchSelection(query, s.postgres(), unified)
 	if sel == nil {
 		return page([]MailThreadSummary{}, false, false), nil
 	}
@@ -526,6 +537,160 @@ func (s *Store) SearchThreads(ctx context.Context, workspaceID, userID id.ID, qu
 		return MailThreadPage{}, err
 	}
 	return page(threads, more, false), nil
+}
+
+// threadTexts are the texts of thread its tier score reads besides the subject: the snippet, then each sender
+// as "name address".
+func threadTexts(thread *MailThreadSummary) []string {
+	texts := make([]string, 0, 1+len(thread.From))
+	texts = append(texts, thread.Snippet)
+	for _, person := range thread.From {
+		name := ""
+		if person.Name != nil {
+			name = *person.Name
+		}
+		texts = append(texts, name+" "+person.Address)
+	}
+	return texts
+}
+
+// SearchThreadsRelevant is search_threads_relevant: SearchThreads, the most relevant first (subject before
+// people before text, then newer): one page of the newest matches, without a cursor.
+func (s *Store) SearchThreadsRelevant(ctx context.Context, workspaceID, userID id.ID, query MailQuery,
+	limit *int) (MailThreadPage, error) {
+	size, err := pageLimit(limit)
+	if err != nil {
+		return MailThreadPage{}, err
+	}
+	words := searchtext.Parse(query.Text, nil)
+	read := min(size*3, ThreadPageMax)
+	result, err := s.SearchThreads(ctx, workspaceID, userID, query, nil, &read)
+	if err != nil {
+		return MailThreadPage{}, err
+	}
+	type scored struct {
+		score  searchtext.Score
+		thread MailThreadSummary
+	}
+	ranked := make([]scored, len(result.Items))
+	for position, thread := range result.Items {
+		ranked[position] = scored{score: searchtext.Rank(words, thread.Subject, threadTexts(&thread), false),
+			thread: thread}
+	}
+	// stable: the newer first within a score
+	slices.SortStableFunc(ranked, func(a, b scored) int { return a.score.Compare(b.score) })
+	items := make([]MailThreadSummary, 0, min(size, len(ranked)))
+	for _, entry := range ranked[:min(size, len(ranked))] {
+		items = append(items, entry.thread)
+	}
+	result.Items = items
+	result.Cursor = nil
+	return result, nil
+}
+
+// mailQueryOf is ⌘K's mail filters as mail's own operators, with text as the words; false for a folder that
+// is not one.
+func mailQueryOf(text string, filter *searchindex.MailFilter) (MailQuery, bool) {
+	query := MailQuery{Text: text, From: filter.From, To: filter.To, Subject: filter.Subject, Label: filter.Label,
+		Unread: filter.Unread, Starred: filter.Starred, HasAttachment: filter.HasAttachment, Before: filter.Before,
+		After: filter.After}
+	if filter.Folder != nil {
+		folder, ok := ParseMailFolder(*filter.Folder)
+		if !ok {
+			return MailQuery{}, false
+		}
+		query.Folder = &folder
+	}
+	return query, true
+}
+
+// SearchThreadsRanked is search_threads_ranked: threads of the mailboxes the caller reads whose subject, people
+// or text match words in mode (Spam and Trash left out), scored in tiers (subject as the title), newer first
+// within a tier: for ⌘K. Nothing before the unified index is filled, except the strict mode.
+func (s *Store) SearchThreadsRanked(ctx context.Context, workspaceID, userID id.ID, words searchtext.Query,
+	filters *searchindex.Filters, mode searchtext.Mode, corrected bool,
+	limit int) (searchindex.Found[MailThreadSummary], error) {
+	none := searchindex.Found[MailThreadSummary]{Items: []searchindex.Ranked[MailThreadSummary]{}}
+	tx, err := s.database.Transaction(ctx)
+	if err != nil {
+		return none, err
+	}
+	defer tx.Rollback()
+	r, err := reader(ctx, tx, workspaceID, userID)
+	if err != nil {
+		return none, err
+	}
+	filled, err := searchindex.Filled(ctx, tx, searchindex.Mail.Source)
+	if err != nil {
+		return none, err
+	}
+	if !filled && (mode != searchtext.ModeAll || corrected) {
+		return none, nil
+	}
+	// ⌘K's filters, as mail's own operators
+	var filter searchindex.MailFilter
+	if filters != nil {
+		filter = filters.Mail
+	}
+	query, ok := mailQueryOf(words.Text, &filter)
+	if !ok {
+		return none, nil
+	}
+	var unified *unifiedSearch
+	if filled {
+		unified = &unifiedSearch{workspaceID: workspaceID, mode: mode}
+	}
+	sel := searchSelection(query, s.postgres(), unified)
+	if sel == nil {
+		return none, nil
+	}
+	threads, more, err := selectThreads(ctx, tx, s.postgres(), workspaceID, r.membershipID, sel, nil, limit*3)
+	if err != nil {
+		return none, err
+	}
+	if err := tx.Commit(); err != nil {
+		return none, err
+	}
+	total := len(threads)
+	if more {
+		total++
+	}
+	items := make([]searchindex.Ranked[MailThreadSummary], len(threads))
+	for position, thread := range threads {
+		items[position] = searchindex.Ranked[MailThreadSummary]{
+			Item:      thread,
+			Score:     searchtext.Rank(words, thread.Subject, threadTexts(&thread), corrected),
+			Rank:      float64(position),
+			UpdatedAt: int64(thread.LastMessageAt),
+		}
+	}
+	return searchindex.Finish(items, total, limit), nil
+}
+
+// ThreadsByIDs is threads_by_ids: the threads of ids the caller reads now (recent items), newest first.
+func (s *Store) ThreadsByIDs(ctx context.Context, workspaceID, userID id.ID, ids []id.ID) ([]MailThreadSummary, error) {
+	if len(ids) == 0 {
+		return []MailThreadSummary{}, nil
+	}
+	tx, err := s.database.Transaction(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	r, err := reader(ctx, tx, workspaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	sel := newSelection(folders{kind: foldersAny})
+	sel.threadIDs, sel.hasIDs = slices.Clone(ids), true
+	threads, _, err := selectThreads(ctx, tx, s.postgres(), workspaceID, r.membershipID, &sel, nil, len(ids))
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return threads, nil
 }
 
 type threadMessageRow struct {

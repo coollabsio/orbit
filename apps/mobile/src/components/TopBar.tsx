@@ -55,6 +55,14 @@ export function TopBar() {
         </Pressable>
       </View>
       <View className="flex-row items-center gap-1">
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Search"
+          onPress={() => router.push('/search')}
+          className="size-9 items-center justify-center rounded-lg active:bg-muted"
+        >
+          <Icon name="search" size={20} color={colors.mutedForeground} />
+        </Pressable>
         {guest ? null : (
           <Pressable
             accessibilityRole="link"

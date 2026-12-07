@@ -59,6 +59,7 @@ import { ProjectMark } from '@/components/common/ProjectMark'
 import { isTaskNotFound, taskUnavailableDescription } from '@/features/tasks/taskAvailability'
 import { switchWorkspaceHref } from '@/features/workspaces/navigation'
 import { quickSearchTasks, resolveStatusId } from '@/features/tasks/tasksLib'
+import { useMatchingTaskIds } from '@/features/search/api'
 import { TaskTimeline, type TimelineHandle } from '@/features/tasks/timeline/TaskTimeline'
 import { TimelineControls } from '@/features/tasks/timeline/TimelineControls'
 import { useTimelineZoom } from '@/features/tasks/timeline/useTimelineZoom'
@@ -215,7 +216,12 @@ function WorkspaceTasksPage() {
 
   const records = tasksQuery.tasks
   const tasks = useMemo(() => records.map((record) => taskFromRecord(record, projects.find((project) => project.id === record.project_id))), [projects, records])
-  const visibleTasks = useMemo(() => quickSearchTasks(tasks, search), [tasks, search])
+  // the server matches words in any order, word forms and comments; until it answers, the local filter stands in
+  const matchingIds = useMatchingTaskIds(workspace.id, search)
+  const visibleTasks = useMemo(
+    () => (matchingIds ? tasks.filter((task) => matchingIds.has(task.id)) : quickSearchTasks(tasks, search)),
+    [tasks, search, matchingIds],
+  )
   // a project page knows its project's milestones and cycles; other pages load those the loaded tasks name
   const milestones = useProjectsMilestones(workspace.id, projectFilter ? [projectFilter] : tasks.flatMap((task) => (task.milestoneId ? [task.projectId] : [])))
   const cycles = useProjectsCycles(workspace.id, projectFilter ? [projectFilter] : tasks.flatMap((task) => (task.cycleId ? [task.projectId] : [])))

@@ -16,6 +16,7 @@ import { RightPane, RightPaneBody, RightPaneEmpty, RightPaneError, RightPaneLoad
 import { useJumpToMessage } from './useJumpToMessage'
 
 const ANYONE = 'anyone'
+const ORDER_OPTIONS = [{ value: 'newest', label: 'Newest' }, { value: 'relevant', label: 'Most relevant' }]
 
 /** Search results for the query in the conversation header, with filters. A click on a result goes to the message. */
 export function SearchPane({ conversationId, query }: { conversationId: string; query: string }) {
@@ -26,6 +27,7 @@ export function SearchPane({ conversationId, query }: { conversationId: string; 
   const [thisConversation, setThisConversation] = useState(true)
   const [authorId, setAuthorId] = useState(ANYONE)
   const [hasFile, setHasFile] = useState(false)
+  const [order, setOrder] = useState<'newest' | 'relevant'>('newest')
 
   const text = query.trim()
   const search = useSearchMessages({
@@ -33,6 +35,8 @@ export function SearchPane({ conversationId, query }: { conversationId: string; 
     conversationId: thisConversation ? conversationId : undefined,
     authorId: authorId === ANYONE ? undefined : authorId,
     hasFile: hasFile || undefined,
+    // relevance needs words to weigh
+    relevant: order === 'relevant' && query.trim() !== '' ? true : undefined,
   })
   // the same rule as the hook: nothing is searched until there is a query or a filter
   const searching = text !== '' || authorId !== ANYONE || hasFile
@@ -60,6 +64,18 @@ export function SearchPane({ conversationId, query }: { conversationId: string; 
         <Toggle variant="outline" size="sm" pressed={hasFile} onPressedChange={setHasFile}>
           Has file
         </Toggle>
+        <Select items={ORDER_OPTIONS} value={order} onValueChange={(value) => setOrder(value as 'newest' | 'relevant')}>
+          <SelectTrigger size="sm" aria-label="Order" className="ml-auto w-auto">
+            <SelectValue>{(value: string) => ORDER_OPTIONS.find((option) => option.value === value)?.label}</SelectValue>
+          </SelectTrigger>
+          <SelectContent align="end" alignItemWithTrigger={false} className="w-auto min-w-36">
+            {ORDER_OPTIONS.map((option) => (
+              <SelectItem key={option.value} value={option.value}>
+                {option.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <RightPaneBody>
         {!searching ? (

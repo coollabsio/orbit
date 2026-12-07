@@ -25,6 +25,9 @@ const (
 	integrityWeekly = "integrity.weekly"
 	scheduledBackup = "backup.scheduled"
 	searchTextFill  = "docs.search_text"
+	// searchIndexFill indexes items written before the unified search indexes existed (hourly, and first at
+	// startup), until every source is done.
+	searchIndexFill = "search.index_fill"
 )
 
 // schedules are the instance-wide schedules that every server ensures at startup, in this order. The
@@ -43,6 +46,7 @@ var schedules = []struct {
 	{"mail.purge", 24 * time.Hour},
 	{"mail.certificate.renew", 24 * time.Hour},
 	{searchTextFill, time.Hour},
+	{searchIndexFill, time.Hour},
 }
 
 // maintenanceKind is the policy of every scheduled maintenance job: one at a time on the cluster.
