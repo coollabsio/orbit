@@ -5,6 +5,53 @@ workflow takes the notes of a GitHub release from the section of its version.
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-12-07
+
+### Security
+
+- Refused inbound mail without exactly one `From` header
+  - The SMTP server answers `550 5.7.1` to a message with no `From` header or more than one, as RFC 5322 requires one and DMARC cannot check a message without it
+
+### Added
+
+- MCP tools for custom task field edits, time entry edits, one database view and mail draft files
+  - `update_task_field`, `delete_task_field`, `update_time_entry`, `delete_time_entry`, `get_database_view`, `upload_draft_attachment` and `update_draft_attachment` do what the REST API does. `create_comment` takes `parent_id` for a reply, and `create_doc` and `update_doc` take `icon`
+- `mentioned_user_ids` on comments created through the REST API and MCP, to notify members
+  - Members who cannot see the task are skipped. Write `@Display Name` in the body to show the mention
+- `project_id` on task updates and bulk updates in the REST API and MCP, to move a task to another project
+  - The status, labels and milestone map as in the web app. The token must be approved for both projects
+- Webhook management in the REST API, with the `webhooks:manage` token scope
+  - A personal token lists, creates, changes and deletes webhooks, rotates their secrets and retries deliveries while its creator is a workspace owner or admin
+
+### Changed
+
+- Mail that fails SPF goes to `Spam` when the sender domain has no DMARC policy
+  - A DMARC pass, for example through an aligned DKIM signature on forwarded mail, still keeps the message in the inbox
+- Merged the `Agentic` and `API tokens` workspace settings into one `API & MCP` page
+  - The page shows the MCP address, client setup, API tokens and connected apps. `Create token` opens the token form in a dialog
+
+### Fixed
+
+- Mail bounced for a format or policy reason showed "The address does not exist"
+  - A bounce says the address is bad only when the server status is 5.1.x or 5.2.1; other refusals say the receiving server refused the message
+- Members shown offline for a moment when they closed a tab on a server with several Orbit instances
+  - Other servers keep the member online until the offline delay ends
+- No error in the mail provider settings when a PostShiba message was over the size limit
+  - The provider shows `message over the size limit`, as for the other providers
+- Notifications sent for mentions added when an import token edited a task comment
+  - Comment edits through a `tasks:import` token notify nobody, as comment creation already did
+- Repeated text in chat messages from Slack-style webhooks with an unclosed mark
+  - The text before the mark shows once
+- Wrong message counts in a channel when an Orbit import was cancelled
+  - A cancelled channel keeps the counts of the messages imported so far and is not marked as done
+
+### Maintenance
+
+- Rewrote the server in Go
+  - The image keeps the same environment variables, volumes, ports, migrations and backups, so an upgrade needs no manual step, and a rollback to 0.5.1 is an image tag change
+  - `RUST_LOG` reads a bare level and directives for Orbit modules, such as `orbit_server=debug`; directives for other modules change nothing
+
+[?12l[?25h
 ## [v0.5.1] - 2026-12-02
 
 ### Changed

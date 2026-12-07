@@ -17,7 +17,7 @@ import (
 
 // version is the app version that schema_migrations records. A release build sets it with
 // -ldflags "-X main.version=<version>".
-var version = "0.5.1"
+var version = "0.6.0"
 
 // commands are the subcommands, with their own subcommands.
 var commands = map[string][]string{
