@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -39,6 +40,9 @@ const MaxSignalBytes = 524288
 
 // videoOrientationURI is the header phones turn their cameras with.
 const videoOrientationURI = "urn:3gpp:video-orientation"
+
+// absSendTimeURI: browsers number it 2; the SFU never writes it.
+const absSendTimeURI = "http://www.webrtc.org/experiments/rtp-hdrext/abs-send-time"
 
 // Options configure the SFU.
 type Options struct {
@@ -194,15 +198,7 @@ func (s *SFU) newAPI(bound, public netip.AddrPort) (*webrtc.API, error) {
 			return nil, err
 		}
 	}
-	if err := media.RegisterHeaderExtension(webrtc.RTPHeaderExtensionCapability{URI: sdp.AudioLevelURI},
-		webrtc.RTPCodecTypeAudio); err != nil {
-		return nil, err
-	}
-	if err := media.RegisterHeaderExtension(webrtc.RTPHeaderExtensionCapability{URI: videoOrientationURI},
-		webrtc.RTPCodecTypeVideo); err != nil {
-		return nil, err
-	}
-	if err := webrtc.ConfigureSimulcastExtensionHeaders(media); err != nil {
+	if err := registerHeaderExtensions(media); err != nil {
 		return nil, err
 	}
 
@@ -474,6 +470,46 @@ func (s *SFU) find(call, participant id.ID) *peer {
 	for _, p := range s.rooms[call] {
 		if p.id == participant {
 			return p
+		}
+	}
+	return nil
+}
+
+// registerHeaderExtensions registers the RTP header extensions so that they get the ids browsers (and str0m, the
+// Rust SFU) give them: 1 audio level, 2 abs-send-time, 3 transport-cc, 4 mid, 10 rid, 11 repaired rid, 13 video
+// orientation. A device's ids win for what it negotiated; for the rest (the video sections the SFU offers a device
+// that sent only audio so far) Pion takes the first free id in registration order. A browser refuses its own next
+// offer when one id has two meanings in its BUNDLE group, so placeholders hold the ids between: registered for
+// receiving only, they never appear in a section the SFU sends, and no device offers them.
+func registerHeaderExtensions(media *webrtc.MediaEngine) error {
+	audio := []webrtc.RTPCodecType{webrtc.RTPCodecTypeAudio}
+	video := []webrtc.RTPCodecType{webrtc.RTPCodecTypeVideo}
+	both := []webrtc.RTPCodecType{webrtc.RTPCodecTypeAudio, webrtc.RTPCodecTypeVideo}
+	placeholder := func(id int) string { return "urn:orbit:sfu:unused-" + strconv.Itoa(id) }
+	type extension struct {
+		uri   string
+		kinds []webrtc.RTPCodecType
+	}
+	order := []extension{
+		{sdp.AudioLevelURI, audio}, {absSendTimeURI, both}, {sdp.TransportCCURI, both}, {sdp.SDESMidURI, both},
+	}
+	for id := 5; id <= 9; id++ {
+		order = append(order, extension{placeholder(id), nil})
+	}
+	order = append(order, extension{sdp.SDESRTPStreamIDURI, video}, extension{sdp.SDESRepairRTPStreamIDURI, video},
+		extension{placeholder(12), nil}, extension{videoOrientationURI, video})
+	for _, e := range order {
+		if e.kinds == nil {
+			if err := media.RegisterHeaderExtension(webrtc.RTPHeaderExtensionCapability{URI: e.uri},
+				webrtc.RTPCodecTypeVideo, webrtc.RTPTransceiverDirectionRecvonly); err != nil {
+				return err
+			}
+			continue
+		}
+		for _, kind := range e.kinds {
+			if err := media.RegisterHeaderExtension(webrtc.RTPHeaderExtensionCapability{URI: e.uri}, kind); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

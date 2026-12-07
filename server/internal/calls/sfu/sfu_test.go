@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1030,5 +1031,79 @@ func TestTracksOfADeviceReachTheOthersOnlyOnceItConnects(t *testing.T) {
 	}
 	if !k.run(func() bool { return late.isConnected() && len(k.offersTo(listener.id)) > before }) {
 		t.Fatalf("no offer to the listener after the late device connected: connected %v", late.isConnected())
+	}
+}
+
+// chromeExtensions are Chrome's header extension ids, which str0m (the Rust SFU) used too.
+var chromeExtensions = map[string]int{
+	sdp.AudioLevelURI:            1,
+	absSendTimeURI:               2,
+	sdp.TransportCCURI:           3,
+	sdp.SDESMidURI:               4,
+	sdp.SDESRTPStreamIDURI:       10,
+	sdp.SDESRepairRTPStreamIDURI: 11,
+	videoOrientationURI:          13,
+}
+
+// As Chrome numbers them: a browser refuses its own next offer when a BUNDLE group gives an id two meanings
+// ("codec collision for header extension"), so the SFU's sections must use the browser's ids.
+func TestTheSfuOffersVideoWithTheBrowsersHeaderExtensionIDs(t *testing.T) {
+	s, out := start(t, nil)
+	k := newCall(t, s, out)
+	listener := newClient(t)
+	var offer struct {
+		Type string `json:"type"`
+		SDP  string `json:"sdp"`
+	}
+	must(json.Unmarshal([]byte(listener.offer(nil)), &offer))
+	// The listener is a browser that offered audio only, with Chrome's ids.
+	var lines []string
+	for _, line := range strings.Split(offer.SDP, "\r\n") {
+		if strings.HasPrefix(line, "a=extmap:") {
+			continue
+		}
+		lines = append(lines, line)
+		if line == "m=audio 9 UDP/TLS/RTP/SAVPF 111" || strings.HasPrefix(line, "m=audio ") {
+			for _, uri := range []string{sdp.AudioLevelURI, absSendTimeURI, sdp.TransportCCURI, sdp.SDESMidURI} {
+				lines = append(lines, "a=extmap:"+strconv.Itoa(chromeExtensions[uri])+" "+uri)
+			}
+		}
+	}
+	chrome, _ := json.Marshal(map[string]string{"type": "offer", "sdp": strings.Join(lines, "\r\n")})
+	s.Signal(k.id, listener.id, "description", string(chrome))
+	sender := newClient(t)
+	addCamera(t, sender)
+	k.join(sender, nil)
+	if !k.run(func() bool { return len(k.offersTo(listener.id)) > 0 }) {
+		t.Fatal("the SFU does not offer the listener the camera")
+	}
+	var sfuOffer struct {
+		SDP string `json:"sdp"`
+	}
+	must(json.Unmarshal([]byte(k.offersTo(listener.id)[0]), &sfuOffer))
+	uris := map[int]string{}
+	for _, line := range strings.Split(sfuOffer.SDP, "\r\n") {
+		rest, ok := strings.CutPrefix(line, "a=extmap:")
+		if !ok {
+			continue
+		}
+		idText, uri, _ := strings.Cut(rest, " ")
+		idText, _, _ = strings.Cut(idText, "/")
+		extensionID, _ := strconv.Atoi(idText)
+		if other, seen := uris[extensionID]; seen && other != uri {
+			t.Errorf("id %d is %s and %s", extensionID, other, uri)
+		}
+		uris[extensionID] = uri
+		if want, known := chromeExtensions[uri]; known && want != extensionID {
+			t.Errorf("%s has id %d, the browser's is %d", uri, extensionID, want)
+		}
+		for known, want := range chromeExtensions {
+			if want == extensionID && known != uri {
+				t.Errorf("id %d is %s, the browser's is %s", extensionID, uri, known)
+			}
+		}
+	}
+	if t.Failed() {
+		t.Log(sfuOffer.SDP)
 	}
 }
