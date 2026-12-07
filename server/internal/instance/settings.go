@@ -75,8 +75,11 @@ type Environment struct {
 	ImageProxyFetches *uint32
 	SignInProviders   []SavedSignInProvider
 	OIDCProvision     *bool
-	// The rest of config.InstanceConfig (S3, backups, frame policy) as the environment gave it.
+	// The rest of config.InstanceConfig (S3, backups, frame policy, calls) as the environment gave it, without the
+	// TURN secret: that one is in CallsTurnSecret.
 	Config config.InstanceConfig
+	// ORBIT_CALLS_TURN_SECRET, sealed under the app key.
+	CallsTurnSecret []byte
 }
 
 // SignInProvider is the provider the environment sets, if any.
@@ -133,6 +136,14 @@ func EnvironmentFromConfig(c config.InstanceConfig, appKey *[32]byte) (*Environm
 		env.SignInProviders = append(env.SignInProviders, SavedSignInProvider{Provider: OIDC,
 			ClientID: o.Client.ClientID, ClientSecret: sealed,
 			OIDC: &OIDCSettings{Issuer: o.Issuer, DisplayName: o.DisplayName}})
+	}
+	if secret := c.Calls.TurnSecret; secret != nil {
+		sealed, err := seal(secret.Expose())
+		if err != nil {
+			return nil, err
+		}
+		env.CallsTurnSecret = sealed
+		env.Config.Calls.TurnSecret = nil
 	}
 	return env, nil
 }

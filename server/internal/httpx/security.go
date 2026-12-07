@@ -37,6 +37,11 @@ func (p *originPolicy) permits(method, path, query string, header http.Header) b
 	if strings.HasPrefix(path, "/api/v1/hooks/chat/") {
 		return true
 	}
+	if strings.HasPrefix(path, "/api/v1/call-rings/") {
+		// An Android phone declines a ring from its call screen while the app is not running: the token in the body
+		// is the credential, and no cookie is read.
+		return true
+	}
 	if strings.HasPrefix(path, "/api/v1/mail/inbound/") || strings.HasPrefix(path, "/api/v1/mail/events/") {
 		// Webhooks from servers (inbound mail, send route events): no Origin, and the handler checks their signature.
 		return true
@@ -310,9 +315,11 @@ type cspSources struct {
 }
 
 func addSecurityHeaders(header http.Header, secure bool, csp cspSources, custom []string) {
-	scriptSource := "script-src 'self'; "
+	// 'wasm-unsafe-eval' compiles WebAssembly only (not JavaScript eval): the noise filter of calls needs it, and
+	// without it the filtered microphone is silent.
+	scriptSource := "script-src 'self' 'wasm-unsafe-eval'; "
 	if csp.scriptHash != "" {
-		scriptSource = "script-src 'self' '" + csp.scriptHash + "'; "
+		scriptSource = "script-src 'self' 'wasm-unsafe-eval' '" + csp.scriptHash + "'; "
 	}
 	var frameSource strings.Builder
 	for _, origin := range csp.frameSources {
@@ -347,7 +354,13 @@ func addSecurityHeaders(header http.Header, secure bool, csp cspSources, custom 
 	if _, ok := header["Referrer-Policy"]; !ok {
 		header.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 	}
-	header.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+	// Orbit's own pages use the camera and microphone in calls; no frame gets them. A document with its own policy
+	// (the sandboxed mail view) has no calls.
+	if handlerPolicy {
+		header.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()")
+	} else {
+		header.Set("Permissions-Policy", "camera=(self), microphone=(self), geolocation=(), payment=()")
+	}
 	if secure {
 		header.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 	}

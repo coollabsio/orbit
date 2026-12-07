@@ -77,5 +77,6 @@ func (c InstanceConfig) RedactedLines() []string {
 			push(frameOrigins, p.Mode)
 		}
 	}
+	c.Calls.redactedLines(push)
 	return lines
 }
