@@ -1,0 +1,435 @@
+{
+ "version": 1,
+ "name": "calls-voip",
+ "description": "Hand-written: VoIP phones (iPhone CallKit) and the calls notification preference, with every error",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "production",
+    "label": "iPhone"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "production",
+    "label": "iPhone"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer calls-not-a-session"
+   },
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "production",
+    "label": "iPhone"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "[]"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "null"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "unknown_field": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "production",
+    "label": "iPhone · iOS 26.1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "sandbox",
+    "label": "iPhone again"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+    "environment": "sandbox",
+    "label": "Other iPhone"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "zz",
+    "environment": "production",
+    "label": "iPhone"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "testflight",
+    "label": "iPhone"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "production"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "production",
+    "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "",
+    "environment": "production",
+    "label": "iPhone"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/voip",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "production",
+    "label": "Moved"
+   },
+   "capture": {
+    "voip": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/push/apns",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/push/apns",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/push/voip/${voip}",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/push/voip/${voip}"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/push/voip/${voip}",
+   "header": {
+    "authorization": "Bearer calls-not-a-session"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/push/voip/${voip}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/push/voip/nope",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/push/voip/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/push/voip/${voip}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/push/voip/${voip}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/push/apns",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/notification-preferences",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/notification-preferences"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/notification-preferences",
+   "header": {
+    "authorization": "Bearer calls-not-a-session"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/notification-preferences",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/notification-preferences",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "direct_messages": true,
+    "chat_mentions": true,
+    "thread_replies": true,
+    "channel_messages": true,
+    "task_assigned": true,
+    "mentions": true,
+    "calls": false
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/notification-preferences",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/notification-preferences",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "direct_messages": true,
+    "chat_mentions": true,
+    "thread_replies": true,
+    "channel_messages": true,
+    "task_assigned": true,
+    "mentions": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/notification-preferences",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/notification-preferences",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "direct_messages": true,
+    "chat_mentions": true,
+    "thread_replies": true,
+    "channel_messages": true,
+    "task_assigned": true,
+    "mentions": true,
+    "calls": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/notification-preferences",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "direct_messages": true,
+    "chat_mentions": true,
+    "thread_replies": true,
+    "channel_messages": true,
+    "task_assigned": true,
+    "mentions": true,
+    "calls": "no"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/notification-preferences",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "direct_messages": true,
+    "chat_mentions": true,
+    "thread_replies": true,
+    "channel_messages": true,
+    "task_assigned": true,
+    "mentions": true,
+    "calls": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/notification-preferences",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}
