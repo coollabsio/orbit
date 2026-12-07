@@ -203,6 +203,8 @@ func (s *SFU) newAPI(bound, public netip.AddrPort) (*webrtc.API, error) {
 	}
 
 	registry := &interceptor.Registry{}
+	// First, so next to the wire: the estimator (cc) counts the padding's bytes before it.
+	registry.Add(paddingFactory{})
 	// Before the NACK responder, as cc asks.
 	congestion, err := cc.NewInterceptor(func() (cc.BandwidthEstimator, error) {
 		return gcc.NewSendSideBWE(gcc.SendSideBWEInitialBitrate(300_000), gcc.SendSideBWEPacer(gcc.NewNoOpPacer()))

@@ -867,8 +867,9 @@ func (cam *camera) send(layer int, keyframe bool) {
 	}
 	cam.seq[layer]++
 	cam.time[layer] += 3000
+	// Each packet is a whole frame: it ends it.
 	header := rtp.Header{Version: 2, PayloadType: 96, SequenceNumber: cam.seq[layer], Timestamp: cam.time[layer],
-		SSRC: uint32(layer + 1)}
+		SSRC: uint32(layer + 1), Marker: true}
 	if cam.mid != 0 && !cam.bare.Load() {
 		_ = header.SetExtension(cam.mid, []byte(cam.transceiver.Mid()))
 	}
@@ -900,7 +901,9 @@ func (c *client) videoPackets() []rtp.Packet {
 func layersOf(packets []rtp.Packet) map[byte]int {
 	count := map[byte]int{}
 	for _, packet := range packets {
-		count[packet.Payload[len(packet.Payload)-1]]++
+		if len(packet.Payload) > 0 {
+			count[packet.Payload[len(packet.Payload)-1]]++
+		}
 	}
 	return count
 }
@@ -909,7 +912,13 @@ func layersOf(packets []rtp.Packet) map[byte]int {
 // out every 20 ms (low: all keyframes; medium: none; high: keyframes once highKeys is set).
 func simulcastCall(t *testing.T) (*SFU, *call, *client, *client, *atomic.Bool) {
 	t.Helper()
-	s, out := start(t, nil)
+	return simulcastCallAt(t, nil)
+}
+
+// simulcastCallAt is simulcastCall on the SFU clock now (nil: the real one).
+func simulcastCallAt(t *testing.T, now func() time.Time) (*SFU, *call, *client, *client, *atomic.Bool) {
+	t.Helper()
+	s, out := start(t, now)
 	s.fixedEstimates.Store(true)
 	k := newCall(t, s, out)
 	sender := newClient(t)
@@ -1228,5 +1237,167 @@ func TestACameraTurnedOffAndOnAgainReachesTheOthersOnItsOldStreams(t *testing.T)
 	off.Store(false)
 	if !k.run(func() bool { return low() >= before+10 }) {
 		t.Fatalf("the viewer gets the camera again: %d packets, %d before", low(), before)
+	}
+}
+
+func TestAViewerBelowTheLayersItWantsGetsPaddingThatProbesTheLink(t *testing.T) {
+	s, k, sender, viewer, _ := simulcastCall(t)
+	viewer.wish(t, sender.id, "h")
+	s.setEstimate(k.id, viewer.id, 300)
+	padding := func() int {
+		n := 0
+		for _, packet := range viewer.videoPackets() {
+			if packet.Padding && len(packet.Payload) == 0 {
+				n++
+			}
+		}
+		return n
+	}
+	if !k.run(func() bool { return padding() >= 20 }) {
+		t.Fatalf("padding packets: %d", padding())
+	}
+	// Padding and media share the camera's numbers, with no gap and none twice.
+	seen := map[uint16]bool{}
+	low, high := uint16(65535), uint16(0)
+	for _, packet := range viewer.videoPackets() {
+		if seen[packet.SequenceNumber] {
+			t.Fatalf("sequence number %d twice", packet.SequenceNumber)
+		}
+		seen[packet.SequenceNumber] = true
+		low, high = min(low, packet.SequenceNumber), max(high, packet.SequenceNumber)
+	}
+	if int(high-low)+1 != len(seen) {
+		t.Fatalf("%d packets from %d to %d", len(seen), low, high)
+	}
+	// Room for all it wants: the padding stops.
+	s.setEstimate(k.id, viewer.id, 10_000)
+	wait := func(d time.Duration) {
+		until := time.Now().Add(d)
+		k.run(func() bool { return time.Now().After(until) })
+	}
+	wait(300 * time.Millisecond)
+	before := padding()
+	wait(time.Second)
+	if after := padding(); after != before {
+		t.Fatalf("padding went on: %d packets, %d before", after, before)
+	}
+}
+
+// trackWriter is a TrackLocalWriter that writes into an interceptor writer.
+type trackWriter struct{ w interceptor.RTPWriter }
+
+func (t trackWriter) WriteRTP(header *rtp.Header, payload []byte) (int, error) {
+	return t.w.Write(header, payload, nil)
+}
+func (t trackWriter) Write([]byte) (int, error) { return 0, nil }
+
+func TestPaddingCountsItsBytesForTheEstimatorAndGoesOutAsPadding(t *testing.T) {
+	// The wire: what the SRTP session marshals.
+	var wire []byte
+	base := interceptor.RTPWriterFunc(func(header *rtp.Header, payload []byte, _ interceptor.Attributes) (int, error) {
+		wire = make([]byte, rtp.PacketMarshalSize(header, payload)) //nolint:staticcheck // what Pion's SRTP calls
+		return rtp.MarshalPacketTo(wire, header, payload)           //nolint:staticcheck
+	})
+	inner, err := (paddingFactory{}).NewInterceptor("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The estimator's interceptor sits outside: it counts len(payload).
+	counted := 0
+	writer := inner.BindLocalStream(&interceptor.StreamInfo{}, base)
+	outer := interceptor.RTPWriterFunc(func(header *rtp.Header, payload []byte, a interceptor.Attributes) (int, error) {
+		counted = len(payload)
+		return writer.Write(header, payload, a)
+	})
+	l := &localTrack{bound: &binding{ssrc: 7, writer: trackWriter{outer},
+		codecs: []webrtc.RTPCodecParameters{{PayloadType: 96}}, types: map[uint8]uint8{}}}
+	l.pad(5, 1000)
+	if counted != paddingBytes {
+		t.Fatalf("the estimator counts %d bytes of padding", counted)
+	}
+	packet := &rtp.Packet{}
+	if err := packet.Unmarshal(wire); err != nil {
+		t.Fatal(err)
+	}
+	if !packet.Padding || len(packet.Payload) != 0 || packet.PaddingSize != paddingBytes || packet.SequenceNumber != 5 ||
+		packet.SSRC != 7 || len(wire) != packet.Header.MarshalSize()+paddingBytes {
+		t.Fatalf("on the wire: %+v, %d bytes", packet, len(wire))
+	}
+}
+
+func TestAMicrophoneSendingAgainBeforeItsOfferArrivesReachesTheOthers(t *testing.T) {
+	s, out := start(t, nil)
+	k := newCall(t, s, out)
+	speaker, listener := newClient(t), newClient(t)
+	speaker.speaking.Store(true)
+	k.join(speaker, nil)
+	k.join(listener, nil)
+	if !k.run(func() bool { return listener.heardCount() > 0 }) {
+		t.Fatal("the listener hears the speaker")
+	}
+	mic := speaker.pc.GetTransceivers()[0]
+	sender := mic.Sender()
+	// Off as removeTrack turns it off: the section receives only.
+	if err := mic.SetSender(sender, nil); err != nil {
+		t.Fatal(err)
+	}
+	s.Signal(k.id, speaker.id, "description", speaker.offer(nil))
+	if !k.run(func() bool { return !speaker.is(func(c *client) bool { return c.pending }) }) {
+		t.Fatal("the SFU answers the microphone turned off")
+	}
+	// On: its packets reach the SFU before its offer does.
+	if err := mic.SetSender(sender, speaker.mic); err != nil {
+		t.Fatal(err)
+	}
+	until := time.Now().Add(300 * time.Millisecond)
+	k.run(func() bool { return time.Now().After(until) })
+	heard := listener.heardCount()
+	s.Signal(k.id, speaker.id, "description", speaker.offer(nil))
+	if !k.run(func() bool { return listener.heardCount() > heard+5 }) {
+		t.Fatal("the listener hears the speaker again")
+	}
+}
+
+func TestACameraStepsUpOnlyAWhileAfterItSteppedDown(t *testing.T) {
+	clk := &clock{now: time.Now()}
+	s, k, sender, viewer, _ := simulcastCallAt(t, clk.Now)
+	viewer.wish(t, sender.id, "h")
+	target := func() Layer { return s.targetOf(k.id, viewer.id, sender.id) }
+	if !k.run(func() bool { s.setEstimate(k.id, viewer.id, 10_000); return target() == High }) {
+		t.Fatalf("the viewer gets the high layer: %v", target())
+	}
+	s.setEstimate(k.id, viewer.id, 300)
+	if got := target(); got != Low {
+		t.Fatalf("a slow link: %v", got)
+	}
+	// The link looks fast again at once (an estimate goes up and down around a layer's rate): no step up yet.
+	s.setEstimate(k.id, viewer.id, 10_000)
+	if got := target(); got != Low {
+		t.Fatalf("stepped up again at once: %v", got)
+	}
+	clk.add(layerUpHold)
+	s.setEstimate(k.id, viewer.id, 10_000)
+	if got := target(); got != High {
+		t.Fatalf("after %v: %v", layerUpHold, got)
+	}
+}
+
+func TestACameraStepsUpOnlyWithRoomToSpare(t *testing.T) {
+	clk := &clock{now: time.Now()}
+	s, k, sender, viewer, _ := simulcastCallAt(t, clk.Now)
+	viewer.wish(t, sender.id, "h")
+	target := func() Layer { return s.targetOf(k.id, viewer.id, sender.id) }
+	// The high layer (2500 kb/s, and the sender's audio) fits in 90 % of 3000 kb/s, not in 65 %.
+	if !k.run(func() bool { s.setEstimate(k.id, viewer.id, 3000); return target() == Medium }) {
+		t.Fatalf("up to the medium layer: %v", target())
+	}
+	s.setEstimate(k.id, viewer.id, 4000)
+	if got := target(); got != High {
+		t.Fatalf("room for the high layer: %v", got)
+	}
+	// Kept while it fits in 90 %.
+	s.setEstimate(k.id, viewer.id, 3000)
+	if got := target(); got != High {
+		t.Fatalf("the high layer kept: %v", got)
 	}
 }

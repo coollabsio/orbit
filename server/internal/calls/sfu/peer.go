@@ -33,6 +33,13 @@ const (
 	keyframeEvery = time.Second
 	// The longest the SFU waits for its candidates before it sends a description.
 	gatherWithin = 2 * time.Second
+	// A camera that stepped down steps up again after layerUpHold at the earliest: an estimate swings around a layer's
+	// rate, and each switch costs a keyframe and a jump in the picture.
+	layerUpHold = 5 * time.Second
+	// Padding (probing) goes out every padEvery, in packets of paddingBytes, at most maxPadPackets at a time.
+	padEvery      = 20 * time.Millisecond
+	paddingBytes  = 255
+	maxPadPackets = 40
 )
 
 // trackIn is a track a device sends.
@@ -84,7 +91,9 @@ type trackOut struct {
 	// When a packet of each layer (low, medium, high) last came.
 	seen [3]time.Time
 	// Sequence numbers and RTP times go on from the last packet sent, also across a layer switch.
-	started, rebase   bool
+	started, rebase bool
+	// ended: the last packet sent ended its frame (padding may follow).
+	ended             bool
 	seqOffset, seq    uint16
 	timeOffset, rtpTs uint32
 	// Forwarded since the last measurement.
@@ -134,15 +143,21 @@ type peer struct {
 	wants        map[id.ID]Layer
 	estimateKbps uint64
 	capKbps      uint64
-	measured     time.Time
-	created      time.Time
-	connected    bool
+	// No camera steps up before upAfter (one stepped down for the link).
+	upAfter   time.Time
+	measured  time.Time
+	created   time.Time
+	connected bool
 	// Since when ICE is disconnected (zero: it is not).
 	lostSince time.Time
 	// dead: it closes at the next settle; gone: it left its room.
 	dead, gone bool
 
 	inputs sync.Map // mid -> *input
+
+	// The padding its pacer sends (nil: none), and the end of the pacer.
+	padding atomic.Pointer[padPlan]
+	done    chan struct{}
 
 	keyframesMu    sync.Mutex
 	keyframesAsked map[string]time.Time
@@ -198,7 +213,7 @@ func (s *SFU) newPeer(call, participant id.ID, connection *string) (*peer, error
 	p := &peer{
 		id: participant, call: call, pc: pc, connection: connection, refused: map[string]bool{},
 		wants: map[id.ID]Layer{}, estimateKbps: 300, capKbps: s.capKbps, measured: now, created: now,
-		keyframesAsked: map[string]time.Time{},
+		keyframesAsked: map[string]time.Time{}, done: make(chan struct{}),
 	}
 	if estimator, ok := s.estimators.LoadAndDelete(pc.ID()); ok {
 		estimator.(interface{ OnTargetBitrateChange(func(int)) }).OnTargetBitrateChange(func(bps int) {
@@ -249,11 +264,15 @@ func (s *SFU) newPeer(call, participant id.ID, connection *string) (*peer, error
 		})
 	})
 	pc.OnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) { s.receive(p, track, receiver) })
+	go s.pace(p)
 	return p, nil
 }
 
 // close closes the connection, away from the engine (Pion's Close waits for its goroutines).
 func (p *peer) close() {
+	if !p.gone {
+		close(p.done)
+	}
 	p.gone = true
 	p.inputs.Range(func(_, value any) bool {
 		value.(*input).outs.Store(nil)
@@ -335,7 +354,7 @@ func (s *SFU) take(p *peer, d description) (string, error) {
 			return "", err
 		}
 		// The device paused these sections: the answer says so, whatever Pion was told.
-		answerText, _ := redirect(local(p.pc), kept, "recvonly", "inactive")
+		answerText, _ := redirect(local(p.pc), kept, map[string]string{"recvonly": "inactive"})
 		text := p.payload("answer", answerText)
 		s.followDirections(p)
 		return text, nil
@@ -436,10 +455,11 @@ type section struct {
 	stream    string
 }
 
-// keepReceiving is the description Pion gets: the sections the device sent and now pauses (inactive) stay sending.
-// Pion stops the receiver of a section that does not send, and a browser that sends again goes on with the same
-// streams, without the mid and rid of a new stream (only in its first packets): Pion would never find them again.
-// str0m (the Rust SFU) keeps its receivers. Returns the mids it changed.
+// keepReceiving is the description Pion gets: the sections the device sent and now pauses (inactive, or recvonly as
+// removeTrack leaves them) still send. Pion stops the receiver of a section that does not send, and a device that
+// sends again goes on with the same streams: a browser without the mid and rid of a new stream (only in its first
+// packets), so Pion would never find them again; a device whose packets come before its offer gets a new transceiver
+// of Pion's, with no mid. str0m (the Rust SFU) keeps its receivers. Returns the mids it changed.
 func (p *peer) keepReceiving(text string) (string, map[string]bool) {
 	mids := map[string]bool{}
 	for _, t := range p.tracksIn {
@@ -448,12 +468,70 @@ func (p *peer) keepReceiving(text string) (string, map[string]bool) {
 	for _, t := range p.paused {
 		mids[t.mid] = true
 	}
-	return redirect(text, mids, "inactive", "sendonly")
+	text, changed := redirect(text, mids, map[string]string{"inactive": "sendonly", "recvonly": "sendrecv"})
+	if previous := p.pc.RemoteDescription(); previous != nil {
+		text = keepStreams(text, previous.SDP, changed)
+	}
+	return text, changed
 }
 
-// redirect turns the direction from into to in the (not rejected) sections of mids; returns the description and the
+// keepStreams gives the sections of mids that name no stream (a device leaves them out of a section that does not
+// send) the streams (a=ssrc, a=ssrc-group) of the same section in previous.
+func keepStreams(text, previous string, mids map[string]bool) string {
+	if len(mids) == 0 {
+		return text
+	}
+	streams := map[string][]string{}
+	for _, section := range splitSections(strings.Split(previous, "\r\n")) {
+		for _, line := range section.lines {
+			if strings.HasPrefix(line, "a=ssrc:") || strings.HasPrefix(line, "a=ssrc-group:") {
+				streams[section.mid] = append(streams[section.mid], line)
+			}
+		}
+	}
+	var out []string
+	for _, section := range splitSections(strings.Split(text, "\r\n")) {
+		lines := section.lines
+		named := slices.ContainsFunc(lines, func(line string) bool {
+			return strings.HasPrefix(line, "a=ssrc:") || strings.HasPrefix(line, "a=rid:")
+		})
+		if mids[section.mid] && !named && len(streams[section.mid]) > 0 {
+			// Before the empty line that ends the description, if it is the last section.
+			end := len(lines)
+			for end > 0 && lines[end-1] == "" {
+				end--
+			}
+			lines = append(append(append([]string{}, lines[:end]...), streams[section.mid]...), lines[end:]...)
+		}
+		out = append(out, lines...)
+	}
+	return strings.Join(out, "\r\n")
+}
+
+// sdpSection is a part of a description: the session part (mid "") or a media section.
+type sdpSection struct {
+	mid   string
+	lines []string
+}
+
+func splitSections(lines []string) []sdpSection {
+	sections := []sdpSection{{}}
+	for _, line := range lines {
+		if strings.HasPrefix(line, "m=") {
+			sections = append(sections, sdpSection{})
+		}
+		last := &sections[len(sections)-1]
+		last.lines = append(last.lines, line)
+		if value, ok := strings.CutPrefix(line, "a=mid:"); ok && len(sections) > 1 {
+			last.mid = value
+		}
+	}
+	return sections
+}
+
+// redirect changes the directions of the (not rejected) sections of mids (from: to); returns the description and the
 // mids it changed.
-func redirect(text string, mids map[string]bool, from, to string) (string, map[string]bool) {
+func redirect(text string, mids map[string]bool, directions map[string]string) (string, map[string]bool) {
 	changed := map[string]bool{}
 	if len(mids) == 0 {
 		return text, changed
@@ -473,12 +551,12 @@ func redirect(text string, mids map[string]bool, from, to string) (string, map[s
 			if value, ok := strings.CutPrefix(line, "a=mid:"); ok {
 				mid = value
 			}
-			if line == "a="+from {
+			if _, ok := directions[strings.TrimPrefix(line, "a=")]; ok && strings.HasPrefix(line, "a=") {
 				direction = i
 			}
 		}
 		if direction >= 0 && mids[mid] {
-			section[direction] = "a=" + to
+			section[direction] = "a=" + directions[strings.TrimPrefix(section[direction], "a=")]
 			changed[mid] = true
 		}
 	}
@@ -703,7 +781,7 @@ func (s *SFU) estimated(p *peer, kbps uint64) {
 // chooseLayers picks the layer of each camera from the wishes and the estimate. A new target asks its sender for a
 // keyframe.
 func (s *SFU) chooseLayers(p *peer) {
-	var audio, screens uint64
+	var audio, screens, screenCount uint64
 	for _, o := range p.tracksOut {
 		if !o.sends() {
 			continue
@@ -712,6 +790,7 @@ func (s *SFU) chooseLayers(p *peer) {
 			audio++
 		} else if o.screen {
 			screens += o.kbps
+			screenCount++
 		}
 	}
 	fixed := audio*40 + screens
@@ -732,7 +811,27 @@ func (s *SFU) chooseLayers(p *peer) {
 		}
 	}
 	picked := Pick(wants, budget, p.capKbps)
+	// A step up needs room to spare (65 % of the estimate); a layer stays while it fits in 90 %. An estimate swings
+	// around what the link carries (down to 85 % of what it measured), and a layer right at its edge would come and
+	// go: each switch costs a keyframe and a jump in the picture.
+	spare := p.estimateKbps * 65 / 100
+	roomy := Pick(wants, spare-min(fixed, spare), p.capKbps)
 	now := s.now()
+	for i, o := range cameras {
+		o.mu.Lock()
+		current := o.target
+		o.mu.Unlock()
+		switch {
+		case picked[i] > current && now.Before(p.upAfter):
+			picked[i] = current
+		case picked[i] > current:
+			picked[i] = max(current, min(picked[i], roomy[i]))
+		case picked[i] < current && picked[i] < wants[i]:
+			// Down for the link, not for a wish: no step up for a while.
+			p.upAfter = now.Add(layerUpHold)
+		}
+	}
+	s.planPadding(p, cameras, wants, picked, audio*40+screens, audio*40+screenCount*screenMaxKbps)
 	for i, o := range cameras {
 		layer := picked[i]
 		o.mu.Lock()
@@ -749,6 +848,59 @@ func (s *SFU) chooseLayers(p *peer) {
 		if layer != Off {
 			s.requestKeyframe(o.origin, o.originMid, layer, now)
 		}
+	}
+}
+
+// padPlan is the padding a device's pacer sends: kbps on one of its cameras.
+type padPlan struct {
+	out  *trackOut
+	kbps uint64
+}
+
+// planPadding sets the padding that probes a device's link while its estimate is below what it wants (as str0m
+// probed toward its desired rate): what is sent goes up to the estimate, at most to what it wants. Pion's estimator
+// does not probe, and it never goes far above what it measures: a receiver whose cameras went off (a slow link)
+// would never see them again. fixed is the audio and the shares sent; most what they may need.
+func (s *SFU) planPadding(p *peer, cameras []*trackOut, wants, picked []Layer, fixed, most uint64) {
+	var wanted, sent uint64
+	for i := range cameras {
+		wanted += wants[i].Kbps(p.capKbps)
+		sent += picked[i].Kbps(p.capKbps)
+	}
+	limit := min(wanted+most, p.estimateKbps)
+	if len(cameras) == 0 || limit <= sent+fixed {
+		p.padding.Store(nil)
+		return
+	}
+	p.padding.Store(&padPlan{out: cameras[0], kbps: limit - sent - fixed})
+}
+
+// pace sends a device's padding, every padEvery, until its connection closes.
+func (s *SFU) pace(p *peer) {
+	ticker := time.NewTicker(padEvery)
+	defer ticker.Stop()
+	var credit float64
+	for {
+		select {
+		case <-p.done:
+			return
+		case <-ticker.C:
+		}
+		plan := p.padding.Load()
+		if plan == nil {
+			credit = 0
+			continue
+		}
+		credit += float64(plan.kbps) * 1000 / 8 * padEvery.Seconds()
+		n := int(credit / paddingBytes)
+		if n == 0 {
+			continue
+		}
+		credit -= float64(n * paddingBytes)
+		if n > maxPadPackets {
+			n, credit = maxPadPackets, 0
+		}
+		plan.out.pad(n)
 	}
 }
 

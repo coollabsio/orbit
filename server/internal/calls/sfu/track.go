@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/pion/interceptor"
 	"github.com/pion/rtp"
 	"github.com/pion/sdp/v3"
 	"github.com/pion/webrtc/v4"
@@ -104,7 +105,27 @@ func (o *trackOut) forward(packet *rtp.Packet, layer Layer, codec webrtc.RTPCode
 	}
 	seq, ts := o.rewrite(packet)
 	o.local.write(packet, seq, ts, codec, info)
+	o.ended = packet.Marker
 	return false, Off
+}
+
+// pad sends n padding packets on this stream, which the receiver's estimator counts (probing): between frames, with
+// the numbers that come next, so the media after it goes on from them.
+func (o *trackOut) pad(n int) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !o.sending || (o.current != Off && !o.ended) {
+		return
+	}
+	if !o.started {
+		// Nothing sent yet: the first packet sent after the padding goes on from it.
+		o.started, o.rebase = true, true
+	}
+	for range n {
+		o.seq++
+		o.seqOffset++
+		o.local.pad(o.seq, o.rtpTs)
+	}
 }
 
 // rewrite is the sequence number and RTP time the receiver gets: after a layer switch they go on from the last
@@ -144,6 +165,8 @@ type binding struct {
 	audioLevel, orientation uint8
 	// The receiver's payload type for each sender's (0 for none: such packets are dropped).
 	types map[uint8]uint8
+	// The payload type of the last packet written (padding goes with it). The trackOut's mutex guards it.
+	lastType uint8
 }
 
 func (l *localTrack) ID() string                { return l.id }
@@ -171,6 +194,26 @@ func (l *localTrack) Bind(ctx webrtc.TrackLocalContext) (webrtc.RTPCodecParamete
 	return codecs[0], nil
 }
 
+// pad sends a padding-only packet. The caller holds the trackOut's mutex.
+func (l *localTrack) pad(seq uint16, ts uint32) {
+	l.mu.Lock()
+	b := l.bound
+	l.mu.Unlock()
+	if b == nil || len(b.codecs) == 0 {
+		return
+	}
+	pt := b.lastType
+	if pt == 0 {
+		pt = uint8(b.codecs[0].PayloadType)
+	}
+	// The padding goes as the payload (its last byte its length), so the estimator counts it; paddingInterceptor
+	// makes it padding again before the wire.
+	payload := make([]byte, paddingBytes)
+	payload[paddingBytes-1] = paddingBytes
+	header := rtp.Header{Version: 2, Padding: true, PayloadType: pt, SequenceNumber: seq, Timestamp: ts, SSRC: b.ssrc}
+	_, _ = b.writer.WriteRTP(&header, payload)
+}
+
 func (l *localTrack) Unbind(webrtc.TrackLocalContext) error {
 	l.mu.Lock()
 	l.bound = nil
@@ -193,6 +236,7 @@ func (l *localTrack) write(packet *rtp.Packet, seq uint16, ts uint32, codec webr
 	if pt == 0 {
 		return
 	}
+	b.lastType = pt
 	header := rtp.Header{Version: 2, Marker: packet.Marker, PayloadType: pt, SequenceNumber: seq, Timestamp: ts,
 		SSRC: b.ssrc, CSRC: packet.CSRC}
 	// Phones turn their cameras with this header; speaking rings read the audio level.
@@ -316,4 +360,32 @@ func h264Keyframe(payload []byte) bool {
 	default:
 		return isKey(nal)
 	}
+}
+
+// paddingFactory makes the interceptor next to the wire that turns a padding packet's payload (written so that the
+// estimator counts its bytes) into the padding Pion's SRTP session writes.
+type paddingFactory struct{}
+
+func (paddingFactory) NewInterceptor(string) (interceptor.Interceptor, error) {
+	return &paddingInterceptor{}, nil
+}
+
+type paddingInterceptor struct{ interceptor.NoOp }
+
+// BindLocalStream: a padding packet whose padding is its payload (the forwarded media never has the padding bit) goes
+// on with the padding in its header, as Pion's SRTP session writes it.
+func (*paddingInterceptor) BindLocalStream(
+	_ *interceptor.StreamInfo, writer interceptor.RTPWriter,
+) interceptor.RTPWriter {
+	return interceptor.RTPWriterFunc(func(
+		header *rtp.Header, payload []byte, attributes interceptor.Attributes,
+	) (int, error) {
+		if size := len(payload); header.Padding && header.PaddingSize == 0 && size > 0 && size <= 255 &&
+			int(payload[size-1]) == size {
+			padded := *header
+			padded.PaddingSize = byte(size)
+			return writer.Write(&padded, nil, attributes)
+		}
+		return writer.Write(header, payload, attributes)
+	})
 }
