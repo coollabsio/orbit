@@ -60,11 +60,7 @@ var settable = map[string]func() any{
 // when its owner wires it; the test fails on a line that is no longer needed, so this list only shrinks.
 // Keys: a settable key, "job:<kind>" (a scheduled kind without a handler) or "steps:<kind>" (a shared
 // maintenance job without steps).
-var inProgress = map[string]string{
-	"chat.RingCall":       "the calls port wires the ring pushes in mount_push (task 6)",
-	"chat.StopRing":       "the calls port wires the ring pushes in mount_push (task 6)",
-	"chat.CheckRingToken": "the calls port wires the ring pushes in mount_push (task 6)",
-}
+var inProgress = map[string]string{}
 
 // TestEverythingIsWired builds the real server and fails for each hook that is still at its default, each
 // scheduled job kind without a handler, and each shared maintenance job without steps: work that a finished
