@@ -210,6 +210,11 @@ func (s *Store) joinCall(ctx context.Context, workspaceID, actorID, conversation
 	if _, err := tx.ExecContext(ctx,
 		"INSERT INTO call_participants (id, call_id, user_id, device_id, joined_at, last_seen_at) "+
 			"VALUES ($1, $2, $3, $4, $5, $6)", participantID, callID, actorID, deviceID, now, now); err != nil {
+		// A device of the caller joined a call of another workspace (under that workspace's lock) since the
+		// route moved the caller out of it.
+		if db.IsUniqueViolation(err) {
+			return nil, conflict("You are in a call on another device.")
+		}
 		return nil, err
 	}
 	answered, err := tx.ExecContext(ctx,

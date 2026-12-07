@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1322,6 +1323,65 @@ func TestPaddingCountsItsBytesForTheEstimatorAndGoesOutAsPadding(t *testing.T) {
 	if !packet.Padding || len(packet.Payload) != 0 || packet.PaddingSize != paddingBytes || packet.SequenceNumber != 5 ||
 		packet.SSRC != 7 || len(wire) != packet.Header.MarshalSize()+paddingBytes {
 		t.Fatalf("on the wire: %+v, %d bytes", packet, len(wire))
+	}
+}
+
+func TestPaddingStopsOnceTheCamerasHaveTheLayersTheyWantEvenWithAQuietScreenShare(t *testing.T) {
+	s := &SFU{}
+	p := &peer{estimateKbps: 10_000, capKbps: 2500}
+	// A screen share that sends 100 kb/s of the 1500 it may need, and a camera at the layer it wants.
+	s.planPadding(p, []*trackOut{{}}, []Layer{High}, []Layer{High}, 40+100)
+	if plan := p.padding.Load(); plan != nil {
+		t.Fatalf("padding at %d kb/s", plan.kbps)
+	}
+}
+
+func TestPaddingProbesFarEnoughForTheLayerItWantsToFitWithRoomToSpare(t *testing.T) {
+	s := &SFU{}
+	for _, c := range []struct{ estimate, total uint64 }{
+		// Below what a step up needs: up to the estimate, so that it climbs (Pion's goes to 1.5 × what it gets).
+		{3700, 3700},
+		// Above (in the hold after a step down): up to where the high layer fits in 65 % of the estimate.
+		{5000, (2500+40)*100/65 + 1},
+	} {
+		p := &peer{estimateKbps: c.estimate, capKbps: 2500}
+		s.planPadding(p, []*trackOut{{}}, []Layer{High}, []Layer{Medium}, 40)
+		plan := p.padding.Load()
+		if plan == nil || Medium.Kbps(2500)+40+plan.kbps != c.total {
+			t.Fatalf("estimate %d: padding %+v, want a total of %d kb/s", c.estimate, plan, c.total)
+		}
+	}
+}
+
+// seqWriter is a TrackLocalWriter that keeps the sequence numbers written.
+type seqWriter struct{ seqs *[]uint16 }
+
+func (w seqWriter) WriteRTP(header *rtp.Header, _ []byte) (int, error) {
+	*w.seqs = append(*w.seqs, header.SequenceNumber)
+	return 0, nil
+}
+func (w seqWriter) Write([]byte) (int, error) { return 0, nil }
+
+func TestALatePacketFromBeforePaddingKeepsItsNumber(t *testing.T) {
+	var seqs []uint16
+	vp8 := webrtc.RTPCodecParameters{PayloadType: 96, RTPCodecCapability: webrtc.RTPCodecCapability{
+		MimeType: webrtc.MimeTypeVP8, ClockRate: 90000}}
+	o := &trackOut{kind: webrtc.RTPCodecTypeVideo, sending: true, local: &localTrack{bound: &binding{ssrc: 7,
+		writer: seqWriter{&seqs}, codecs: []webrtc.RTPCodecParameters{vp8}, types: map[uint8]uint8{96: 96}}}}
+	media := func(seq uint16) {
+		o.forward(&rtp.Packet{Header: rtp.Header{SequenceNumber: seq, Timestamp: uint32(seq) * 3000, Marker: true,
+			PayloadType: 96}, Payload: []byte{1}}, Off, vp8, &inputInfo{}, time.Now())
+	}
+	media(100)
+	media(102) // 101 was lost on the sender's link
+	o.pad(3)
+	media(103)
+	o.pad(2)
+	media(104)
+	media(101) // its retransmission
+	media(90)  // from before anything was sent
+	if want := []uint16{100, 102, 103, 104, 105, 106, 107, 108, 109, 101}; !slices.Equal(seqs, want) {
+		t.Fatalf("sent %v, want %v", seqs, want)
 	}
 }
 

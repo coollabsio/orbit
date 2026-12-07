@@ -103,9 +103,14 @@ func (o *trackOut) forward(packet *rtp.Packet, layer Layer, codec webrtc.RTPCode
 	if o.screen {
 		o.bytes += len(packet.Payload)
 	}
-	seq, ts := o.rewrite(packet)
+	seq, ts, newest, ok := o.rewrite(packet)
+	if !ok {
+		return false, Off
+	}
 	o.local.write(packet, seq, ts, codec, info)
-	o.ended = packet.Marker
+	if newest {
+		o.ended = packet.Marker
+	}
 	return false, Off
 }
 
@@ -126,27 +131,71 @@ func (o *trackOut) pad(n int) {
 		o.seqOffset++
 		o.local.pad(o.seq, o.rtpTs)
 	}
+	if o.rebase {
+		// The next packet sets the numbers anew.
+		return
+	}
+	// The sender's next packet and those after it go after the padding; a late one from before keeps its number.
+	next := o.lastIn + 1
+	if last := &o.steps[len(o.steps)-1]; last.from == next {
+		last.offset = o.seqOffset
+		return
+	}
+	o.steps = append(o.steps, seqStep{from: next, offset: o.seqOffset})
+	if len(o.steps) > maxSeqSteps {
+		o.steps = append(o.steps[:0], o.steps[1:]...)
+	}
 }
 
 // rewrite is the sequence number and RTP time the receiver gets: after a layer switch they go on from the last
-// packet (one frame, 3000, later), so the receiver sees one stream.
-func (o *trackOut) rewrite(packet *rtp.Packet) (uint16, uint32) {
+// packet (one frame, 3000, later), so the receiver sees one stream; after padding, from the padding. newest: no
+// packet sent had a later number. Not ok: a packet from before the numbers it would go with (dropped).
+func (o *trackOut) rewrite(packet *rtp.Packet) (seq uint16, ts uint32, newest, ok bool) {
 	if !o.started {
 		o.started, o.rebase = true, false
 		o.seq, o.rtpTs = packet.SequenceNumber, packet.Timestamp
-		return packet.SequenceNumber, packet.Timestamp
+		o.steps = append(o.steps[:0], seqStep{from: packet.SequenceNumber})
+		o.lastIn = packet.SequenceNumber
+		return packet.SequenceNumber, packet.Timestamp, true, true
 	}
 	if o.rebase {
 		o.rebase = false
 		o.seqOffset = o.seq + 1 - packet.SequenceNumber
 		o.timeOffset = o.rtpTs + 3000 - packet.Timestamp
+		o.steps = append(o.steps[:0], seqStep{from: packet.SequenceNumber, offset: o.seqOffset})
+		o.lastIn = packet.SequenceNumber - 1
 	}
-	seq, ts := packet.SequenceNumber+o.seqOffset, packet.Timestamp+o.timeOffset
-	if int16(seq-o.seq) > 0 {
+	offset, found := o.offsetOf(packet.SequenceNumber)
+	if !found {
+		return 0, 0, false, false
+	}
+	seq, ts = packet.SequenceNumber+offset, packet.Timestamp+o.timeOffset
+	if int16(packet.SequenceNumber-o.lastIn) > 0 {
+		o.lastIn = packet.SequenceNumber
+	}
+	newest = int16(seq-o.seq) > 0
+	if newest {
 		o.seq, o.rtpTs = seq, ts
 	}
-	return seq, ts
+	return seq, ts, newest, true
 }
+
+// offsetOf is the offset of the sender's sequence number seq: that of the last step at or before it.
+func (o *trackOut) offsetOf(seq uint16) (uint16, bool) {
+	for i := len(o.steps) - 1; i >= 0; i-- {
+		if int16(seq-o.steps[i].from) >= 0 {
+			return o.steps[i].offset, true
+		}
+	}
+	return 0, false
+}
+
+// seqStep: from the sender's sequence number from on, the receiver's are offset more (padding went in between).
+type seqStep struct{ from, offset uint16 }
+
+// maxSeqSteps is how many steps a stream keeps: about a second of padding bursts between frames, longer than a
+// retransmission takes.
+const maxSeqSteps = 64
 
 // localTrack is a track the SFU sends one device: another device's track, written packet by packet.
 type localTrack struct {

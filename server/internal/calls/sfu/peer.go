@@ -36,6 +36,8 @@ const (
 	// A camera that stepped down steps up again after layerUpHold at the earliest: an estimate swings around a layer's
 	// rate, and each switch costs a keyframe and a jump in the picture.
 	layerUpHold = 5 * time.Second
+	// A camera steps up when the layer fits in stepUpPercent of the estimate, and stays while it fits in 90 %.
+	stepUpPercent = 65
 	// Padding (probing) goes out every padEvery, in packets of paddingBytes, at most maxPadPackets at a time.
 	padEvery      = 20 * time.Millisecond
 	paddingBytes  = 255
@@ -96,6 +98,9 @@ type trackOut struct {
 	ended             bool
 	seqOffset, seq    uint16
 	timeOffset, rtpTs uint32
+	// The offsets of the sender's numbers (padding moves them on) and its last number sent.
+	steps  []seqStep
+	lastIn uint16
 	// Forwarded since the last measurement.
 	bytes int
 }
@@ -781,7 +786,7 @@ func (s *SFU) estimated(p *peer, kbps uint64) {
 // chooseLayers picks the layer of each camera from the wishes and the estimate. A new target asks its sender for a
 // keyframe.
 func (s *SFU) chooseLayers(p *peer) {
-	var audio, screens, screenCount uint64
+	var audio, screens uint64
 	for _, o := range p.tracksOut {
 		if !o.sends() {
 			continue
@@ -790,7 +795,6 @@ func (s *SFU) chooseLayers(p *peer) {
 			audio++
 		} else if o.screen {
 			screens += o.kbps
-			screenCount++
 		}
 	}
 	fixed := audio*40 + screens
@@ -811,10 +815,10 @@ func (s *SFU) chooseLayers(p *peer) {
 		}
 	}
 	picked := Pick(wants, budget, p.capKbps)
-	// A step up needs room to spare (65 % of the estimate); a layer stays while it fits in 90 %. An estimate swings
-	// around what the link carries (down to 85 % of what it measured), and a layer right at its edge would come and
-	// go: each switch costs a keyframe and a jump in the picture.
-	spare := p.estimateKbps * 65 / 100
+	// A step up needs room to spare (stepUpPercent of the estimate); a layer stays while it fits in 90 %. An
+	// estimate swings around what the link carries (down to 85 % of what it measured), and a layer right at its edge
+	// would come and go: each switch costs a keyframe and a jump in the picture.
+	spare := p.estimateKbps * stepUpPercent / 100
 	roomy := Pick(wants, spare-min(fixed, spare), p.capKbps)
 	now := s.now()
 	for i, o := range cameras {
@@ -831,7 +835,7 @@ func (s *SFU) chooseLayers(p *peer) {
 			p.upAfter = now.Add(layerUpHold)
 		}
 	}
-	s.planPadding(p, cameras, wants, picked, audio*40+screens, audio*40+screenCount*screenMaxKbps)
+	s.planPadding(p, cameras, wants, picked, fixed)
 	for i, o := range cameras {
 		layer := picked[i]
 		o.mu.Lock()
@@ -857,18 +861,21 @@ type padPlan struct {
 	kbps uint64
 }
 
-// planPadding sets the padding that probes a device's link while its estimate is below what it wants (as str0m
-// probed toward its desired rate): what is sent goes up to the estimate, at most to what it wants. Pion's estimator
-// does not probe, and it never goes far above what it measures: a receiver whose cameras went off (a slow link)
-// would never see them again. fixed is the audio and the shares sent; most what they may need.
-func (s *SFU) planPadding(p *peer, cameras []*trackOut, wants, picked []Layer, fixed, most uint64) {
+// planPadding sets the padding that probes a device's link while a camera is below the layer it wants (as str0m
+// probed toward its desired rate). Pion's estimator does not probe, and it never goes above 1.5 × what it
+// measures: a receiver whose cameras went down (a slow link) would never see them again. What is sent goes up to
+// the estimate, at most to where the wanted layers fit in stepUpPercent of it. fixed is the audio and the shares
+// sent.
+func (s *SFU) planPadding(p *peer, cameras []*trackOut, wants, picked []Layer, fixed uint64) {
 	var wanted, sent uint64
+	below := false
 	for i := range cameras {
 		wanted += wants[i].Kbps(p.capKbps)
 		sent += picked[i].Kbps(p.capKbps)
+		below = below || picked[i] < wants[i]
 	}
-	limit := min(wanted+most, p.estimateKbps)
-	if len(cameras) == 0 || limit <= sent+fixed {
+	limit := min((wanted+fixed)*100/stepUpPercent+1, p.estimateKbps)
+	if !below || limit <= sent+fixed {
 		p.padding.Store(nil)
 		return
 	}
