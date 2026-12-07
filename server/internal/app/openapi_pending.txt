@@ -1,1 +1,1 @@
-POST /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/sfu
+
