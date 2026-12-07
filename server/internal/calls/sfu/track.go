@@ -1,0 +1,319 @@
+package sfu
+
+// track.go: media from a device to the others. Each section a device sends has a read loop (Pion's OnTrack
+// goroutine) that writes every packet to the tracks of its receivers, rewritten for each receiver's connection.
+
+import (
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/pion/rtp"
+	"github.com/pion/sdp/v3"
+	"github.com/pion/webrtc/v4"
+)
+
+// receive reads one stream (one layer of a section) of a device and forwards it until the connection closes.
+func (s *SFU) receive(p *peer, track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) {
+	mid := ""
+	for _, transceiver := range p.pc.GetTransceivers() {
+		if transceiver.Receiver() == receiver {
+			mid = transceiver.Mid()
+		}
+	}
+	in := p.input(mid)
+	parameters := receiver.GetParameters()
+	info := &inputInfo{codecs: map[uint8]webrtc.RTPCodecParameters{}}
+	for _, codec := range parameters.Codecs {
+		info.codecs[uint8(codec.PayloadType)] = codec
+	}
+	codec := track.Codec()
+	info.codecs[uint8(codec.PayloadType)] = codec
+	for _, extension := range parameters.HeaderExtensions {
+		switch extension.URI {
+		case sdp.AudioLevelURI:
+			info.audioLevel = uint8(extension.ID)
+		case videoOrientationURI:
+			info.orientation = uint8(extension.ID)
+		}
+	}
+	in.info.Store(info)
+	rid := track.RID()
+	in.ssrcs.Store(rid, uint32(track.SSRC()))
+	layer := layerOfRid(rid)
+	for {
+		// Read even when nobody receives it: reading runs the interceptors (NACK, the device's congestion control).
+		packet, _, err := track.ReadRTP()
+		if err != nil {
+			return
+		}
+		if mid != "" {
+			s.forward(p, in, mid, layer, packet)
+		}
+	}
+}
+
+// forward sends a packet of origin's section mid (layer) to every device that receives it.
+func (s *SFU) forward(origin *peer, in *input, mid string, layer Layer, packet *rtp.Packet) {
+	outs := in.outs.Load()
+	info := in.info.Load()
+	if outs == nil || info == nil || len(packet.Payload) == 0 {
+		return
+	}
+	codec := info.codecs[packet.PayloadType]
+	now := s.now()
+	for _, o := range *outs {
+		if ask, goal := o.forward(packet, layer, codec, info, now); ask {
+			s.requestKeyframe(origin, mid, goal, now)
+		}
+	}
+}
+
+// forward sends a packet to this receiver, if it receives that layer. Returns a layer to ask a keyframe of, while a
+// wanted layer waits for one.
+func (o *trackOut) forward(packet *rtp.Packet, layer Layer, codec webrtc.RTPCodecParameters, info *inputInfo,
+	now time.Time,
+) (bool, Layer) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !o.sending {
+		return false, Off
+	}
+	if o.simulcast {
+		if o.target == Off {
+			return false, Off
+		}
+		if layer != Off {
+			o.seen[layer-1] = now
+		}
+		goal := LayerGoal(o.seen, o.target, now)
+		// A layer switch waits for a keyframe of the new layer; until then the old one goes on.
+		if layer == goal && o.current != goal {
+			if !keyframe(codec.MimeType, packet.Payload) {
+				return true, goal
+			}
+			o.current = goal
+			o.rebase = true
+		}
+		if o.current == Off || layer != o.current {
+			return false, Off
+		}
+	}
+	if o.screen {
+		o.bytes += len(packet.Payload)
+	}
+	seq, ts := o.rewrite(packet)
+	o.local.write(packet, seq, ts, codec, info)
+	return false, Off
+}
+
+// rewrite is the sequence number and RTP time the receiver gets: after a layer switch they go on from the last
+// packet (one frame, 3000, later), so the receiver sees one stream.
+func (o *trackOut) rewrite(packet *rtp.Packet) (uint16, uint32) {
+	if !o.started {
+		o.started, o.rebase = true, false
+		o.seq, o.rtpTs = packet.SequenceNumber, packet.Timestamp
+		return packet.SequenceNumber, packet.Timestamp
+	}
+	if o.rebase {
+		o.rebase = false
+		o.seqOffset = o.seq + 1 - packet.SequenceNumber
+		o.timeOffset = o.rtpTs + 3000 - packet.Timestamp
+	}
+	seq, ts := packet.SequenceNumber+o.seqOffset, packet.Timestamp+o.timeOffset
+	if int16(seq-o.seq) > 0 {
+		o.seq, o.rtpTs = seq, ts
+	}
+	return seq, ts
+}
+
+// localTrack is a track the SFU sends one device: another device's track, written packet by packet.
+type localTrack struct {
+	id, stream string
+	kind       webrtc.RTPCodecType
+
+	mu    sync.Mutex
+	bound *binding
+}
+
+// binding is where a localTrack writes: its stream on the receiver's connection, and what was negotiated there.
+type binding struct {
+	ssrc                    uint32
+	writer                  webrtc.TrackLocalWriter
+	codecs                  []webrtc.RTPCodecParameters
+	audioLevel, orientation uint8
+	// The receiver's payload type for each sender's (0 for none: such packets are dropped).
+	types map[uint8]uint8
+}
+
+func (l *localTrack) ID() string                { return l.id }
+func (l *localTrack) RID() string               { return "" }
+func (l *localTrack) StreamID() string          { return l.stream }
+func (l *localTrack) Kind() webrtc.RTPCodecType { return l.kind }
+
+func (l *localTrack) Bind(ctx webrtc.TrackLocalContext) (webrtc.RTPCodecParameters, error) {
+	codecs := ctx.CodecParameters()
+	if len(codecs) == 0 {
+		return webrtc.RTPCodecParameters{}, webrtc.ErrUnsupportedCodec
+	}
+	b := &binding{ssrc: uint32(ctx.SSRC()), writer: ctx.WriteStream(), codecs: codecs, types: map[uint8]uint8{}}
+	for _, extension := range ctx.HeaderExtensions() {
+		switch extension.URI {
+		case sdp.AudioLevelURI:
+			b.audioLevel = uint8(extension.ID)
+		case videoOrientationURI:
+			b.orientation = uint8(extension.ID)
+		}
+	}
+	l.mu.Lock()
+	l.bound = b
+	l.mu.Unlock()
+	return codecs[0], nil
+}
+
+func (l *localTrack) Unbind(webrtc.TrackLocalContext) error {
+	l.mu.Lock()
+	l.bound = nil
+	l.mu.Unlock()
+	return nil
+}
+
+// write sends a packet with the receiver's stream, payload type and header ids. The caller holds the trackOut's
+// mutex.
+func (l *localTrack) write(packet *rtp.Packet, seq uint16, ts uint32, codec webrtc.RTPCodecParameters,
+	info *inputInfo,
+) {
+	l.mu.Lock()
+	b := l.bound
+	l.mu.Unlock()
+	if b == nil {
+		return
+	}
+	pt := b.payloadType(packet.PayloadType, codec)
+	if pt == 0 {
+		return
+	}
+	header := rtp.Header{Version: 2, Marker: packet.Marker, PayloadType: pt, SequenceNumber: seq, Timestamp: ts,
+		SSRC: b.ssrc, CSRC: packet.CSRC}
+	// Phones turn their cameras with this header; speaking rings read the audio level.
+	for _, ids := range [][2]uint8{{info.audioLevel, b.audioLevel}, {info.orientation, b.orientation}} {
+		if ids[0] == 0 || ids[1] == 0 {
+			continue
+		}
+		if value := packet.GetExtension(ids[0]); value != nil {
+			_ = header.SetExtension(ids[1], value)
+		}
+	}
+	_, _ = b.writer.WriteRTP(&header, packet.Payload)
+}
+
+// payloadType is the receiver's payload type for the sender's codec: the same codec, the same H264 profile and
+// packetization when the receiver has it.
+func (b *binding) payloadType(sender uint8, codec webrtc.RTPCodecParameters) uint8 {
+	if pt, ok := b.types[sender]; ok {
+		return pt
+	}
+	var pt uint8
+	for _, c := range b.codecs {
+		if !strings.EqualFold(c.MimeType, codec.MimeType) {
+			continue
+		}
+		if pt == 0 {
+			pt = uint8(c.PayloadType)
+		}
+		if sameFormat(c.SDPFmtpLine, codec.SDPFmtpLine) {
+			pt = uint8(c.PayloadType)
+			break
+		}
+	}
+	b.types[sender] = pt
+	return pt
+}
+
+// sameFormat is whether two fmtp lines have the same H264 profile and packetization mode.
+func sameFormat(a, b string) bool {
+	pa, pb := fmtp(a), fmtp(b)
+	profile := func(p map[string]string) string {
+		return strings.ToLower(p["profile-level-id"])[:min(4, len(p["profile-level-id"]))]
+	}
+	return pa["packetization-mode"] == pb["packetization-mode"] && profile(pa) == profile(pb)
+}
+
+func fmtp(line string) map[string]string {
+	values := map[string]string{}
+	for _, part := range strings.Split(line, ";") {
+		key, value, _ := strings.Cut(strings.TrimSpace(part), "=")
+		values[strings.ToLower(key)] = value
+	}
+	return values
+}
+
+// keyframe is whether payload starts a keyframe: VP8 (the start of partition 0, P = 0) or H264 (an SPS or an IDR
+// slice, alone, in a STAP-A, or at the start of an FU-A).
+func keyframe(mime string, payload []byte) bool {
+	switch {
+	case strings.EqualFold(mime, webrtc.MimeTypeVP8):
+		return vp8Keyframe(payload)
+	case strings.EqualFold(mime, webrtc.MimeTypeH264):
+		return h264Keyframe(payload)
+	}
+	return false
+}
+
+func vp8Keyframe(payload []byte) bool {
+	if len(payload) < 1 {
+		return false
+	}
+	first := payload[0]
+	if first&0x10 == 0 || first&0x07 != 0 {
+		// Not the start of partition 0.
+		return false
+	}
+	at := 1
+	if first&0x80 != 0 {
+		if len(payload) < 2 {
+			return false
+		}
+		extension := payload[1]
+		at = 2
+		if extension&0x80 != 0 { // picture id
+			if len(payload) <= at {
+				return false
+			}
+			if payload[at]&0x80 != 0 {
+				at += 2
+			} else {
+				at++
+			}
+		}
+		if extension&0x40 != 0 { // TL0PICIDX
+			at++
+		}
+		if extension&0x30 != 0 { // TID / KEYIDX
+			at++
+		}
+	}
+	return len(payload) > at && payload[at]&0x01 == 0
+}
+
+func h264Keyframe(payload []byte) bool {
+	if len(payload) < 1 {
+		return false
+	}
+	isKey := func(nal byte) bool { return nal == 5 || nal == 7 }
+	switch nal := payload[0] & 0x1f; nal {
+	case 24: // STAP-A: (size, NAL) pairs
+		for at := 1; at+2 < len(payload); {
+			size := int(payload[at])<<8 | int(payload[at+1])
+			if isKey(payload[at+2] & 0x1f) {
+				return true
+			}
+			at += 2 + size
+		}
+		return false
+	case 28: // FU-A: the start of a fragmented NAL
+		return len(payload) > 1 && payload[1]&0x80 != 0 && isKey(payload[1]&0x1f)
+	default:
+		return isKey(nal)
+	}
+}

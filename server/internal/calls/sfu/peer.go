@@ -1,0 +1,742 @@
+package sfu
+
+// peer.go: one device's connection to the SFU: the tracks it sends, the tracks of the others it receives, its layer
+// wishes and its bandwidth estimate. Everything here runs in the engine, but for the fields under a mutex.
+
+import (
+	"encoding/json"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/pion/rtcp"
+	"github.com/pion/webrtc/v4"
+
+	"github.com/coollabsio/orbit/server/internal/platform/id"
+)
+
+const (
+	// A device sends at most this many tracks of each kind: microphone and screen audio, camera and screen video.
+	maxTracksPerKind = 2
+	// A connection that never connects, or stays disconnected this long, closes.
+	deadAfter = 30 * time.Second
+	// An offer of the SFU with no answer for this long: the device lost it for good, and the connection closes so that
+	// the device makes a new one.
+	answerWithin = 30 * time.Second
+	// How often the bitrate of the screen shares a device receives is measured.
+	measureEvery = time.Second
+	// At most one keyframe request a second for each layer of a track.
+	keyframeEvery = time.Second
+	// The longest the SFU waits for its candidates before it sends a description.
+	gatherWithin = 2 * time.Second
+)
+
+// trackIn is a track a device sends.
+type trackIn struct {
+	mid       string
+	kind      webrtc.RTPCodecType
+	screen    bool
+	simulcast bool
+}
+
+type outState uint8
+
+const (
+	toOpen outState = iota
+	negotiating
+	open
+	// The sender paused it (camera off, share ended): the section stays, so turning it on again adds nothing to the
+	// offers.
+	toPause
+	negotiatingPause
+	paused
+	toResume
+	toStop
+	negotiatingStop
+)
+
+// trackOut is another device's track, sent to this device.
+type trackOut struct {
+	origin    *peer
+	originMid string
+	kind      webrtc.RTPCodecType
+	screen    bool
+	simulcast bool
+	local     *localTrack
+
+	// The engine's.
+	state       outState
+	transceiver *webrtc.RTPTransceiver // nil until it is offered
+	sender      *webrtc.RTPSender
+	kbps        uint64
+
+	// The forwarding state, shared with the sender's read loop.
+	mu      sync.Mutex
+	sending bool
+	// The layer forwarded now, and the one wanted next (switched on its next keyframe; Off is off).
+	current, target Layer
+	// When a packet of each layer (low, medium, high) last came.
+	seen [3]time.Time
+	// Sequence numbers and RTP times go on from the last packet sent, also across a layer switch.
+	started, rebase   bool
+	seqOffset, seq    uint16
+	timeOffset, rtpTs uint32
+	// Forwarded since the last measurement.
+	bytes int
+}
+
+// sends is whether it is not paused or stopped, nor on its way there.
+func (o *trackOut) sends() bool {
+	return o.state == toOpen || o.state == negotiating || o.state == open || o.state == toResume
+}
+
+// input is what a sender's read loop of one of its sections needs: the receivers, the codecs and header ids of the
+// section, and the sender's stream of each layer (for keyframe requests).
+type input struct {
+	active atomic.Bool
+	outs   atomic.Pointer[[]*trackOut]
+	info   atomic.Pointer[inputInfo]
+	ssrcs  sync.Map // rid -> uint32
+}
+
+type inputInfo struct {
+	codecs                  map[uint8]webrtc.RTPCodecParameters
+	audioLevel, orientation uint8
+}
+
+type peer struct {
+	id   id.ID
+	call id.ID
+	pc   *webrtc.PeerConnection
+	// The client's name of this connection: a new one replaces it, and what belongs to another one is ignored.
+	connection *string
+	// The SFU's offer waits for its answer, since pendingSince.
+	pending      bool
+	pendingSince time.Time
+	// The stream id and the mids of the device's screen share (its descriptions say which).
+	screenStream *string
+	screenMids   []string
+	tracksIn     []trackIn
+	// Tracks the device stopped sending; one may send again on the same transceiver.
+	paused []trackIn
+	// Sections the device sends more of a kind than it may.
+	refused   map[string]bool
+	tracksOut []*trackOut
+	// The layer it wants of each other device's camera; Low until it says.
+	wants        map[id.ID]Layer
+	estimateKbps uint64
+	capKbps      uint64
+	measured     time.Time
+	created      time.Time
+	connected    bool
+	// Since when ICE is disconnected (zero: it is not).
+	lostSince time.Time
+	// dead: it closes at the next settle; gone: it left its room.
+	dead, gone bool
+
+	inputs sync.Map // mid -> *input
+
+	keyframesMu    sync.Mutex
+	keyframesAsked map[string]time.Time
+}
+
+func (p *peer) input(mid string) *input {
+	if in, ok := p.inputs.Load(mid); ok {
+		return in.(*input)
+	}
+	in, _ := p.inputs.LoadOrStore(mid, &input{})
+	return in.(*input)
+}
+
+// replacedBy is whether an offer with this connection name is for another connection than this one.
+func (p *peer) replacedBy(connection *string) bool {
+	return connection != nil && (p.connection == nil || *connection != *p.connection)
+}
+
+// isDead: a connection that failed, never connected, lost ICE, or did not answer an offer, for 30 seconds.
+func (p *peer) isDead(now time.Time) bool {
+	return p.dead ||
+		(!p.connected && now.Sub(p.created) > deadAfter) ||
+		(!p.lostSince.IsZero() && now.Sub(p.lostSince) > deadAfter) ||
+		(p.pending && now.Sub(p.pendingSince) > answerWithin)
+}
+
+// description is a description as the clients send it: an offer or an answer, and the screen share's stream id or
+// mids.
+type description struct {
+	Type       string   `json:"type"`
+	SDP        string   `json:"sdp"`
+	Screen     *string  `json:"screen"`
+	Screens    []string `json:"screens"`
+	Connection *string  `json:"connection"`
+}
+
+// offeredConnection is the connection an offer opens, when the client names it.
+func offeredConnection(payload string) *string {
+	var d description
+	if json.Unmarshal([]byte(payload), &d) != nil || d.Type != "offer" {
+		return nil
+	}
+	return d.Connection
+}
+
+// newPeer opens the SFU's side of a device's connection.
+func (s *SFU) newPeer(call, participant id.ID, connection *string) (*peer, error) {
+	pc, err := s.api.NewPeerConnection(webrtc.Configuration{Certificates: []webrtc.Certificate{s.cert}})
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	p := &peer{
+		id: participant, call: call, pc: pc, connection: connection, refused: map[string]bool{},
+		wants: map[id.ID]Layer{}, estimateKbps: 300, capKbps: s.capKbps, measured: now, created: now,
+		keyframesAsked: map[string]time.Time{},
+	}
+	if estimator, ok := s.estimators.LoadAndDelete(pc.ID()); ok {
+		estimator.(interface{ OnTargetBitrateChange(func(int)) }).OnTargetBitrateChange(func(bps int) {
+			if s.fixedEstimates.Load() {
+				return
+			}
+			s.post(call, func() {
+				if !p.gone {
+					s.estimated(p, uint64(max(bps, 0))/1000)
+				}
+			})
+		})
+	}
+	// Pion calls these from its own goroutines, some while it holds its locks: they only queue work for the engine.
+	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		s.post(call, func() {
+			switch {
+			case p.gone:
+			case state == webrtc.PeerConnectionStateConnected:
+				p.connected = true
+			case state == webrtc.PeerConnectionStateFailed || state == webrtc.PeerConnectionStateClosed:
+				p.dead = true
+			}
+		})
+	})
+	pc.OnICEConnectionStateChange(func(state webrtc.ICEConnectionState) {
+		s.post(call, func() {
+			if p.gone {
+				return
+			}
+			if state == webrtc.ICEConnectionStateDisconnected {
+				p.lostSince = s.now()
+			} else {
+				p.lostSince = time.Time{}
+			}
+		})
+	})
+	pc.OnDataChannel(func(channel *webrtc.DataChannel) {
+		channel.OnMessage(func(message webrtc.DataChannelMessage) {
+			data := message.Data
+			s.post(call, func() {
+				if !p.gone {
+					s.wished(p, data)
+				}
+			})
+		})
+	})
+	pc.OnTrack(func(track *webrtc.TrackRemote, receiver *webrtc.RTPReceiver) { s.receive(p, track, receiver) })
+	return p, nil
+}
+
+// close closes the connection, away from the engine (Pion's Close waits for its goroutines).
+func (p *peer) close() {
+	p.gone = true
+	p.inputs.Range(func(_, value any) bool {
+		value.(*input).outs.Store(nil)
+		return true
+	})
+	senders := make([]*webrtc.RTPSender, 0, len(p.tracksOut))
+	for _, o := range p.tracksOut {
+		if o.sender != nil {
+			senders = append(senders, o.sender)
+		}
+	}
+	go func() {
+		// A paused track's sender is not on its transceiver: Close would not stop it.
+		for _, sender := range senders {
+			_ = sender.Stop()
+		}
+		_ = p.pc.Close()
+	}()
+}
+
+func (p *peer) payload(kind, sdpText string) string {
+	text, _ := json.Marshal(struct {
+		Type       string  `json:"type"`
+		SDP        string  `json:"sdp"`
+		Connection *string `json:"connection"`
+	}{kind, sdpText, p.connection})
+	return string(text)
+}
+
+// local is the SFU's description once its candidates are in.
+func local(pc *webrtc.PeerConnection) string {
+	select {
+	case <-webrtc.GatheringCompletePromise(pc):
+	case <-time.After(gatherWithin):
+	}
+	return pc.LocalDescription().SDP
+}
+
+// describe takes a description from the device. Returns the answer to send back, if it was an offer it takes.
+func (s *SFU) describe(p *peer, payload string) string {
+	var d description
+	if json.Unmarshal([]byte(payload), &d) != nil {
+		return ""
+	}
+	// What the device's earlier connection still had on its way.
+	if p.replacedBy(d.Connection) {
+		return ""
+	}
+	answer, err := s.take(p, d)
+	if err != nil {
+		// The two sides no longer agree: the connection closes, and the device makes a new one.
+		slog.Debug("SFU description not taken", "participant", p.id.String(), "kind", d.Type, "error", err.Error())
+		p.dead = true
+	}
+	return answer
+}
+
+// take applies a description; returns the answer to send, if there is one.
+func (s *SFU) take(p *peer, d description) (string, error) {
+	switch d.Type {
+	case "offer":
+		// Glare: the SFU is the impolite side and keeps its own offer; the device rolls back, answers it, and offers
+		// again.
+		if p.pending {
+			return "", nil
+		}
+		p.screenStream = d.Screen
+		p.screenMids = d.Screens
+		if err := p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: d.SDP}); err != nil {
+			return "", err
+		}
+		answer, err := p.pc.CreateAnswer(nil)
+		if err != nil {
+			return "", err
+		}
+		if err := p.pc.SetLocalDescription(answer); err != nil {
+			return "", err
+		}
+		text := p.payload("answer", local(p.pc))
+		s.followDirections(p)
+		return text, nil
+	case "answer":
+		// An answer sent twice: the first one counted.
+		if !p.pending {
+			return "", nil
+		}
+		p.pending = false
+		if err := p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: d.SDP}); err != nil {
+			return "", err
+		}
+		kept := p.tracksOut[:0]
+		for _, o := range p.tracksOut {
+			switch o.state {
+			case negotiating:
+				o.state = open
+			case negotiatingPause:
+				o.state = paused
+			case negotiatingStop:
+				continue
+			}
+			kept = append(kept, o)
+		}
+		clear(p.tracksOut[len(kept):])
+		p.tracksOut = kept
+		s.followDirections(p)
+	}
+	return "", nil
+}
+
+// negotiate offers the tracks to add, pause, resume or stop, when nothing is being negotiated.
+func (s *SFU) negotiate(p *peer) error {
+	if p.pending || p.dead {
+		return nil
+	}
+	changed := false
+	for _, o := range p.tracksOut {
+		switch o.state {
+		case toOpen:
+			transceiver, err := p.pc.AddTransceiverFromTrack(o.local, webrtc.RTPTransceiverInit{
+				Direction: webrtc.RTPTransceiverDirectionSendonly,
+			})
+			if err != nil {
+				return err
+			}
+			o.transceiver, o.sender = transceiver, transceiver.Sender()
+			go s.readRTCP(o, o.sender)
+			o.state = negotiating
+		case toPause:
+			// Off its transceiver, the sender stays (with its stream), and the section goes inactive.
+			if err := o.transceiver.SetSender(o.sender, nil); err != nil {
+				return err
+			}
+			o.state = negotiatingPause
+		case toResume:
+			if err := o.transceiver.SetSender(o.sender, o.local); err != nil {
+				return err
+			}
+			o.state = negotiating
+		case toStop:
+			_ = o.sender.Stop()
+			if err := o.transceiver.Stop(); err != nil {
+				return err
+			}
+			o.state = negotiatingStop
+		default:
+			continue
+		}
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	offer, err := p.pc.CreateOffer(nil)
+	if err != nil {
+		return err
+	}
+	if err := p.pc.SetLocalDescription(offer); err != nil {
+		return err
+	}
+	p.pending = true
+	p.pendingSince = s.now()
+	s.send(p.call, p.id, p.payload("offer", local(p.pc)))
+	return nil
+}
+
+// section is a media section of the device's description, as the SFU needs it.
+type section struct {
+	mid       string
+	kind      webrtc.RTPCodecType
+	sends     bool
+	simulcast bool
+	stream    string
+}
+
+// remoteSections are the media sections of the device's last description.
+func remoteSections(pc *webrtc.PeerConnection) []section {
+	remote := pc.RemoteDescription()
+	if remote == nil {
+		return nil
+	}
+	parsed, err := remote.Unmarshal()
+	if err != nil {
+		return nil
+	}
+	var sections []section
+	for _, media := range parsed.MediaDescriptions {
+		kind := webrtc.NewRTPCodecType(media.MediaName.Media)
+		mid, _ := media.Attribute("mid")
+		if kind == 0 || mid == "" {
+			continue
+		}
+		direction := "sendrecv"
+		for _, d := range []string{"sendrecv", "sendonly", "recvonly", "inactive"} {
+			if _, ok := media.Attribute(d); ok {
+				direction = d
+			}
+		}
+		_, simulcast := media.Attribute("simulcast")
+		stream := ""
+		if msid, ok := media.Attribute("msid"); ok {
+			stream, _, _ = strings.Cut(msid, " ")
+		}
+		sections = append(sections, section{
+			mid: mid, kind: kind, simulcast: simulcast, stream: stream,
+			sends: media.MediaName.Port.Value != 0 && (direction == "sendrecv" || direction == "sendonly"),
+		})
+	}
+	return sections
+}
+
+// followDirections follows the device's sections after a description: tracks it starts, pauses (camera off, share
+// ended), or sends again on their transceivers.
+func (s *SFU) followDirections(p *peer) {
+	sections := remoteSections(p.pc)
+	sending := map[string]section{}
+	for _, sec := range sections {
+		if sec.sends {
+			sending[sec.mid] = sec
+		}
+	}
+	var still []trackIn
+	for _, t := range p.tracksIn {
+		if _, ok := sending[t.mid]; ok {
+			still = append(still, t)
+			continue
+		}
+		p.input(t.mid).active.Store(false)
+		p.paused = append(p.paused, t)
+		mid := t.mid
+		for _, other := range s.rooms[p.call] {
+			if other != p {
+				s.closeTracksOf(other, p.id, &mid)
+			}
+		}
+	}
+	p.tracksIn = still
+	var stillPaused []trackIn
+	resumed := []section{}
+	for _, t := range p.paused {
+		if sec, ok := sending[t.mid]; ok {
+			sec.simulcast = t.simulcast
+			resumed = append(resumed, sec)
+		} else {
+			stillPaused = append(stillPaused, t)
+		}
+	}
+	p.paused = stillPaused
+	for _, sec := range resumed {
+		s.trackIn(p, sec)
+	}
+	for _, sec := range sections {
+		known := slices.ContainsFunc(p.tracksIn, func(t trackIn) bool { return t.mid == sec.mid }) ||
+			slices.ContainsFunc(p.paused, func(t trackIn) bool { return t.mid == sec.mid })
+		if sec.sends && !known && !p.refused[sec.mid] {
+			s.trackIn(p, sec)
+		}
+	}
+}
+
+// trackIn is a track the device sends: the others get it, unless the device already sends as many of its kind.
+func (s *SFU) trackIn(p *peer, sec section) {
+	same := 0
+	for _, t := range p.tracksIn {
+		if t.kind == sec.kind {
+			same++
+		}
+	}
+	if same >= maxTracksPerKind {
+		p.refused[sec.mid] = true
+		return
+	}
+	t := trackIn{
+		mid: sec.mid, kind: sec.kind, simulcast: sec.simulcast,
+		screen: slices.Contains(p.screenMids, sec.mid) || (p.screenStream != nil && sec.stream == *p.screenStream),
+	}
+	p.tracksIn = append(p.tracksIn, t)
+	p.input(t.mid).active.Store(true)
+	for _, other := range s.rooms[p.call] {
+		if other != p {
+			s.openTrack(other, p, t)
+		}
+	}
+}
+
+// openTrack makes origin's track one that p receives; a video asks its sender for a keyframe.
+func (s *SFU) openTrack(p, origin *peer, t trackIn) {
+	first := Off
+	if t.simulcast {
+		first = Low
+	}
+	resumed := false
+	for _, o := range p.tracksOut {
+		if o.origin != origin || o.originMid != t.mid {
+			continue
+		}
+		// The sender turned it on again: its section is still here.
+		switch o.state {
+		case toPause:
+			o.state = open
+		case negotiatingPause, paused:
+			o.state = toResume
+		default:
+			continue
+		}
+		o.mu.Lock()
+		o.current, o.target, o.seen = Off, first, [3]time.Time{}
+		o.mu.Unlock()
+		resumed = true
+		break
+	}
+	if !resumed {
+		p.tracksOut = append(p.tracksOut, &trackOut{
+			origin: origin, originMid: t.mid, kind: t.kind, screen: t.screen, simulcast: t.simulcast,
+			local: &localTrack{id: id.New().String(), stream: StreamID(origin.id, t.screen), kind: t.kind},
+			state: toOpen, target: first,
+		})
+	}
+	if t.kind == webrtc.RTPCodecTypeVideo {
+		s.requestKeyframe(origin, t.mid, first, s.now())
+	}
+	s.chooseLayers(p)
+}
+
+// closeTracksOf: origin stopped sending its track mid (it pauses here), or left (mid is nil: its tracks stop here).
+func (s *SFU) closeTracksOf(p *peer, origin id.ID, mid *string) {
+	if mid == nil {
+		delete(p.wants, origin)
+	}
+	kept := p.tracksOut[:0]
+	for _, o := range p.tracksOut {
+		if o.origin.id != origin || (mid != nil && *mid != o.originMid) {
+			kept = append(kept, o)
+			continue
+		}
+		if o.transceiver == nil {
+			// Never offered.
+			continue
+		}
+		if mid == nil {
+			if o.state != negotiatingStop {
+				o.state = toStop
+			}
+		} else if o.state == open || o.state == negotiating || o.state == toResume {
+			o.state = toPause
+		}
+		kept = append(kept, o)
+	}
+	clear(p.tracksOut[len(kept):])
+	p.tracksOut = kept
+}
+
+// wished takes the layers a device wants ({"want":{"<device>":"h"}}).
+func (s *SFU) wished(p *peer, data []byte) {
+	var wishes struct {
+		Want map[string]Layer `json:"want"`
+	}
+	if json.Unmarshal(data, &wishes) != nil {
+		return
+	}
+	for key, layer := range wishes.Want {
+		if origin, err := id.Parse(key); err == nil {
+			p.wants[origin] = layer
+		}
+	}
+	s.chooseLayers(p)
+}
+
+// estimated takes a new bandwidth estimate of the connection to the device.
+func (s *SFU) estimated(p *peer, kbps uint64) {
+	p.estimateKbps = kbps
+	s.chooseLayers(p)
+}
+
+// chooseLayers picks the layer of each camera from the wishes and the estimate. A new target asks its sender for a
+// keyframe.
+func (s *SFU) chooseLayers(p *peer) {
+	var audio, screens uint64
+	for _, o := range p.tracksOut {
+		if !o.sends() {
+			continue
+		}
+		if o.kind == webrtc.RTPCodecTypeAudio {
+			audio++
+		} else if o.screen {
+			screens += o.kbps
+		}
+	}
+	fixed := audio*40 + screens
+	budget := uint64(0)
+	if limit := p.estimateKbps * 9 / 10; limit > fixed {
+		budget = limit - fixed
+	}
+	var cameras []*trackOut
+	var wants []Layer
+	for _, o := range p.tracksOut {
+		if o.simulcast && o.sends() {
+			cameras = append(cameras, o)
+			want, ok := p.wants[o.origin.id]
+			if !ok {
+				want = Low
+			}
+			wants = append(wants, want)
+		}
+	}
+	picked := Pick(wants, budget, p.capKbps)
+	now := s.now()
+	for i, o := range cameras {
+		layer := picked[i]
+		o.mu.Lock()
+		if o.target == layer {
+			o.mu.Unlock()
+			continue
+		}
+		o.target = layer
+		if layer == Off {
+			// Off: nothing more is forwarded.
+			o.current = Off
+		}
+		o.mu.Unlock()
+		if layer != Off {
+			s.requestKeyframe(o.origin, o.originMid, layer, now)
+		}
+	}
+}
+
+// measure finds what the screen shares the device receives need: their bitrate of the last second, going down
+// slowly. Cameras get the rest (a share that stands still needs little).
+func (s *SFU) measure(p *peer, now time.Time) {
+	elapsed := now.Sub(p.measured)
+	if elapsed < measureEvery {
+		return
+	}
+	p.measured = now
+	screens := false
+	for _, o := range p.tracksOut {
+		o.mu.Lock()
+		bytes := o.bytes
+		o.bytes = 0
+		o.mu.Unlock()
+		o.kbps = ScreenNeed(o.kbps, uint64(bytes)*8/uint64(max(elapsed.Milliseconds(), 1)))
+		screens = screens || o.screen
+	}
+	if screens {
+		s.chooseLayers(p)
+	}
+}
+
+// requestKeyframe asks the device for a keyframe of its track mid (layer), at most once a second for each layer.
+// Safe from any goroutine.
+func (s *SFU) requestKeyframe(p *peer, mid string, layer Layer, now time.Time) {
+	in := p.input(mid)
+	if !in.active.Load() {
+		return
+	}
+	ssrc, ok := in.ssrcs.Load(layer.Rid())
+	if !ok {
+		return
+	}
+	key := mid + "/" + layer.Rid()
+	p.keyframesMu.Lock()
+	defer p.keyframesMu.Unlock()
+	if at, ok := p.keyframesAsked[key]; ok && now.Sub(at) < keyframeEvery {
+		return
+	}
+	if p.pc.WriteRTCP([]rtcp.Packet{&rtcp.PictureLossIndication{MediaSSRC: ssrc.(uint32)}}) == nil {
+		p.keyframesAsked[key] = now
+	}
+}
+
+// readRTCP reads what the device says of a track it receives: its keyframe requests go to the track's sender.
+func (s *SFU) readRTCP(o *trackOut, sender *webrtc.RTPSender) {
+	for {
+		packets, _, err := sender.ReadRTCP()
+		if err != nil {
+			return
+		}
+		for _, packet := range packets {
+			switch packet.(type) {
+			case *rtcp.PictureLossIndication, *rtcp.FullIntraRequest:
+				layer := Off
+				if o.simulcast {
+					o.mu.Lock()
+					layer = o.current
+					if layer == Off {
+						layer = o.target
+					}
+					o.mu.Unlock()
+				}
+				s.requestKeyframe(o.origin, o.originMid, layer, s.now())
+			}
+		}
+	}
+}
