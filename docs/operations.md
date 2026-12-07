@@ -576,8 +576,8 @@ The SFU runs inside Orbit on one UDP port (`ORBIT_CALLS_SFU_PORT`, 3479). Each d
 
 - **Port and address:** open UDP 3479 to the internet. Devices reach the SFU at `ORBIT_CALLS_PUBLIC_IP` (as for TURN). Orbit binds that address when the host has it, so replies leave from it on a host with several addresses; behind NAT or in Docker it binds every address. Without an address, or when the port is in use, Orbit logs a warning, Admin → Calls shows that the SFU does not run, and calls stay peer to peer. `ORBIT_CALLS_SFU=false` turns it off on purpose.
 - **Strict networks:** a device that cannot reach UDP 3479 goes through TURN, which may relay to the SFU port of its own address (and to no other port of it).
-- **Cluster:** a call runs on the SFU of one server. Other servers keep its devices' signals for that server. When that server stops, the next device that joins moves the call to its own server, and the devices reconnect.
-- **Encryption:** media is encrypted between each device and the SFU (DTLS-SRTP, in pure Rust). The SFU itself can read the media; end-to-end encryption is planned.
+- **Cluster:** a call runs on the SFU of one server. Other servers keep its devices' signals for that server. When that server has stopped (no word from it for 20 seconds), another server with an SFU takes the call over within 2 seconds, or at once when a device joins, and the devices reconnect.
+- **Encryption:** media is encrypted between each device and the SFU (DTLS-SRTP). The SFU itself can read the media; end-to-end encryption is planned.
 
 ### Privacy
 

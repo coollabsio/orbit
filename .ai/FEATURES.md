@@ -864,16 +864,17 @@ turns its routes, navigation and shortcuts off.
 ## Calls
 
 Core files: `features/calls/*` (web), `src/calls/*` and `src/app/call.tsx` (mobile), `packages/calls` (shared
-session, negotiation, quality, store, API), server `repositories/chat/calls.rs`, `chat_routes/calls.rs`,
-`chat_routes/call_admin.rs`, `calls/settings.rs`, `calls/turn.rs`. Design: `docs/superpowers/specs/2026-11-13-calls-design.md`
-(local file). Operators: `docs/operations.md#calls`.
+session, negotiation, quality, store, API), server `server/internal/chat/calls_*.go` (store, routes, sweeper, SFU
+signals), `server/internal/calls` (settings, ICE servers, Admin → Calls), `calls/turn`, `calls/sfu`,
+`server/internal/push/calls.go` (rings). Design: `docs/superpowers/specs/2026-11-13-calls-design.md` and, for the Go
+port, `2026-12-07-calls-go-port-design.md` (local files). Operators: `docs/operations.md#calls`.
 
 - Voice, video and screen share in DMs, group DMs and channels. DMs ring for 30 seconds (decline or no answer ends a
   1:1 call as "Missed call"); channels are drop-in with a live mark on their row and a green
   wave on the Chat link (sidebar, phone dock and drawer; `useLiveCallLabel`) while a conversation of the user has a
   call. One call per conversation, one device per user: a new device takes over.
 - Peer-to-peer mesh (up to the admin's limit, 2–6), with Orbit's built-in TURN server (UDP) or an external one. A
-  larger call moves to Orbit's own SFU (`calls/sfu`, str0m with the pure-RustCrypto `crates/rtc-crypto`); Relay mode
+  larger call moves to Orbit's own SFU (`calls/sfu`, Pion, ICE-lite on one UDP port); Relay mode
   sends every call there. Cameras send three simulcast layers; the SFU picks one per receiver from its bandwidth
   estimate and the tile size (`packages/calls/src/wishes.ts`).
 - The web call lives in a panel at the bottom of the sidebar; it grows to show a screen share or the speaker's camera,
@@ -890,8 +891,8 @@ session, negotiation, quality, store, API), server `repositories/chat/calls.rs`,
   a connection that does not connect starts again. Camera and screen keep one transceiver each (never `addTrack`: it
   takes a transceiver that receives from the SFU), and descriptions name the screen share by mid (`screens`) and the SFU
   connection (`connection`). After a change of a slot call `link.negotiate()`: `negotiationneeded` stays quiet for a
-  transceiver the SFU offered as `inactive`. The SFU reads directions itself (`follow_directions`), as str0m can drop
-  `MediaChanged`, and reserves for a screen share what it sends, so cameras keep their room.
+  transceiver the SFU offered as `inactive`. The SFU reads the directions of the device's description after each one
+  (`followDirections`), and reserves for a screen share what it sends, so cameras keep their room.
 - Noise suppression on web: RNNoise (default), the browser's filter, or off (Account → Voice & video). Mobile uses
   the OS voice processing. Mobile watches screen shares but does not share, and needs a development build.
 - Admin → Calls: on/off, people in a call, TURN mode, address and ports, a TURN test from the browser, video limits,
