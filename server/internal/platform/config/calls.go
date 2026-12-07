@@ -1,6 +1,8 @@
 package config
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -265,4 +267,32 @@ func (c CallsConfig) redactedLines(push func(key, value string)) {
 	if c.Sfu != nil {
 		push(callsSfu, strconv.FormatBool(*c.Sfu))
 	}
+}
+
+// UnmarshalJSON refuses a mode that is not builtin, external or off (a bad request body).
+func (m *TurnMode) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		return err
+	}
+	mode, ok := ParseTurnMode(text)
+	if !ok {
+		return fmt.Errorf("unknown variant `%s`, expected one of `builtin`, `external`, `off`", text)
+	}
+	*m = mode
+	return nil
+}
+
+// UnmarshalJSON refuses a route that is not p2p or relay (a bad request body).
+func (r *CallRoute) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		return err
+	}
+	route, ok := ParseCallRoute(text)
+	if !ok {
+		return fmt.Errorf("unknown variant `%s`, expected `p2p` or `relay`", text)
+	}
+	*r = route
+	return nil
 }
