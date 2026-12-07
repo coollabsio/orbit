@@ -1,12 +1,12 @@
 package io.coollabs.orbit.callkit
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -37,7 +37,9 @@ import java.util.concurrent.Executors
  */
 object CallCenter {
   private const val TAG = "OrbitCallKit"
-  const val CHANNEL_RING = "calls"
+  /** The ring's channel. A channel's sound cannot change: Orbit's own ring came with a new one. */
+  const val CHANNEL_RING = "calls-ring"
+  private const val OLD_CHANNEL_RING = "calls"
   const val CHANNEL_ONGOING = "calls-ongoing"
   const val NOTIFICATION_RING = 4301
   const val NOTIFICATION_ONGOING = 4302
@@ -291,13 +293,14 @@ object CallCenter {
     val manager = context.getSystemService(NotificationManager::class.java)
     val ring = NotificationChannel(CHANNEL_RING, "Incoming calls", NotificationManager.IMPORTANCE_HIGH).apply {
       setSound(
-        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+        Uri.parse("android.resource://${context.packageName}/${R.raw.call_ring}"),
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build(),
       )
       enableVibration(true)
       vibrationPattern = longArrayOf(0, 600, 400)
     }
     val ongoing = NotificationChannel(CHANNEL_ONGOING, "Calls in progress", NotificationManager.IMPORTANCE_LOW)
+    manager.deleteNotificationChannel(OLD_CHANNEL_RING)
     manager.createNotificationChannels(listOf(ring, ongoing))
   }
 
@@ -322,6 +325,8 @@ object CallCenter {
       .setTimeoutAfter(maxOf(1L, (calls[callId]?.payload?.optLong("ring_until") ?: 0) - System.currentTimeMillis()))
       .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, CallActionReceiver.decline(context, callId), IncomingCallActivity.answer(context, callId)))
       .build()
+      // The ring is short: it repeats until the call is answered, declined or over.
+      .apply { flags = flags or Notification.FLAG_INSISTENT }
     try {
       NotificationManagerCompat.from(context).notify(callId, NOTIFICATION_RING, notification)
     } catch (error: SecurityException) {

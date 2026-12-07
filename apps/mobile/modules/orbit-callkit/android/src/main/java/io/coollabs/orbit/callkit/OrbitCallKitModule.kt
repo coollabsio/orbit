@@ -43,6 +43,15 @@ class OrbitCallKitModule : Module() {
 
     AsyncFunction("endCall") { callId: String -> CallCenter.endCall(context, callId) }
 
+    AsyncFunction("playSound") { name: String -> CallSounds.play(context, name) }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("startLoop") { name: String, ring: Boolean -> CallSounds.startLoop(context, name, ring) }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("stopLoop") { promise: Promise ->
+      CallSounds.stopLoop()
+      promise.resolve(null)
+    }.runOnQueue(Queues.MAIN)
+
     // React Native stops JavaScript's timers while no activity is resumed (the screen is locked, another app is open),
     // unless a headless task runs: without one a call loses its heartbeat and the server drops this phone.
     AsyncFunction("keepRunning") { task: String ->

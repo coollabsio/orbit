@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { createCallStore, type EndedCall } from './store'
+import { createCallStore, type CallStore, type EndedCall } from './store'
 import type { CallPlatform } from './session'
 import { FakePeerConnection, FakeStream, FakeTrack } from './testing/fakes'
 import type { CallApi, CallView } from './types'
@@ -15,6 +15,16 @@ function view(id: string, conversation: string, participants: string[]): CallVie
     participants: participants.map((pid, index) => ({ id: pid, user_id: `u-${pid}`, joined_at: index, muted: false, deafened: false, camera: false, screen: false })),
     invites: [],
   }
+}
+
+/** Each change of `ringing`, as the sounds see it. */
+function ringLog(store: CallStore): boolean[] {
+  const rings: boolean[] = []
+  let ringing = store.get().ringing
+  store.subscribe(() => {
+    if (store.get().ringing !== ringing) rings.push((ringing = store.get().ringing))
+  })
+  return rings
 }
 
 function harness() {
@@ -44,10 +54,9 @@ function harness() {
     },
     getCamera: async () => new FakeStream([new FakeTrack('video')]) as unknown as MediaStream,
   }
-  const rings: boolean[] = []
   const ended: EndedCall[] = []
-  const store = createCallStore({ platform, deviceId: () => 'tab', noise: () => 'standard', onRinging: (on) => rings.push(on), onEnded: (call) => ended.push(call), timers: false, ringMs: 50 })
-  return { store, api, left, rings, ended, mics }
+  const store = createCallStore({ platform, deviceId: () => 'tab', noise: () => 'standard', onEnded: (call) => ended.push(call), timers: false, ringMs: 50 })
+  return { store, api, left, rings: ringLog(store), ended, mics }
 }
 
 describe('createCallStore', () => {
@@ -128,15 +137,14 @@ describe('store upkeep', () => {
 
   test('a ring the system call screen rings for plays no ring in the app', async () => {
     const { api } = harness()
-    const rings: boolean[] = []
     const store = createCallStore({
       platform: { createPeerConnection: () => new FakePeerConnection('pc') as unknown as RTCPeerConnection, getMic: async () => new FakeStream([]) as unknown as MediaStream, getCamera: async () => new FakeStream([]) as unknown as MediaStream },
       deviceId: () => 'app',
       noise: () => 'standard',
-      onRinging: (on) => rings.push(on),
       ringsHere: (ring) => !ring.system,
       timers: false,
     })
+    const rings = ringLog(store)
     await store.attachWorkspace('w1', api, async () => [])
     store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c1', 'dm', ['x']), from: 'u2', system: true })
     expect(Object.keys(store.get().calls.ringing)).toEqual(['c1'])

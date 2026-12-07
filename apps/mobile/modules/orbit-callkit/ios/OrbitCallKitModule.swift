@@ -42,5 +42,17 @@ public class OrbitCallKitModule: Module {
     AsyncFunction("endCall") { (callId: String) in
       CallCenter.shared.endCall(callId)
     }.runOnQueue(.main)
+
+    AsyncFunction("playSound") { (name: String) in
+      CallSounds.shared.play(name)
+    }.runOnQueue(.main)
+
+    AsyncFunction("startLoop") { (name: String, ring: Bool) in
+      CallSounds.shared.startLoop(name, ring: ring)
+    }.runOnQueue(.main)
+
+    AsyncFunction("stopLoop") { () in
+      CallSounds.shared.stopLoop()
+    }.runOnQueue(.main)
   }
 }

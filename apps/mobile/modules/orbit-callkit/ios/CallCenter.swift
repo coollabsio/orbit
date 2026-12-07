@@ -29,6 +29,10 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
   private var registry: PKPushRegistry?
   private(set) var token: String?
   private var calls: [UUID: Known] = [:]
+  /// CallKit turned the call's audio session on.
+  private(set) var audioActive = false
+  /// A call is answered or started (not only ringing): the audio session is the call's.
+  var inCall: Bool { calls.values.contains { $0.state == .active } }
   /// Ends that came for a call this phone did not know: a ring for it that comes later is late.
   private var endedUnknown: Set<UUID> = []
   /// Calls the app started whose start action ran, and the ones to report connected once it has.
@@ -46,6 +50,8 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
     configuration.maximumCallsPerCallGroup = 1
     configuration.includesCallsInRecents = true
     configuration.supportedHandleTypes = [.generic]
+    // Orbit's ring (`sounds/raw`, copied into the app bundle by the podspec).
+    configuration.ringtoneSound = "call_ring.wav"
     provider = CXProvider(configuration: configuration)
     super.init()
     provider.setDelegate(self, queue: nil)
@@ -279,12 +285,15 @@ final class CallCenter: NSObject, CXProviderDelegate, PKPushRegistryDelegate {
   }
 
   func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+    audioActive = true
     webRTCAudio("audioSessionDidActivate:", audioSession)
     setWebRTC("isAudioEnabled", true)
     send("audio", ["active": true])
+    CallSounds.shared.audioActivated()
   }
 
   func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+    audioActive = false
     webRTCAudio("audioSessionDidDeactivate:", audioSession)
     setWebRTC("isAudioEnabled", false)
     send("audio", ["active": false])

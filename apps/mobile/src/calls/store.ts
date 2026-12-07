@@ -1,12 +1,15 @@
 import { useSyncExternalStore } from 'react'
-import { Alert, AppRegistry, Platform } from 'react-native'
+import { Alert, AppRegistry, Platform, Vibration } from 'react-native'
 import InCallManager from 'react-native-incall-manager'
 import { errorText } from '@orbit/calls/errors'
+import { watchCallSounds } from '@orbit/calls/sounds'
 import { createCallStore, type CallStoreState } from '@orbit/calls/store'
 import { callKit } from '../../modules/orbit-callkit'
 import { nativePlatform } from './adapter'
 import { createCallKit, type CallKitControl } from './callkit'
 import { keepRunning } from './keepRunning'
+import { callSoundsOn } from './soundPrefs'
+import { nativeCallSounds } from './sounds'
 import { beforeSignOut } from '../sign-out'
 
 /** One id for this run of the app: the server treats it as one device, and a new run takes over its call. */
@@ -16,10 +19,6 @@ export const callStore = createCallStore({
   platform: nativePlatform,
   deviceId: () => deviceId,
   noise: () => 'standard',
-  onRinging: (ringing) => {
-    if (ringing) InCallManager.startRingtone('_DEFAULT_', [0, 600, 400], 'playback', 30)
-    else InCallManager.stopRingtone()
-  },
   ringsHere: (ring) => ringsInApp(ring),
   // A call that ended by itself says why: the call bar is gone.
   onEnded: ({ reason, error, workspaceId, conversationId }) => {
@@ -33,6 +32,19 @@ export const callStore = createCallStore({
     Alert.alert('The camera could not start', errorText(error, 'Try again.'))
   },
 })
+
+const RING_VIBRATION = [0, 600, 400]
+
+// Joining, leaving, the others coming and going, mute and deafen, and the rings.
+watchCallSounds(
+  callStore,
+  nativeCallSounds({
+    module: callKit,
+    vibrate: (on) => (on ? Vibration.vibrate(RING_VIBRATION, true) : Vibration.cancel()),
+    systemRing: (on) => (on ? InCallManager.startRingtone('_DEFAULT_', RING_VIBRATION, 'playback', 30) : InCallManager.stopRingtone()),
+  }),
+  callSoundsOn,
+)
 
 // A call does not outlive the session: its microphone goes off, and the others see the user leave.
 beforeSignOut(() => callStore.leaveCall())

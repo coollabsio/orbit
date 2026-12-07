@@ -6,14 +6,16 @@ import { NOTIFICATION_CHOICES } from '../../../data/account-api'
 import { shortDate } from '../../../data/format'
 import { useApnsDevices, useFcmDevices, useNotificationPrefs, usePushDevices, useRemovePushDevice, useSaveNotificationPrefs, useSendTestPush } from '../../../hooks/account'
 import { type ThisDevice as ThisDeviceState, useRemovePhoneDevice, useThisDevice, useTurnOnPush } from '../../../push'
+import { useCallSounds } from '../../../calls/soundPrefs'
 import { useIsGuest } from '../../../orbit-context'
 import { errorMessage } from '../../../session-context'
 import { Button, LabelTip, Text } from '../../../ui'
 
 /**
  * The web's Notifications page. This device turns on notifications for this phone (APNs on iOS, FCM on Android); Devices
- * lists the browsers and the phones that get them, from the server. Other devices (how long this browser window waits) and
- * Sounds (this browser's notification sounds) are settings of a browser, kept in its storage, so the app leaves them out.
+ * lists the browsers and the phones that get them, from the server. Other devices (how long this browser window waits) is
+ * a setting of a browser, so the app leaves it out. Of the web's Sounds the app has the call sounds switch: the phone's
+ * notification sounds are the system's.
  */
 export default function NotificationsScreen() {
   const prefs = useNotificationPrefs()
@@ -66,7 +68,24 @@ export default function NotificationsScreen() {
           </View>
         )}
       </SettingsCard>
+      <SettingsCard title="Sounds" description="The sounds of calls on this phone.">
+        <CallSounds />
+      </SettingsCard>
     </SettingsShell>
+  )
+}
+
+const CALL_SOUNDS_HELP = 'Sounds when you join or leave a call, when others come and go, and when you mute or deafen. An incoming call rings either way.'
+
+function CallSounds() {
+  const [on, setOn] = useCallSounds()
+  return (
+    <View className="flex-row items-center justify-between gap-4">
+      <View className="flex-1">
+        <LabelTip label="Call sounds" text={CALL_SOUNDS_HELP} />
+      </View>
+      <Toggle label="Call sounds" value={on} onChange={setOn} />
+    </View>
   )
 }
 

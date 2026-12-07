@@ -31,6 +31,9 @@ function harness({ open = [] as CallView[], joinFails = false } = {}) {
     setMuted: (callId, muted) => void calls.push(`muted ${callId} ${muted}`),
     endCall: (callId) => void calls.push(`end ${callId}`),
     keepRunning: () => {},
+    playSound: () => {},
+    startLoop: () => {},
+    stopLoop: () => {},
   }
   const api: CallApi = {
     join: async (conversationId) => {

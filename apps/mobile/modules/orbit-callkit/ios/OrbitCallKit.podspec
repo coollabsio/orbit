@@ -12,4 +12,6 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
   s.frameworks     = 'CallKit', 'PushKit', 'AVFoundation'
   s.source_files   = '**/*.{h,m,swift}'
+  # The call sounds (also Android's res/raw, see android/build.gradle); CallKit's ringtone must be in the app bundle.
+  s.resources      = 'sounds/raw/*.wav'
 end

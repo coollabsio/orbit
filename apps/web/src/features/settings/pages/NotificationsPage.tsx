@@ -22,13 +22,16 @@ import {
 } from '@/features/settings/api/notifications'
 import { FieldGrid, RowIcon, SettingsRow } from '@/features/settings/components/SettingsParts'
 import { shortDate } from '@/lib/format'
-import { MIN_VOLUME, playSound, SOUND_SETS, type SoundSet, useSoundSettings } from '@/lib/sounds'
+import { CALL_SOUNDS } from '@orbit/calls/sounds'
+import { MIN_VOLUME, playNotes, playSound, SOUND_SETS, type SoundSet, useSoundSettings } from '@/lib/sounds'
 import { LoadingText } from '@/components/ui/spinner'
 import { useIsGuest } from '@/features/workspaces/permissions'
 
 const CALLS_HELP = 'Rings your browsers when Orbit is not open, and your iPhones with the system call screen. Do not disturb stops these rings; an open Orbit still rings.'
 
 /** `chat`: also shown to a guest, who has only chat. */
+const CALL_SOUNDS_HELP = 'Sounds when you join or leave a call, when others come and go, and when you mute or deafen. An incoming call rings either way.'
+
 const PREFERENCES: { field: keyof NotificationPrefs; label: string; chat?: true; help?: string }[] = [
   { field: 'calls', label: 'Calls', chat: true, help: CALLS_HELP },
   { field: 'direct_messages', label: 'Direct messages', chat: true },
@@ -196,6 +199,10 @@ function Sounds() {
         <span className="text-sm font-medium text-foreground">Play a sound</span>
         <Switch aria-label="Play a sound" checked={settings.enabled} onCheckedChange={(enabled: boolean) => setSettings({ enabled })} />
       </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">Call sounds <InfoTip text={CALL_SOUNDS_HELP} /></span>
+        <Switch aria-label="Call sounds" checked={settings.calls} onCheckedChange={(calls: boolean) => setSettings({ calls })} />
+      </div>
       <FieldGrid>
         <Field>
           <FieldLabel htmlFor="sound-set">Sound</FieldLabel>
@@ -226,6 +233,8 @@ function Sounds() {
         <span className="text-sm text-muted-foreground">Preview</span>
         <Button type="button" variant="outline" onClick={() => preview('message')}>Message</Button>
         <Button type="button" variant="outline" onClick={() => preview('mention')}>Mention</Button>
+        <Button type="button" variant="outline" onClick={() => playNotes(CALL_SOUNDS.join, settings.volume)}>Joining a call</Button>
+        <Button type="button" variant="outline" onClick={() => playNotes(CALL_SOUNDS.ring, settings.volume)}>Ring</Button>
       </div>
     </div>
   )
@@ -247,7 +256,7 @@ export function NotificationsPage() {
       <SettingsCard title="Notify me about" description="These apply to all your devices.">
         <Preferences />
       </SettingsCard>
-      <SettingsCard title="Sounds" description="The sound of a new message or mention on this device.">
+      <SettingsCard title="Sounds" description="The sounds of new messages, mentions and calls on this device.">
         <Sounds />
       </SettingsCard>
     </>

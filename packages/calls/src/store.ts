@@ -19,6 +19,8 @@ export type CallStoreState = {
   active: SessionSnapshot | null
   /** The full call view is open. */
   expanded: boolean
+  /** A call rings here: it rings for the user, this client is in no call, and `ringsHere` lets it ring. */
+  ringing: boolean
 }
 
 export type EndedCall = { reason: EndReason; error?: string; workspaceId: string; conversationId: string; callId: string | null }
@@ -28,8 +30,6 @@ export type CallStoreOptions = {
   /** One id for each tab or app install: the server treats it as one device. */
   deviceId: () => string
   noise: () => NoiseMode
-  /** A call rings (and this client is in no call): play or stop the ring. */
-  onRinging?: (ringing: boolean) => void
   /** Whether this client rings for a ring (an iPhone whose system call screen rings for it does not). Default: all. */
   ringsHere?: (ring: CallsState['ringing'][string]) => boolean
   /** This client's call ended without the user's leave (the call ended, another device took over, the connection was lost). */
@@ -45,10 +45,9 @@ export type CallStoreOptions = {
 export type CallStore = ReturnType<typeof createCallStore>
 
 export function createCallStore(options: CallStoreOptions) {
-  let state: CallStoreState = { workspaceId: null, api: null, calls: emptyCalls, session: null, sessionWorkspaceId: null, active: null, expanded: false }
+  let state: CallStoreState = { workspaceId: null, api: null, calls: emptyCalls, session: null, sessionWorkspaceId: null, active: null, expanded: false, ringing: false }
   const listeners = new Set<() => void>()
   let stopSession: (() => void) | null = null
-  let ringing = false
   let lastList: (() => Promise<CallView[]>) | null = null
   /** One join at a time: two quick ones would each open a microphone. */
   let joins: Promise<void> = Promise.resolve()
@@ -57,11 +56,7 @@ export function createCallStore(options: CallStoreOptions) {
 
   function set(change: Partial<CallStoreState>) {
     state = { ...state, ...change }
-    const ring = Object.values(state.calls.ringing).some((entry) => options.ringsHere?.(entry) ?? true) && !state.session
-    if (ring !== ringing) {
-      ringing = ring
-      options.onRinging?.(ring)
-    }
+    state.ringing = Object.values(state.calls.ringing).some((entry) => options.ringsHere?.(entry) ?? true) && !state.session
     for (const listener of listeners) listener()
   }
 

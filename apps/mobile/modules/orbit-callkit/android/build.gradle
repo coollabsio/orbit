@@ -8,6 +8,12 @@ version = '1.0.0'
 
 android {
   namespace "io.coollabs.orbit.callkit"
+  // The call sounds live once, in ios/sounds/raw (the iOS podspec copies them too): Android takes them as res/raw.
+  sourceSets {
+    main {
+      res.srcDirs += ['../ios/sounds']
+    }
+  }
 }
 
 dependencies {

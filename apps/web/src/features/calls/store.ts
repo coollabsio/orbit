@@ -1,12 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { errorText } from '@orbit/calls/errors'
+import { watchCallSounds } from '@orbit/calls/sounds'
 import { createCallStore, type CallStoreState, type EndedCall } from '@orbit/calls/store'
 import type { CallWire } from '@orbit/calls/types'
 import { browserPlatform } from './adapter'
 import { beforeSignOut } from '@/lib/signOut'
+import { getSoundSettings } from '@/lib/sounds'
 import { readCallPrefs } from './prefs'
-import { startRing, stopRing } from './ringtone'
+import { browserCallSounds } from './sounds'
 
 /**
  * This page's device id. It lives in memory, not in `sessionStorage`: a duplicated tab copies `sessionStorage`, and two
@@ -20,10 +22,12 @@ export const callStore = createCallStore({
   platform: browserPlatform,
   deviceId,
   noise: () => readCallPrefs().noise,
-  onRinging: (ringing) => (ringing ? startRing() : stopRing()),
   onEnded,
   onDeviceError,
 })
+
+// Joining, leaving, the others coming and going, mute and deafen, and the rings.
+watchCallSounds(callStore, browserCallSounds, () => getSoundSettings().calls)
 
 // A call does not outlive the session: its microphone goes off, and the others see the user leave.
 beforeSignOut(() => callStore.leaveCall())

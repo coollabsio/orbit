@@ -34,6 +34,11 @@ export interface CallKitNative {
   setMuted(callId: string, muted: boolean): void
   endCall(callId: string): void
   keepRunning(task: string): void
+  /** Plays a call sound once (a name of `SOUND_FILES`). */
+  playSound(name: string): void
+  /** Plays a sound again and again until `stopLoop`, in place of another loop. `ring`: an incoming call's ring. */
+  startLoop(name: string, ring: boolean): void
+  stopLoop(): void
 }
 
 type Subscription = { remove(): void }
@@ -45,6 +50,10 @@ type Native = {
   setMuted(callId: string, muted: boolean): Promise<void>
   endCall(callId: string): Promise<void>
   keepRunning?(task: string): Promise<void>
+  // Absent in a build from before the call sounds.
+  playSound?(name: string): Promise<void>
+  startLoop?(name: string, ring: boolean): Promise<void>
+  stopLoop?(): Promise<void>
 }
 
 const NAMES = ['token', 'ring', 'answer', 'end', 'mute', 'hold', 'audio', 'reset'] as const
@@ -63,6 +72,15 @@ function wrap(native: Native): CallKitNative {
     endCall: (callId) => quiet(native.endCall(callId)),
     keepRunning: (task) => {
       if (native.keepRunning) quiet(native.keepRunning(task))
+    },
+    playSound: (name) => {
+      if (native.playSound) quiet(native.playSound(name))
+    },
+    startLoop: (name, ring) => {
+      if (native.startLoop) quiet(native.startLoop(name, ring))
+    },
+    stopLoop: () => {
+      if (native.stopLoop) quiet(native.stopLoop())
     },
   }
 }
