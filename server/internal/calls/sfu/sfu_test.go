@@ -820,8 +820,11 @@ type camera struct {
 	tracks      [3]*webrtc.TrackLocalStaticRTP
 	transceiver *webrtc.RTPTransceiver
 	mid, rid    uint8
-	seq         [3]uint16
-	time        [3]uint32
+	// bare: the packets go without the mid and rid extensions, as a browser sends once the other side knows its
+	// streams.
+	bare atomic.Bool
+	seq  [3]uint16
+	time [3]uint32
 }
 
 func addCamera(t *testing.T, c *client) *camera {
@@ -866,10 +869,10 @@ func (cam *camera) send(layer int, keyframe bool) {
 	cam.time[layer] += 3000
 	header := rtp.Header{Version: 2, PayloadType: 96, SequenceNumber: cam.seq[layer], Timestamp: cam.time[layer],
 		SSRC: uint32(layer + 1)}
-	if cam.mid != 0 {
+	if cam.mid != 0 && !cam.bare.Load() {
 		_ = header.SetExtension(cam.mid, []byte(cam.transceiver.Mid()))
 	}
-	if cam.rid != 0 {
+	if cam.rid != 0 && !cam.bare.Load() {
 		_ = header.SetExtension(cam.rid, []byte(rids[layer]))
 	}
 	// VP8 descriptor: start of partition 0; then the payload header (P = 0 on a keyframe).
@@ -1105,5 +1108,125 @@ func TestTheSfuOffersVideoWithTheBrowsersHeaderExtensionIDs(t *testing.T) {
 	}
 	if t.Failed() {
 		t.Log(sfuOffer.SDP)
+	}
+}
+
+func TestATrackTurnedOffAndOnWhileTheOthersNegotiateReachesThemAgain(t *testing.T) {
+	s, out := start(t, nil)
+	k := newCall(t, s, out)
+	speaker, listener := newClient(t), newClient(t)
+	speaker.speaking.Store(true)
+	k.join(speaker, nil)
+	k.join(listener, nil)
+	if !k.run(func() bool { return listener.heardCount() > 0 }) {
+		t.Fatal("the listener hears the speaker")
+	}
+	// The listener's answers wait: the SFU's pause offer is still out while the speaker turns its microphone off
+	// and on twice.
+	var held []Out
+	k.hold = func(message Out) bool {
+		if message.Participant == listener.id {
+			held = append(held, message)
+			return true
+		}
+		return false
+	}
+	mic := speaker.pc.GetTransceivers()[0]
+	sender := mic.Sender()
+	for _, on := range []bool{false, true, false, true} {
+		var err error
+		if on {
+			err = mic.SetSender(sender, speaker.mic)
+		} else {
+			err = mic.SetSender(sender, nil)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Signal(k.id, speaker.id, "description", speaker.offer(nil))
+		if !k.run(func() bool { return !speaker.is(func(c *client) bool { return c.pending }) }) {
+			t.Fatalf("the SFU answers the speaker (on=%v)", on)
+		}
+	}
+	k.hold = nil
+	for _, message := range held {
+		if answer := listener.handle(message.Payload); answer != "" {
+			s.Signal(k.id, listener.id, "description", answer)
+		}
+	}
+	heard := listener.heardCount()
+	if !k.run(func() bool { return listener.heardCount() > heard+5 }) {
+		t.Fatal("the listener hears the speaker again")
+	}
+}
+
+func TestACameraTurnedOffAndOnAgainReachesTheOthersOnItsOldStreams(t *testing.T) {
+	s, out := start(t, nil)
+	s.fixedEstimates.Store(true)
+	k := newCall(t, s, out)
+	sender := newClient(t)
+	cam := addCamera(t, sender)
+	k.join(sender, nil)
+	viewer := newClient(t)
+	k.join(viewer, nil)
+	off := &atomic.Bool{}
+	go func() {
+		ticker := time.NewTicker(20 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-sender.stop:
+				return
+			case <-ticker.C:
+			}
+			if sender.isConnected() && !off.Load() {
+				cam.send(0, true)
+			}
+		}
+	}()
+	low := func() int { return layersOf(viewer.videoPackets())[0] }
+	if !k.run(func() bool { return low() >= 10 && viewer.is(func(c *client) bool { return c.open }) }) {
+		t.Fatalf("the viewer gets the low layer: %d packets", low())
+	}
+	// Off as the web app turns it off: no track on the sender, and its section inactive.
+	off.Store(true)
+	offer := sender.offer(nil)
+	var description map[string]any
+	_ = json.Unmarshal([]byte(offer), &description)
+	camMid := cam.transceiver.Mid()
+	sdpText := description["sdp"].(string)
+	section := sectionOf(t, offer, camMid)
+	if !strings.Contains(section, "a=sendonly") {
+		t.Fatalf("camera section %q", section)
+	}
+	description["sdp"] = strings.Replace(sdpText, section, strings.Replace(section, "a=sendonly", "a=inactive", 1), 1)
+	paused, _ := json.Marshal(description)
+	known := len(k.seen)
+	s.Signal(k.id, sender.id, "description", string(paused))
+	if !k.run(func() bool {
+		for _, message := range k.seen[known:] {
+			if message.Participant == viewer.id && strings.Contains(message.Payload, `"type":"offer"`) &&
+				strings.Contains(message.Payload, "a=inactive") {
+				return !sender.is(func(c *client) bool { return c.pending })
+			}
+		}
+		return false
+	}) {
+		t.Fatal("the viewer hears of the camera turned off")
+	}
+	for _, message := range k.seen[known:] {
+		if message.Participant == sender.id && strings.Contains(message.Payload, `"type":"answer"`) {
+			if section := sectionOf(t, message.Payload, camMid); !strings.Contains(section, "a=inactive") {
+				t.Fatalf("the answer to the paused camera: %q", section)
+			}
+		}
+	}
+	// On again: the same streams, without the mid and rid extensions.
+	cam.bare.Store(true)
+	s.Signal(k.id, sender.id, "description", sender.offer(nil))
+	before := low()
+	off.Store(false)
+	if !k.run(func() bool { return low() >= before+10 }) {
+		t.Fatalf("the viewer gets the camera again: %d packets, %d before", low(), before)
 	}
 }

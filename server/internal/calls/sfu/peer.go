@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/pion/rtcp"
+	"github.com/pion/sdp/v3"
 	"github.com/pion/webrtc/v4"
 
 	"github.com/coollabsio/orbit/server/internal/platform/id"
@@ -71,7 +72,9 @@ type trackOut struct {
 	state       outState
 	transceiver *webrtc.RTPTransceiver // nil until it is offered
 	sender      *webrtc.RTPSender
-	kbps        uint64
+	// detached: the pause took the track off its transceiver; only a resume puts it back.
+	detached bool
+	kbps     uint64
 
 	// The forwarding state, shared with the sender's read loop.
 	mu      sync.Mutex
@@ -120,6 +123,8 @@ type peer struct {
 	screenStream *string
 	screenMids   []string
 	tracksIn     []trackIn
+	// The device's last description, as it sent it: Pion gets its paused sections as sending (see keepReceiving).
+	remote string
 	// Tracks the device stopped sending; one may send again on the same transceiver.
 	paused []trackIn
 	// Sections the device sends more of a kind than it may.
@@ -317,9 +322,11 @@ func (s *SFU) take(p *peer, d description) (string, error) {
 		}
 		p.screenStream = d.Screen
 		p.screenMids = d.Screens
-		if err := p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: d.SDP}); err != nil {
+		offer, kept := p.keepReceiving(d.SDP)
+		if err := p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: offer}); err != nil {
 			return "", err
 		}
+		p.remote = d.SDP
 		answer, err := p.pc.CreateAnswer(nil)
 		if err != nil {
 			return "", err
@@ -327,7 +334,9 @@ func (s *SFU) take(p *peer, d description) (string, error) {
 		if err := p.pc.SetLocalDescription(answer); err != nil {
 			return "", err
 		}
-		text := p.payload("answer", local(p.pc))
+		// The device paused these sections: the answer says so, whatever Pion was told.
+		answerText, _ := redirect(local(p.pc), kept, "recvonly", "inactive")
+		text := p.payload("answer", answerText)
 		s.followDirections(p)
 		return text, nil
 	case "answer":
@@ -336,9 +345,11 @@ func (s *SFU) take(p *peer, d description) (string, error) {
 			return "", nil
 		}
 		p.pending = false
-		if err := p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: d.SDP}); err != nil {
+		answer, _ := p.keepReceiving(d.SDP)
+		if err := p.pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeAnswer, SDP: answer}); err != nil {
 			return "", err
 		}
+		p.remote = d.SDP
 		kept := p.tracksOut[:0]
 		for _, o := range p.tracksOut {
 			switch o.state {
@@ -381,11 +392,13 @@ func (s *SFU) negotiate(p *peer) error {
 			if err := o.transceiver.SetSender(o.sender, nil); err != nil {
 				return err
 			}
+			o.detached = true
 			o.state = negotiatingPause
 		case toResume:
 			if err := o.transceiver.SetSender(o.sender, o.local); err != nil {
 				return err
 			}
+			o.detached = false
 			o.state = negotiating
 		case toStop:
 			_ = o.sender.Stop()
@@ -423,14 +436,69 @@ type section struct {
 	stream    string
 }
 
-// remoteSections are the media sections of the device's last description.
-func remoteSections(pc *webrtc.PeerConnection) []section {
-	remote := pc.RemoteDescription()
-	if remote == nil {
+// keepReceiving is the description Pion gets: the sections the device sent and now pauses (inactive) stay sending.
+// Pion stops the receiver of a section that does not send, and a browser that sends again goes on with the same
+// streams, without the mid and rid of a new stream (only in its first packets): Pion would never find them again.
+// str0m (the Rust SFU) keeps its receivers. Returns the mids it changed.
+func (p *peer) keepReceiving(text string) (string, map[string]bool) {
+	mids := map[string]bool{}
+	for _, t := range p.tracksIn {
+		mids[t.mid] = true
+	}
+	for _, t := range p.paused {
+		mids[t.mid] = true
+	}
+	return redirect(text, mids, "inactive", "sendonly")
+}
+
+// redirect turns the direction from into to in the (not rejected) sections of mids; returns the description and the
+// mids it changed.
+func redirect(text string, mids map[string]bool, from, to string) (string, map[string]bool) {
+	changed := map[string]bool{}
+	if len(mids) == 0 {
+		return text, changed
+	}
+	lines := strings.Split(text, "\r\n")
+	start := -1
+	flush := func(end int) {
+		if start < 0 {
+			return
+		}
+		section := lines[start:end]
+		if fields := strings.Fields(section[0]); len(fields) < 2 || fields[1] == "0" {
+			return
+		}
+		mid, direction := "", -1
+		for i, line := range section {
+			if value, ok := strings.CutPrefix(line, "a=mid:"); ok {
+				mid = value
+			}
+			if line == "a="+from {
+				direction = i
+			}
+		}
+		if direction >= 0 && mids[mid] {
+			section[direction] = "a=" + to
+			changed[mid] = true
+		}
+	}
+	for i, line := range lines {
+		if strings.HasPrefix(line, "m=") {
+			flush(i)
+			start = i
+		}
+	}
+	flush(len(lines))
+	return strings.Join(lines, "\r\n"), changed
+}
+
+// remoteSections are the media sections of the device's last description, as it sent it.
+func remoteSections(text string) []section {
+	if text == "" {
 		return nil
 	}
-	parsed, err := remote.Unmarshal()
-	if err != nil {
+	parsed := &sdp.SessionDescription{}
+	if err := parsed.UnmarshalString(text); err != nil {
 		return nil
 	}
 	var sections []section
@@ -466,7 +534,7 @@ func (s *SFU) followDirections(p *peer) {
 	if !p.connected {
 		return
 	}
-	sections := remoteSections(p.pc)
+	sections := remoteSections(p.remote)
 	sending := map[string]section{}
 	for _, sec := range sections {
 		if sec.sends {
@@ -551,7 +619,13 @@ func (s *SFU) openTrack(p, origin *peer, t trackIn) {
 		// The sender turned it on again: its section is still here.
 		switch o.state {
 		case toPause:
-			o.state = open
+			// Not paused yet; unless it was paused before and never resumed (turned on and off while the device
+			// negotiated): then the track is off its transceiver.
+			if o.detached {
+				o.state = toResume
+			} else {
+				o.state = open
+			}
 		case negotiatingPause, paused:
 			o.state = toResume
 		default:
