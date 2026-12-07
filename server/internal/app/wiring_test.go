@@ -51,6 +51,7 @@ var settable = map[string]func() any{
 	"chat.PushChatMessage":             func() any { return chat.PushChatMessage },
 	"chat.RingCall":                    func() any { return chat.RingCall },
 	"chat.StopRing":                    func() any { return chat.StopRing },
+	"chat.CheckRingToken":              func() any { return chat.CheckRingToken },
 	"collab.ProjectPage":               func() any { return collab.ProjectPage },
 	"collab.ProjectTask":               func() any { return collab.ProjectTask },
 }
@@ -60,8 +61,9 @@ var settable = map[string]func() any{
 // Keys: a settable key, "job:<kind>" (a scheduled kind without a handler) or "steps:<kind>" (a shared
 // maintenance job without steps).
 var inProgress = map[string]string{
-	"chat.RingCall": "the calls port wires the ring pushes in mount_push (task 6)",
-	"chat.StopRing": "the calls port wires the ring pushes in mount_push (task 6)",
+	"chat.RingCall":       "the calls port wires the ring pushes in mount_push (task 6)",
+	"chat.StopRing":       "the calls port wires the ring pushes in mount_push (task 6)",
+	"chat.CheckRingToken": "the calls port wires the ring pushes in mount_push (task 6)",
 }
 
 // TestEverythingIsWired builds the real server and fails for each hook that is still at its default, each

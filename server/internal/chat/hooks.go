@@ -29,3 +29,8 @@ var RingCall = func(ctx context.Context, database *db.Database, workspaceID id.I
 var StopRing = func(ctx context.Context, database *db.Database, workspaceID, callID, userID id.ID,
 	exceptSession *id.ID) {
 }
+
+// CheckRingToken is whether token is the decline token that the ring push of callID gave userID's phones (an
+// Android phone declines from its call screen without a session). The push package sets it in its mount; without
+// it no token declines.
+var CheckRingToken = func(database *db.Database, callID, userID id.ID, token string) bool { return false }

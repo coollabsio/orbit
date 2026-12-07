@@ -6,6 +6,8 @@ package chat
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"time"
 
 	"github.com/coollabsio/orbit/server/internal/calls"
@@ -28,6 +30,10 @@ func init() {
 		r.Handle("POST "+ws+"/chat/calls/{call_id}/leave", h.leaveCall)
 		r.Handle("PATCH "+ws+"/chat/calls/{call_id}/participants/{participant_id}", h.updateCallParticipant)
 		r.Handle("POST "+ws+"/chat/calls/{call_id}/participants/{participant_id}/heartbeat", h.callHeartbeat)
+		r.Handle("POST "+ws+"/chat/calls/{call_id}/signals", h.sendCallSignal)
+		r.Handle("GET "+ws+"/chat/calls/{call_id}/signals", h.listCallSignals)
+		r.Handle("POST "+ws+"/chat/calls/{call_id}/decline", h.declineCall)
+		r.Handle("POST /api/v1/call-rings/{call_id}/decline", h.declineCallRing)
 	})
 }
 
@@ -230,4 +236,157 @@ func (h *routes) sendCallSignals(workspaceID id.ID, signals callSignals, session
 			"type": "call.replaced", "call_id": replaced.call, "participant_id": replaced.participant,
 		})
 	}
+}
+
+type callSignalBody struct {
+	// The caller's device.
+	From string `json:"from"`
+	// Another device of the same call.
+	To string `json:"to"`
+	// description or candidate.
+	Kind string `json:"kind"`
+	// JSON of an RTCSessionDescriptionInit or an RTCIceCandidateInit; at most 64 KiB.
+	Payload string `json:"payload"`
+}
+
+type callSignalsQuery struct {
+	// The caller's device.
+	ParticipantID string `json:"participant_id"`
+	// Only signals after this signal id.
+	After *string `json:"after"`
+}
+
+func (h *routes) sendCallSignal(c *httpx.Ctx) error {
+	var body callSignalBody
+	if err := c.DecodeJSON(&body); err != nil {
+		return err
+	}
+	k, err := h.enter(c)
+	if err != nil {
+		return err
+	}
+	callID, err := pathID(c, "call_id")
+	if err != nil {
+		return err
+	}
+	from, err := bodyID(body.From, "from")
+	if err != nil {
+		return err
+	}
+	to, err := bodyID(body.To, "to")
+	if err != nil {
+		return err
+	}
+	sent, err := h.store.sendCallSignal(c.Context(), k.workspaceID, k.actorID, callID, from, to, body.Kind,
+		body.Payload, timestamp.Now())
+	if err != nil {
+		return problem(err)
+	}
+	h.signalDevice(sent.toUser, callID, sent.toParticipant, sent.signal)
+	return c.NoContent()
+}
+
+// signalDevice sends a call.signal to the user's tabs (the device it is for picks it out). A cluster message must
+// stay small: a long signal goes without its payload, and the device reads it.
+func (h *routes) signalDevice(userID, callID, participantID id.ID, signal CallSignalRecord) {
+	if signal.Payload != nil && len(*signal.Payload) > InlineSignalBytes {
+		signal.Payload = nil
+	}
+	h.hub.SignalUser(userID, false, CallTopic, map[string]any{
+		"type": "call.signal", "call_id": callID, "to": participantID, "signal": signal,
+	})
+}
+
+func (h *routes) listCallSignals(c *httpx.Ctx) error {
+	var query callSignalsQuery
+	if err := c.DecodeQuery(&query); err != nil {
+		return err
+	}
+	k, err := h.enter(c)
+	if err != nil {
+		return err
+	}
+	callID, err := pathID(c, "call_id")
+	if err != nil {
+		return err
+	}
+	participantID, err := bodyID(query.ParticipantID, "participant_id")
+	if err != nil {
+		return err
+	}
+	after, err := optionalBodyID(query.After, "after")
+	if err != nil {
+		return err
+	}
+	list, err := h.store.callSignals(c.Context(), k.workspaceID, k.actorID, callID, participantID, after)
+	return read(c, list, err)
+}
+
+func (h *routes) declineCall(c *httpx.Ctx) error {
+	k, err := h.enter(c)
+	if err != nil {
+		return err
+	}
+	callID, err := pathID(c, "call_id")
+	if err != nil {
+		return err
+	}
+	written, seq, err := publish(c.Context(), h, k.workspaceID, k.actorID,
+		func(ctx context.Context) (*Written[callSignals], error) {
+			return h.store.declineCall(ctx, k.workspaceID, k.actorID, callID, timestamp.Now())
+		})
+	if err != nil {
+		return problem(err)
+	}
+	session := k.sessionID
+	h.sendCallSignals(k.workspaceID, written.Value, &session)
+	return c.OK(chatEvents{Events: written.EventsFor(k.actorID), Seq: seq})
+}
+
+type ringDeclineBody struct {
+	// Whose ring the token declines.
+	UserID string `json:"user_id"`
+	// The decline_token of the ring push.
+	Token string `json:"token"`
+}
+
+// declineCallRing: an Android phone declines a ring from its call screen while the app does not run, so without a
+// session; the ring push gave it a token for that user and call. 204 also when the ring was already over.
+func (h *routes) declineCallRing(c *httpx.Ctx) error {
+	var body ringDeclineBody
+	if err := c.DecodeJSON(&body); err != nil {
+		return err
+	}
+	refused := httpx.NewError(http.StatusForbidden, "invalid_token", "Invalid token",
+		"This token does not decline this ring.")
+	callID, callErr := id.Parse(c.Path("call_id"))
+	userID, userErr := id.Parse(body.UserID)
+	if callErr != nil || userErr != nil {
+		return refused
+	}
+	database := h.store.db
+	if !CheckRingToken(database, callID, userID, body.Token) {
+		return refused
+	}
+	workspaceID, err := h.store.callWorkspace(c.Context(), callID)
+	if errors.Is(err, ErrNotFound) {
+		return httpx.NewError(http.StatusNotFound, "not_found", "Not found", "The call does not exist.")
+	}
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	written, _, err := publish(c.Context(), h, workspaceID, userID,
+		func(ctx context.Context) (*Written[callSignals], error) {
+			return h.store.declineCall(ctx, workspaceID, userID, callID, timestamp.Now())
+		})
+	var forbiddenErr *ForbiddenError
+	switch {
+	// The call ended, or the user left the conversation meanwhile: nothing rings any more.
+	case errors.Is(err, ErrNotFound), errors.As(err, &forbiddenErr):
+	case err != nil:
+		return httpx.Internal(err)
+	default:
+		h.sendCallSignals(workspaceID, written.Value, nil)
+	}
+	return c.NoContent()
 }

@@ -43,6 +43,9 @@ func RunCallSweeper(ctx context.Context, database *db.Database) error {
 func SweepCalls(ctx context.Context, database *db.Database) error {
 	h := &routes{store: NewStore(database), hub: live.Of(database)}
 	now := timestamp.Now()
+	if err := h.store.deleteOldCallSignals(ctx, now); err != nil {
+		slog.Warn("old call signals", "error", err.Error())
+	}
 	found, err := h.store.callsToSweep(ctx, now)
 	if err != nil {
 		return err

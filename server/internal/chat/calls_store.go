@@ -809,3 +809,172 @@ func flagOrNil(value *bool) any {
 	}
 	return db.Flag(*value)
 }
+
+const (
+	// signalKeepMillis: signals are kept this long, for a device that missed one on its socket.
+	signalKeepMillis = 60_000
+	maxSignalBytes   = 65_536
+)
+
+// CallSignalRecord is a WebRTC signal for one device: a session description or an ICE candidate, as JSON.
+type CallSignalRecord struct {
+	// UUIDv7: read the ones after the last one a device has.
+	ID id.ID `json:"id"`
+	// The participant that sent it, or sfu for Orbit's SFU.
+	From string `json:"from"`
+	// description or candidate.
+	Kind string `json:"kind"`
+	// Null on the live socket when it is longer than InlineSignalBytes: read it with GET …/signals.
+	Payload *string `json:"payload"`
+}
+
+// sentSignal is a stored signal and the user whose device it is for.
+type sentSignal struct {
+	toUser, toParticipant id.ID
+	signal                CallSignalRecord
+}
+
+func validSignalKind(kind string) bool { return kind == "description" || kind == "candidate" }
+
+// sendCallSignal stores a signal from the caller's device to another device of the same call.
+func (s *Store) sendCallSignal(ctx context.Context, workspaceID, actorID, callID, from, to id.ID, kind, payload string,
+	now timestamp.Millis) (*sentSignal, error) {
+	if !validSignalKind(kind) {
+		return nil, invalid("kind")
+	}
+	if len(payload) > maxSignalBytes {
+		return nil, invalid("payload")
+	}
+	tx, err := s.db.WorkspaceTransaction(ctx, workspaceID.String())
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if _, err := loadActor(ctx, tx, workspaceID, actorID); err != nil {
+		return nil, err
+	}
+	if _, err := loadCall(ctx, tx, workspaceID, callID); err != nil {
+		return nil, err
+	}
+	if open, err := ownDevice(ctx, tx, callID, from, actorID, true); err != nil {
+		return nil, err
+	} else if !open {
+		return nil, ErrNotFound
+	}
+	var toUser id.ID
+	err = tx.QueryRowContext(ctx,
+		"SELECT user_id FROM call_participants WHERE id = $1 AND call_id = $2 AND left_at IS NULL", to, callID).
+		Scan(&toUser)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	signalID := id.New()
+	if _, err := tx.ExecContext(ctx,
+		"INSERT INTO call_signals (id, call_id, from_participant, to_participant, kind, payload, created_at) "+
+			"VALUES ($1, $2, $3, $4, $5, $6, $7)", signalID, callID, from, to, kind, payload, now); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return &sentSignal{toUser: toUser, toParticipant: to,
+		signal: CallSignalRecord{ID: signalID, From: from.String(), Kind: kind, Payload: &payload}}, nil
+}
+
+// callSignals is the signals for the caller's device after after, oldest first: from the other devices and from
+// the SFU, in one order (both ids are UUIDv7).
+func (s *Store) callSignals(ctx context.Context, workspaceID, actorID, callID, participantID id.ID,
+	after *id.ID) ([]CallSignalRecord, error) {
+	q := s.db.Pool()
+	if _, err := loadActor(ctx, q, workspaceID, actorID); err != nil {
+		return nil, err
+	}
+	if _, err := loadCall(ctx, q, workspaceID, callID); err != nil {
+		return nil, err
+	}
+	if own, err := ownDevice(ctx, q, callID, participantID, actorID, false); err != nil {
+		return nil, err
+	} else if !own {
+		return nil, ErrNotFound
+	}
+	cursor := ""
+	if after != nil {
+		cursor = after.String()
+	}
+	rows, err := q.QueryContext(ctx,
+		"SELECT id, from_participant, kind, payload FROM call_signals WHERE to_participant = $1 AND id > $2 "+
+			"UNION ALL SELECT id, 'sfu' AS from_participant, kind, payload FROM call_sfu_signals "+
+			"WHERE participant_id = $1 AND direction = 'out' AND id > $2 ORDER BY id", participantID, cursor)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	signals := []CallSignalRecord{}
+	for rows.Next() {
+		var signal CallSignalRecord
+		var payload string
+		if err := rows.Scan(&signal.ID, &signal.From, &signal.Kind, &payload); err != nil {
+			return nil, err
+		}
+		signal.Payload = &payload
+		signals = append(signals, signal)
+	}
+	return signals, rows.Err()
+}
+
+// deleteOldCallSignals deletes the signals older than a minute; each DELETE is one atomic statement.
+func (s *Store) deleteOldCallSignals(ctx context.Context, now timestamp.Millis) error {
+	for _, table := range []string{"call_signals", "call_sfu_signals"} {
+		if _, err := s.db.Pool().ExecContext(ctx, "DELETE FROM "+table+" WHERE created_at < $1",
+			now.Int64()-signalKeepMillis); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// declineCall: the caller declines a call that rings for it. A 1:1 call then ends as missed; a group DM call goes
+// on while someone else can still answer.
+func (s *Store) declineCall(ctx context.Context, workspaceID, actorID, callID id.ID, now timestamp.Millis) (*Written[callSignals], error) {
+	tx, err := s.db.WorkspaceTransaction(ctx, workspaceID.String())
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	call, err := loadCall(ctx, tx, workspaceID, callID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := loadAccess(ctx, tx, workspaceID, actorID, call.conversationID); err != nil {
+		return nil, err
+	}
+	e := &events{}
+	var signals callSignals
+	result, err := tx.ExecContext(ctx,
+		"UPDATE call_invites SET state = 'declined' WHERE call_id = $1 AND user_id = $2 AND state = 'ringing'",
+		call.id, actorID)
+	if err != nil {
+		return nil, err
+	}
+	if declined, err := result.RowsAffected(); err != nil {
+		return nil, err
+	} else if declined > 0 {
+		signals.ringStop = append(signals.ringStop, ringStopSignal{actorID, call.id})
+		if err := s.settleCall(ctx, tx, call.id, now, e, &signals); err != nil {
+			return nil, err
+		}
+	}
+	return finish(ctx, tx, e, signals)
+}
+
+// callWorkspace is the workspace of a call; ErrNotFound when there is no such call.
+func (s *Store) callWorkspace(ctx context.Context, callID id.ID) (id.ID, error) {
+	call, err := loadCallRow(ctx, s.db.Pool(), callID)
+	if err != nil {
+		return id.ID{}, err
+	}
+	return call.workspaceID, nil
+}

@@ -1,7 +1,3 @@
 DELETE /api/v1/push/voip/{id}
-GET /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/signals
-POST /api/v1/call-rings/{call_id}/decline
 POST /api/v1/push/voip
-POST /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/decline
 POST /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/sfu
-POST /api/v1/workspaces/{workspace_id}/chat/calls/{call_id}/signals
