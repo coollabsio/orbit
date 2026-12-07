@@ -197,7 +197,7 @@ func TestClientDownloadsOnlyAllowlistedFilesWithinTheSizeCap(t *testing.T) {
 	wantKind(t, err, KindFileNotAllowed)
 }
 
-func TestAllowlistsOnlyAsanaPrivateBuckets(t *testing.T) {
+func TestAllowlistsOnlyAsanaFileHosts(t *testing.T) {
 	allowed := func(raw string) bool {
 		u, err := url.Parse(raw)
 		return err == nil && IsAllowedAsanaFile(u)
@@ -206,6 +206,8 @@ func TestAllowlistsOnlyAsanaPrivateBuckets(t *testing.T) {
 		"https://asana-user-private-us-east-1.s3.amazonaws.com/assets/1/2/a.png?X-Amz-Expires=120",
 		"https://asana-user-private-eu-west-1.s3.eu-west-1.amazonaws.com/a.pdf",
 		"https://asana-user-private-us-east-1.s3-us-east-1.amazonaws.com/a",
+		"https://asanausercontent.com/us1/assets/1/2/a.png?X-Amz-Expires=120",
+		"https://ASANAUSERCONTENT.com:443/eu1/assets/a.pdf",
 	} {
 		if !allowed(raw) {
 			t.Errorf("refused %s", raw)
@@ -221,6 +223,11 @@ func TestAllowlistsOnlyAsanaPrivateBuckets(t *testing.T) {
 		"https://asana-user-private-x.s3.amazonaws.com.evil.com/a.png",
 		"https://app.asana.com/app/asana/-/get_asset?asset_id=1",
 		"https://drive.google.com/file/d/1",
+		"http://asanausercontent.com/us1/assets/a.png",
+		"https://asanausercontent.com:8443/us1/assets/a.png",
+		"https://user@asanausercontent.com/us1/assets/a.png",
+		"https://evil.asanausercontent.com/a.png",
+		"https://asanausercontent.com.evil.com/a.png",
 	} {
 		if allowed(raw) {
 			t.Errorf("allowed %s", raw)

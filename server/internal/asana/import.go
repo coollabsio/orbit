@@ -1235,21 +1235,22 @@ func (s *Service) createTask(r *run, it *item, parent *id.ID) error {
 		Scan(&exists); err != nil {
 		return err
 	}
-	if exists == 0 {
-		if task.Attachments == nil {
-			// Listed once and kept: links go into the description, files are fetched in phase C.
-			listed, err := r.client.Attachments(r.ctx, task.GID)
-			if err != nil {
-				return taskScoped(err)
-			}
-			task.Attachments = &listed
-			data := task.stored()
-			if _, err := s.db.Pool().ExecContext(r.db, "UPDATE asana_import_items SET data_json = $1 WHERE "+
-				"import_id = $2 AND kind = 'task' AND asana_gid = $3", data, r.importID, it.asanaGID); err != nil {
-				return err
-			}
-			it.dataJSON = &data
+	if task.Attachments == nil {
+		// Listed once and kept: links go into the description of a new task, files are fetched in phase C (also
+		// for a task an earlier import created but did not fill).
+		listed, err := r.client.Attachments(r.ctx, task.GID)
+		if err != nil {
+			return taskScoped(err)
 		}
+		task.Attachments = &listed
+		data := task.stored()
+		if _, err := s.db.Pool().ExecContext(r.db, "UPDATE asana_import_items SET data_json = $1 WHERE "+
+			"import_id = $2 AND kind = 'task' AND asana_gid = $3", data, r.importID, it.asanaGID); err != nil {
+			return err
+		}
+		it.dataJSON = &data
+	}
+	if exists == 0 {
 		input, err := s.taskInput(r, it.projectGID, task, parent)
 		if err != nil {
 			return err
@@ -1576,7 +1577,7 @@ func (s *Service) fillTask(r *run, it item, created map[string]id.ID) error {
 			}
 			downloaded, err := r.client.DownloadFile(r.ctx, *file.DownloadURL, maxBytes)
 			if err != nil {
-				slog.Debug("Asana file download skipped", "error", err)
+				slog.Warn("Asana file download skipped", "attachment", listed.GID, "error", err)
 				r.report.MissingFiles++
 				continue
 			}

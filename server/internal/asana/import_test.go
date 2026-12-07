@@ -425,6 +425,36 @@ func TestResumesAfterARestartWithoutDuplicates(t *testing.T) {
 	})
 }
 
+func TestALaterImportAddsTheFilesOfATaskAnEarlierImportDidNotFill(t *testing.T) {
+	testdb.EachBackendNamed(t, "go_d9b_asana_", func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database)
+		first := h.started("200")
+		h.run(context.Background(), first)
+		design := h.orbitID(first, "task", "400")
+		// The earlier import made the task but has not filled it (it stopped, or a file was refused and the
+		// migration of issue #197 reset it): the file is not there.
+		h.exec("DELETE FROM attachment_references WHERE task_id = $1", design)
+		h.exec("UPDATE asana_import_items SET state = 'created' WHERE import_id = $1 AND asana_gid = '400'", first)
+
+		second := h.started("200")
+		h.run(context.Background(), second)
+		view := h.view(second)
+		if view["status"] != "completed" {
+			t.Fatalf("import %v", view)
+		}
+		if got := h.orbitID(second, "task", "400"); got != design {
+			t.Fatalf("task %s, want the earlier %s", got, design)
+		}
+		report := view["report"].(map[string]any)
+		same(t, "files", []any{report["files_imported"], report["missing_files"]}, []any{1, 0})
+		same(t, "attached", h.strings("SELECT display_name FROM attachment_references WHERE task_id = $1", design),
+			[]string{"mock.png"})
+		if n := len(h.comments(design)); n != 1 {
+			t.Fatalf("%d comments", n)
+		}
+	})
+}
+
 func TestARevokedTokenFailsTheImportAndKeepsWhatWasImported(t *testing.T) {
 	testdb.EachBackendNamed(t, "go_d9b_asana_", func(t *testing.T, database *db.Database) {
 		h := newHarness(t, database)

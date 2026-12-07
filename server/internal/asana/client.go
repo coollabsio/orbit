@@ -180,10 +180,10 @@ func (c *Client) allows(u *url.URL) bool {
 }
 
 // IsAllowedAsanaFile: true when u is an Asana-hosted file the import may download: HTTPS on the default port, no
-// credentials, on one of Asana's private S3 buckets (asana-user-private-<region>), virtual-hosted
-// (<bucket>.s3.amazonaws.com, <bucket>.s3.<region>.amazonaws.com or <bucket>.s3-<region>.amazonaws.com). An
-// attachment's download_url points there; other attachment kinds (Google Drive, Dropbox, links) are never
-// fetched, so a task cannot make Orbit request an arbitrary host.
+// credentials, on Asana's file host (asanausercontent.com) or one of Asana's private S3 buckets
+// (asana-user-private-<region>), virtual-hosted (<bucket>.s3.amazonaws.com, <bucket>.s3.<region>.amazonaws.com or
+// <bucket>.s3-<region>.amazonaws.com). An attachment's download_url points there; other attachment kinds (Google
+// Drive, Dropbox, links) are never fetched, so a task cannot make Orbit request an arbitrary host.
 func IsAllowedAsanaFile(u *url.URL) bool {
 	if u.Scheme != "https" || (u.Port() != "" && u.Port() != "443") {
 		return false
@@ -194,6 +194,9 @@ func IsAllowedAsanaFile(u *url.URL) bool {
 		}
 	}
 	host := strings.ToLower(u.Hostname())
+	if host == "asanausercontent.com" {
+		return true
+	}
 	rest, ok := strings.CutSuffix(host, ".amazonaws.com")
 	if !ok {
 		return false
