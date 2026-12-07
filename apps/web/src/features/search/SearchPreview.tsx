@@ -5,10 +5,12 @@ import type { MessageRecord, SearchItem } from '@orbit/api/generated/types.gen'
 import { getTask, listChatMessages } from '@orbit/api/generated/sdk.gen'
 import { apiClient } from '@/api/client'
 import { UserAvatar } from '@/components/common/UserAvatar'
+import { splitByRanges } from '@/features/chat/components/panes/highlight'
 import { decodeMentions } from '@/features/chat/lib/mentionTokens'
+import { spaceKey, spaceLabel } from '@/features/docs/pageTree'
 import { useDebouncedValue } from '@/lib/useDebouncedValue'
 import { Highlighted, type RowContext } from './SearchResultRow'
-import { identifierOf, itemKey, itemTitle } from './items'
+import { identifierOf, itemKey, itemTitle, withoutQuotedReply } from './items'
 
 /** How long the selection rests before its preview loads. */
 const SETTLE_MS = 150
@@ -17,7 +19,8 @@ const DESCRIPTION_CHARS = 900
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 function Meta({ children }: { children: React.ReactNode }) {
-  return <p className="truncate text-xs text-muted-foreground">{children}</p>
+  // wraps rather than cuts: the pane is narrow and a date cut short says nothing
+  return <p className="mt-0.5 text-xs leading-5 break-words text-muted-foreground">{children}</p>
 }
 
 function Passage({ children }: { children: React.ReactNode }) {
@@ -68,18 +71,26 @@ function MessagePreview({ item, workspaceId, context }: { item: Extract<SearchIt
   const people = context.members.map((member) => ({ id: member.id, name: member.name }))
   const channels = context.conversations.map((conversation) => ({ id: conversation.id, name: conversation.name }))
   return (
-    <ol className="mt-1 flex flex-col gap-2.5">
+    // the messages line up with the title; the one found has a bar at its edge and its words marked
+    <ol className="mt-2 flex flex-col gap-2.5">
       {messages.map((message) => {
         const author = context.members.find((member) => member.id === message.author_id)
         const hit = message.id === item.message.id
+        const body = decodeMentions(message.body, people, channels)
+        // decoding mentions moves the text, so the ranges only fit a body without mention tokens
+        const marked = hit && body === message.body ? splitByRanges(body, item.ranges.map(([start = 0, end = 0]) => [start, end] as const)) : null
         return (
-          <li key={message.id} className={hit ? 'rounded-md bg-accent/60 px-2 py-1.5' : 'px-2'} data-hit={hit || undefined}>
+          <li key={message.id} className={hit ? '-ml-2.5 border-l-2 border-primary pl-2' : ''} data-hit={hit || undefined}>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <UserAvatar user={author ?? { name: '?', color: '#888' }} size={16} />
               <span className="font-medium text-foreground/90">{author?.name ?? 'Someone'}</span>
               <span>{dateTime.format(new Date(message.created_at))}</span>
             </div>
-            <p className="mt-0.5 text-[0.8125rem] whitespace-pre-wrap">{decodeMentions(message.body, people, channels)}</p>
+            <p className={hit ? 'mt-0.5 text-[0.8125rem] whitespace-pre-wrap' : 'mt-0.5 text-[0.8125rem] whitespace-pre-wrap text-foreground/70'}>
+              {marked
+                ? marked.map((segment, index) => (segment.match ? <strong key={index} className="font-semibold">{segment.text}</strong> : segment.text))
+                : body}
+            </p>
           </li>
         )
       })}
@@ -96,7 +107,7 @@ function Body({ item, workspaceId, context }: { item: SearchItem; workspaceId: s
     case 'page':
       return (
         <>
-          <Meta>{item.database_title !== null ? `Row of ${item.database_title || 'Untitled'}` : item.private ? 'Private' : 'Teamspace'}</Meta>
+          <Meta>{item.database_title !== null ? `Row of ${item.database_title || 'Untitled'}` : spaceLabel(spaceKey(item), context.teamspaces)}</Meta>
           {item.snippet ? <Passage><Highlighted text={item.snippet} ranges={item.snippet_highlights} /></Passage> : <Passage>Only the title matches.</Passage>}
         </>
       )
@@ -112,10 +123,12 @@ function Body({ item, workspaceId, context }: { item: SearchItem; workspaceId: s
     }
     case 'mail': {
       const from = item.from.map((person) => person.name || person.address).join(', ')
+      const passage = withoutQuotedReply(item.snippet)
       return (
         <>
-          <Meta>{`${from} · ${dateTime.format(new Date(item.last_message_at))} · ${item.message_count} ${item.message_count === 1 ? 'message' : 'messages'}`}</Meta>
-          {item.snippet ? <Passage>{item.snippet}</Passage> : null}
+          <Meta>{from}</Meta>
+          <Meta>{`${dateTime.format(new Date(item.last_message_at))} · ${item.message_count} ${item.message_count === 1 ? 'message' : 'messages'}`}</Meta>
+          {passage ? <Passage>{passage}</Passage> : null}
         </>
       )
     }
@@ -145,6 +158,13 @@ function Body({ item, workspaceId, context }: { item: SearchItem; workspaceId: s
   }
 }
 
+/** A message's conversation, as the result row names it: `#name`, or "Direct message". */
+function conversationName(id: string, context: RowContext): string {
+  const conversation = context.conversations.find((candidate) => candidate.id === id)
+  if (!conversation) return 'Message'
+  return conversation.kind === 'dm' ? 'Direct message' : `#${conversation.name}`
+}
+
 /** The pane beside the results; `item` is the selected result (none for a command or a destination). */
 export function SearchPreview({ item, workspaceId, context }: { item: SearchItem | null; workspaceId: string; context: RowContext }) {
   // the selection must rest a moment before anything loads
@@ -154,11 +174,12 @@ export function SearchPreview({ item, workspaceId, context }: { item: SearchItem
     <aside aria-label="Preview" className="hidden min-h-0 w-[18rem] shrink-0 overflow-y-auto border-l border-border/60 px-4 py-3 md:block" data-search-preview>
       {shown ? (
         <>
-          <h3 className="line-clamp-2 text-[0.875rem] font-semibold">{shown.kind === 'message' ? 'Message' : itemTitle(shown)}</h3>
+          <h3 className="line-clamp-2 text-[0.875rem] font-semibold">{shown.kind === 'message' ? conversationName(shown.conversation_id, context) : itemTitle(shown)}</h3>
           <Body key={itemKey(shown)} item={shown} workspaceId={workspaceId} context={context} />
         </>
       ) : (
-        <p className="text-xs text-muted-foreground">{item ? '' : 'Select a result to preview it.'}</p>
+        // a command or a destination has nothing to show; a result shows here once the selection rests on it
+        item ? null : <p className="grid h-full place-items-center px-4 text-center text-xs text-muted-foreground/70">Move to a result to see it here.</p>
       )}
     </aside>
   )

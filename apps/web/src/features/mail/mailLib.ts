@@ -171,6 +171,8 @@ export interface SearchSuggestion {
   label: string
   /** The whole query after picking it. */
   query: string
+  /** What the operator finds, for the list an empty box shows. */
+  hint?: string
 }
 
 const OPERATORS = ['from', 'to', 'subject', 'label', 'in', 'is', 'has', 'before', 'after'] as const
@@ -180,6 +182,19 @@ const OPERATOR_VALUES: Partial<Record<(typeof OPERATORS)[number], readonly strin
   has: ['attachment'],
 }
 const MAX_SUGGESTIONS = 8
+/** The operators an empty box offers, with what each finds. */
+const OPERATOR_HELP: readonly (readonly [string, string])[] = [
+  ['from:', 'Sent by a person or address'],
+  ['to:', 'Sent to a person or address'],
+  ['subject:', 'Words in the subject'],
+  ['has:attachment', 'With a file attached'],
+  ['is:unread', 'Not read yet'],
+  ['is:starred', 'Starred'],
+  ['label:', 'With a label'],
+  ['in:', 'In a folder, such as in:archive'],
+  ['after:', 'After a day, as 2026-11-30'],
+  ['before:', 'Before a day, as 2026-11-30'],
+]
 
 const quoted = (value: string) => (/\s/.test(value) ? `"${value}"` : value)
 
@@ -198,6 +213,8 @@ export function searchSuggestions(query: string, known: { labels: readonly strin
   }
   const head = query.slice(0, start)
   const word = query.slice(start)
+  // an empty box: what the operators find, so they need not be learned elsewhere
+  if (!query.trim()) return OPERATOR_HELP.map(([label, hint]) => ({ label, hint, query: label.endsWith(':') ? label : `${label} ` }))
   if (!word) return []
   const colon = word.indexOf(':')
   if (colon < 0) {
@@ -380,4 +397,39 @@ const FOLD_FROM = 5
 /** The `[start, end)` indices of a long thread's middle messages that fold into "N more messages", or `null`. */
 export function foldedRange(count: number): [number, number] | null {
   return count >= FOLD_FROM ? [1, count - 2] : null
+}
+
+/**
+ * The words of a search that the text itself must hold, for marking them in the results: plain words and quoted
+ * phrases, without the operators (`from:sam`, `is:unread`) and `-` exclusions.
+ */
+export function searchTerms(query: string): string[] {
+  const terms: string[] = []
+  for (const match of query.matchAll(/(-?)(?:([a-z]+):)?(?:"([^"]*)"|(\S+))/gi)) {
+    const [, minus, operator, phrase, word] = match
+    if (minus || (operator && operator.toLowerCase() !== 'subject')) continue
+    const term = (phrase ?? word ?? '').trim()
+    if (term.length >= 2) terms.push(term)
+  }
+  return terms
+}
+
+/**
+ * `text` cut into the parts that start with a search term and the rest. A term matches at the start of a word and
+ * runs to the word's end, so `report` marks `reports` too, as the search finds both.
+ */
+export function markTerms(text: string, terms: readonly string[]): { text: string; match: boolean }[] {
+  if (terms.length === 0 || !text) return [{ text, match: false }]
+  const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length)
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join('|')})[\\p{L}\\p{N}]*`, 'giu')
+  const parts: { text: string; match: boolean }[] = []
+  let last = 0
+  for (const found of text.matchAll(pattern)) {
+    const at = found.index ?? 0
+    if (at > last) parts.push({ text: text.slice(last, at), match: false })
+    parts.push({ text: found[0], match: true })
+    last = at + found[0].length
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), match: false })
+  return parts
 }

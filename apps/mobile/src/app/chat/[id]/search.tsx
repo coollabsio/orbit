@@ -26,7 +26,7 @@ export default function SearchScreen() {
   const [thisConversation, setThisConversation] = useState(true)
   const [authorId, setAuthorId] = useState<string | null>(null)
   const [hasFile, setHasFile] = useState(false)
-  const [relevant, setRelevant] = useState(false)
+  const [order, setOrder] = useState<'newest' | 'relevant'>('newest')
   const [pickAuthor, setPickAuthor] = useState(false)
   const conversation = conversations.find((item) => item.id === id)
   const title = conversation ? conversationTitle(conversation, people, user.id) : ''
@@ -37,7 +37,7 @@ export default function SearchScreen() {
     return () => clearTimeout(timer)
   }, [input])
 
-  const search = useChatSearch({ query, conversationId: thisConversation ? id : undefined, authorId: authorId ?? undefined, hasFile: hasFile || undefined, relevant: relevant && query !== '' ? true : undefined })
+  const search = useChatSearch({ query, conversationId: thisConversation ? id : undefined, authorId: authorId ?? undefined, hasFile: hasFile || undefined, relevant: order === 'relevant' && query !== '' ? true : undefined })
   const searching = query !== '' || authorId !== null || hasFile
   const hits = search.data?.pages.flatMap((page) => page.items) ?? []
   const channels: Person[] = conversations.filter((item) => item.kind !== 'dm').map((item) => ({ id: item.id, name: item.name }))
@@ -58,6 +58,24 @@ export default function SearchScreen() {
     >
       <Text className="font-noto-medium text-[12.8px] leading-[18px]">{label}</Text>
     </Pressable>
+  )
+
+  // a segmented switch, as the web's outline `ToggleGroup` at `sm`: the chosen segment is muted
+  const segments = <T extends string>(label: string, options: readonly (readonly [T, string])[], value: T, onChange: (next: T) => void, opts: { grow?: boolean; disabled?: boolean } = {}) => (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} className={`h-7 flex-row rounded-md border border-input overflow-hidden ${opts.grow ? 'flex-1' : ''} ${opts.disabled ? 'opacity-50' : ''}`}>
+      {options.map(([key, text], index) => (
+        <Pressable
+          key={key}
+          accessibilityRole="radio"
+          accessibilityState={{ selected: value === key, disabled: opts.disabled }}
+          disabled={opts.disabled}
+          onPress={() => onChange(key)}
+          className={`${opts.grow ? 'flex-1' : ''} items-center justify-center px-2.5 ${index > 0 ? 'border-l border-input' : ''} ${value === key ? 'bg-muted' : 'active:bg-muted'}`}
+        >
+          <Text className={`text-[12px] leading-[16px] ${value === key ? 'text-foreground' : 'text-muted-foreground'}`}>{text}</Text>
+        </Pressable>
+      ))}
+    </View>
   )
 
   return (
@@ -82,8 +100,8 @@ export default function SearchScreen() {
             className="font-noto text-[16px] leading-[1.45] flex-1 py-0 text-foreground"
           />
         </View>
-        <View accessibilityLabel="Filters" className="flex-row flex-wrap items-center gap-1.5">
-          {toggle('This conversation', thisConversation, () => setThisConversation(!thisConversation))}
+        {segments('Search in', [['here', 'This conversation'], ['all', 'All conversations']] as const, thisConversation ? 'here' : 'all', (next) => setThisConversation(next === 'here'), { grow: true })}
+        <View accessibilityLabel="Filters" className="flex-row items-center gap-1.5">
           {/* the web's `Select` trigger at `sm` */}
           <Pressable
             accessibilityRole="button"
@@ -92,12 +110,15 @@ export default function SearchScreen() {
             className={`h-7 max-w-44 flex-row items-center gap-1.5 pl-2.5 pr-2 rounded-md border border-input ${scheme === 'dark' ? 'bg-input/30 active:bg-input/50' : 'active:bg-muted'}`}
           >
             <Text numberOfLines={1} className="shrink text-[14px] leading-[20px]">
-              {authorId ? `From ${words.nameOf(authorId)}` : 'From…'}
+              {authorId ? `From ${words.nameOf(authorId)}` : 'From anyone'}
             </Text>
             <Icon name="chevronDown" size={16} color={colors.mutedForeground} />
           </Pressable>
           {toggle('Has file', hasFile, () => setHasFile(!hasFile))}
-          {toggle('Most relevant', relevant, () => setRelevant(!relevant))}
+          <View className="ml-auto">
+            {/* relevance needs words to weigh: without them the results are newest first */}
+            {segments('Order', [['newest', 'Newest'], ['relevant', 'Relevant']] as const, query === '' ? 'newest' : order, setOrder, { disabled: query === '' })}
+          </View>
         </View>
       </View>
       {!searching ? (

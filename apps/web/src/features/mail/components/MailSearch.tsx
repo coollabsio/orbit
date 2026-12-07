@@ -1,12 +1,13 @@
 import { useId, useState, type Ref } from 'react'
-import { SearchNormal } from 'reicon-react'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { SearchNormal, Xmark } from 'reicon-react'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { searchSuggestions } from '@/features/mail/mailLib'
 
 /**
  * The mail search box: words and the operators of spec §8.3 (`from:`, `to:`, `subject:`, `label:`, `in:`,
  * `is:unread`, `is:starred`, `has:attachment`, `before:`, `after:`), with completions for the word being typed.
- * Enter searches; ↑/↓ pick a completion, Enter or Tab takes it, Escape closes the list.
+ * An empty box lists the operators with what each finds. Enter searches; ↑/↓ pick a completion, Enter or Tab takes
+ * it, Escape closes the list. The clear button leaves the search.
  */
 export function MailSearch({
   defaultQuery,
@@ -29,6 +30,7 @@ export function MailSearch({
   const [active, setActive] = useState(-1)
   const suggestions = open ? searchSuggestions(value, { labels, people }) : []
   const shown = suggestions.length > 0
+  const help = shown && suggestions[0].hint !== undefined
 
   const take = (query: string) => {
     setValue(query)
@@ -85,12 +87,30 @@ export function MailSearch({
             }
           }}
         />
+        {value ? (
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="icon-xs"
+              className="text-muted-foreground"
+              aria-label="Clear the search"
+              // the input keeps the focus
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setValue('')
+                setActive(-1)
+                onSearch('')
+              }}
+            >
+              <Xmark className="size-3" />
+            </InputGroupButton>
+          </InputGroupAddon>
+        ) : null}
       </InputGroup>
       {shown ? (
         <div
           id={listId}
           role="listbox"
-          aria-label="Search suggestions"
+          aria-label={help ? 'Search operators' : 'Search suggestions'}
           className="absolute inset-x-0 top-full z-50 mt-1 flex flex-col rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10"
         >
           {suggestions.map((suggestion, index) => (
@@ -100,12 +120,14 @@ export function MailSearch({
               role="option"
               aria-selected={index === active}
               data-active={index === active || undefined}
-              className="cursor-default truncate rounded-md px-2 py-1 font-mono text-xs data-active:bg-accent data-active:text-accent-foreground hover:bg-accent hover:text-accent-foreground"
+              className="flex min-w-0 cursor-default items-baseline gap-3 rounded-md px-2 py-1 text-xs data-active:bg-accent data-active:text-accent-foreground hover:bg-accent hover:text-accent-foreground"
               // the input keeps the focus
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => take(suggestion.query)}
             >
-              {suggestion.label}
+              {/* with a hint, the names share one column, so each hint sits by its name */}
+              <span className={suggestion.hint ? 'w-28 shrink-0 font-mono' : 'min-w-0 truncate font-mono'}>{suggestion.label}</span>
+              {suggestion.hint ? <span className="min-w-0 truncate text-muted-foreground">{suggestion.hint}</span> : null}
             </div>
           ))}
         </div>

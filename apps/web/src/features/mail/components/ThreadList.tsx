@@ -57,6 +57,8 @@ interface ThreadListProps {
   onMarkAllRead?: () => void
   /** A thread's mailbox name when the list mixes mailboxes. */
   mailboxName?: (thread: MailThreadSummary) => string | undefined
+  /** Search: its words, marked in the rows. */
+  terms?: readonly string[]
   onOpen: (threadId: string) => void
   onSelect: (threadId: string) => void
   onStar: (thread: MailThreadSummary) => void
@@ -99,6 +101,7 @@ export function ThreadList({
   order,
   onMarkAllRead,
   mailboxName,
+  terms,
   onOpen,
   onSelect,
   onStar,
@@ -154,6 +157,7 @@ export function ThreadList({
               aria-label="Show"
               variant="outline"
               size="sm"
+              spacing={0}
               value={[unreadOnly.value ? 'unread' : 'all']}
               onValueChange={(value: string[]) => { if (value[0]) unreadOnly.onChange(value[0] === 'unread') }}
             >
@@ -166,6 +170,7 @@ export function ThreadList({
               aria-label="Order"
               variant="outline"
               size="sm"
+              spacing={0}
               value={[order.relevant ? 'relevant' : 'newest']}
               onValueChange={(value: string[]) => { if (value[0]) order.onChange(value[0] === 'relevant') }}
             >
@@ -254,6 +259,7 @@ export function ThreadList({
                         draft={draftThreads.has(entry.thread.id)}
                         sentView={sentView}
                         mailboxName={mailboxName?.(entry.thread)}
+                        terms={terms}
                         avatarOf={avatarOf}
                         onOpen={onOpen}
                         onSelect={onSelect}

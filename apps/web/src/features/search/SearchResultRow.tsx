@@ -1,9 +1,11 @@
-// One ⌘K result row. Each kind reads differently at a glance: a task its status, ID and project; a doc its emoji, space
-// and passage; a message its channel, author and words; mail its sender and date; a person their avatar.
+// One ⌘K result row. Every kind has the same columns (glyph, title over an optional detail line, meta at the right
+// edge), so titles and meta line up down the list; the kind shows in the glyph: a task its status, a doc its emoji, a
+// message its author, a person their avatar.
 import type { SearchItem, Teamspace, TextRange } from '@orbit/api/generated/types.gen'
 import { DocumentText as FileText, Hashtag, Hierarchy, Message as MessageSquare, MessageText, Sms as Mail, TaskSquare as SquareCheck, User as Person } from 'reicon-react'
 import { Emoji } from '@/components/common/Emoji'
 import { UserAvatar } from '@/components/common/UserAvatar'
+import { CommandShortcut } from '@/components/ui/command'
 import type { Conversation } from '@/features/chat/api/types'
 import { decodeMentions } from '@/features/chat/lib/mentionTokens'
 import { leadToFirstMatch, splitByRanges } from '@/features/chat/components/panes/highlight'
@@ -12,7 +14,7 @@ import { spaceKey, spaceLabel } from '@/features/docs/pageTree'
 import type { TaskStatusDef } from '@/features/tasks/api/models'
 import { TaskStatusIcon } from '@/features/tasks/components/TaskStatusIcon'
 import type { User } from '@/features/workspaces/models'
-import { identifierOf } from './items'
+import { identifierOf, withoutQuotedReply } from './items'
 
 /** What rows look up beyond the result: names of people, channels and spaces, task statuses. */
 export interface RowContext {
@@ -55,14 +57,14 @@ const shortDate = (value: string | number) => dateFormat.format(new Date(value))
 
 interface RowParts {
   glyph: React.ReactNode
-  lead?: React.ReactNode
   title: React.ReactNode
   detail?: React.ReactNode
   meta: React.ReactNode
 }
 
 function parts(item: SearchItem, context: RowContext): RowParts {
-  const icon = (Icon: typeof FileText) => <Icon className="size-4 shrink-0 text-muted-foreground/70" />
+  const icon = (Icon: typeof FileText) => <Icon className="size-4 text-muted-foreground/70" />
+  const byline = (name: string, text: React.ReactNode) => <><span className="text-foreground/70">{name}</span>{text ? <>: {text}</> : null}</>
   const channelName = (id: string) => {
     const conversation = context.conversations.find((candidate) => candidate.id === id)
     if (!conversation) return ''
@@ -73,38 +75,35 @@ function parts(item: SearchItem, context: RowContext): RowParts {
     case 'task': {
       const status = context.statuses.get(item.status_id)
       return {
-        glyph: status ? <span className="grid size-4 shrink-0 place-items-center"><TaskStatusIcon status={status} size={14} /></span> : icon(SquareCheck),
-        lead: identifierOf(item.project_key, item.number),
+        glyph: status ? <TaskStatusIcon status={status} size={14} /> : icon(SquareCheck),
         title: <Highlighted text={item.title} ranges={item.title_highlights} />,
         detail: item.snippet ? <Highlighted text={item.snippet} ranges={item.snippet_highlights} /> : undefined,
-        meta: item.project_name,
+        // the ID names the project too (ORB-10 is Orbit's)
+        meta: <span title={item.project_name}>{identifierOf(item.project_key, item.number)}</span>,
       }
     }
     case 'task_comment':
       return {
         glyph: icon(MessageText),
-        lead: identifierOf(item.project_key, item.number),
         title: item.task_title,
-        detail: <><span className="text-muted-foreground/70">{person(item.author_id)?.name ?? 'Someone'}: </span><Highlighted text={item.snippet} ranges={item.snippet_highlights} /></>,
-        meta: 'Comment',
+        detail: byline(person(item.author_id)?.name ?? 'Someone', <Highlighted text={item.snippet} ranges={item.snippet_highlights} />),
+        meta: identifierOf(item.project_key, item.number) || 'Comment',
       }
     case 'project':
       return {
-        glyph: <span className="grid size-4 shrink-0 place-items-center"><span className="size-2.5 rounded-full" style={{ background: item.color }} /></span>,
-        lead: item.project_key,
+        glyph: <span className="size-2.5 rounded-full" style={{ background: item.color }} />,
         title: <Highlighted text={item.name} ranges={item.title_highlights} />,
-        meta: 'Project',
+        meta: `Project ${item.project_key}`,
       }
     case 'pull':
       return {
         glyph: icon(Hierarchy),
-        lead: `#${item.number}`,
         title: <Highlighted text={item.title} ranges={item.title_highlights} />,
-        meta: item.repository,
+        meta: `${item.repository} #${item.number}`,
       }
     case 'page':
       return {
-        glyph: item.icon ? <Emoji value={item.icon} className="grid size-4 shrink-0 place-items-center text-[0.875rem] leading-none" /> : icon(FileText),
+        glyph: item.icon ? <Emoji value={item.icon} className="text-[0.875rem] leading-none" /> : icon(FileText),
         title: item.title ? <Highlighted text={item.title} ranges={item.title_highlights} /> : 'Untitled',
         detail: item.snippet ? <Highlighted text={item.snippet} ranges={item.snippet_highlights} /> : undefined,
         meta: item.database_title !== null
@@ -115,7 +114,7 @@ function parts(item: SearchItem, context: RowContext): RowParts {
       return {
         glyph: icon(MessageText),
         title: item.page_title || 'Untitled',
-        detail: <><span className="text-muted-foreground/70">{person(item.author_id)?.name ?? 'Someone'}: </span><Highlighted text={item.snippet} ranges={item.snippet_highlights} /></>,
+        detail: byline(person(item.author_id)?.name ?? 'Someone', <Highlighted text={item.snippet} ranges={item.snippet_highlights} />),
         meta: 'Comment',
       }
     case 'conversation':
@@ -140,9 +139,9 @@ function parts(item: SearchItem, context: RowContext): RowParts {
       const from = item.from[0]
       return {
         glyph: icon(Mail),
-        lead: <span className="max-w-[9rem] truncate">{from?.name || from?.address || ''}</span>,
         title: item.subject || '(no subject)',
-        detail: item.snippet || undefined,
+        // the sender leads the passage, as a comment's author does
+        detail: byline(from?.name || from?.address || 'Unknown sender', withoutQuotedReply(item.snippet)),
         meta: shortDate(item.last_message_at),
       }
     }
@@ -163,17 +162,15 @@ export function SearchResultRow({ item, context }: { item: SearchItem; context: 
   const row = parts(item, context)
   return (
     <>
-      {row.glyph}
-      {row.lead ? <span className="min-w-[4.5rem] shrink-0 truncate text-xs text-muted-foreground tabular-nums" data-lead>{row.lead}</span> : null}
-      {row.detail ? (
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate">{row.title}</span>
-          <span className="truncate text-xs text-muted-foreground" data-snippet>{row.detail}</span>
-        </span>
-      ) : (
-        <span className="min-w-0 flex-1 truncate">{row.title}</span>
-      )}
-      <span className="ml-auto max-w-[35%] shrink-0 truncate text-[0.6875rem] text-muted-foreground/70">{row.meta}</span>
+      <span className="grid size-4 shrink-0 place-items-center" data-glyph>{row.glyph}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-px">
+        <span className="truncate">{row.title}</span>
+        {row.detail ? <span className="truncate text-xs text-muted-foreground" data-snippet>{row.detail}</span> : null}
+      </span>
+      {/* a CommandShortcut, so the item leaves out its (hidden) check mark and the meta ends where every row's does */}
+      <CommandShortcut className="max-w-[35%] shrink-0 truncate text-[0.6875rem] tracking-normal whitespace-nowrap text-muted-foreground/70 tabular-nums" data-meta>
+        {row.meta}
+      </CommandShortcut>
     </>
   )
 }

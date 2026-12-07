@@ -275,7 +275,7 @@ test('an empty query lists what was opened last, of every kind; typing hides it;
 
     // In the Tasks tab, only the tasks opened last.
     await userEvent.type(input, 'tasks:')
-    await waitFor(() => expect(view.container.ownerDocument.querySelector('[data-scope-chip=tasks]')).not.toBeNull())
+    await waitFor(() => expect(view.container.ownerDocument.querySelector('[data-scope=tasks]')).not.toBeNull())
     const scoped = (await view.findByRole('option', { name: /Ship it/ })).closest('[data-section=recent]')!
     expect(scoped.querySelectorAll('[role=option]')).toHaveLength(1)
     fireEvent.click(view.getByRole('option', { name: /Ship it/ }))
@@ -325,8 +325,10 @@ test('a task hit shows its ID, status and project, and a typed ID puts tasks fir
   const input = await view.findByPlaceholderText(PLACEHOLDER)
   await userEvent.type(input, 'eng-12')
   const task = await view.findByRole('option', { name: /Ship the invite flow/ }, { timeout: 2000 })
-  expect(task.querySelector('[data-lead]')!.textContent).toBe('ENG-12')
-  expect(task.textContent).toContain('Engineering')
+  // the ID stands at the right edge and names the project on hover
+  const id = task.querySelector('[data-meta] [title]')!
+  expect(id.textContent).toBe('ENG-12')
+  expect(id.getAttribute('title')).toBe('Engineering')
   expect(searches.map((search) => search.q)).toContain('eng-12')
   // in Docs, pages usually lead; an ID means the user wants the task
   await view.findByRole('option', { name: /Team handbook/ }, { timeout: 2000 })
@@ -356,7 +358,7 @@ test('a tab word with a colon becomes a chip that searches that tab only', async
   const view = setup()
   const input = await view.findByPlaceholderText(PLACEHOLDER)
   await userEvent.type(input, 'mail:invite')
-  expect(view.container.ownerDocument.querySelector('[data-scope-chip=mail]')).not.toBeNull()
+  expect(view.container.ownerDocument.querySelector('[data-scope=mail]')).not.toBeNull()
   expect((input as HTMLInputElement).value).toBe('invite')
   await view.findByRole('option', { name: /Invite for Acme/ }, { timeout: 2000 })
   await waitFor(() => expect(searches.at(-1)).toEqual({ q: 'invite', section: 'mail' }))
@@ -367,7 +369,7 @@ test('a tab word with a colon becomes a chip that searches that tab only', async
   fireEvent.keyDown(input, { key: 'ArrowLeft' })
   ;(input as HTMLInputElement).setSelectionRange(0, 0)
   fireEvent.keyDown(input, { key: 'Backspace' })
-  expect(view.container.ownerDocument.querySelector('[data-scope-chip]')).toBeNull()
+  expect(view.container.ownerDocument.querySelector('[data-scope]')).toBeNull()
   expect((input as HTMLInputElement).value).toBe('mail:invite')
 })
 
@@ -377,18 +379,18 @@ test('the start of a tab name offers the tab, and Tab takes it', async () => {
   await userEvent.type(input, 'ma')
   expect(view.container.ownerDocument.querySelector('[data-scope-hint=mail]')).not.toBeNull()
   fireEvent.keyDown(input, { key: 'Tab' })
-  expect(view.container.ownerDocument.querySelector('[data-scope-chip=mail]')).not.toBeNull()
+  expect(view.container.ownerDocument.querySelector('[data-scope=mail]')).not.toBeNull()
   expect((input as HTMLInputElement).value).toBe('')
   // without a hint, Tab moves to the next tab
   fireEvent.keyDown(input, { key: 'Tab' })
-  expect(view.container.ownerDocument.querySelector('[data-scope-chip=people]')).not.toBeNull()
+  expect(view.container.ownerDocument.querySelector('[data-scope=people]')).not.toBeNull()
 })
 
 test('a tab word for a product that is off stays text', async () => {
   const view = setup(() => {}, false, '/tasks', false)
   const input = await view.findByPlaceholderText(PLACEHOLDER)
   await userEvent.type(input, 'mail:x')
-  expect(view.container.ownerDocument.querySelector('[data-scope-chip]')).toBeNull()
+  expect(view.container.ownerDocument.querySelector('[data-scope]')).toBeNull()
   expect(view.queryByRole('tab', { name: 'Mail' })).toBeNull()
 })
 

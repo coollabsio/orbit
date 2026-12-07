@@ -56,9 +56,9 @@ function itemKey(item: SearchItem): string {
   }
 }
 
+/** One row: the same columns for every kind (icon, title over an optional detail, meta at the right edge). */
 interface Row {
   icon: IconName
-  lead?: string
   title: string
   titleRanges?: readonly (readonly [number, number])[]
   detail?: string
@@ -66,18 +66,25 @@ interface Row {
   meta: string
 }
 
+/** A mail passage without the message it replies to (from "On <date>, <name> wrote:" on), as on the web. */
+function withoutQuotedReply(text: string): string {
+  const cut = text.search(/\s(?:On\s.{4,160}?\swrote:|-{3,}\s*Original Message)/)
+  return (cut > 0 ? text.slice(0, cut) : text).trim()
+}
+
 const ranges = (list: readonly TextRange[] | undefined) => (list ?? []).map((range) => [range.start, range.end] as const)
 
 function rowOf(item: SearchItem, names: { person: (id: string | null | undefined) => string; channel: (id: string) => string; decode: (body: string) => string }): Row {
   switch (item.kind) {
     case 'task':
-      return { icon: 'tasks', lead: item.number ? `${item.project_key}-${item.number}` : undefined, title: item.title, titleRanges: ranges(item.title_highlights), detail: item.snippet || undefined, detailRanges: ranges(item.snippet_highlights), meta: item.project_name }
+      // the ID names the project too
+      return { icon: 'tasks', title: item.title, titleRanges: ranges(item.title_highlights), detail: item.snippet || undefined, detailRanges: ranges(item.snippet_highlights), meta: item.number ? `${item.project_key}-${item.number}` : item.project_name }
     case 'task_comment':
-      return { icon: 'comment', lead: item.number ? `${item.project_key}-${item.number}` : undefined, title: item.task_title, detail: `${names.person(item.author_id)}: ${item.snippet}`, meta: 'Comment' }
+      return { icon: 'comment', title: item.task_title, detail: `${names.person(item.author_id)}: ${item.snippet}`, meta: item.number ? `${item.project_key}-${item.number}` : 'Comment' }
     case 'project':
-      return { icon: 'kanban', lead: item.project_key, title: item.name, titleRanges: ranges(item.title_highlights), meta: 'Project' }
+      return { icon: 'kanban', title: item.name, titleRanges: ranges(item.title_highlights), meta: `Project ${item.project_key}` }
     case 'pull':
-      return { icon: 'code', lead: `#${item.number}`, title: item.title, titleRanges: ranges(item.title_highlights), meta: item.repository }
+      return { icon: 'code', title: item.title, titleRanges: ranges(item.title_highlights), meta: `${item.repository} #${item.number}` }
     case 'page':
       return { icon: 'docs', title: item.title || 'Untitled', titleRanges: item.title ? ranges(item.title_highlights) : [], detail: item.snippet || undefined, detailRanges: ranges(item.snippet_highlights), meta: item.database_title !== null ? `Row · ${item.database_title || 'Untitled'}` : item.private ? 'Private' : '' }
     case 'page_comment':
@@ -88,8 +95,12 @@ function rowOf(item: SearchItem, names: { person: (id: string | null | undefined
       const body = names.decode(item.message.body)
       return { icon: 'chat', title: body, titleRanges: body === item.message.body ? item.ranges.map(([start = 0, end = 0]) => [start, end] as const) : [], meta: [names.channel(item.conversation_id), names.person(item.message.author_id)].filter(Boolean).join(' · ') }
     }
-    case 'mail':
-      return { icon: 'mail', lead: item.from[0]?.name || item.from[0]?.address, title: item.subject || '(no subject)', detail: item.snippet || undefined, meta: new Date(item.last_message_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) }
+    case 'mail': {
+      // the sender leads the passage, as a comment's author does
+      const sender = item.from[0]?.name || item.from[0]?.address || 'Unknown sender'
+      const passage = withoutQuotedReply(item.snippet)
+      return { icon: 'mail', title: item.subject || '(no subject)', detail: passage ? `${sender}: ${passage}` : sender, meta: new Date(item.last_message_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) }
+    }
     case 'person':
       return { icon: 'user', title: item.display_name, titleRanges: ranges(item.title_highlights), detail: item.title ?? undefined, meta: item.email }
   }
@@ -177,7 +188,8 @@ export default function SearchScreen() {
     ...(results?.top.length ? [{ key: 'top', title: 'Top results', more: null as SearchScope | null, data: results.top }] : []),
     ...(results?.sections ?? []).map((section) => ({
       key: section.kind,
-      title: `${SECTION_TITLE[section.kind]}${section.total ? ` · ${section.more ? `${section.total}+` : section.total}` : ''}`,
+      // a count only says something when the section holds more than it shows
+      title: `${SECTION_TITLE[section.kind]}${!scope && (section.total > section.items.length || section.more) ? ` · ${section.more ? `${section.total}+` : section.total}` : ''}`,
       more: !scope && (section.total > section.items.length || section.more) ? section.kind : null,
       data: section.items,
     })),
@@ -198,9 +210,10 @@ export default function SearchScreen() {
         <IconButton icon="back" label="Back" color={muted} onPress={() => (router.canGoBack() ? router.back() : router.navigate('/'))} />
         <View className="flex-1 h-9 flex-row items-center gap-2 px-2.5 rounded-lg bg-secondary/60">
           <Icon name="search" size={16} color={colors.mutedForeground} />
-          {scope ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`Searching ${target?.label ?? SCOPE_LABEL[scope]} only. Remove`} onPress={() => chooseScope(null)} className="h-6 max-w-[40%] flex-row items-center gap-1 rounded-md bg-primary/14 px-2 active:opacity-80">
-              <Text numberOfLines={1} className="shrink font-noto-medium text-[12px]">{target?.label ?? SCOPE_LABEL[scope]}</Text>
+          {/* a tab alone needs no chip (the selected tab says it); a channel or project the search is narrowed to does */}
+          {scope && target ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={`Searching ${target.label} only. Remove`} onPress={() => setTarget(null)} className="h-6 max-w-[40%] flex-row items-center gap-1 rounded-md bg-primary/14 px-2 active:opacity-80">
+              <Text numberOfLines={1} className="shrink font-noto-medium text-[12px]">{target.label}</Text>
               <Icon name="close" size={12} color={colors.mutedForeground} />
             </Pressable>
           ) : null}
@@ -287,7 +300,8 @@ export default function SearchScreen() {
               </Text>
             ) : undefined
           }
-          renderSectionHeader={({ section }) => <Text className="px-2 pt-3 pb-1 font-noto-medium text-[12px] text-muted-foreground">{section.title}</Text>}
+          // in a tab, its one section's heading would only repeat the tab
+          renderSectionHeader={({ section }) => (scope && section.key !== 'recent' ? null : <Text className="px-2 pt-3 pb-1 font-noto-medium text-[12px] text-muted-foreground">{section.title}</Text>)}
           renderSectionFooter={({ section }) =>
             section.more ? (
               <Pressable accessibilityRole="button" onPress={() => chooseScope(section.more)} className="px-2.5 py-2 rounded-md active:bg-muted">
@@ -300,7 +314,6 @@ export default function SearchScreen() {
             return (
               <Pressable accessibilityRole="link" accessibilityLabel={row.title} onPress={() => open(item)} className="flex-row items-center gap-2.5 px-2.5 py-2 rounded-md active:bg-muted">
                 <Icon name={row.icon} size={16} color={muted} />
-                {row.lead ? <Text numberOfLines={1} className="max-w-[28%] text-[12px] text-muted-foreground">{row.lead}</Text> : null}
                 <View className="flex-1 min-w-0">
                   <Highlighted text={row.title} marks={row.titleRanges} className="font-noto-medium text-[14px] leading-[19px]" matchClassName="font-noto-semibold text-[14px] leading-[19px]" />
                   {row.detail ? <Highlighted text={row.detail} marks={row.detailRanges} className="text-[12px] leading-[16px] text-muted-foreground" matchClassName="font-noto-semibold text-[12px] leading-[16px] text-foreground" /> : null}

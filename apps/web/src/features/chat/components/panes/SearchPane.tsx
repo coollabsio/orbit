@@ -3,6 +3,7 @@ import { Paperclip2, Search4 } from 'reicon-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Toggle } from '@/components/ui/toggle'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useChatContext } from '@/features/chat/api/chatContext'
 import { useConversations, useSearchMessages } from '@/features/chat/api/queries'
 import type { Conversation, SearchHit } from '@/features/chat/api/types'
@@ -16,7 +17,8 @@ import { RightPane, RightPaneBody, RightPaneEmpty, RightPaneError, RightPaneLoad
 import { useJumpToMessage } from './useJumpToMessage'
 
 const ANYONE = 'anyone'
-const ORDER_OPTIONS = [{ value: 'newest', label: 'Newest' }, { value: 'relevant', label: 'Most relevant' }]
+/** A segment of the pane's switches: muted until chosen, as Mail's Newest / Relevant. */
+const SEGMENT = 'h-7 px-2.5 text-xs font-normal text-muted-foreground aria-pressed:text-foreground'
 
 /** Search results for the query in the conversation header, with filters. A click on a result goes to the message. */
 export function SearchPane({ conversationId, query }: { conversationId: string; query: string }) {
@@ -45,37 +47,53 @@ export function SearchPane({ conversationId, query }: { conversationId: string; 
 
   return (
     <RightPane title="Search">
-      <div role="group" aria-label="Filters" className="flex shrink-0 flex-wrap items-center gap-1.5 border-b p-2">
-        <Toggle variant="outline" size="sm" pressed={thisConversation} onPressedChange={setThisConversation}>
-          This conversation
-        </Toggle>
-        <Select items={authorOptions} value={authorId} onValueChange={(value) => setAuthorId(value as string)}>
-          <SelectTrigger size="sm" aria-label="From a member" className="w-auto max-w-44">
-            <SelectValue>{(value: string) => (value === ANYONE ? 'From…' : `From ${members.find((member) => member.id === value)?.name ?? 'a member'}`)}</SelectValue>
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false} className="w-auto min-w-44">
-            {authorOptions.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Toggle variant="outline" size="sm" pressed={hasFile} onPressedChange={setHasFile}>
-          Has file
-        </Toggle>
-        <Select items={ORDER_OPTIONS} value={order} onValueChange={(value) => setOrder(value as 'newest' | 'relevant')}>
-          <SelectTrigger size="sm" aria-label="Order" className="ml-auto w-auto">
-            <SelectValue>{(value: string) => ORDER_OPTIONS.find((option) => option.value === value)?.label}</SelectValue>
-          </SelectTrigger>
-          <SelectContent align="end" alignItemWithTrigger={false} className="w-auto min-w-36">
-            {ORDER_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      {/* Two fixed rows, so nothing wraps on its own: where to search, then who and what, with the order at the end. */}
+      <div className="flex shrink-0 flex-col gap-1.5 border-b p-2">
+        <ToggleGroup
+          aria-label="Search in"
+          variant="outline"
+          size="sm"
+          spacing={0}
+          className="w-full"
+          value={[thisConversation ? 'here' : 'all']}
+          // a press on the chosen one keeps it
+          onValueChange={(value: string[]) => { if (value[0]) setThisConversation(value[0] === 'here') }}
+        >
+          <ToggleGroupItem value="here" className={`${SEGMENT} flex-1`}>This conversation</ToggleGroupItem>
+          <ToggleGroupItem value="all" className={`${SEGMENT} flex-1`}>All conversations</ToggleGroupItem>
+        </ToggleGroup>
+        <div role="group" aria-label="Filters" className="flex min-w-0 items-center gap-1.5">
+          <Select items={authorOptions} value={authorId} onValueChange={(value) => setAuthorId(value as string)}>
+            <SelectTrigger size="sm" aria-label="From a member" className="h-7 w-auto max-w-40 min-w-0 text-xs">
+              <SelectValue>{(value: string) => (value === ANYONE ? 'From anyone' : `From ${members.find((member) => member.id === value)?.name ?? 'a member'}`)}</SelectValue>
+            </SelectTrigger>
+            <SelectContent align="start" alignItemWithTrigger={false} className="w-auto min-w-44">
+              {authorOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Toggle variant="outline" size="sm" pressed={hasFile} onPressedChange={setHasFile} className={`${SEGMENT} shrink-0 gap-1`}>
+            <Paperclip2 aria-hidden className="size-3.5" />
+            Has file
+          </Toggle>
+          <ToggleGroup
+            aria-label="Order"
+            variant="outline"
+            size="sm"
+            spacing={0}
+            className="ml-auto shrink-0"
+            // relevance needs words to weigh: without them the results are newest first
+            disabled={text === ''}
+            value={[order === 'relevant' && text !== '' ? 'relevant' : 'newest']}
+            onValueChange={(value: string[]) => { if (value[0]) setOrder(value[0] as 'newest' | 'relevant') }}
+          >
+            <ToggleGroupItem value="newest" className={SEGMENT}>Newest</ToggleGroupItem>
+            <ToggleGroupItem value="relevant" className={SEGMENT}>Relevant</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
       </div>
       <RightPaneBody>
         {!searching ? (
@@ -146,7 +164,7 @@ function SearchResult({ hit, members, conversations, conversation, currentUserId
   const channels = conversations.filter((item) => item.kind !== 'dm')
   const files = message.attachments.length
   return (
-    <Button variant="ghost" className="h-auto w-full flex-col items-stretch gap-1 p-2 font-normal whitespace-normal active:not-aria-[haspopup]:translate-y-0" onClick={onOpen}>
+    <Button variant="ghost" className="h-auto w-full flex-col items-stretch justify-start gap-1 p-2 text-left font-normal whitespace-normal active:not-aria-[haspopup]:translate-y-0" onClick={onOpen}>
       <MessageByline message={message} members={members}>
         {conversation ? (
           <span className="truncate text-xs text-muted-foreground">

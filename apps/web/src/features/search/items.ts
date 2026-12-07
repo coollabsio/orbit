@@ -32,6 +32,15 @@ export function itemSection(item: SearchItem): SearchSectionKind {
 }
 
 /** A task's identifier (`ENG-12`), or nothing for an older task without a number. */
+/**
+ * A mail passage without the message it replies to: the text from the first "On <date>, <name> wrote:" or
+ * "-----Original Message-----" on. A passage that is all quote stays as it is.
+ */
+export function withoutQuotedReply(text: string): string {
+  const cut = text.search(/\s(?:On\s.{4,160}?\swrote:|-{3,}\s*Original Message)/)
+  return (cut > 0 ? text.slice(0, cut) : text).trim()
+}
+
 export function identifierOf(projectKey: string, number: number | null): string {
   return number ? formatTaskIdentifier(projectKey, number) : ''
 }
@@ -90,7 +99,7 @@ export function rowHasDetail(item: SearchItem): boolean {
     case 'task_comment': case 'page_comment': return true
     case 'page': return Boolean(item.snippet)
     case 'conversation': return Boolean(item.topic)
-    case 'mail': return Boolean(item.snippet)
+    case 'mail': return true
     case 'person': return Boolean(item.title)
     default: return false
   }

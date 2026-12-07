@@ -1,9 +1,9 @@
-import { useContext, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router'
 import { cn } from 'cn'
 import { useAppSidebarTheme } from '@/lib/customTheme'
-import { CloseCircle, DocumentText as FileText, Filter, Home2 as Home, Message as MessageSquare, Notification as Bell, People as Users, Setting2 as Settings, ShieldTick as ShieldCheck, Sms as Mail, TaskSquare as SquareCheck, Trash as Trash2 } from 'reicon-react'
+import { CloseCircle, DocumentText as FileText, Search4 as SearchIcon, Filter, Home2 as Home, Message as MessageSquare, Notification as Bell, People as Users, Setting2 as Settings, ShieldTick as ShieldCheck, Sms as Mail, TaskSquare as SquareCheck, Trash as Trash2 } from 'reicon-react'
 import type { IconComponent as LucideIcon } from 'reicon-react'
 import type { SearchItem, SearchResults, SearchSection, Suggestion } from '@orbit/api/generated/types.gen'
 import { RobotIcon } from '@/components/common/icons/RobotIcon'
@@ -75,6 +75,8 @@ function PaletteItem({ entry, onSelect }: { entry: CommandEntry; onSelect: () =>
   )
 }
 
+/** Every group: headings line up with the rows' glyphs and leave room above them, so sections read apart. */
+const GROUP = 'p-0 **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:pt-3 **:[[cmdk-group-heading]]:pb-1 **:[[cmdk-group-heading]]:text-[0.6875rem] first:**:[[cmdk-group-heading]]:pt-1.5'
 const SECTION_HEADING: Record<PaletteSection, string> = { tasks: 'Tasks', docs: 'Docs', chat: 'Chat', mail: 'Mail', people: 'People', navigation: 'Navigation' }
 /** Destinations shown while searching. */
 const NAVIGATION_LIMIT = 6
@@ -149,6 +151,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [selected, setSelected] = useState('')
   const [previewOpen, setPreviewOpen] = useState(readPreviewChoice)
   const inputRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
 
   // The search waits for typing to pause and keeps its last results until the new ones arrive, so the list changes
   // once per search instead of flickering on each key.
@@ -369,7 +372,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const entryGroup = (heading: string, entries: CommandEntry[], props: Record<string, string> = {}) =>
     entries.length > 0 ? (
-      <CommandGroup key={heading} heading={heading} className="p-0" {...props}>
+      <CommandGroup key={heading} heading={heading} className={GROUP} {...props}>
         {entries.map((entry) => <PaletteItem key={entry.id} entry={entry} onSelect={() => openEntry(entry)} />)}
       </CommandGroup>
     ) : null
@@ -379,8 +382,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     const section = serverSections.get(id)
     if (!section || section.items.length === 0) return null
     const more = !scope && (section.total > section.items.length || section.more)
+    // a count only says something when the section holds more than it shows
+    const heading = `${SECTION_HEADING[id]}${more ? ` · ${section.more ? `${section.total}+` : section.total}` : ''}`
     return (
-      <CommandGroup key={id} heading={`${SECTION_HEADING[id]}${section.total > 0 ? ` · ${section.more ? `${section.total}+` : section.total}` : ''}`} className="p-0" data-section={id}>
+      <CommandGroup key={id} heading={scope ? undefined : heading} className={GROUP} data-section={id}>
         {section.items.map(resultItem)}
         {more ? (
           <CommandItem value={`more:${id}`} className="h-8 gap-2.5 px-2.5 text-xs text-muted-foreground" onSelect={() => takeChip(id as SearchScope, '', query)}>
@@ -394,13 +399,21 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   }
 
   const recentGroup = !searching && recent.length > 0 ? (
-    <CommandGroup heading="Recent" className="p-0" data-section="recent">
+    <CommandGroup heading="Recent" className={GROUP} data-section="recent">
       {recent.map(resultItem)}
     </CommandGroup>
   ) : null
   const describe = guest ? 'chats' : [available.includes('tasks') && 'tasks', available.includes('docs') && 'docs', available.includes('chat') && 'chats', available.includes('mail') && 'mail'].filter(Boolean).join(', ')
+  // When the entries change (a key typed, results in, another tab), the first one is selected again, so ↵ opens what
+  // leads the list. cmdk keeps a selection while its item exists, which left ↵ on the entry that led the list before.
+  useLayoutEffect(() => {
+    const first = listRef.current?.querySelector('[cmdk-item]')?.getAttribute('data-value')
+    if (first) setSelected(first)
+  }, [results, query, scope, target, recentItems.data])
   const selectedItem = itemsByKey.get(selected) ?? null
-  const showPreview = previewOpen && searching && (results?.top.length ?? 0) + (results?.sections.length ?? 0) > 0
+  // The preview choice alone sets the width: a palette that widened when the first results came in jumped under the
+  // pointer while typing.
+  const showPreview = previewOpen
   const loading = searching && search.isFetching && !results
 
   return (
@@ -410,7 +423,8 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       title="Command palette"
       description={`Search ${describe}, or jump to a task by its ID. Type a tab name and press Tab to search only there.`}
       // the pink tint of the dark shell, like the sidebar menus, with the custom theme (`theme` is empty without one)
-      className={cn('top-[12vh] max-h-[min(70vh,34rem)] bg-sidebar-popover dark:ring-sidebar-tint/22', showPreview ? 'sm:max-w-[880px]' : 'sm:max-w-[576px]')}
+      // no entrance or exit animation: the palette opens many times a day, and keys typed at once must land
+      className={cn('top-[12vh] h-[min(70vh,34rem)] bg-sidebar-popover data-open:animate-none! data-closed:animate-none! dark:ring-sidebar-tint/22', showPreview ? 'sm:max-w-[576px] md:max-w-[880px]' : 'sm:max-w-[576px]')}
       style={theme.style}
     >
       {/* `shouldFilter={false}`: the entry list is already filtered here (results come filtered from the server), so
@@ -421,19 +435,23 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         value={selected}
         onValueChange={setSelected}
         onKeyDown={keyDown}
-        className={cn('min-h-0 bg-transparent p-0', theme.scheme)}
+        // the search field sits on the dialog itself, without a box of its own: the results card below is the only box
+        className={cn('min-h-0 bg-transparent p-0 [&_[data-slot=input-group]]:h-11! [&_[data-slot=input-group]]:border-transparent! [&_[data-slot=input-group]]:bg-transparent! [&_[data-slot=command-input]]:text-[0.9375rem] [&_[data-slot=input-group-addon]]:hidden [&_[data-slot=input-group]]:pl-1', theme.scheme)}
         style={theme.style}
       >
-        <div className="relative flex shrink-0 items-center">
-          {scope ? (
+        {/* The field reads left to right: the search icon, the channel or project a search is narrowed to, the words.
+            A tab alone needs no chip: the selected tab below already says where the search looks. */}
+        <div className="relative flex shrink-0 items-center" data-scope={scope ?? undefined}>
+          <SearchIcon aria-hidden className="ml-3.5 size-4 shrink-0 text-muted-foreground/60" />
+          {scope && target ? (
             <button
               type="button"
-              className="ml-3 flex h-6 shrink-0 items-center gap-1 rounded-md bg-sidebar-tint/15 px-2 text-xs font-medium text-foreground"
-              aria-label={`Searching ${target?.label ?? SCOPE_LABEL[scope]} only. Remove`}
-              onClick={() => { chooseScope(null); inputRef.current?.focus() }}
+              className="ml-2 flex h-6 shrink-0 items-center gap-1 rounded-md bg-sidebar-tint/15 pr-1.5 pl-2 text-xs font-medium text-foreground"
+              aria-label={`Searching ${target.label} only. Remove`}
+              onClick={() => { setTarget(null); setScopeText(''); inputRef.current?.focus() }}
               data-scope-chip={scope}
             >
-              {target?.label ?? SCOPE_LABEL[scope]}
+              {target.label}
               <CloseCircle className="size-3 text-muted-foreground" />
             </button>
           ) : null}
@@ -467,13 +485,13 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         ) : null}
-        <div className="mx-1.5 mt-1 mb-1.5 flex min-h-0 flex-1 overflow-hidden rounded-lg bg-background ring-1 ring-border dark:bg-[color-mix(in_oklab,var(--sidebar-popover),white_3%)] dark:ring-sidebar-tint/12">
+        <div ref={listRef} className="mx-1.5 mt-1 mb-1.5 flex min-h-0 flex-1 overflow-hidden rounded-lg bg-background ring-1 ring-border dark:bg-[color-mix(in_oklab,var(--sidebar-popover),white_3%)] dark:ring-sidebar-tint/12">
           <CommandList className="max-h-none min-h-0 flex-1 p-1 dark:**:data-[slot=command-item]:data-selected:bg-sidebar-tint/10">
             <CommandEmpty className="p-6 text-[0.8125rem] text-muted-foreground">
               {loading ? 'Searching…' : scope && !searching ? `Type to search ${SCOPE_LABEL[scope].toLowerCase()}.` : `No results for “${query}”`}
             </CommandEmpty>
             {suggestions.length > 0 ? (
-              <CommandGroup heading="Filters" className="p-0" data-section="suggestions">
+              <CommandGroup heading="Filters" className={GROUP} data-section="suggestions">
                 {suggestions.map((suggestion) => (
                   <CommandItem
                     key={`${suggestion.token}:${suggestion.replace.start}`}
@@ -498,7 +516,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
             {/* a query that names a destination ("set" → Settings) puts navigation before everything found */}
             {searching && navigationNamed ? sectionGroup('navigation') : null}
             {results && results.top.length > 0 ? (
-              <CommandGroup heading="Top results" className="p-0" data-section="top">
+              <CommandGroup heading="Top results" className={GROUP} data-section="top">
                 {results.top.map(resultItem)}
               </CommandGroup>
             ) : null}
