@@ -10,6 +10,7 @@ import (
 
 	"github.com/coollabsio/orbit/server/internal/collab"
 	"github.com/coollabsio/orbit/server/internal/hooks"
+	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
@@ -450,24 +451,52 @@ func deleteValue(ctx context.Context, tx *sql.Tx, row string, propertyID id.ID) 
 	return err
 }
 
-// rowsInTx is the live rows in manual order (one row with only), with their stored values.
-func rowsInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, only *id.ID) ([]DatabaseRow, error) {
-	return childrenInTx(ctx, tx, databaseID, childRows, only)
+// rowsInTx is the live rows in manual order (only those with an id in among, unless among is nil), with their
+// stored values.
+func rowsInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, among []string) ([]DatabaseRow, error) {
+	return childrenInTx(ctx, tx, databaseID, childRows, among)
 }
 
-// childrenInTx is the live rows or templates in manual order (one with only), with their stored values.
-func childrenInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, children Children,
-	only *id.ID) ([]DatabaseRow, error) {
-	// An optional id is bound to ($2 IS NULL OR id = $3); Postgres cannot type a NULL parameter for pgx.
-	filter, args := children.filter(), []any{databaseID}
-	if only != nil {
-		filter += " AND pages.id = $2"
-		args = append(args, *only)
-	}
+// rowIDBatch is how many row ids one query of rowsAmong binds.
+const rowIDBatch = 500
+
+// rowsAmong is rowsInTx for many ids, rowIDBatch per query; the rows come in manual order within each batch.
+func rowsAmong(ctx context.Context, tx *sql.Tx, databaseID id.ID, ids []string) ([]DatabaseRow, error) {
 	var rows []DatabaseRow
-	err := each(ctx, tx, "SELECT id, title, icon, position, version, created_at, creator_id, updated_at, updated_by, "+
-		"content_text <> '' AS has_content FROM pages WHERE parent_id = $1 AND deleted_at IS NULL "+
-		"AND "+filter+" ORDER BY position, id", args, func(r *sql.Rows) error {
+	for start := 0; start < len(ids); start += rowIDBatch {
+		batch, err := rowsInTx(ctx, tx, databaseID, ids[start:min(start+rowIDBatch, len(ids))])
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, batch...)
+	}
+	return rows, nil
+}
+
+// childrenInTx is the live rows or templates in manual order (only those with an id in among, unless among is
+// nil), with their stored values.
+func childrenInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, children Children,
+	among []string) ([]DatabaseRow, error) {
+	if among != nil && len(among) == 0 {
+		return nil, nil
+	}
+	scope := func(query *db.SqlBuilder) *db.SqlBuilder {
+		query.PushBind(databaseID).Push(" AND pages.deleted_at IS NULL AND " + children.filter())
+		if among != nil {
+			query.Push(" AND pages.id IN (")
+			list := query.Separated(", ")
+			for _, rowID := range among {
+				list.PushBind(rowID)
+			}
+			query.Push(")")
+		}
+		return query
+	}
+	pages := scope(db.NewSqlBuilder("SELECT id, title, icon, position, version, created_at, creator_id, " +
+		"updated_at, updated_by, content_text <> '' AS has_content FROM pages WHERE pages.parent_id = ")).
+		Push(" ORDER BY position, id")
+	var rows []DatabaseRow
+	err := each(ctx, tx, pages.SQL(), pages.Args(), func(r *sql.Rows) error {
 		var row DatabaseRow
 		var version int64
 		if err := r.Scan(&row.ID, &row.Title, &row.Icon, &row.Position, &version, &row.CreatedAt, &row.CreatedBy,
@@ -486,10 +515,10 @@ func childrenInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, children Ch
 		return nil, err
 	}
 	values := map[string]map[string]any{}
-	err = each(ctx, tx, "SELECT page_property_values.page_id AS page_id, page_property_values.property_id AS "+
-		"property_id, page_property_values.value_json AS value_json FROM page_property_values "+
-		"JOIN pages ON pages.id = page_property_values.page_id WHERE pages.parent_id = $1 "+
-		"AND pages.deleted_at IS NULL AND "+filter, args, func(r *sql.Rows) error {
+	stored := scope(db.NewSqlBuilder("SELECT page_property_values.page_id AS page_id, " +
+		"page_property_values.property_id AS property_id, page_property_values.value_json AS value_json " +
+		"FROM page_property_values JOIN pages ON pages.id = page_property_values.page_id WHERE pages.parent_id = "))
+	err = each(ctx, tx, stored.SQL(), stored.Args(), func(r *sql.Rows) error {
 		var pageID, propertyID, text string
 		if err := r.Scan(&pageID, &propertyID, &text); err != nil {
 			return err
@@ -523,7 +552,7 @@ func singleRow(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID, 
 
 // rowDetail is singleRow and the pages its relation values link to.
 func rowDetail(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID, rowID id.ID) (RowDetail, error) {
-	rows, err := rowsInTx(ctx, tx, databaseID, &rowID)
+	rows, err := rowsInTx(ctx, tx, databaseID, []string{rowID.String()})
 	if err != nil {
 		return RowDetail{}, err
 	}

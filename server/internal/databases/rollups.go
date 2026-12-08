@@ -11,7 +11,9 @@ package databases
 import (
 	"context"
 	"database/sql"
+	"maps"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -164,21 +166,50 @@ type rollupTarget struct {
 	computed   Computed
 }
 
-// fillRollups puts the rollup values of rows into their Values. The relation values are already there. Target
-// rows are loaded once per target database and computed one level deeper.
+// linkedLoad is how many linked target rows a rollup reads by id; above it, it reads the whole target database.
+const linkedLoad = 2_000
+
+// rollupRelation is the relation of a rollup property, or nil when it has none.
+func rollupRelation(properties []Property, property Property) *Property {
+	if property.Kind.Type != TypeRollup {
+		return nil
+	}
+	relation := findProperty(properties, property.Kind.Rollup.RelationPropertyID)
+	if relation == nil || relation.Kind.Type != TypeRelation {
+		return nil
+	}
+	return relation
+}
+
+// fillRollups puts the rollup values of rows into their Values. The relation values are already there. Each target
+// database is loaded once, with only the rows that the rollups' relations of rows link to, and computed one level
+// deeper.
 func fillRollups(ctx context.Context, tx *sql.Tx, scope ComputeScope, properties []Property, rows []DatabaseRow,
 	depth int) error {
+	linked := map[id.ID]map[string]bool{}
+	for _, property := range properties {
+		relation := rollupRelation(properties, property)
+		if relation == nil {
+			continue
+		}
+		targetID, key := relation.Kind.Relation.DatabaseID, relation.ID.String()
+		if linked[targetID] == nil {
+			linked[targetID] = map[string]bool{}
+		}
+		for r := range rows {
+			for _, pageID := range stringList(rows[r].Values[key]) {
+				linked[targetID][pageID] = true
+			}
+		}
+	}
 	targets := map[id.ID]*rollupTarget{}
 	var members map[string]string
 	for _, property := range properties {
-		if property.Kind.Type != TypeRollup {
+		relation := rollupRelation(properties, property)
+		if relation == nil {
 			continue
 		}
 		config := property.Kind.Rollup
-		relation := findProperty(properties, config.RelationPropertyID)
-		if relation == nil || relation.Kind.Type != TypeRelation {
-			continue
-		}
 		targetID := relation.Kind.Relation.DatabaseID
 		target, ok := targets[targetID]
 		if !ok {
@@ -186,7 +217,12 @@ func fillRollups(ctx context.Context, tx *sql.Tx, scope ComputeScope, properties
 			if err != nil {
 				return err
 			}
-			targetRows, err := rowsInTx(ctx, tx, targetID, nil)
+			var targetRows []DatabaseRow
+			if ids := linked[targetID]; len(ids) > linkedLoad {
+				targetRows, err = rowsInTx(ctx, tx, targetID, nil)
+			} else {
+				targetRows, err = rowsAmong(ctx, tx, targetID, slices.Sorted(maps.Keys(ids)))
+			}
 			if err != nil {
 				return err
 			}

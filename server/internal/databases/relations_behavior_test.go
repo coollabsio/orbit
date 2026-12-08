@@ -791,3 +791,47 @@ func TestARowMovedOutOfItsDatabaseLosesItsLinksOnBothSides(t *testing.T) {
 		}
 	})
 }
+
+// Rollups read only the target rows that the read's rows link to (at most linkedLoad, by id in batches): one row
+// and a full query give the same values, with the targets' own formulas computed.
+func TestRollupsOfOneRowAndOfAQueryReadTheLinkedRows(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		orders, items := f.rlDatabase(t, "Orders"), f.rlDatabase(t, "Items")
+		value := rlID(t, f.rlAddProperty(t, f.owner, items, "Value", TypeNumber, ""))
+		double := rlID(t, f.rlAddProperty(t, f.owner, items, "Double", TypeFormula, `{"expression":"prop(\"Value\") * 2"}`))
+		targets := benchSeedRows(t, f, items, 6*MaxLinks, func(i int) map[string]string {
+			return map[string]string{value.String(): fmt.Sprint(i)}
+		})
+		link := rlID(t, f.rlRelate(t, orders, "Items", items, false))
+		rollup := func(name, target, function string) id.ID {
+			return rlID(t, f.rlAddProperty(t, f.owner, orders, name, TypeRollup, fmt.Sprintf(
+				`{"relation_property_id":%q,"target_property_id":%q,"function":%q}`, link, target, function)))
+		}
+		sum, count := rollup("Sum", double.String(), "sum"), rollup("Count", value.String(), "count_all")
+		rows := make([]id.ID, 6)
+		for k := range rows {
+			rows[k] = f.rlRow(t, f.owner, orders, fmt.Sprint("Order ", k), "{}")
+			f.rlLink(t, orders, rows[k], link, targets[k*MaxLinks:(k+1)*MaxLinks]...)
+		}
+		// Row k links the items k*100 … k*100+99, whose Double is twice their Value.
+		want := func(k int) (string, string) {
+			return fmt.Sprint(2 * (MaxLinks*k*MaxLinks + MaxLinks*(MaxLinks-1)/2)), fmt.Sprint(MaxLinks)
+		}
+		c := f.http(t, f.owner)
+		all := c.getRows(orders)
+		for k, row := range rows {
+			wantSum, wantCount := want(k)
+			one := c.must(200, "GET", "databases/"+orders.String()+"/rows/"+row.String(), "").(map[string]any)
+			values := one["row"].(map[string]any)["values"].(map[string]any)
+			for what, got := range map[string][2]any{
+				"one row": {values[sum.String()], values[count.String()]},
+				"query":   {rlValue(t, all, row, sum), rlValue(t, all, row, count)},
+			} {
+				if fmt.Sprint(got[0]) != wantSum || fmt.Sprint(got[1]) != wantCount {
+					t.Fatalf("%s %d: sum %v count %v, want %s and %s", what, k, got[0], got[1], wantSum, wantCount)
+				}
+			}
+		}
+	})
+}

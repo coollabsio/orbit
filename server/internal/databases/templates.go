@@ -164,7 +164,11 @@ func templatesInTx(ctx context.Context, tx *sql.Tx, scope ComputeScope, database
 	if err != nil {
 		return nil, Computed{}, err
 	}
-	rows, err := childrenInTx(ctx, tx, databaseID, childTemplates, only)
+	var among []string
+	if only != nil {
+		among = []string{only.String()}
+	}
+	rows, err := childrenInTx(ctx, tx, databaseID, childTemplates, among)
 	if err != nil {
 		return nil, Computed{}, err
 	}
