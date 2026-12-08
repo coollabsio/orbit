@@ -196,6 +196,7 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 	benchReport("first move of a row to the middle (spreads the 0..n rows)", benchMeasure(1, move))
 	benchReport("move a row to the middle", benchMeasure(3, move))
 	benchReport("delete a text property", benchMeasure(1, func() { c.must(204, "DELETE", db+"/properties/"+label, "") }))
+	benchReport("search text job after the delete", benchMeasure(1, func() { f.runSearchTextJobs(t) }))
 }
 
 func benchIDOf(t *testing.T, out any, key string) string {
