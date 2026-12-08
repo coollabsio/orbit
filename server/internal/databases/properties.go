@@ -384,6 +384,8 @@ func (s *Store) DeleteProperty(ctx context.Context, workspaceID, databaseID, pro
 	if err != nil {
 		return err
 	}
+	// The values go before the final check: a delete refused below (the database got locked, a race) leaves the
+	// property without its values.
 	if err := s.deletePropertyValues(ctx, workspaceID, properties[index]); err != nil {
 		return err
 	}
