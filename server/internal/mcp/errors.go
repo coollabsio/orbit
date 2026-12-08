@@ -150,6 +150,8 @@ func databaseDetail(err error) string {
 		return "Invalid database input " + field.Field + ". " + databases.InvalidDetail(field.Field)
 	case errors.Is(err, databases.ErrViewNotFound):
 		return "Database view is not available"
+	case errors.Is(err, databases.ErrInvalidCursor):
+		return "Invalid pagination cursor. Send the previous page's next_cursor with the same filter, sorts, view_id and tz."
 	case errors.Is(err, databases.ErrTemplateNotFound):
 		return "Database template is not available"
 	case errors.Is(err, databases.ErrRowLimit):

@@ -115,9 +115,6 @@ func (a *Authorized) QueryDatabase(ctx context.Context, databaseID id.ID, query 
 	if err != nil {
 		return databases.AgentRowPage{}, err
 	}
-	if query.Cursor != nil && len(*query.Cursor) > 200 {
-		return databases.AgentRowPage{}, &DatabaseError{Err: &databases.InvalidError{Field: "cursor"}}
-	}
 	p := a.principal
 	rows, err := store.AgentQuery(ctx, p.WorkspaceID, databaseID, p.ActorID, query, a.api.webOrigin)
 	return rows, databaseErr(err)

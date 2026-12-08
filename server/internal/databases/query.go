@@ -785,8 +785,9 @@ func (k *sortKey) UnmarshalJSON(data []byte) error {
 // after. Empty values sort last in both directions, options by their order in the config, people by display
 // name, unticked checkboxes before ticked ones, dates by their start, files by their count; relations do not
 // sort. Ties fall back to the manual order (position, then id). Sorts on unknown properties are skipped.
+// A cursor key of other sorts is ErrInvalidCursor.
 func sortPage(rows []DatabaseRow, properties []Property, sorts []ViewSort, ctx *QueryContext, after *RowKey,
-	limit int) queryPage {
+	limit int) (queryPage, error) {
 	byID := propertiesByID(properties)
 	var active []*Property
 	var descending []bool
@@ -795,6 +796,9 @@ func sortPage(rows []DatabaseRow, properties []Property, sorts []ViewSort, ctx *
 			active = append(active, property)
 			descending = append(descending, sort.Direction == SortDesc)
 		}
+	}
+	if after != nil && len(after.Keys) != len(active) {
+		return queryPage{}, ErrInvalidCursor
 	}
 	type keyed struct {
 		key RowKey
@@ -828,7 +832,7 @@ func sortPage(rows []DatabaseRow, properties []Property, sorts []ViewSort, ctx *
 		next := list[end-1].key
 		page.next = &next
 	}
-	return page
+	return page, nil
 }
 
 // compareRows orders two row keys of the same sorts.

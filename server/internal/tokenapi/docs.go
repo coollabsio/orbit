@@ -469,7 +469,7 @@ func isDatabaseRefusal(err error) bool {
 	for _, known := range []error{databases.ErrNotFound, databases.ErrPropertyNotFound, databases.ErrViewNotFound,
 		databases.ErrLinkNotFound, databases.ErrTemplateNotFound, databases.ErrTemplateLimit, databases.ErrLocked,
 		databases.ErrRowLimit, databases.ErrPropertyLimit, databases.ErrViewLimit, databases.ErrLinkViewLimit,
-		databases.ErrLastView, databases.ErrFormClosed, databases.ErrFormRateLimit, databases.ErrTitleProperty,
+		databases.ErrLastView, databases.ErrInvalidCursor, databases.ErrFormClosed, databases.ErrFormRateLimit, databases.ErrTitleProperty,
 		access.ErrNotFound, access.ErrForbidden} {
 		if errors.Is(err, known) {
 			return true

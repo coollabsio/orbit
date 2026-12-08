@@ -26,6 +26,7 @@ type routes struct {
 func Register(r *httpx.Router, auth *session.Authenticator, store *Store) {
 	h := &routes{auth: auth, store: store, presses: newPressLimiter()}
 	r.Handle("GET "+base, h.getDatabase)
+	r.Handle("POST "+base+"/query", h.queryRows)
 	r.Handle("POST "+base+"/properties", h.createProperty)
 	r.Handle("PATCH "+base+"/properties/{property_id}", h.updateProperty)
 	r.Handle("DELETE "+base+"/properties/{property_id}", h.deleteProperty)
@@ -134,6 +135,8 @@ var problems = []struct {
 		"The requested view was not found in this database."},
 	{ErrTemplateNotFound, http.StatusNotFound, "database_template_not_found", "Database template not found",
 		"The requested template was not found in this database."},
+	{ErrInvalidCursor, http.StatusBadRequest, "invalid_cursor", "Invalid cursor",
+		"The cursor does not match this database query."},
 	{ErrTemplateLimit, http.StatusConflict, "database_template_limit", "Database template limit",
 		"A database holds at most 20 templates."},
 	{ErrLinkNotFound, http.StatusNotFound, "database_link_not_found", "Database link not found",

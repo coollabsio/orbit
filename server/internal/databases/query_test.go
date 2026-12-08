@@ -95,7 +95,7 @@ func queryFailures(t *testing.T, f queryFixture, query func(map[string]json.RawM
 		filter, sorts := query(c)
 		var got []string
 		rows := filterRows(slices.Clone(f.rows), f.properties, filter, &f.ctx)
-		for _, row := range sortPage(rows, f.properties, sorts, &f.ctx, nil, len(rows)).rows {
+		for _, row := range sortedRows(t, rows, f.properties, sorts, &f.ctx) {
 			got = append(got, row.ID.String())
 		}
 		var expected []string
@@ -134,6 +134,17 @@ func TestQuerySortCases(t *testing.T) {
 		}
 		return FilterGroup{Op: GroupAnd}, sorts
 	})
+}
+
+// sortedRows is every row of rows in sort order.
+func sortedRows(t *testing.T, rows []DatabaseRow, properties []Property, sorts []ViewSort,
+	ctx *QueryContext) []DatabaseRow {
+	t.Helper()
+	page, err := sortPage(rows, properties, sorts, ctx, nil, len(rows))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return page.rows
 }
 
 // fixtureRow is the fixture's row with this id.
@@ -219,7 +230,7 @@ func TestQuerySearchCases(t *testing.T) {
 			rows = slices.DeleteFunc(rows, func(row DatabaseRow) bool { return !search.matches(&row, &f.ctx) })
 		}
 		got := []string{}
-		for _, row := range sortPage(rows, f.properties, config.Sorts, &f.ctx, nil, len(rows)).rows {
+		for _, row := range sortedRows(t, rows, f.properties, config.Sorts, &f.ctx) {
 			got = append(got, row.ID.String())
 		}
 		wantJSON(t, c["name"], got, c["expected_ids"])

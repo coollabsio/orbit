@@ -6,9 +6,7 @@ package databases
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -17,7 +15,6 @@ import (
 	"time"
 
 	"github.com/coollabsio/orbit/server/internal/platform/id"
-	"github.com/coollabsio/orbit/server/internal/platform/jsonx"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
 
@@ -577,8 +574,6 @@ func InvalidDetail(field string) string {
 	switch field {
 	case "limit":
 		return "Send a limit from 1 to 100."
-	case "cursor":
-		return "The cursor is not a next_cursor of this query. Send the previous page's next_cursor with the same filter, sorts, view_id and tz."
 	case "tz":
 		return "Send an IANA time zone name, such as Europe/Budapest."
 	case "row_ids":
@@ -672,39 +667,6 @@ func asciiFold(text string) string {
 
 func rowURL(origin string, rowID, workspaceID id.ID) string {
 	return origin + "/docs/" + rowID.String() + "?workspace=" + workspaceID.String()
-}
-
-// queryHash is the hash part of a query's opaque cursor: of what the query matches (sha256 of the JSON text of
-// {filter, sorts, tz, view_id} with sorted keys, first 8 bytes as hex).
-func queryHash(filter FilterGroup, sorts []ViewSort, viewID *id.ID, tz string) string {
-	var view any
-	if viewID != nil {
-		view = viewID.String()
-	}
-	text, _ := jsonx.Marshal(toValue(map[string]any{"filter": filter, "sorts": nonNil(sorts), "view_id": view,
-		"tz": tz}))
-	digest := sha256.Sum256(text)
-	return hex.EncodeToString(digest[:8])
-}
-
-func cursorOffset(cursor *string, hash string) (uint64, error) {
-	if cursor == nil {
-		return 0, nil
-	}
-	offset, rest, ok := strings.Cut(*cursor, ".")
-	if !ok || rest != hash {
-		return 0, fieldError("cursor")
-	}
-	// An optional +, then digits.
-	digits := strings.TrimPrefix(offset, "+")
-	if digits == "" || strings.ContainsAny(digits[:1], "+-") {
-		return 0, fieldError("cursor")
-	}
-	value, err := strconv.ParseUint(digits, 10, 64)
-	if err != nil {
-		return 0, fieldError("cursor")
-	}
-	return value, nil
 }
 
 // queryZone is the time zone of a ComputeScope's zone name.
@@ -829,16 +791,16 @@ func (s *Store) AgentQuery(ctx context.Context, workspaceID, databaseID, actorID
 			return AgentRowPage{}, err
 		}
 	}
-	detail, err := s.GetWith(ctx, scope, databaseID, nil)
+	loaded, err := s.loadRows(ctx, scope, databaseID, nil)
 	if err != nil {
 		return AgentRowPage{}, err
 	}
 	if input.ViewID != nil {
-		index := slices.IndexFunc(detail.Views, func(view DatabaseView) bool { return view.ID == *input.ViewID })
+		index := slices.IndexFunc(loaded.views, func(view DatabaseView) bool { return view.ID == *input.ViewID })
 		if index < 0 {
 			return AgentRowPage{}, ErrViewNotFound
 		}
-		view := detail.Views[index]
+		view := loaded.views[index]
 		if len(filter.Children) == 0 {
 			filter = view.Config.Filter
 		} else {
@@ -850,36 +812,30 @@ func (s *Store) AgentQuery(ctx context.Context, workspaceID, databaseID, actorID
 			sorts = slices.Clone(view.Config.Sorts)
 		}
 	}
-	hash := queryHash(filter, sorts, input.ViewID, scope.TZ)
-	offset, err := cursorOffset(input.Cursor, hash)
+	hash := queryHash(filter, sorts, input.ViewID, nil, scope.TZ, nil)
+	after, err := decodeCursor(input.Cursor, hash)
 	if err != nil {
 		return AgentRowPage{}, err
 	}
-	query := QueryContext{UserID: actorID, Now: time.Now(), Location: location, Members: map[id.ID]string{},
-		Related: map[string]string{}}
-	for _, m := range n.members {
-		query.Members[m.id] = m.name
+	qctx := queryContext(n, location, loaded.related)
+	rows := filterRows(loaded.rows, n.properties, filter, qctx)
+	page, err := sortPage(rows, n.properties, sorts, qctx, after, limit)
+	if err != nil {
+		return AgentRowPage{}, err
 	}
-	for pageID, page := range detail.RelatedPages {
-		query.Related[pageID] = page.Title
+	items := make([]AgentRow, len(page.rows))
+	for i, row := range page.rows {
+		items[i] = n.row(row, loaded.related, origin, workspaceID)
 	}
-	matched := filterRows(detail.Rows, n.properties, filter, &query)
-	rows := sortPage(matched, n.properties, sorts, &query, nil, len(matched)).rows
-	total := uint64(len(rows))
-	end := total
-	if offset < total && offset+uint64(limit) < total {
-		end = offset + uint64(limit)
+	out := AgentRowPage{Items: items, Total: uint64(page.total)}
+	if page.next != nil {
+		next, err := encodeCursor(hash, *page.next)
+		if err != nil {
+			return AgentRowPage{}, err
+		}
+		out.NextCursor = &next
 	}
-	items := []AgentRow{}
-	for i := offset; i < end; i++ {
-		items = append(items, n.row(rows[i], detail.RelatedPages, origin, workspaceID))
-	}
-	page := AgentRowPage{Items: items, Total: total}
-	if end < total {
-		next := strconv.FormatUint(end, 10) + "." + hash
-		page.NextCursor = &next
-	}
-	return page, nil
+	return out, nil
 }
 
 // AgentRow is a live row of the database, with its computed values.

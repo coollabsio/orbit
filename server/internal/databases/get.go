@@ -48,7 +48,7 @@ func (s *Store) GetWith(ctx context.Context, scope ComputeScope, databaseID id.I
 	if err != nil {
 		return DatabaseDetail{}, err
 	}
-	if err := galleryFill(ctx, tx, databaseID, views, rows); err != nil {
+	if err := galleryFill(ctx, tx, views, rows); err != nil {
 		return DatabaseDetail{}, err
 	}
 	templates, templateComputed, err := templatesInTx(ctx, tx, scope, databaseID, properties, nil)
