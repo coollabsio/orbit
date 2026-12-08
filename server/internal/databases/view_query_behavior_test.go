@@ -346,3 +346,62 @@ func TestQueryRefusesACursorAfterASortedPropertyChangesType(t *testing.T) {
 		scExpect(t, "retyped sort", status, response, 400, "code", "invalid_cursor")
 	})
 }
+
+func TestQueryPagesRowsSortedByLongTextsOnce(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		notes := scAddProperty(c, f.database, `{"name": "Notes", "type": "text"}`)["id"].(string)
+		long := strings.Repeat("<x", 4_500)
+		// Rows in manual order with the text each holds; C and A share their first 9,000 characters.
+		var titles []string
+		for _, row := range []struct{ title, text string }{
+			{"C", "b" + long + "2"}, {"D", "c" + long}, {"A", "b" + long + "1"}, {"B", "a" + long}, {"E", "d" + long},
+		} {
+			scAddRow(c, f.database, vqBody(t, map[string]any{"title": row.title,
+				"values": map[string]any{notes: row.text}}))
+			titles = append(titles, row.title)
+		}
+		config := map[string]any{"sorts": []any{map[string]any{"property_id": notes, "direction": "asc"}}}
+		var got []string
+		var cursor any
+		for pages := 0; pages == 0 || cursor != nil; pages++ {
+			if pages > len(titles) {
+				t.Fatalf("no last page after %v", got)
+			}
+			page := vqQuery(c, f.database, map[string]any{"config": config, "limit": 2, "cursor": cursor})
+			got = append(got, scNames(page["rows"])...)
+			cursor = page["next_cursor"]
+		}
+		// Texts compare by their first 64 characters, so C and A keep the manual order.
+		if !slices.Equal(got, []string{"B", "C", "A", "D", "E"}) {
+			t.Fatalf("pages %v", got)
+		}
+	})
+}
+
+func TestCursorOfTheLongestKeysFitsTheLimit(t *testing.T) {
+	order := make([]int, MaxCellItems)
+	for i := range order {
+		order[i] = MaxOptions - 1
+	}
+	// json escapes "<" as <: the longest text key in a cursor.
+	for name, key := range map[string]*sortKey{"text": textKey(strings.Repeat("<", MaxTextChars)),
+		"multi-select": {kind: keyOrder, order: order}, "number": {kind: keyNumber, number: -1.2345678901234567e-300}} {
+		keys := make([]*sortKey, MaxSorts)
+		for i := range keys {
+			keys[i] = key
+		}
+		text, err := encodeCursor(queryHash(FilterGroup{}, nil, nil, nil, nil, "UTC", nil),
+			RowKey{Keys: keys, Position: -1 << 63, ID: id.New()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(text) > maxCursorChars {
+			t.Fatalf("%s keys: a cursor of %d characters", name, len(text))
+		}
+		if _, err := decodeCursor(&text, queryHash(FilterGroup{}, nil, nil, nil, nil, "UTC", nil)); err != nil {
+			t.Fatalf("%s keys: %v", name, err)
+		}
+	}
+}

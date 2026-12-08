@@ -783,9 +783,9 @@ func (k *sortKey) UnmarshalJSON(data []byte) error {
 
 // sortPage is rows ordered by sorts (sortRows of sort.ts): at most limit of them, the first one strictly after
 // after. Empty values sort last in both directions, options by their order in the config, people by display
-// name, unticked checkboxes before ticked ones, dates by their start, files by their count; relations do not
-// sort. Ties fall back to the manual order (position, then id). Sorts on unknown properties are skipped.
-// A cursor key of other sorts is ErrInvalidCursor.
+// name, texts by their first sortTextRunes characters, unticked checkboxes before ticked ones, dates by their
+// start, files by their count; relations do not sort. Ties fall back to the manual order (position, then id).
+// Sorts on unknown properties are skipped. A cursor key of other sorts is ErrInvalidCursor.
 func sortPage(rows []DatabaseRow, properties []Property, sorts []ViewSort, ctx *QueryContext, after *RowKey,
 	limit int) (queryPage, error) {
 	byID := propertiesByID(properties)
@@ -882,7 +882,7 @@ func sortKeyOf(row *DatabaseRow, property *Property, ctx *QueryContext) *sortKey
 	}
 	switch c.kind {
 	case cellText, cellList:
-		return &sortKey{kind: keyText, text: c.joined()}
+		return textKey(c.joined())
 	case cellNumber:
 		return &sortKey{kind: keyNumber, number: c.number}
 	case cellPeople:
@@ -895,7 +895,7 @@ func sortKeyOf(row *DatabaseRow, property *Property, ctx *QueryContext) *sortKey
 		if len(names) == 0 {
 			return nil
 		}
-		return &sortKey{kind: keyText, text: strings.Join(names, ", ")}
+		return textKey(strings.Join(names, ", "))
 	case cellChoice:
 		if at := optionPosition(property.Kind, c.text); at >= 0 {
 			return &sortKey{kind: keyNumber, number: float64(at)}
@@ -916,6 +916,24 @@ func sortKeyOf(row *DatabaseRow, property *Property, ctx *QueryContext) *sortKey
 		return &sortKey{kind: keyNumber, number: float64(c.start.millis(ctx.Location))}
 	}
 	return nil
+}
+
+// sortTextRunes is how much of a text a sort compares. A cursor holds the sort keys of its last row, so a cut key
+// keeps every cursor under maxCursorChars (TestCursorOfTheLongestKeysFitsTheLimit); texts that share their first
+// sortTextRunes characters keep the manual order.
+const sortTextRunes = 64
+
+// textKey is the sort key of text: its first sortTextRunes characters, for every row alike.
+func textKey(text string) *sortKey {
+	runes := 0
+	for at := range text {
+		if runes == sortTextRunes {
+			text = text[:at]
+			break
+		}
+		runes++
+	}
+	return &sortKey{kind: keyText, text: text}
 }
 
 func optionPosition(kind PropertyKind, optionID string) int {
