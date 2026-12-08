@@ -59447,7 +59447,7 @@
         "tags": [
           "crate::database_routes"
         ],
-        "summary": "The database's properties, views and live rows (at most 5,000), for clients that sort and\nfilter themselves.",
+        "summary": "The database's properties, views, templates and row count. Its rows come from `POST …/query`\n(a view's pages) and `GET …/rows/{row_id}` (one row).",
         "operationId": "get_database",
         "parameters": [
           {
@@ -61255,6 +61255,165 @@
           },
           "404": {
             "description": "page_not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/databases/{database_id}/rows/{row_id}": {
+      "get": {
+        "tags": [
+          "crate::database_routes"
+        ],
+        "summary": "One live row of the database (not a template) with its computed values, and the pages its\nrelation values link to.",
+        "operationId": "get_database_row",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "database_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link",
+            "in": "query",
+            "description": "A `database_links` id of this database.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "description": "The reader's IANA time zone for computed values (rollups, formulas); default `UTC`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseRowDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "page_not_found, database_link_not_found",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -112453,12 +112612,11 @@
       },
       "DatabaseDetail": {
         "type": "object",
-        "description": "A whole database: its properties, views and live rows.",
+        "description": "A database without its rows: its properties, views and templates. Rows come from\n`POST …/query` and `GET …/rows/{row_id}`.",
         "required": [
           "database",
           "properties",
-          "views",
-          "rows"
+          "views"
         ],
         "properties": {
           "database": {
@@ -112472,18 +112630,12 @@
           },
           "related_pages": {
             "type": "object",
-            "description": "Every page that a relation value of `rows` links to, by page id. Absent: none.",
+            "description": "Every page that a relation value of `templates` links to, by page id. Absent: none.",
             "additionalProperties": {
               "$ref": "#/components/schemas/DatabaseRelatedPage"
             },
             "propertyNames": {
               "type": "string"
-            }
-          },
-          "rows": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DatabaseRow"
             }
           },
           "templates": {
@@ -113293,6 +113445,28 @@
             "format": "int64",
             "description": "The row page's version (`expected_version` of its title and icon edits).",
             "minimum": 0
+          }
+        }
+      },
+      "DatabaseRowDetail": {
+        "type": "object",
+        "description": "One live row with its computed values.",
+        "required": [
+          "row"
+        ],
+        "properties": {
+          "related_pages": {
+            "type": "object",
+            "description": "Every page that a relation value of `row` links to, by page id. Absent: none.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DatabaseRelatedPage"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "row": {
+            "$ref": "#/components/schemas/DatabaseRow"
           }
         }
       },

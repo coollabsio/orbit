@@ -141,7 +141,7 @@ func (f *fixture) rlLink(t *testing.T, database, row, property id.ID, pages ...i
 // rlGet is the database as actor reads it, as JSON.
 func (f *fixture) rlGet(t *testing.T, actor, database id.ID) map[string]any {
 	t.Helper()
-	detail, err := f.store.Get(context.Background(), f.workspace, database, actor, nil)
+	detail, err := getWithRows(context.Background(), f.store, f.workspace, database, actor, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

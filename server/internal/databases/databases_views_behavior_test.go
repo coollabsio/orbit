@@ -64,7 +64,7 @@ type vwObj = map[string]any
 // vwDetail is the database as the owner reads it (through link when set), as JSON.
 func vwDetail(t *testing.T, f *fixture, database id.ID, link *id.ID) vwObj {
 	t.Helper()
-	detail, err := f.store.Get(vwCtx, f.workspace, database, f.owner, link)
+	detail, err := getWithRows(vwCtx, f.store, f.workspace, database, f.owner, link)
 	if err != nil {
 		t.Fatal(err)
 	}

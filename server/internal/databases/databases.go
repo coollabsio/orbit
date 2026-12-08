@@ -116,15 +116,15 @@ type DatabaseHead struct {
 	RowCount uint64 `json:"row_count"`
 }
 
-// DatabaseDetail is a whole database: its properties, views and live rows.
+// DatabaseDetail is a database without its rows: its properties, views and templates. Rows come from
+// POST …/query and GET …/rows/{row_id}.
 type DatabaseDetail struct {
 	Database   DatabaseHead       `json:"database"`
 	Properties []DatabaseProperty `json:"properties"`
 	Views      []DatabaseView     `json:"views"`
-	Rows       []DatabaseRow      `json:"rows"`
 	// Row templates in order (at most 20); they are not rows. Absent: none.
 	Templates []DatabaseTemplate `json:"templates,omitempty"`
-	// Every page that a relation value of rows links to, by page id. Absent: none.
+	// Every page that a relation value of templates links to, by page id. Absent: none.
 	RelatedPages map[string]RelatedPage `json:"related_pages,omitempty"`
 }
 

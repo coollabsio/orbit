@@ -845,33 +845,11 @@ func (s *Store) AgentRow(ctx context.Context, workspaceID, databaseID, rowID, ac
 	if err != nil {
 		return AgentRow{}, err
 	}
-	tx, err := s.db.Transaction(ctx)
+	detail, err := s.GetRow(ctx, UTCScope(workspaceID, actorID), databaseID, rowID, nil)
 	if err != nil {
 		return AgentRow{}, err
 	}
-	defer tx.Rollback()
-	if _, err := open(ctx, tx, workspaceID, databaseID, actorID); err != nil {
-		return AgentRow{}, err
-	}
-	rows, err := rowsInTx(ctx, tx, databaseID, &rowID)
-	if err != nil {
-		return AgentRow{}, err
-	}
-	properties, err := propertiesInTx(ctx, tx, databaseID)
-	if err != nil {
-		return AgentRow{}, err
-	}
-	computed, err := computedFill(ctx, tx, UTCScope(workspaceID, actorID), databaseID, properties, rows)
-	if err != nil {
-		return AgentRow{}, err
-	}
-	if err := tx.Rollback(); err != nil {
-		return AgentRow{}, err
-	}
-	if len(rows) == 0 {
-		return AgentRow{}, ErrNotFound
-	}
-	return n.row(rows[len(rows)-1], computed.RelatedPages, origin, workspaceID), nil
+	return n.row(detail.Row, detail.RelatedPages, origin, workspaceID), nil
 }
 
 // AgentValues is values as agents send them (names or ids as keys, option names, emails), as UpdateValues and

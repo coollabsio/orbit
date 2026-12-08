@@ -84,3 +84,31 @@ func (h *routes) queryRows(c *httpx.Ctx) error {
 	}
 	return c.OK(page)
 }
+
+func (h *routes) getRow(c *httpx.Ctx) error {
+	var query linkQuery
+	if err := c.DecodeQuery(&query); err != nil {
+		return err
+	}
+	workspaceID, databaseID, actorID, err := h.scope(c)
+	if err != nil {
+		return err
+	}
+	rowID, err := childID(c.Path("row_id"), ErrNotFound)
+	if err != nil {
+		return err
+	}
+	link, err := linkID(query.Link)
+	if err != nil {
+		return err
+	}
+	scope, ok := ScopeWithTZ(workspaceID, actorID, query.TZ)
+	if !ok {
+		return httpx.Validation("tz")
+	}
+	row, err := h.store.GetRow(c.Context(), scope, databaseID, rowID, link)
+	if err != nil {
+		return problem(err)
+	}
+	return c.OK(row)
+}

@@ -37,6 +37,7 @@ func Register(r *httpx.Router, auth *session.Authenticator, store *Store) {
 	r.Handle("DELETE "+base+"/views/{view_id}", h.deleteView)
 	r.Handle("POST "+base+"/rows", h.createRow)
 	r.Handle("POST "+base+"/rows/trash", h.trashRows)
+	r.Handle("GET "+base+"/rows/{row_id}", h.getRow)
 	r.Handle("PATCH "+base+"/rows/{row_id}/values", h.updateRowValues)
 	r.Handle("POST "+base+"/rows/{row_id}/move", h.moveRow)
 	r.Handle("POST "+base+"/rows/{row_id}/press/{property_id}", h.pressButton)

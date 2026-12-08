@@ -517,19 +517,26 @@ func childrenInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, children Ch
 
 // singleRow is one live row with its computed values (in UTC), as a write returns it.
 func singleRow(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID, rowID id.ID) (DatabaseRow, error) {
+	detail, err := rowDetail(ctx, tx, scope, databaseID, rowID)
+	return detail.Row, err
+}
+
+// rowDetail is singleRow and the pages its relation values link to.
+func rowDetail(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID, rowID id.ID) (RowDetail, error) {
 	rows, err := rowsInTx(ctx, tx, databaseID, &rowID)
 	if err != nil {
-		return DatabaseRow{}, err
+		return RowDetail{}, err
 	}
 	if len(rows) == 0 {
-		return DatabaseRow{}, ErrNotFound
+		return RowDetail{}, ErrNotFound
 	}
 	properties, err := propertiesInTx(ctx, tx, databaseID)
 	if err != nil {
-		return DatabaseRow{}, err
+		return RowDetail{}, err
 	}
-	if _, err := computedFill(ctx, tx, scope, databaseID, properties, rows); err != nil {
-		return DatabaseRow{}, err
+	computed, err := computedFill(ctx, tx, scope, databaseID, properties, rows)
+	if err != nil {
+		return RowDetail{}, err
 	}
-	return rows[len(rows)-1], nil
+	return RowDetail{Row: rows[0], RelatedPages: computed.RelatedPages}, nil
 }

@@ -165,6 +165,12 @@ func (f *fixture) ok(method, path string, body any, status int) map[string]any {
 	return decoded
 }
 
+// rows is a database's rows in manual order (POST …/query; the tests hold fewer than 200).
+func (f *fixture) rows(database string) []any {
+	f.t.Helper()
+	return f.ok("POST", f.databaseURI(database+"/query"), map[string]any{"limit": 200}, 200)["rows"].([]any)
+}
+
 func (f *fixture) pagesURI() string { return "/api/v1/workspaces/" + f.ws.String() + "/pages" }
 
 func (f *fixture) databaseURI(path string) string {
@@ -530,7 +536,7 @@ func TestADatabaseRestoresWithItsPropertiesViewsRowsAndValues(t *testing.T) {
 			t.Fatalf("views point at the original properties: %s", text)
 		}
 		var rows []any
-		for _, row := range database["rows"].([]any) {
+		for _, row := range f.rows(copied) {
 			row := row.(map[string]any)
 			rows = append(rows, []any{row["title"], row["values"]})
 		}
@@ -543,7 +549,7 @@ func TestADatabaseRestoresWithItsPropertiesViewsRowsAndValues(t *testing.T) {
 func TestARowRestoresIntoItsLiveDatabaseWithTheValuesThatStillFit(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		db, priorityID, doneID, high := f.createDatabase("Tasks")
-		first := f.ok("GET", f.databaseURI(db), nil, 200)["rows"].([]any)[0].(map[string]any)["id"].(string)
+		first := f.rows(db)[0].(map[string]any)["id"].(string)
 		backupID := f.backup()
 		f.purge(first)
 		f.ok("DELETE", f.databaseURI(db+"/properties/"+doneID), nil, 204)
@@ -554,7 +560,7 @@ func TestARowRestoresIntoItsLiveDatabaseWithTheValuesThatStillFit(t *testing.T) 
 		expect(t, "row", []any{page["parent_id"], page["database_id"], page["kind"]}, []any{db, db, "page"})
 		rowValues := func() []any {
 			var out []any
-			for _, row := range f.ok("GET", f.databaseURI(db), nil, 200)["rows"].([]any) {
+			for _, row := range f.rows(db) {
 				row := row.(map[string]any)
 				out = append(out, []any{row["title"], row["values"]})
 			}
@@ -584,7 +590,7 @@ func TestARowRestoresIntoItsLiveDatabaseWithTheValuesThatStillFit(t *testing.T) 
 func TestARowDoesNotRestoreIntoADatabaseThatHolds5000Rows(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		db, _, _, _ := f.createDatabase("Tasks")
-		first := f.ok("GET", f.databaseURI(db), nil, 200)["rows"].([]any)[0].(map[string]any)["id"].(string)
+		first := f.rows(db)[0].(map[string]any)["id"].(string)
 		backupID := f.backup()
 		teamspace := f.page(db)["teamspace_id"]
 		// Two rows exist; SQL fills the database to the cap.

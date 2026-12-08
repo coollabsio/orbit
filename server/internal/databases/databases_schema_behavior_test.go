@@ -42,7 +42,7 @@ func scEqual(t *testing.T, what string, got any, want string) {
 
 func scGet(c *client, database id.ID) scObject {
 	c.t.Helper()
-	return c.must(200, "GET", "databases/"+database.String(), "").(scObject)
+	return c.getRows(database)
 }
 
 func scList(value any) []any {

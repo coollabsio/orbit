@@ -157,3 +157,66 @@ func TestFixtureHTTPClientReadsTheDatabase(t *testing.T) {
 		f.http(t, f.owner).must(404, "GET", "databases/"+id.New().String(), "")
 	})
 }
+
+// detailRows is the database as a client reads it: GET …/databases/{id}, and its rows from every page of
+// POST …/query in manual order (their related pages merged into RelatedPages).
+type detailRows struct {
+	DatabaseDetail
+	Rows []DatabaseRow `json:"rows"`
+}
+
+func getWithRows(ctx context.Context, store *Store, workspaceID, databaseID, actorID id.ID,
+	link *id.ID) (detailRows, error) {
+	detail, err := store.Get(ctx, workspaceID, databaseID, actorID, link)
+	if err != nil {
+		return detailRows{}, err
+	}
+	out := detailRows{DatabaseDetail: detail, Rows: []DatabaseRow{}}
+	limit := maxViewQueryRows
+	input := ViewQuery{Limit: &limit, Link: link}
+	for {
+		page, err := store.QueryView(ctx, UTCScope(workspaceID, actorID), databaseID, input)
+		if err != nil {
+			return detailRows{}, err
+		}
+		out.Rows = append(out.Rows, page.Rows...)
+		for pageID, related := range page.RelatedPages {
+			if out.RelatedPages == nil {
+				out.RelatedPages = map[string]RelatedPage{}
+			}
+			out.RelatedPages[pageID] = related
+		}
+		if page.NextCursor == nil {
+			return out, nil
+		}
+		input.Cursor = page.NextCursor
+	}
+}
+
+// getRows is the HTTP getWithRows: GET …/databases/{id}, with "rows" from every page of POST …/query.
+func (c *client) getRows(database id.ID) map[string]any {
+	c.t.Helper()
+	detail := c.must(200, "GET", "databases/"+database.String(), "").(map[string]any)
+	rows := []any{}
+	body := map[string]any{"limit": maxViewQueryRows}
+	for {
+		text, _ := json.Marshal(body)
+		page := c.must(200, "POST", "databases/"+database.String()+"/query", string(text)).(map[string]any)
+		rows = append(rows, page["rows"].([]any)...)
+		if related, _ := page["related_pages"].(map[string]any); len(related) > 0 {
+			merged, _ := detail["related_pages"].(map[string]any)
+			if merged == nil {
+				merged = map[string]any{}
+			}
+			for pageID, value := range related {
+				merged[pageID] = value
+			}
+			detail["related_pages"] = merged
+		}
+		if page["next_cursor"] == nil {
+			detail["rows"] = rows
+			return detail
+		}
+		body["cursor"] = page["next_cursor"]
+	}
+}

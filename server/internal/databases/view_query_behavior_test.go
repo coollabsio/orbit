@@ -285,3 +285,53 @@ func TestQueryKeepsTheRowsOfACalendarWindowOrTheUndatedOnes(t *testing.T) {
 		}
 	})
 }
+
+func TestGetDatabaseCountsItsLiveRowsAndSendsNoRows(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		s := newVQSeed(t, database)
+		path := "databases/" + s.f.database.String()
+		s.c.must(201, "POST", path+"/templates", `{"name": "Bug"}`)
+		s.c.must(204, "POST", path+"/rows/trash", `{"row_ids": ["`+s.rows["Beta"]+`"]}`)
+		detail := s.c.must(200, "GET", path, "").(scObject)
+		if _, ok := detail["rows"]; ok {
+			t.Fatal("GET sends no rows")
+		}
+		if detail["database"].(scObject)["row_count"] != 4.0 || len(scList(detail["templates"])) != 1 {
+			t.Fatalf("row_count %v, templates %v", detail["database"], detail["templates"])
+		}
+		if len(scList(detail["properties"])) != 6 || len(scList(detail["views"])) != 1 {
+			t.Fatalf("properties %v, views %v", detail["properties"], detail["views"])
+		}
+	})
+}
+
+func TestGetRowReadsOneLiveRowOfTheDatabase(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		s := newVQSeed(t, database)
+		path := "databases/" + s.f.database.String()
+		got := s.c.must(200, "GET", path+"/rows/"+s.rows["Alpha"]+"?tz=Europe/Budapest", "").(scObject)
+		row := got["row"].(scObject)
+		if row["title"] != "Alpha" || row["values"].(scObject)[s.score] != 3.0 {
+			t.Fatalf("row %v", got)
+		}
+		template := s.c.must(201, "POST", path+"/templates", `{"name": "Bug"}`).(scObject)["id"].(string)
+		s.c.must(204, "POST", path+"/rows/trash", `{"row_ids": ["`+s.rows["Beta"]+`"]}`)
+		other, _, _, _ := s.f.databasePage(t, "Other DB")
+		elsewhere := scAddRow(s.c, other, `{"title": "Elsewhere"}`)["id"].(string)
+		for name, rowID := range map[string]string{
+			"a trashed row":             s.rows["Beta"],
+			"a template":                template,
+			"a row of another database": elsewhere,
+			"an unknown row":            id.New().String(),
+			"not an id":                 "nope",
+		} {
+			status, body := s.c.call("GET", path+"/rows/"+rowID, "")
+			scExpect(t, name, status, body, 404, "code", "page_not_found")
+		}
+		stranger := testdb.User(t, database, "stranger@example.com")
+		status, body := s.f.http(t, stranger).call("GET", path+"/rows/"+s.rows["Alpha"], "")
+		scExpect(t, "a non-member", status, body, 404, "code", "page_not_found")
+		status, body = s.c.call("GET", path+"/rows/"+s.rows["Alpha"]+"?link="+id.New().String(), "")
+		scExpect(t, "an unknown link", status, body, 404, "code", "database_link_not_found")
+	})
+}

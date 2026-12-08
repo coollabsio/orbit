@@ -2310,18 +2310,18 @@ export type DatabaseCsvCreated = {
 };
 
 /**
- * A whole database: its properties, views and live rows.
+ * A database without its rows: its properties, views and templates. Rows come from
+ * `POST …/query` and `GET …/rows/{row_id}`.
  */
 export type DatabaseDetail = {
     database: DatabaseHead;
     properties: Array<DatabaseProperty>;
     /**
-     * Every page that a relation value of `rows` links to, by page id. Absent: none.
+     * Every page that a relation value of `templates` links to, by page id. Absent: none.
      */
     related_pages?: {
         [key: string]: DatabaseRelatedPage;
     };
-    rows: Array<DatabaseRow>;
     /**
      * Row templates in order (at most 20); they are not rows. Absent: none.
      */
@@ -2682,6 +2682,19 @@ export type DatabaseRow = {
      * The row page's version (`expected_version` of its title and icon edits).
      */
     version: number;
+};
+
+/**
+ * One live row with its computed values.
+ */
+export type DatabaseRowDetail = {
+    /**
+     * Every page that a relation value of `row` links to, by page id. Absent: none.
+     */
+    related_pages?: {
+        [key: string]: DatabaseRelatedPage;
+    };
+    row: DatabaseRow;
 };
 
 /**
@@ -41658,6 +41671,75 @@ export type TrashDatabaseRowsResponses = {
 };
 
 export type TrashDatabaseRowsResponse = TrashDatabaseRowsResponses[keyof TrashDatabaseRowsResponses];
+
+export type GetDatabaseRowData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        database_id: string;
+        row_id: string;
+    };
+    query?: {
+        /**
+         * A `database_links` id of this database.
+         */
+        link?: string;
+        /**
+         * The reader's IANA time zone for computed values (rollups, formulas); default `UTC`.
+         */
+        tz?: string;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/databases/{database_id}/rows/{row_id}';
+};
+
+export type GetDatabaseRowErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * page_not_found, database_link_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * validation_failed
+     */
+    422: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type GetDatabaseRowError = GetDatabaseRowErrors[keyof GetDatabaseRowErrors];
+
+export type GetDatabaseRowResponses = {
+    200: DatabaseRowDetail;
+};
+
+export type GetDatabaseRowResponse = GetDatabaseRowResponses[keyof GetDatabaseRowResponses];
 
 export type MoveDatabaseRowData = {
     body: MoveDatabaseRowBody;
