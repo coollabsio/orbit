@@ -1,0 +1,241 @@
+package databases
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coollabsio/orbit/server/internal/platform/db"
+	"github.com/coollabsio/orbit/server/internal/platform/id"
+	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
+	"github.com/coollabsio/orbit/server/internal/testdb"
+)
+
+// Scale bench of the Go server: BENCH_ROWS rows, 21 properties (11 plain, 5 formulas, a relation, 2 rollups),
+// as the Rust bench of spec 2026-11-24 section 9.1. Run it only under a resource limit, for example
+//
+//	BENCH_ROWS=5000 systemd-run --scope --quiet -p MemoryMax=6G -p MemorySwapMax=0 -p CPUQuota=400% -p IOWeight=10 \
+//	  go test ./server/internal/databases/ -run TestScaleBench -v
+//
+// Up to MaxRows the database holds BENCH_ROWS rows after the creates. Above it, the rows are seeded past the cap
+// with SQL and a create gets 409. The rows are seeded with positions 0..n, as older code numbered them, so the
+// first move spreads them once.
+func TestScaleBench(t *testing.T) {
+	rows, _ := strconv.Atoi(os.Getenv("BENCH_ROWS"))
+	if rows == 0 {
+		t.Skip("BENCH_ROWS not set")
+	}
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) { scaleBench(t, database, rows) })
+}
+
+func scaleBench(t *testing.T, database *db.Database, rows int) {
+	f := newFixture(t, database)
+	c := f.http(t, f.owner)
+	target, _, _, _ := f.databasePage(t, "Target")
+	prop := func(db id.ID, name, kind, config string) string {
+		body := fmt.Sprintf(`{"name":%q,"type":%q`, name, kind)
+		if config != "" {
+			body += `,"config":` + config
+		}
+		status, out := c.call("POST", "databases/"+db.String()+"/properties", body+"}")
+		if status >= 300 {
+			t.Fatalf("property %s: %d %v", name, status, out)
+		}
+		return benchIDOf(t, out, "property")
+	}
+	value := prop(target, "Value", "number", "")
+	opts := `{"options":[{"id":"a","name":"A","color":"gray"},{"id":"b","name":"B","color":"blue"},{"id":"c","name":"C","color":"red"}]}`
+	points := prop(f.database, "Points", "number", "")
+	score := prop(f.database, "Score", "number", "")
+	amount := prop(f.database, "Amount", "number", "")
+	count := prop(f.database, "Count", "number", "")
+	size := prop(f.database, "Size", "number", "")
+	status := prop(f.database, "Status", "select", opts)
+	priority := prop(f.database, "Priority", "select", opts)
+	note := prop(f.database, "Note", "text", "")
+	label := prop(f.database, "Label", "text", "")
+	due := prop(f.database, "Due", "date", "")
+	done := prop(f.database, "Done", "checkbox", "")
+	for i, expr := range []string{`prop("Points") * 2`, `prop("Points") + prop("Score")`, `if(prop("Done"), 1, 0)`,
+		`prop("Note") + "!"`, `prop("Amount") * 3`} {
+		prop(f.database, fmt.Sprintf("F%d", i), "formula", fmt.Sprintf(`{"expression":%q}`, expr))
+	}
+	link := prop(f.database, "Link", "relation", rlRelationConfig(target, false))
+	for _, fn := range []string{"sum", "count_all"} {
+		prop(f.database, "R "+fn, "rollup",
+			fmt.Sprintf(`{"relation_property_id":%q,"target_property_id":%q,"function":%q}`, link, value, fn))
+	}
+
+	seeded := rows
+	if rows <= MaxRows {
+		seeded = rows - 3
+	}
+	started := time.Now()
+	targets := benchSeedRows(t, f, target, 10_000, func(i int) map[string]string {
+		return map[string]string{value: strconv.Itoa(i % 97)}
+	})
+	main := benchSeedRows(t, f, f.database, seeded, func(i int) map[string]string {
+		return map[string]string{
+			points: strconv.Itoa(i % 1000), score: strconv.Itoa(i % 37), amount: strconv.Itoa(i % 500),
+			count: strconv.Itoa(i % 11), size: strconv.Itoa(i % 7),
+			status: `"` + string(rune('a'+i%3)) + `"`, priority: `"` + string(rune('a'+(i/3)%3)) + `"`,
+			note: fmt.Sprintf(`"Note %d"`, i), label: fmt.Sprintf(`"L%d"`, i%50),
+			due: fmt.Sprintf(`{"start":"2026-%02d-%02d"}`, 1+i%12, 1+i%28), done: map[bool]string{true: "true", false: "false"}[i%2 == 0],
+		}
+	})
+	now := timestamp.Now()
+	for start := 0; start < len(main); start += 100 {
+		var b strings.Builder
+		var args []any
+		b.WriteString("INSERT INTO page_relations (property_id, page_id, related_page_id, workspace_id, position, created_at) VALUES ")
+		for i := start; i < min(start+100, len(main)); i++ {
+			for k := 0; k < 2; k++ {
+				if len(args) > 0 {
+					b.WriteString(", ")
+				}
+				n := len(args)
+				fmt.Fprintf(&b, "($%d, $%d, $%d, $%d, $%d, $%d)", n+1, n+2, n+3, n+4, n+5, n+6)
+				args = append(args, link, main[i], targets[(i*2+k)%len(targets)], f.workspace, k, now)
+			}
+		}
+		f.exec(t, b.String(), args...)
+	}
+	fmt.Printf("seeded %d rows (+10,000 target rows) in %.1f s\n", seeded, time.Since(started).Seconds())
+
+	path := "/api/v1/workspaces/" + f.workspace.String() + "/databases/" + f.database.String()
+	var bytes int
+	get := func() {
+		request := httptest.NewRequest("GET", path, nil)
+		request.Header.Set("Authorization", "Bearer "+c.token)
+		response := httptest.NewRecorder()
+		c.router.ServeHTTP(response, request)
+		if response.Code != 200 {
+			t.Fatalf("GET %d %s", response.Code, response.Body.String()[:200])
+		}
+		bytes = response.Body.Len()
+	}
+	get()
+	benchReport("GET database (all rows)", benchMeasure(3, get))
+	fmt.Printf("  response %.1f MB, process RSS after the GET %.0f MB\n", float64(bytes)/1e6, benchRSSMB())
+
+	limit := 50
+	var filter, sorts any
+	_ = json.Unmarshal([]byte(`{"op":"and","children":[{"property_id":"Points","operator":">","value":100},`+
+		`{"property_id":"Done","operator":"is","value":true},{"property_id":"Note","operator":"contains","value":"1"}]}`), &filter)
+	_ = json.Unmarshal([]byte(`[{"property_id":"Status","direction":"asc"},{"property_id":"Points","direction":"desc"}]`), &sorts)
+	query := AgentQuery{Sorts: sorts, Filter: filter, Limit: &limit}
+	agent := func() {
+		if _, err := f.store.AgentQuery(context.Background(), f.workspace, f.database, f.owner, query, "http://x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	benchReport("query: 2 sorts + 3 filters, 50 rows (MCP/REST query_database)", benchMeasure(3, agent))
+
+	db := "databases/" + f.database.String()
+	benchReport("create a row at the top", benchMeasure(3, func() {
+		if status, out := c.call("POST", db+"/rows", `{"title":"New","after_row_id":null}`); status != 201 {
+			fmt.Printf("  create: %d %v (past the row cap)\n", status, out.(map[string]any)["code"])
+		}
+	}))
+	i := 0
+	benchReport("edit a number of a row", benchMeasure(3, func() {
+		i++
+		c.must(200, "PATCH", db+"/rows/"+main[seeded/2].String()+"/values", fmt.Sprintf(`{%q:%d}`, points, i))
+	}))
+	move := func() {
+		i++
+		c.must(200, "POST", db+"/rows/"+main[i].String()+"/move", fmt.Sprintf(`{"after_row_id":%q}`, main[seeded/2+i]))
+	}
+	benchReport("first move of a row to the middle (spreads the 0..n rows)", benchMeasure(1, move))
+	benchReport("move a row to the middle", benchMeasure(3, move))
+	benchReport("delete a text property", benchMeasure(1, func() { c.must(204, "DELETE", db+"/properties/"+label, "") }))
+}
+
+func benchIDOf(t *testing.T, out any, key string) string {
+	t.Helper()
+	m, _ := out.(map[string]any)
+	if inner, ok := m[key].(map[string]any); ok {
+		m = inner
+	}
+	s, ok := m["id"].(string)
+	if !ok {
+		t.Fatalf("no id in %v", out)
+	}
+	return s
+}
+
+// benchSeedRows inserts n live rows with values (property id → value JSON), 100 rows per statement.
+func benchSeedRows(t *testing.T, f *fixture, database id.ID, n int, values func(int) map[string]string) []id.ID {
+	ids := make([]id.ID, n)
+	now := timestamp.Now()
+	for start := 0; start < n; start += 100 {
+		end := min(start+100, n)
+		var pages, vals strings.Builder
+		var pageArgs, valArgs []any
+		pages.WriteString("INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, content_json, " +
+			"content_text, position, creator_id, updated_by, version, created_at, updated_at, kind, property_text) VALUES ")
+		vals.WriteString("INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, updated_by, updated_at) VALUES ")
+		for i := start; i < end; i++ {
+			ids[i] = id.New()
+			if i > start {
+				pages.WriteString(", ")
+			}
+			p := len(pageArgs)
+			fmt.Fprintf(&pages, "($%d, $%d, $%d, $%d, $%d, '[]', '', $%d, $%d, $%d, 0, $%d, $%d, 'page', '')",
+				p+1, p+2, p+3, p+4, p+5, p+6, p+7, p+8, p+9, p+10)
+			pageArgs = append(pageArgs, ids[i], f.workspace, database, f.teamspace, fmt.Sprintf("Row %d", i), i,
+				f.owner, f.owner, now, now)
+			keys := make([]string, 0)
+			row := values(i)
+			for k := range row {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				if len(valArgs) > 0 {
+					vals.WriteString(", ")
+				}
+				v := len(valArgs)
+				fmt.Fprintf(&vals, "($%d, $%d, $%d, $%d, $%d, $%d)", v+1, v+2, v+3, v+4, v+5, v+6)
+				valArgs = append(valArgs, ids[i], k, f.workspace, row[k], f.owner, now)
+			}
+		}
+		f.exec(t, pages.String(), pageArgs...)
+		f.exec(t, vals.String(), valArgs...)
+	}
+	return ids
+}
+
+func benchMeasure(runs int, work func()) []float64 {
+	times := make([]float64, runs)
+	for i := range times {
+		started := time.Now()
+		work()
+		times[i] = float64(time.Since(started).Microseconds()) / 1000
+	}
+	sort.Float64s(times)
+	return times
+}
+
+func benchReport(name string, times []float64) {
+	fmt.Printf("%s: median %.0f ms (range %.0f..%.0f)\n", name, times[len(times)/2], times[0], times[len(times)-1])
+}
+
+// benchRSSMB is the resident memory of the test process.
+func benchRSSMB() float64 {
+	data, _ := os.ReadFile("/proc/self/status")
+	for _, line := range strings.Split(string(data), "\n") {
+		if rest, ok := strings.CutPrefix(line, "VmRSS:"); ok {
+			kb, _ := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), "kB")), 64)
+			return kb / 1024
+		}
+	}
+	return 0
+}
