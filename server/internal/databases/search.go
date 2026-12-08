@@ -14,7 +14,8 @@ import (
 
 // Property values in docs search. pages.property_text holds a row's searchable values, one line per
 // property; the page_search triggers copy it into the index. Every write that changes a value or a property's
-// schema rewrites it in its own transaction, except a property delete, which queues the search text job.
+// schema rewrites it in its own transaction, except a property delete, which clears the text of the rows that
+// lose a value and queues the search text job.
 
 // SearchTextBatch is how many rows one backfill transaction computes.
 const SearchTextBatch = 500
@@ -33,9 +34,8 @@ func searchLines(properties []Property, values map[id.ID]CellValue) []SearchLine
 	for _, property := range properties {
 		value, ok := values[property.ID]
 		var text string
-		switch property.Kind.Type {
-		case TypeText, TypeURL, TypeEmail, TypePhone, TypeUniqueID, TypeNumber, TypeSelect, TypeMultiSelect,
-			TypeStatus, TypeDate:
+		switch {
+		case inSearchText(property.Kind.Type):
 			if ok {
 				text = displayText(property.Kind, value)
 			} else if property.Kind.Type == TypeStatus {
@@ -61,6 +61,16 @@ func searchLines(properties []Property, values map[id.ID]CellValue) []SearchLine
 		}
 	}
 	return lines
+}
+
+// inSearchText: the values of a property of type t are search lines.
+func inSearchText(t PropertyType) bool {
+	switch t {
+	case TypeText, TypeURL, TypeEmail, TypePhone, TypeUniqueID, TypeNumber, TypeSelect, TypeMultiSelect,
+		TypeStatus, TypeDate:
+		return true
+	}
+	return false
 }
 
 // searchText is pages.property_text of a row: its search lines' text, one per line.

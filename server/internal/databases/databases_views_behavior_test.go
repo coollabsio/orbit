@@ -948,6 +948,31 @@ func TestSearchFindsRowsByTheirPropertyValues(t *testing.T) {
 	})
 }
 
+// The search text job that a property delete queues may die after its retries: the hourly fill alone then drops
+// the deleted values from the search text.
+func TestTheHourlyFillDropsTheValuesOfADeletedProperty(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		stage := vwPropertyOf(t, f, f.database, "Stage", TypeSelect, `{"options": [{"name": "Reading"}]}`)
+		reading := vwOption(t, f, f.database, stage, "Reading")
+		ticket := vwPropertyOf(t, f, f.database, "Ticket", TypeText, "")
+		row := vwRow(t, f, f.database, "Paper", vwJSON(t, vwObj{stage.String(): reading, ticket.String(): "ACME-12"}))
+		vwWantText(t, f, row, "Reading\nACME-12", "before the delete")
+		vwDeleteProperty(t, f, f.database, ticket)
+		f.exec(t, "DELETE FROM jobs WHERE kind = $1", SearchTextJob)
+		for {
+			filled, err := f.store.FillSearchText(vwCtx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if filled == 0 {
+				break
+			}
+		}
+		vwWantText(t, f, row, "Reading", "the hourly fill after a property delete")
+	})
+}
+
 // The search route is the pages package's; the backfill's effect is property_text, which the page_search
 // triggers index.
 func TestTheSearchTextBackfillFillsMissingRowsOnce(t *testing.T) {

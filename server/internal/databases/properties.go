@@ -466,9 +466,12 @@ func (s *Store) deletePropertyValues(ctx context.Context, workspaceID id.ID, pro
 		tables = append(tables, "page_relations")
 	}
 	for _, table := range tables {
+		// The search text of a row that loses a value is cleared, so the hourly fill rewrites it even when the
+		// search text job that the delete queues never finishes.
+		clearText := table == "page_property_values" && inSearchText(property.Kind.Type)
 		for deleted := propertyValueBatch; deleted == propertyValueBatch; {
 			var err error
-			if deleted, err = s.deletePropertyBatch(ctx, workspaceID, table, property.ID); err != nil {
+			if deleted, err = s.deletePropertyBatch(ctx, workspaceID, table, property.ID, clearText); err != nil {
 				return err
 			}
 		}
@@ -479,9 +482,9 @@ func (s *Store) deletePropertyValues(ctx context.Context, workspaceID id.ID, pro
 // deletePropertyBatch deletes the rows of propertyID from table for up to propertyValueBatch pages in one
 // transaction, and returns how many rows it read (a page with several links repeats). It reads the pages first
 // and then deletes them by key: one DELETE … IN (SELECT … LIMIT n) made Postgres scan every remaining value of the
-// property in each batch.
-func (s *Store) deletePropertyBatch(ctx context.Context, workspaceID id.ID, table string, propertyID id.ID) (int,
-	error) {
+// property in each batch. With clearText it sets the search text of those pages to NULL.
+func (s *Store) deletePropertyBatch(ctx context.Context, workspaceID id.ID, table string, propertyID id.ID,
+	clearText bool) (int, error) {
 	tx, err := s.db.WorkspaceTransaction(ctx, workspaceID.String())
 	if err != nil {
 		return 0, err
@@ -509,6 +512,17 @@ func (s *Store) deletePropertyBatch(ctx context.Context, workspaceID id.ID, tabl
 	query.Push(")")
 	if _, err := tx.ExecContext(ctx, query.SQL(), query.Args()...); err != nil {
 		return 0, err
+	}
+	if clearText {
+		clear := db.NewSqlBuilder("UPDATE pages SET property_text = NULL WHERE id IN (")
+		list := clear.Separated(", ")
+		for _, page := range pages {
+			list.PushBind(page)
+		}
+		clear.Push(")")
+		if _, err := tx.ExecContext(ctx, clear.SQL(), clear.Args()...); err != nil {
+			return 0, err
+		}
 	}
 	return len(pages), tx.Commit()
 }
