@@ -981,3 +981,44 @@ and backend under `systemd-run` (4 cores, 6 GB), load average 4 to 6 from other 
   rollups) takes the same time as the whole query, so filter, search, sort and grouping cost little next to it. Only
   the SQL engine (Phase 2) can lift the cap.
 - At 5,000 rows a query stays near 300 ms at its slowest on SQLite, as in Rust (9.7: about 0.4 s a page).
+
+### 9.16 Go port: property delete and `GET` one row, causes (2026-12-08)
+
+Measured with temporary timers per phase and transaction in `TestScaleBench` at 5,000 rows (one run per backend,
+load average about 5), and `EXPLAIN` on both backends.
+
+**Property delete.** Two causes:
+
+| Phase of "delete a text property", 5,000 rows | SQLite | Postgres |
+|---|---|---|
+| 5 value batches of 1,000, together | 89 ms | 56 ms to 2,369 ms (two runs) |
+| Slowest value batch | 21 ms | 786 ms |
+| Search text of every row, in the final global transaction | 387 ms | 982 ms to 1,681 ms (two runs) |
+| Rest of the final transaction | 4 ms | 12 ms |
+| Request | 480 ms | 1,753 ms to 3,360 ms |
+
+- **Search text in the global transaction.** `DeleteProperty` ended with `refreshSearchText(…, searchAll)`: it read
+  every row and its values and wrote `property_text` of every row (the `page_search` triggers then index it), while
+  it held the global write lock. That cost grows with the rows (about 0.08 ms a row on SQLite, 0.2 to 0.34 ms on
+  Postgres), so at 50,000 rows the one transaction holds the lock for seconds. Now the final transaction queues
+  `docs.search_text` with `{"database_id": …}` (`refreshSearchTextLater`, `search.go`), as the Rust server did
+  (9.6). The job recomputes the rows of that database, 500 per workspace transaction in id order, then fills rows
+  that have none. Until it reaches a row, search matches the row's old text.
+- **Value batches on Postgres.** Each batch was `DELETE … WHERE property_id = $1 AND page_id IN (SELECT page_id …
+  WHERE property_id = $2 LIMIT 1000)`. `EXPLAIN ANALYZE` shows a hash semi join whose outer side is a bitmap heap
+  scan over every remaining value of the property (4,997, then 3,997, 2,997 … rows), so the batches together read
+  O(n²/1,000) values. With warm buffers a batch took 4 ms; in the first run, with other work on the machine, the
+  batches took 786, 682, 491, 314 and 97 ms, falling with the rows left. SQLite plans the same statement as a list
+  subquery and primary key lookups, so its batches stay flat. Now a batch reads up to 1,000 page ids, then deletes
+  those rows by key (`deletePropertyBatch`, `properties.go`).
+
+**`GET` one row.** `fillRollups` loaded and computed every row of each rollup's target database: 10,000 target rows
+took 42 to 84 ms of the 46 ms request (SQLite) for a row that links 2 of them. The same cost hit every write that
+returns its row (create, edit a value: 75 to 98 ms at 5,000 rows). Now a rollup reads only the target rows that the
+read's rows link to, 500 ids per query (`rowsAmong`, `rows.go`), and the whole target database above 2,000 linked
+rows (`linkedLoad`), as the Rust server did (b57c7019). The query endpoint has no separate page fill: it runs the
+full load (9.15), whose 50,000 rows link the 10,000 targets, so it still reads every target row.
+
+**After.** Not measured yet: on 2026-12-08 the load average of the shared machine stayed between 7 and 27 for more
+than 20 minutes, above the bench limit of 6. Rerun `TestScaleBench` at 5,000 and 50,000 rows; it now also times
+the search text job after the delete.
