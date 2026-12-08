@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
@@ -465,27 +466,51 @@ func (s *Store) deletePropertyValues(ctx context.Context, workspaceID id.ID, pro
 		tables = append(tables, "page_relations")
 	}
 	for _, table := range tables {
-		for {
-			tx, err := s.db.WorkspaceTransaction(ctx, workspaceID.String())
-			if err != nil {
-				return err
-			}
-			result, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE property_id = $1 AND page_id IN "+
-				"(SELECT page_id FROM "+table+" WHERE property_id = $2 LIMIT $3)", property.ID, property.ID,
-				int64(propertyValueBatch))
-			if err != nil {
-				tx.Rollback()
-				return err
-			}
-			if err := tx.Commit(); err != nil {
-				return err
-			}
-			if deleted, err := result.RowsAffected(); err != nil || deleted < propertyValueBatch {
+		for deleted := propertyValueBatch; deleted == propertyValueBatch; {
+			var err error
+			if deleted, err = s.deletePropertyBatch(ctx, workspaceID, table, property.ID); err != nil {
 				return err
 			}
 		}
 	}
 	return nil
+}
+
+// deletePropertyBatch deletes the rows of propertyID from table for up to propertyValueBatch pages in one
+// transaction, and returns how many rows it read (a page with several links repeats). It reads the pages first
+// and then deletes them by key: one DELETE … IN (SELECT … LIMIT n) made Postgres scan every remaining value of the
+// property in each batch.
+func (s *Store) deletePropertyBatch(ctx context.Context, workspaceID id.ID, table string, propertyID id.ID) (int,
+	error) {
+	tx, err := s.db.WorkspaceTransaction(ctx, workspaceID.String())
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var pages []string
+	if err := each(ctx, tx, "SELECT page_id FROM "+table+" WHERE property_id = $1 LIMIT $2",
+		[]any{propertyID, int64(propertyValueBatch)}, func(r *sql.Rows) error {
+			var page string
+			err := r.Scan(&page)
+			pages = append(pages, page)
+			return err
+		}); err != nil {
+		return 0, err
+	}
+	if len(pages) == 0 {
+		return 0, nil
+	}
+	query := db.NewSqlBuilder("DELETE FROM " + table + " WHERE property_id = ").PushBind(propertyID).
+		Push(" AND page_id IN (")
+	list := query.Separated(", ")
+	for _, page := range pages {
+		list.PushBind(page)
+	}
+	query.Push(")")
+	if _, err := tx.ExecContext(ctx, query.SQL(), query.Args()...); err != nil {
+		return 0, err
+	}
+	return len(pages), tx.Commit()
 }
 
 // storedValues is every stored value of a property (live and trashed rows), parsed under its kind.
