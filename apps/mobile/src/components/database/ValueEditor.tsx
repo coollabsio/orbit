@@ -3,7 +3,7 @@
  * list for options and people, and the system calendar for dates. Each change saves at once, as on the web.
  */
 import { dayOf, editedDate, localDate, localParts } from '@orbit/database/dates'
-import { OPTION_COLORS, type CellValue, type Property, type Row, type SelectOption, type StatusOption } from '@orbit/database/types'
+import { OPTION_COLORS, type CellValue, type Property, type Row, type SelectOption, type StatusOption, type ViewContext } from '@orbit/database/types'
 import { cellOf, numberEditText, numberFromEditText, options, parseValue } from '@orbit/database/values'
 import { randomUUID } from 'expo-crypto'
 import { useState } from 'react'
@@ -26,6 +26,8 @@ export interface ValueEditorProps {
   onCommit: (value: CellValue | null) => void
   /** Saves a select's whole option list (an option created here); absent when the viewer cannot change properties. */
   onOptions?: (options: SelectOption[]) => Promise<void>
+  /** The pages the row's relation values link to, for their titles in the relation sheet. */
+  relatedPages?: ViewContext['relatedPages']
   onDone: () => void
 }
 
@@ -124,7 +126,7 @@ export function ValueEditor(props: ValueEditorProps) {
     case 'rollup':
       return null
     case 'relation':
-      return <RelationEditor property={property} row={row} onCommit={onCommit} onDone={onDone} />
+      return <RelationEditor property={property} row={row} relatedPages={props.relatedPages} onCommit={onCommit} onDone={onDone} />
   }
 }
 

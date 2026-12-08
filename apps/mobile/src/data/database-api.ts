@@ -1,6 +1,6 @@
 /** The database reads and writes over the generated SDK. No React; the view logic is in `@orbit/database`. */
-import { createDatabaseRow, getDatabase, pressDatabaseButton, updateDatabaseProperty, updateDatabaseRowValues, updateDatabaseView } from '@orbit/api/generated/sdk.gen'
-import type { CreateDatabaseRowBody, DatabaseButtonPress, DatabaseDetail, DatabaseRow, DatabaseView, DatabaseViewConfig } from '@orbit/api/generated/types.gen'
+import { createDatabaseRow, getDatabase, getDatabaseRow, pressDatabaseButton, updateDatabaseProperty, updateDatabaseRowValues, updateDatabaseView } from '@orbit/api/generated/sdk.gen'
+import type { CreateDatabaseRowBody, DatabaseButtonPress, DatabaseDetail, DatabaseRow, DatabaseRowDetail, DatabaseView, DatabaseViewConfig } from '@orbit/api/generated/types.gen'
 import type { SelectOption } from '@orbit/database/types'
 
 import type { OrbitClient } from './orbit'
@@ -11,6 +11,12 @@ const databasePath = (workspaceId: string, databaseId: string) => ({ workspace_i
 export async function database(client: OrbitClient, workspaceId: string, databaseId: string, linkId = ''): Promise<DatabaseDetail> {
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   return (await getDatabase({ client, path: databasePath(workspaceId, databaseId), query: { tz, ...(linkId ? { link: linkId } : {}) }, throwOnError: true })).data
+}
+
+/** One live row with its computed values and related pages (a row page); a trashed row or a template is a 404. */
+export async function row(client: OrbitClient, workspaceId: string, databaseId: string, rowId: string): Promise<DatabaseRowDetail> {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+  return (await getDatabaseRow({ client, path: { ...databasePath(workspaceId, databaseId), row_id: rowId }, query: { tz }, throwOnError: true })).data
 }
 
 /** Values by property id; `null` clears one. */

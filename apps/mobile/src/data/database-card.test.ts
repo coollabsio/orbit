@@ -12,12 +12,11 @@ const problem = (status: number, code: string) => new ApiProblem({ type: 'about:
 const detail = {
   database: { id: 'db1', title: 'Tasks', icon: '📋', locked: false, row_count: 12 },
   properties: [],
-  rows: [],
   views: [
     { id: 'v2', name: 'Board', position: 2, type: 'board', config: {} },
     { id: 'v1', name: 'All tasks', position: 1, type: 'table', config: {} },
   ],
-} as unknown as DatabaseDetail
+} satisfies DatabaseDetail
 
 test('a loaded database shows its title, icon, row count and first view', () => {
   expect(databaseCard(linked, { data: detail, error: null }, none)).toEqual({ state: 'ready', title: 'Tasks', icon: '📋', rowCount: 12, view: { id: 'v1', name: 'All tasks' } })
