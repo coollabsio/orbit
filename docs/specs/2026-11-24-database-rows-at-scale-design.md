@@ -955,3 +955,29 @@ the query, and the cap is 50,000, the Phase 1 target (gate 4.6).
   lock for long.
 - **Open.** The Postgres board counts and footer sum are between 300 and 500 ms. The first keys fill on Postgres has
   one 641 ms batch. A page query reads every matching row; a faster page needs an order that an index can give.
+
+### 9.15 Go port: steps 3 and 6 on the memory engine (2026-12-08)
+
+The Go server has `POST …/query` (3, 3.1, 9.7: search, board groups and lanes, footer calculations, calendar and
+timeline windows, keyset cursor, 400 `invalid_cursor`), `GET …/rows/{row_id}` and `GET …/databases/{db}` without
+rows (9.11, index `pages_workspace_parent_deleted`). `query_database` (MCP, REST, token API) pages with the same
+cursor and engine. The shared cases `search`, `board`, `calculate` and `range` pass in Go. The cap stays 5,000.
+
+**Bench** (`TestScaleBench`, 20 properties, 5 formulas, a relation, 2 rollups, 10,000 target rows), one run per size
+and backend under `systemd-run` (4 cores, 6 GB), load average 4 to 6 from other work; median (max) of 5 requests:
+
+| Measure | 5,000 SQLite | 5,000 Postgres | 50,000 SQLite | 50,000 Postgres |
+|---|---|---|---|---|
+| Query first page, 2 sorts + 3 filters | 268 (292) ms | 227 (235) ms | 1,871 (2,171) ms | 1,808 (1,861) ms |
+| Query next page (keyset) | 200 (282) ms | 215 (227) ms | 2,134 (2,549) ms | 1,720 (1,726) ms |
+| First page with footer sum | 263 (289) ms | 224 (237) ms | 2,106 (2,445) ms | 1,732 (1,898) ms |
+| Board first page with group counts | 261 (283) ms | 213 (239) ms | 2,070 (2,147) ms | 1,686 (2,195) ms |
+| Board column page (`group`) | 296 (332) ms | 201 (230) ms | 2,110 (2,188) ms | 1,565 (2,057) ms |
+| Full load alone | 208 (264) ms | 216 (222) ms | 2,043 (2,170) ms | 1,684 (2,064) ms |
+| `GET` database (no rows) | 4 (4) ms | 10 (13) ms | 29 (30) ms | 12 (18) ms |
+| `GET` one row | 46 (46) ms | 48 (62) ms | 67 (86) ms | 82 (106) ms |
+
+- **Gate 4.6 fails at 50,000:** a query takes about 2 s against 300 ms p95. The full load (rows, values, formulas,
+  rollups) takes the same time as the whole query, so filter, search, sort and grouping cost little next to it. Only
+  the SQL engine (Phase 2) can lift the cap.
+- At 5,000 rows a query stays near 300 ms at its slowest on SQLite, as in Rust (9.7: about 0.4 s a page).
