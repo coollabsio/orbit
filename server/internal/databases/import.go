@@ -422,8 +422,8 @@ func insertImportRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID i
 		members[member] = true
 	}
 	var start int64
-	if err := tx.QueryRowContext(ctx, "SELECT CAST(COALESCE(MAX(position), -1) + 1 AS BIGINT) FROM pages "+
-		"WHERE parent_id = $1", databaseID.String()).Scan(&start); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT CAST(COALESCE(MAX(position) + $2, 0) AS BIGINT) FROM pages "+
+		"WHERE parent_id = $1", databaseID.String(), int64(rowGap)).Scan(&start); err != nil {
 		return err
 	}
 	ids := make([]string, len(rows.rows))
@@ -453,7 +453,7 @@ func insertImportRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID i
 			query.Push(", ").PushBind(teamspace)
 			query.Push(", ").PushBind(owner)
 			query.Push(", ").PushBind(row.title)
-			query.Push(", ").PushBind(start + int64(index))
+			query.Push(", ").PushBind(start + int64(index)*rowGap)
 			query.Push(", ").PushBind(actor)
 			query.Push(", ").PushBind(actor)
 			query.Push(", 0, ").PushBind(int64(now))

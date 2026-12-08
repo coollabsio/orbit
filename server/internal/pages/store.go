@@ -176,7 +176,11 @@ func (s *Store) insert(ctx context.Context, pageID, workspaceID, actorID id.ID, 
 	if _, err := databases.CarryRowValues(ctx, tx, workspaceID, pageID, nil, rowOf, actorID, requestID, now); err != nil {
 		return Record{}, err
 	}
-	if err := Renumber(ctx, tx, siblings); err != nil {
+	if err := Renumber(ctx, tx, siblings, pageID); err != nil {
+		return Record{}, err
+	}
+	position, err := positionOf(ctx, tx, pageID)
+	if err != nil {
 		return Record{}, err
 	}
 	if _, err := NotifyNewMentions(ctx, tx, pageID, nil, content, &actorID, requestID, now); err != nil {
@@ -199,7 +203,7 @@ func (s *Store) insert(ctx context.Context, pageID, workspaceID, actorID id.ID, 
 	}
 	return Record{ID: pageID, WorkspaceID: workspaceID, ParentID: input.ParentID, TeamspaceID: space.TeamspaceID(),
 		Private: space.Private, Kind: input.Kind, DatabaseID: rowOf, Title: input.Title, Icon: input.Icon,
-		Content: content, Position: int64(index), CreatorID: actorID, UpdatedBy: actorID, CreatedAt: now,
+		Content: content, Position: position, CreatorID: actorID, UpdatedBy: actorID, CreatedAt: now,
 		UpdatedAt: now, CollabEpoch: epoch, UpdatedByUser: updatedByUser}, nil
 }
 
@@ -251,7 +255,7 @@ func (s *Store) OrderChildren(ctx context.Context, workspaceID, actorID, parentI
 			next = append(next, pageID)
 		}
 	}
-	if err := Renumber(ctx, tx, next); err != nil {
+	if err := Renumber(ctx, tx, next, id.ID{}); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -628,7 +632,7 @@ func (s *Store) move(ctx context.Context, workspaceID, pageID, actorID id.ID, ex
 	if err != nil {
 		return MovedPage{}, err
 	}
-	if err := Renumber(ctx, tx, oldSiblings); err != nil {
+	if err := Renumber(ctx, tx, oldSiblings, id.ID{}); err != nil {
 		return MovedPage{}, err
 	}
 	siblings, err := siblingIDs(ctx, tx, workspaceID, space, parentID, pageID)
@@ -654,7 +658,11 @@ func (s *Store) move(ctx context.Context, workspaceID, pageID, actorID id.ID, ex
 			return MovedPage{}, err
 		}
 	}
-	if err := Renumber(ctx, tx, siblings); err != nil {
+	if err := Renumber(ctx, tx, siblings, pageID); err != nil {
+		return MovedPage{}, err
+	}
+	stored, err := positionOf(ctx, tx, pageID)
+	if err != nil {
 		return MovedPage{}, err
 	}
 	dropped, err := databases.CarryRowValues(ctx, tx, workspaceID, pageID, current.DatabaseID, databaseID, actorID,
@@ -683,7 +691,7 @@ func (s *Store) move(ctx context.Context, workspaceID, pageID, actorID id.ID, ex
 	page.TeamspaceID = space.TeamspaceID()
 	page.Private = space.Private
 	page.DatabaseID = databaseID
-	page.Position = int64(index)
+	page.Position = stored
 	if !dryRun {
 		page.Version++
 		page.UpdatedBy, page.UpdatedByUser, page.UpdatedAt = actorID, updatedByUser, now
@@ -761,7 +769,7 @@ func (s *Store) trash(ctx context.Context, workspaceID, pageID, actorID id.ID, e
 	if err != nil {
 		return err
 	}
-	if err := Renumber(ctx, tx, siblings); err != nil {
+	if err := Renumber(ctx, tx, siblings, id.ID{}); err != nil {
 		return err
 	}
 	if err := audit.RecordMutation(ctx, tx, workspaceID, actorID, "page.deleted", "page", pageID, requestID,
@@ -916,9 +924,15 @@ func (s *Store) Restore(ctx context.Context, workspaceID, pageID, actorID id.ID,
 	if err != nil {
 		return Record{}, nil, err
 	}
+	// A row goes back to its stored position, which keeps its place among the rows (they are not renumbered on
+	// trash); a page of a page list goes back to its index.
 	position := current.Position
-	index := insertIndex(&position, len(siblings))
-	siblings = insertAt(siblings, index, pageID)
+	row := current.DatabaseID != nil && parentID != nil
+	if !row {
+		index := insertIndex(&position, len(siblings))
+		siblings = insertAt(siblings, index, pageID)
+		position = int64(index)
+	}
 	if _, err := tx.ExecContext(ctx, "WITH RECURSIVE subtree(id) AS ( "+
 		"SELECT $1 "+
 		"UNION ALL "+
@@ -931,11 +945,13 @@ func (s *Store) Restore(ctx context.Context, workspaceID, pageID, actorID id.ID,
 		return Record{}, nil, err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE pages SET parent_id = $1, position = $2 WHERE id = $3",
-		parentID, int64(index), pageID); err != nil {
+		parentID, position, pageID); err != nil {
 		return Record{}, nil, err
 	}
-	if err := Renumber(ctx, tx, siblings); err != nil {
-		return Record{}, nil, err
+	if !row {
+		if err := Renumber(ctx, tx, siblings, pageID); err != nil {
+			return Record{}, nil, err
+		}
 	}
 	if err := audit.RecordMutation(ctx, tx, workspaceID, actorID, "page.restored", "page", pageID, requestID,
 		now); err != nil {
@@ -950,7 +966,7 @@ func (s *Store) Restore(ctx context.Context, workspaceID, pageID, actorID id.ID,
 	}
 	page := current
 	page.ParentID = parentID
-	page.Position = int64(index)
+	page.Position = position
 	page.Version++
 	page.UpdatedBy, page.UpdatedByUser, page.UpdatedAt = actorID, updatedByUser, now
 	page.DeletedAt = nil

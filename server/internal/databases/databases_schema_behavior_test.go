@@ -627,8 +627,8 @@ func TestADatabaseHoldsAtMost5000LiveRows(t *testing.T) {
 
 		c.must(204, "POST", base+"/rows/trash", fmt.Sprintf(`{"row_ids": [%q]}`, rows[0]))
 		row := c.must(201, "POST", base+"/rows", `{"after_row_id": null}`).(scObject)
-		if row["position"] != 0.0 {
-			t.Fatalf("position %v", row["position"])
+		if first := scList(scGet(c, f.database)["rows"])[0].(scObject); first["id"] != row["id"] {
+			t.Fatalf("first row %v, want %v", first["id"], row["id"])
 		}
 	})
 }
@@ -689,11 +689,7 @@ func TestTheLockFreezesPropertiesAndViewsButNotRowsOrValues(t *testing.T) {
 			t.Fatalf("values on a locked database: %d %v", status, body)
 		}
 		other := scAddRow(c, f.database, `{"title": "Second"}`)
-		moved := c.must(200, "POST", base+"/rows/"+row["id"].(string)+"/move",
-			fmt.Sprintf(`{"after_row_id": %q}`, other["id"])).(scObject)
-		if moved["position"] != 1.0 {
-			t.Fatalf("moved position %v", moved["position"])
-		}
+		c.must(200, "POST", base+"/rows/"+row["id"].(string)+"/move", fmt.Sprintf(`{"after_row_id": %q}`, other["id"]))
 		if got := scNames(scGet(c, f.database)["rows"]); !slices.Equal(got, []string{"Second", "Still allowed"}) {
 			t.Fatalf("rows %v", got)
 		}

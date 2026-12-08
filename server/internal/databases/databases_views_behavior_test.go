@@ -393,9 +393,6 @@ func TestMovingACardSetsItsGroupAndItsPlaceInOneRequest(t *testing.T) {
 			t.Fatal(err)
 		}
 		vwEq(t, moved.Values, vwObj{p: low}, "moved values")
-		if moved.Position != 2 {
-			t.Fatalf("position %d", moved.Position)
-		}
 		vwWantNames(t, vwDetail(t, f, f.database, nil)["rows"], "A", "C", "B")
 
 		_, err = f.store.MoveRow(vwCtx, f.workspace, f.database, a, f.owner, &b,

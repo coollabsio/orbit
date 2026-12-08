@@ -104,15 +104,10 @@ func insertRowInTx(ctx context.Context, tx *sql.Tx, rowID, workspaceID, database
 		return DatabaseRow{}, err
 	}
 	space := page.space(actorID)
-	siblings, err := rowIDs(ctx, tx, workspaceID, space, databaseID, rowID)
+	position, err := placeRow(ctx, tx, workspaceID, space, databaseID, rowID, input.Placement)
 	if err != nil {
 		return DatabaseRow{}, err
 	}
-	index, err := placementIndex(siblings, input.Placement)
-	if err != nil {
-		return DatabaseRow{}, err
-	}
-	siblings = slices.Insert(siblings, index, rowID)
 	searchValues := map[id.ID]CellValue{}
 	for _, value := range values {
 		if value.Value != nil {
@@ -122,11 +117,8 @@ func insertRowInTx(ctx context.Context, tx *sql.Tx, rowID, workspaceID, database
 	if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, "+
 		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, "+
 		"property_text) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, '[]', '', $13)",
-		rowID, workspaceID, databaseID, space.teamspace, space.owner, input.Title, input.Icon, int64(index), actorID,
+		rowID, workspaceID, databaseID, space.teamspace, space.owner, input.Title, input.Icon, position, actorID,
 		actorID, now, now, searchText(properties, searchValues)); err != nil {
-		return DatabaseRow{}, err
-	}
-	if err := renumberPages(ctx, tx, siblings); err != nil {
 		return DatabaseRow{}, err
 	}
 	if filled != nil {
@@ -283,13 +275,6 @@ func (s *Store) TrashRows(ctx context.Context, workspaceID, databaseID, actorID 
 	if trashed == 0 {
 		return tx.Rollback()
 	}
-	siblings, err := rowIDs(ctx, tx, workspaceID, space, databaseID, databaseID)
-	if err != nil {
-		return err
-	}
-	if err := renumberPages(ctx, tx, siblings); err != nil {
-		return err
-	}
 	if err := recordWith(ctx, tx, workspaceID, actorID, "database.rows_trashed", databaseID,
 		map[string]any{"pages": trashed}, requestID, now); err != nil {
 		return err
@@ -333,17 +318,12 @@ func (s *Store) MoveRow(ctx context.Context, workspaceID, databaseID, rowID, act
 			return DatabaseRow{}, err
 		}
 	}
-	siblings, err := rowIDs(ctx, tx, workspaceID, page.space(actorID), databaseID, rowID)
+	position, err := placeRow(ctx, tx, workspaceID, page.space(actorID), databaseID, rowID,
+		RowPlacement{First: after == nil, After: after})
 	if err != nil {
 		return DatabaseRow{}, err
 	}
-	placement := RowPlacement{First: after == nil, After: after}
-	index, err := placementIndex(siblings, placement)
-	if err != nil {
-		return DatabaseRow{}, err
-	}
-	siblings = slices.Insert(siblings, index, rowID)
-	if err := renumberPages(ctx, tx, siblings); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE pages SET position = $1 WHERE id = $2", position, rowID); err != nil {
 		return DatabaseRow{}, err
 	}
 	if err := recordWith(ctx, tx, workspaceID, actorID, "database.row_moved", databaseID,
@@ -367,12 +347,12 @@ func requireRow(ctx context.Context, tx *sql.Tx, databaseID, rowID id.ID) error 
 	return err
 }
 
-func placementIndex(siblings []id.ID, placement RowPlacement) (int, error) {
+func placementIndex(siblings []slot, placement RowPlacement) (int, error) {
 	switch {
 	case placement.First:
 		return 0, nil
 	case placement.After != nil:
-		at := slices.Index(siblings, *placement.After)
+		at := slices.IndexFunc(siblings, func(s slot) bool { return s.id == *placement.After })
 		if at < 0 {
 			return 0, fieldError("after_row_id")
 		}

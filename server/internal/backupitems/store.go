@@ -615,7 +615,7 @@ func (s *Store) writePages(ctx context.Context, staging *blobStaging, snapshotPa
 	if err != nil {
 		return RestoredItem{}, pageError(err)
 	}
-	if err := pages.Renumber(ctx, tx, append(siblings, newRoot)); err != nil {
+	if err := pages.Renumber(ctx, tx, append(siblings, newRoot), newRoot); err != nil {
 		return RestoredItem{}, pageError(err)
 	}
 	missingFiles := int64(len(pageFiles) - len(fileRows))

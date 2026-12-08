@@ -613,3 +613,58 @@ func TestPagesAreIsolatedBetweenWorkspaces(t *testing.T) {
 		stranger.must(404, "GET", "/api/v1/workspaces/"+otherWorkspace.String()+"/pages/"+page["id"].(string), "")
 	})
 }
+
+// Rows of a database keep sparse positions: creating, moving, trashing and restoring one row through the page
+// routes writes no other row, and the rows stay in order.
+func TestDatabaseRowsKeepTheirPlaceThroughThePageRoutes(t *testing.T) {
+	run(t, func(t *testing.T, f *fixture) {
+		database := f.owner.must(201, "POST", f.base, `{"title":"DB","kind":"database"}`)
+		parent := `"parent_id":"` + database["id"].(string) + `"`
+		rows := map[string]object{}
+		for _, title := range []string{"A", "B", "C"} {
+			rows[title] = f.owner.must(201, "POST", f.base, `{"title":"`+title+`",`+parent+`}`)
+		}
+		order := func() (string, map[string]int64) {
+			t.Helper()
+			result, err := f.database.Pool().Query("SELECT title, position FROM pages WHERE parent_id = $1 AND "+
+				"deleted_at IS NULL ORDER BY position, id", database["id"])
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer result.Close()
+			var titles []string
+			positions := map[string]int64{}
+			for result.Next() {
+				var title string
+				var position int64
+				if err := result.Scan(&title, &position); err != nil {
+					t.Fatal(err)
+				}
+				titles, positions[title] = append(titles, title), position
+			}
+			return strings.Join(titles, ","), positions
+		}
+		_, before := order()
+		rows["Mid"] = f.owner.must(201, "POST", f.base, `{"title":"Mid","position":1,`+parent+`}`)
+		got, after := order()
+		if got != "A,Mid,B,C" {
+			t.Fatalf("after create: %s", got)
+		}
+		for title, position := range before {
+			if after[title] != position {
+				t.Fatalf("create moved %s from %d to %d", title, position, after[title])
+			}
+		}
+		f.owner.must(204, "DELETE", f.page(rows["B"])+"?expected_version=0", "")
+		f.owner.must(200, "POST", f.page(rows["B"])+"/restore", `{"expected_version":1}`)
+		if got, _ := order(); got != "A,Mid,B,C" {
+			t.Fatalf("after restore: %s", got)
+		}
+		f.owner.must(200, "POST", f.page(rows["C"])+"/move", `{"expected_version":0,`+parent+`,"position":0}`)
+		outside := f.owner.must(201, "POST", f.base, `{"title":"P"}`)
+		f.owner.must(200, "POST", f.page(outside)+"/move", `{"expected_version":0,`+parent+`,"position":0}`)
+		if got, _ := order(); got != "C,A,Mid,B,P" {
+			t.Fatalf("after moves: %s", got)
+		}
+	})
+}
