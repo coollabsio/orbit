@@ -846,3 +846,46 @@ func TestTrashAndRestoreBringBackRowsAndValues(t *testing.T) {
 		}
 	})
 }
+
+// A property's values go 1,000 per transaction before the property itself (spec 2026-11-24 section 9.14).
+func TestDeletingAPropertyWithManyValuesLeavesNoValue(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		owner, outsider := f.http(t, f.owner), f.http(t, testdb.User(t, database, "outsider@example.com"))
+		note := scAddProperty(owner, f.database, `{"name": "Note", "type": "text"}`)["id"].(string)
+		rows := scSeedRows(t, f, f.database, 2_500)
+		now := timestamp.Now()
+		for start := 0; start < len(rows); start += 250 {
+			query := db.NewSqlBuilder("INSERT INTO page_property_values (page_id, property_id, workspace_id, " +
+				"value_json, updated_by, updated_at) VALUES ")
+			for i, row := range rows[start:min(start+250, len(rows))] {
+				if i > 0 {
+					query.Push(", ")
+				}
+				query.Push("(").PushBind(row).Push(", ").PushBind(note).Push(", ").PushBind(f.workspace).
+					Push(`, '"text"', `).PushBind(f.owner).Push(", ").PushBind(now).Push(")")
+			}
+			f.exec(t, query.SQL(), query.Args()...)
+		}
+		count := func() int64 {
+			var n int64
+			if err := f.db.Pool().QueryRow("SELECT CAST(COUNT(*) AS BIGINT) FROM page_property_values "+
+				"WHERE property_id = $1", note).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+
+		status, _ := outsider.call("DELETE", "databases/"+f.database.String()+"/properties/"+note, "")
+		if status != 404 || count() != 2_500 {
+			t.Fatalf("outsider delete: %d, %d values left", status, count())
+		}
+		owner.must(204, "DELETE", "databases/"+f.database.String()+"/properties/"+note, "")
+		if n := count(); n != 0 {
+			t.Fatalf("%d values left", n)
+		}
+		if names := scNames(scGet(owner, f.database)["properties"]); slices.Contains(names, "Note") {
+			t.Fatalf("properties %v", names)
+		}
+	})
+}
