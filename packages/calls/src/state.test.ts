@@ -34,14 +34,14 @@ describe('reduceCalls', () => {
 
   test('call.ended removes the call and its ring', () => {
     let state = seedCalls([call('c1', 'conv')])
-    state = reduceCalls(state, { type: 'call.ring', workspace_id: 'w', call: call('c1', 'conv'), from: 'u1' })
+    state = reduceCalls(state, { type: 'call.ring', workspace_id: 'w', call: call('c1', 'conv'), from: 'u1', to: 'me' })
     state = reduceCalls(state, { type: 'call.ended', call_id: 'c1', conversation_id: 'conv' })
     expect(state.calls.conv).toBeUndefined()
     expect(state.ringing.c1).toBeUndefined()
   })
 
   test('call.ring adds a ring and call.ring.stop removes it', () => {
-    const ringing = reduceCalls(emptyCalls, { type: 'call.ring', workspace_id: 'w', call: call('c1', 'dm'), from: 'u1' })
+    const ringing = reduceCalls(emptyCalls, { type: 'call.ring', workspace_id: 'w', call: call('c1', 'dm'), from: 'u1', to: 'me' })
     expect(ringing.ringing.c1?.from).toBe('u1')
     expect(ringing.ringing.c1?.workspaceId).toBe('w')
     const stopped = reduceCalls(ringing, { type: 'call.ring.stop', call_id: 'c1' })
@@ -85,18 +85,28 @@ describe('callRowText', () => {
 })
 
 describe('rings and call updates', () => {
-  test('a call update where nobody rings any more ends the ring', () => {
-    let state = reduceCalls(emptyCalls, { type: 'call.ring', workspace_id: 'w', call: call('c1', 'dm'), from: 'u1' })
+  test('a call update where the user rings no more ends the ring', () => {
+    let state = reduceCalls(emptyCalls, { type: 'call.ring', workspace_id: 'w', call: call('c1', 'dm'), from: 'u1', to: 'u2' })
     const answered = { ...call('c1', 'dm', ['u1', 'u2']), invites: [{ user_id: 'u2', state: 'joined' as const }] }
     state = reduceCalls(state, { type: 'call.updated', call: answered })
     expect(state.ringing.c1).toBeUndefined()
   })
 
-  test('a call update while someone still rings keeps the ring', () => {
-    let state = reduceCalls(emptyCalls, { type: 'call.ring', workspace_id: 'w', call: call('c1', 'dm'), from: 'u1' })
+  test('a call update while the user still rings keeps the ring', () => {
+    let state = reduceCalls(emptyCalls, { type: 'call.ring', workspace_id: 'w', call: call('c1', 'dm'), from: 'u1', to: 'u2' })
     const ringing = { ...call('c1', 'dm', ['u1']), invites: [{ user_id: 'u2', state: 'ringing' as const }] }
     state = reduceCalls(state, { type: 'call.updated', call: ringing })
     expect(state.ringing.c1).toBeDefined()
+  })
+
+  test('in a group DM, the ring ends when the user declined elsewhere while others still ring', () => {
+    let state = reduceCalls(emptyCalls, { type: 'call.ring', workspace_id: 'w', call: call('c1', 'group'), from: 'u1', to: 'u2' })
+    const invites = [
+      { user_id: 'u2', state: 'declined' as const },
+      { user_id: 'u3', state: 'ringing' as const },
+    ]
+    state = reduceCalls(state, { type: 'call.updated', call: { ...call('c1', 'group', ['u1']), invites } })
+    expect(state.ringing.c1).toBeUndefined()
   })
 })
 

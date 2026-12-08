@@ -3,8 +3,8 @@ import type { CallSummary, CallView, CallWire } from './types'
 /** The open calls a client knows, by conversation, and the calls that ring for it. */
 export type CallsState = {
   calls: Record<string, CallView>
-  /** `system`: the user's iPhones ring for it through CallKit (VoIP push). */
-  ringing: Record<string, { call: CallView; from: string; workspaceId: string; system: boolean }>
+  /** `to`: the user it rings for. `system`: the user's iPhones ring for it through CallKit (VoIP push). */
+  ringing: Record<string, { call: CallView; from: string; to: string; workspaceId: string; system: boolean }>
 }
 
 export const emptyCalls: CallsState = { calls: {}, ringing: {} }
@@ -19,8 +19,10 @@ export function reduceCalls(state: CallsState, wire: CallWire): CallsState {
   switch (wire.type) {
     case 'call.updated': {
       const calls = { ...state.calls, [wire.call.conversation_id]: wire.call }
-      // Nobody rings any more (answered, declined, timed out): the ring ends, even if its stop signal was lost.
-      if (state.ringing[wire.call.id] && !wire.call.invites.some((invite) => invite.state === 'ringing')) {
+      // The user's invite rings no more (answered or declined on another device, timed out): the ring ends, even if
+      // its stop signal was lost and other invitees still ring.
+      const ring = state.ringing[wire.call.id]
+      if (ring && !wire.call.invites.some((invite) => invite.user_id === ring.to && invite.state === 'ringing')) {
         const { [wire.call.id]: _done, ...ringing } = state.ringing
         return { calls, ringing }
       }
@@ -37,7 +39,10 @@ export function reduceCalls(state: CallsState, wire: CallWire): CallsState {
     case 'call.ring':
       return {
         ...state,
-        ringing: { ...state.ringing, [wire.call.id]: { call: wire.call, from: wire.from, workspaceId: wire.workspace_id, system: wire.system ?? false } },
+        ringing: {
+          ...state.ringing,
+          [wire.call.id]: { call: wire.call, from: wire.from, to: wire.to, workspaceId: wire.workspace_id, system: wire.system ?? false },
+        },
       }
     case 'call.ring.stop': {
       if (!state.ringing[wire.call_id]) return state

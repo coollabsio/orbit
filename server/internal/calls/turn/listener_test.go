@@ -248,3 +248,68 @@ func TestListenRefusesATakenPort(t *testing.T) {
 		t.Fatalf("listen on a taken port: %v", err)
 	}
 }
+
+// receives is whether conn reads want within 2 s (an earlier packet, such as one that came before a permission, may
+// come first).
+func receives(conn net.PacketConn, want string) bool {
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if got, _ := received(conn, time.Until(deadline)); string(got) == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRelaysReachEachOtherButNotAClosedRelay(t *testing.T) {
+	listener := listen(t, turn.Options{})
+	allocate := func() net.PacketConn {
+		username, password := credentials(t, now(), 60)
+		relay, err := client(t, listener, username, password).Allocate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return relay
+	}
+	a, b := allocate(), allocate()
+	defer a.Close()
+	// Each relay lets the other's address in (a permission), then they talk relay to relay, both ways.
+	if _, err := b.WriteTo([]byte("hello a"), a.LocalAddr()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.WriteTo([]byte("hello b"), b.LocalAddr()); err != nil {
+		t.Fatal(err)
+	}
+	if !receives(b, "hello b") {
+		t.Fatal("b read nothing from a")
+	}
+	if _, err := b.WriteTo([]byte("again a"), a.LocalAddr()); err != nil {
+		t.Fatal(err)
+	}
+	if !receives(a, "again a") {
+		t.Fatal("a read nothing from b")
+	}
+	// Once b's relay is gone, its port is this server's like any other.
+	port := b.LocalAddr().(*net.UDPAddr).Port
+	b.Close()
+	var other net.PacketConn
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		conn, err := net.ListenPacket("udp4", "127.0.0.1:"+itoa(port))
+		if err == nil {
+			other = conn
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("b's port stays taken: %v", err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	defer other.Close()
+	if _, err := a.WriteTo([]byte("to a closed relay"), other.LocalAddr()); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := received(other, 300*time.Millisecond); got != nil {
+		t.Fatalf("a service on a closed relay's port got %q", got)
+	}
+}

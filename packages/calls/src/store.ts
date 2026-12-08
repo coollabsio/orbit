@@ -70,13 +70,14 @@ export function createCallStore(options: CallStoreOptions) {
     if (state.session) await state.session.leave()
   }
 
-  function joinCall(conversationId: string, options: { video: boolean }): Promise<void> {
+  /** `answer`: the call whose ring the user answers (see `CallSession.join`). */
+  function joinCall(conversationId: string, options: { video: boolean; answer?: string }): Promise<void> {
     const join = joins.then(() => joinNow(conversationId, options))
     joins = join.catch(() => {})
     return join
   }
 
-  async function joinNow(conversationId: string, { video }: { video: boolean }) {
+  async function joinNow(conversationId: string, { video, answer }: { video: boolean; answer?: string }) {
     const { api, workspaceId } = state
     if (!api || !workspaceId) return
     if (state.session && state.active?.conversationId === conversationId && state.active.state !== 'ended') return
@@ -95,7 +96,7 @@ export function createCallStore(options: CallStoreOptions) {
     session.setPolling(workspaceId !== state.workspaceId)
     set({ session, sessionWorkspaceId: workspaceId, active: session.snapshot() })
     try {
-      await session.join(conversationId, { video })
+      await session.join(conversationId, { video, answer })
     } catch (error) {
       if (state.session === session) clearSession()
       throw error
@@ -174,7 +175,8 @@ export function createCallStore(options: CallStoreOptions) {
       if (!ring) return
       const { [callId]: _answered, ...rest } = state.calls.ringing
       set({ calls: { ...state.calls, ringing: rest } })
-      await joinCall(ring.call.conversation_id, { video })
+      // The call id goes with the join: if the caller hung up meanwhile, the server refuses it, never ringing them back.
+      await joinCall(ring.call.conversation_id, { video, answer: callId })
     },
 
     /**
@@ -189,7 +191,7 @@ export function createCallStore(options: CallStoreOptions) {
       const open = () => state.calls.calls[conversationId]?.id === callId
       if (!open() && state.workspaceId && lastList) await readCalls(state.workspaceId, lastList)
       if (!open()) throw new Error('The call ended.')
-      await joinCall(conversationId, { video })
+      await joinCall(conversationId, { video, answer: callId })
     },
 
     async declineRing(callId: string, decline: (callId: string) => Promise<void>) {

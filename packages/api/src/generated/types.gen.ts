@@ -1096,6 +1096,11 @@ export type ChatCallFlagsBody = {
 
 export type ChatCallJoinBody = {
     /**
+     * With call_id: the user answers that call's ring. It joins only while that call is open (404 otherwise), so a
+     * late answer never starts a new call, and moves the user's other devices out of their calls as a join does.
+     */
+    answer?: boolean;
+    /**
      * The call this device was dropped from: it comes back only while that call is open (404 otherwise), and only
      * while no other device of the caller is in a call (409).
      */

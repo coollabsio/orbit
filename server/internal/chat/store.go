@@ -626,8 +626,9 @@ func (r *messageRow) record() (MessageRecord, error) {
 		}
 		blocks = &list
 	}
+	// A deleted call row shows as deleted, like any message (its thread replies keep it).
 	var call *CallSummary
-	if r.callID != nil {
+	if r.callID != nil && !deleted {
 		call = &CallSummary{CallID: *r.callID, StartedAt: valueOr(r.callStartedAt), EndedAt: r.callEndedAt,
 			ParticipantCount: valueOr(r.callPeople), Missed: valueOr(r.callMissed) == 1}
 	}

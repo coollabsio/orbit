@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	pionturn "github.com/pion/turn/v5"
@@ -65,7 +66,7 @@ func Listen(o Options) (*Listener, error) {
 			PacketConn: conn,
 			RelayAddressGenerator: &relays{
 				public: public, first: o.RelayPorts[0], last: o.RelayPorts[1], allowPrivate: o.AllowPrivate,
-				sfuPort: o.SfuPort,
+				sfuPort: o.SfuPort, open: map[uint16]bool{},
 			},
 		}},
 	})
@@ -110,6 +111,32 @@ type relays struct {
 	first, last  uint16
 	allowPrivate bool
 	sfuPort      uint16
+
+	mu sync.Mutex
+	// The ports of the open relays.
+	open map[uint16]bool
+}
+
+// reaches is whether a relay may send to and read from port of this server: the SFU's, or an open relay's.
+func (r *relays) reaches(port uint16) bool {
+	if r.sfuPort != 0 && port == r.sfuPort {
+		return true
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.open[port]
+}
+
+func (r *relays) opened(port uint16) {
+	r.mu.Lock()
+	r.open[port] = true
+	r.mu.Unlock()
+}
+
+func (r *relays) closed(port uint16) {
+	r.mu.Lock()
+	delete(r.open, port)
+	r.mu.Unlock()
 }
 
 func (r *relays) Validate() error { return nil }
@@ -135,8 +162,8 @@ func (r *relays) AllocatePacketConn(conf pionturn.AllocateListenerConfig) (net.P
 			continue
 		}
 		relay := &net.UDPAddr{IP: r.public.AsSlice(), Port: int(port)}
-		return &publicOnly{PacketConn: conn, own: r.public, sfuPort: r.sfuPort, allowPrivate: r.allowPrivate},
-			relay, nil
+		r.opened(port)
+		return &publicOnly{PacketConn: conn, relays: r, port: port}, relay, nil
 	}
 	return nil, nil, errors.New("TURN relays: every port of the range is in use")
 }
@@ -149,12 +176,13 @@ func (r *relays) AllocateConn(pionturn.AllocateConnConfig) (net.Conn, error) {
 	return nil, errors.New("TURN relays: TCP is not served")
 }
 
-// publicOnly is a relay socket that neither sends to nor accepts from a private address or this server.
+// publicOnly is a relay socket that neither sends to nor accepts from a private address or this server (but its
+// SFU and its other relays).
 type publicOnly struct {
 	net.PacketConn
-	own          netip.Addr
-	sfuPort      uint16
-	allowPrivate bool
+	relays *relays
+	port   uint16
+	once   sync.Once
 }
 
 func (p *publicOnly) refused(address net.Addr) bool {
@@ -162,7 +190,13 @@ func (p *publicOnly) refused(address net.Addr) bool {
 	if !ok {
 		return true
 	}
-	return Refuses(udp.AddrPort(), p.own, p.sfuPort, p.allowPrivate)
+	return Refuses(udp.AddrPort(), p.relays.public, p.relays.reaches, p.relays.allowPrivate)
+}
+
+// Close closes the socket; its port is no longer an open relay's.
+func (p *publicOnly) Close() error {
+	p.once.Do(func() { p.relays.closed(p.port) })
+	return p.PacketConn.Close()
 }
 
 func (p *publicOnly) ReadFrom(buf []byte) (int, net.Addr, error) {

@@ -198,7 +198,8 @@ export class CallSession {
     return this.cached
   }
 
-  async join(conversationId: string, { video }: { video: boolean }): Promise<void> {
+  /** `answer`: the call whose ring the user answers; the join fails when it ended, and never starts a new call. */
+  async join(conversationId: string, { video, answer }: { video: boolean; answer?: string }): Promise<void> {
     this.status = 'joining'
     this.conversationId = conversationId
     this.emit()
@@ -210,7 +211,7 @@ export class CallSession {
         return
       }
       this.mic = mic
-      const joined = await this.api.join(conversationId, { device_id: this.options.deviceId, video })
+      const joined = await this.api.join(conversationId, { device_id: this.options.deviceId, video, ...(answer ? { call_id: answer, answer: true } : {}) })
       // Left while the server made the participant: it leaves again, so nobody waits for it.
       if (this.status !== 'joining') {
         await this.api.leave(joined.call.id, joined.participant_id).catch(() => {})

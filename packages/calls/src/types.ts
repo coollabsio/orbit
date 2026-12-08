@@ -68,7 +68,16 @@ export type CallChatEvent =
 
 /** Unkept signals (topic `call`). */
 export type CallSignalWire =
-  | { type: 'call.ring'; workspace_id: string; call: CallView; from: string; /** The user's iPhones ring through CallKit (VoIP push). */ system?: boolean }
+  | {
+      type: 'call.ring'
+      workspace_id: string
+      call: CallView
+      from: string
+      /** The user it rings for. */
+      to: string
+      /** The user's iPhones ring through CallKit (VoIP push). */
+      system?: boolean
+    }
   | { type: 'call.ring.stop'; call_id: string }
   | { type: 'call.signal'; call_id: string; to: string; signal: CallSignalView }
   | { type: 'call.replaced'; call_id: string; participant_id: string }
@@ -79,8 +88,11 @@ export type CallFlags = Partial<Pick<CallParticipant, 'muted' | 'deafened' | 'ca
 
 /** The HTTP calls a session makes; each app builds it on its own API client. */
 export interface CallApi {
-  /** `call_id`: come back to the call this device was dropped from (404 when it ended, 409 when the user is in a call on another device). */
-  join(conversationId: string, body: { device_id: string; video: boolean; call_id?: string }): Promise<CallJoin>
+  /**
+   * `call_id`: come back to the call this device was dropped from (404 when it ended, 409 when the user is in a call
+   * on another device). With `answer`: answer that call's ring (404 when it ended; never a new call).
+   */
+  join(conversationId: string, body: { device_id: string; video: boolean; call_id?: string; answer?: boolean }): Promise<CallJoin>
   /** The open calls of the user's conversations. */
   list(): Promise<CallView[]>
   leave(callId: string, participantId: string): Promise<void>

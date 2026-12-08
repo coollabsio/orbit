@@ -45,6 +45,9 @@ type callJoinBody struct {
 	// The call this device was dropped from: it comes back only while that call is open (404 otherwise), and only
 	// while no other device of the caller is in a call (409).
 	CallID *string `json:"call_id"`
+	// With call_id: the user answers that call's ring. It joins only while that call is open (404 otherwise), so a
+	// late answer never starts a new call, and moves the user's other devices out of their calls as a join does.
+	Answer bool `json:"answer" default:""`
 }
 
 // callJoinView is CallJoinView.
@@ -74,10 +77,14 @@ func (h *routes) joinCall(c *httpx.Ctx) error {
 	if err != nil {
 		return err
 	}
-	rejoin, err := optionalBodyID(body.CallID, "call_id")
+	only, err := optionalBodyID(body.CallID, "call_id")
 	if err != nil {
 		return err
 	}
+	if body.Answer && only == nil {
+		return problem(invalid("call_id"))
+	}
+	target := callTarget{call: only, answer: body.Answer}
 	database := h.store.db
 	settings, err := calls.Load(c.Context(), database)
 	if err != nil {
@@ -91,7 +98,7 @@ func (h *routes) joinCall(c *httpx.Ctx) error {
 	if err != nil {
 		return problem(err)
 	}
-	if rejoin != nil && elsewhere != nil {
+	if target.rejoin() && elsewhere != nil {
 		return problem(conflict("You are in a call on another device."))
 	}
 	if elsewhere != nil {
@@ -113,7 +120,7 @@ func (h *routes) joinCall(c *httpx.Ctx) error {
 	}
 	written, seq, err := publish(c.Context(), h, k.workspaceID, k.actorID,
 		func(ctx context.Context) (*Written[callJoined], error) {
-			return h.store.joinCall(ctx, k.workspaceID, k.actorID, conversationID, body.DeviceID, rejoin, policy,
+			return h.store.joinCall(ctx, k.workspaceID, k.actorID, conversationID, body.DeviceID, target, policy,
 				timestamp.Now())
 		})
 	if err != nil {
@@ -223,7 +230,7 @@ func (h *routes) sendCallSignals(workspaceID id.ID, signals callSignals, session
 			func(userID id.ID, system bool) {
 				h.hub.SignalUser(userID, false, CallTopic, map[string]any{
 					"type": "call.ring", "workspace_id": workspaceID, "call": ring.call, "from": ring.call.StartedBy,
-					"system": system,
+					"to": userID, "system": system,
 				})
 			})
 	}

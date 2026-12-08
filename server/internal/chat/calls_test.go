@@ -56,6 +56,13 @@ func (u user) rejoin(conversation, device string, call any) (int, any) {
 		map[string]any{"device_id": device, "video": false, "call_id": call})
 }
 
+// answer joins call from device, as an answer to its ring.
+func (u user) answer(conversation, device string, call any) (int, any) {
+	u.w.t.Helper()
+	return u.call("POST", "/chat/conversations/"+conversation+"/call",
+		map[string]any{"device_id": device, "video": false, "call_id": call, "answer": true})
+}
+
 func (u user) leaveCall(joined map[string]any) {
 	u.w.t.Helper()
 	u.must(http.StatusOK, "POST", "/chat/calls/"+callID(joined)+"/leave",
@@ -419,7 +426,7 @@ func TestDmCallRingsAndAcceptStopsRing(t *testing.T) {
 		}
 		ring := frames[i]
 		if ring["call"].(map[string]any)["id"] != callID(started) || ring["from"] != owner.id.String() ||
-			ring["workspace_id"] != w.workspace.String() || ring["system"] != false {
+			ring["workspace_id"] != w.workspace.String() || ring["to"] != bea.id.String() || ring["system"] != false {
 			t.Fatalf("ring %v", ring)
 		}
 		invites := callOf(started)["invites"].([]any)
@@ -780,6 +787,68 @@ func TestADroppedDeviceNeverStartsANewCall(t *testing.T) {
 		if status, _ := owner.rejoin(dm, "tab", callID(joined)); status != http.StatusNotFound {
 			t.Fatalf("status %d", status)
 		}
+	})
+}
+
+func TestALateAnswerNeverStartsANewCall(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		w, owner := callWorld(t, database)
+		bea := w.join("bea", "member")
+		dm := owner.dm(bea)
+		started := owner.joinCall(dm, "a")
+		owner.leaveCall(started)
+		if status, _ := bea.answer(dm, "b", callID(started)); status != http.StatusNotFound {
+			t.Fatalf("the call ended: %d", status)
+		}
+		if len(owner.calls()) != 0 {
+			t.Fatal("a new call started")
+		}
+		if status, _ := bea.call("POST", "/chat/conversations/"+dm+"/call",
+			map[string]any{"device_id": "b", "answer": true}); status != http.StatusUnprocessableEntity {
+			t.Fatalf("an answer without call_id: %d", status)
+		}
+	})
+}
+
+func TestAnAnswerTakesTheUserFromAnotherDevice(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		w, owner := callWorld(t, database)
+		bea := w.join("bea", "member")
+		general := a1General(owner)
+		bea.joinCall(general, "bea-phone")
+		started := owner.joinCall(owner.dm(bea), "a")
+		status, body := bea.answer(owner.dm(bea), "bea-laptop", callID(started))
+		if status != http.StatusOK {
+			t.Fatalf("status %d %v", status, body)
+		}
+		for _, call := range bea.calls() {
+			if call["conversation_id"] == general && len(participantIDs(call)) != 0 {
+				t.Fatalf("still in the channel call: %v", call)
+			}
+		}
+	})
+}
+
+func TestADeletedCallRowShowsAsDeleted(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		w, owner := callWorld(t, database)
+		bea := w.join("bea", "member")
+		general := a1General(owner)
+		joined := owner.joinCall(general, "a")
+		row := owner.callRow(general)
+		bea.send(general, "a reply", map[string]any{"thread_root_id": row["id"]})
+		owner.leaveCall(joined)
+		owner.must(http.StatusOK, "DELETE", "/chat/messages/"+row["id"].(string), nil)
+		page := owner.must(http.StatusOK, "GET", "/chat/conversations/"+general+"/messages", nil)
+		for _, item := range page["items"].([]any) {
+			if message := item.(map[string]any); message["id"] == row["id"] {
+				if message["deleted"] != true || message["call"] != nil {
+					t.Fatalf("row %v", message)
+				}
+				return
+			}
+		}
+		t.Fatalf("the deleted root with a reply is gone: %v", page)
 	})
 }
 

@@ -124,6 +124,16 @@ type callRow struct {
 	endedAt                                    *int64
 }
 
+// callTarget is the call a join must go to: none (the open call, or a new one), the call a dropped device comes
+// back to, or the call whose ring the user answers.
+type callTarget struct {
+	call   *id.ID
+	answer bool
+}
+
+// rejoin is a dropped device coming back: it does not take the call from another device of the user.
+func (t callTarget) rejoin() bool { return t.call != nil && !t.answer }
+
 // otherDevice is the caller's device in a call of another workspace.
 type otherDevice struct{ workspaceID, callID, participantID id.ID }
 
@@ -131,10 +141,11 @@ type otherDevice struct{ workspaceID, callID, participantID id.ID }
 // caller is not in is joined first. The caller's device in another call of the workspace (or another of its
 // devices) leaves.
 //
-// rejoin is the call a device was dropped from (a lost connection): it comes back only while that call is open,
-// so it never starts a new one, and only while no other device of the caller is in a call.
+// target.call is the one call the device may join: it joins only while that call is open, so it never starts a new
+// one. Without answer it is the call the device was dropped from (a lost connection), and it comes back only while
+// no other device of the caller is in a call.
 func (s *Store) joinCall(ctx context.Context, workspaceID, actorID, conversationID id.ID, deviceID string,
-	rejoin *id.ID, policy JoinPolicy, now timestamp.Millis) (*Written[callJoined], error) {
+	target callTarget, policy JoinPolicy, now timestamp.Millis) (*Written[callJoined], error) {
 	deviceID = strings.TrimSpace(deviceID)
 	if deviceID == "" || utf8.RuneCountInString(deviceID) > maxDeviceIDChars {
 		return nil, invalid("device_id")
@@ -162,7 +173,7 @@ func (s *Store) joinCall(ctx context.Context, workspaceID, actorID, conversation
 	if err != nil {
 		return nil, err
 	}
-	if rejoin != nil && (open == nil || *open != *rejoin) {
+	if target.call != nil && (open == nil || *open != *target.call) {
 		return nil, ErrNotFound
 	}
 	// The caller's device in a call of this workspace leaves it (the route moved one in another workspace out
@@ -172,7 +183,7 @@ func (s *Store) joinCall(ctx context.Context, workspaceID, actorID, conversation
 		return nil, err
 	}
 	if current != nil {
-		if rejoin != nil && current.device != deviceID {
+		if target.rejoin() && current.device != deviceID {
 			return nil, conflict("You are in a call on another device.")
 		}
 		settle := open == nil || current.callID != *open

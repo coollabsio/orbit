@@ -111396,6 +111396,10 @@
           "device_id"
         ],
         "properties": {
+          "answer": {
+            "type": "boolean",
+            "description": "With call_id: the user answers that call's ring. It joins only while that call is open (404 otherwise), so a\nlate answer never starts a new call, and moves the user's other devices out of their calls as a join does."
+          },
           "call_id": {
             "type": [
               "string",

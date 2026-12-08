@@ -25,7 +25,7 @@ func TestRelaysRefuseTheServersOwnAddress(t *testing.T) {
 	at := netip.MustParseAddrPort
 	for _, c := range []struct {
 		address      string
-		sfuPort      uint16
+		port         uint16
 		allowPrivate bool
 		refused      bool
 	}{
@@ -35,11 +35,14 @@ func TestRelaysRefuseTheServersOwnAddress(t *testing.T) {
 		{"8.8.8.8:5000", 0, false, false},
 		{"10.0.0.1:5000", 0, true, false},
 		{"192.168.1.5:5000", 0, true, false},
-		// The SFU on the same address takes relayed devices on its port, and only there.
+		// The SFU and the open relays on the same address take relayed devices on their ports, and only there.
 		{"203.0.113.7:3479", 3479, false, false},
 		{"203.0.113.7:3480", 3479, false, true},
+		// Another address on a port the server reaches is still refused when private.
+		{"10.0.0.1:3479", 3479, false, true},
 	} {
-		if got := Refuses(at(c.address), own, c.sfuPort, c.allowPrivate); got != c.refused {
+		reach := func(port uint16) bool { return c.port != 0 && port == c.port }
+		if got := Refuses(at(c.address), own, reach, c.allowPrivate); got != c.refused {
 			t.Errorf("%+v: %v", c, got)
 		}
 	}

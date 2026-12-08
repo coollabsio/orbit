@@ -55,11 +55,12 @@ func privateV6(ip netip.Addr) bool {
 }
 
 // Refuses: a relay never reaches private addresses or this server's own address (services the firewall keeps from
-// the internet, and its own relay ports), unless the instance is on a LAN (allowPrivate). The one exception is this
-// server's SFU port (sfuPort, 0 for none): a device that can only use TURN reaches the SFU through it.
-func Refuses(address netip.AddrPort, own netip.Addr, sfuPort uint16, allowPrivate bool) bool {
+// the internet), unless the instance is on a LAN (allowPrivate). The exceptions are the ports of this server that
+// reach says it serves to relays: its SFU port, and the ports of its open relays (two devices that can only use
+// TURN reach each other relay to relay).
+func Refuses(address netip.AddrPort, own netip.Addr, reach func(port uint16) bool, allowPrivate bool) bool {
 	ip := address.Addr().Unmap()
-	if ip == own && sfuPort != 0 && address.Port() == sfuPort {
+	if ip == own && reach(address.Port()) {
 		return false
 	}
 	return !allowPrivate && (IsPrivate(ip) || ip == own)

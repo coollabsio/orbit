@@ -29,10 +29,10 @@ func TestAJoinRacingADeviceInAnotherWorkspaceIsAConflict(t *testing.T) {
 		first, second := testdb.Workspace(t, database, userID, "First"), testdb.Workspace(t, database, userID, "Second")
 		here, there := channel(first), channel(second)
 		policy := JoinPolicy{P2PLimit: 4, MaxPeople: 10, Alive: func(string) bool { return true }}
-		if _, err := s.joinCall(ctx, second, userID, there, "phone", nil, policy, timestamp.Now()); err != nil {
+		if _, err := s.joinCall(ctx, second, userID, there, "phone", callTarget{}, policy, timestamp.Now()); err != nil {
 			t.Fatal(err)
 		}
-		_, err := s.joinCall(ctx, first, userID, here, "laptop", nil, policy, timestamp.Now())
+		_, err := s.joinCall(ctx, first, userID, here, "laptop", callTarget{}, policy, timestamp.Now())
 		var conflict *ConflictError
 		if !errors.As(err, &conflict) || conflict.Detail != "You are in a call on another device." {
 			t.Fatalf("joined while the phone is in a call of another workspace: %v", err)

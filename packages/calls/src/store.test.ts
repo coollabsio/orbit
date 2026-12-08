@@ -29,13 +29,17 @@ function ringLog(store: CallStore): boolean[] {
 
 function harness() {
   const left: string[] = []
+  const joins: Parameters<CallApi['join']>[1][] = []
   const api: CallApi = {
-    join: async (conversationId) => ({
-      call: view(`call-${conversationId}`, conversationId, ['me']),
-      participant_id: 'me',
-      ice_servers: [],
-      limits: { p2p_limit: 4, camera_max_kbps: 2500, screen_max_height: 1440, screen_max_fps: 30 },
-    }),
+    join: async (conversationId, body) => {
+      joins.push(body)
+      return {
+        call: view(`call-${conversationId}`, conversationId, ['me']),
+        participant_id: 'me',
+        ice_servers: [],
+        limits: { p2p_limit: 4, camera_max_kbps: 2500, screen_max_height: 1440, screen_max_fps: 30 },
+      }
+    },
     leave: async (callId) => void left.push(callId),
     patch: async () => {},
     heartbeat: async () => {},
@@ -56,16 +60,16 @@ function harness() {
   }
   const ended: EndedCall[] = []
   const store = createCallStore({ platform, deviceId: () => 'tab', noise: () => 'standard', onEnded: (call) => ended.push(call), timers: false, ringMs: 50 })
-  return { store, api, left, rings: ringLog(store), ended, mics }
+  return { store, api, left, joins, rings: ringLog(store), ended, mics }
 }
 
 describe('createCallStore', () => {
   test('rings of another workspace are ignored; rings of this one ring', async () => {
     const { store, api, rings } = harness()
     await store.attachWorkspace('w1', api, async () => [])
-    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w2', call: view('c9', 'dm', ['x']), from: 'u2' })
+    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w2', call: view('c9', 'dm', ['x']), from: 'u2', to: 'me' })
     expect(store.get().calls.ringing).toEqual({})
-    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c1', 'dm', ['x']), from: 'u2' })
+    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c1', 'dm', ['x']), from: 'u2', to: 'me' })
     expect(Object.keys(store.get().calls.ringing)).toEqual(['c1'])
     expect(rings.at(-1)).toBe(true)
   })
@@ -80,13 +84,14 @@ describe('createCallStore', () => {
     expect(store.get().active?.conversationId).toBe('b')
   })
 
-  test('accepting a ring stops the ring sound and joins its conversation', async () => {
-    const { store, api, rings } = harness()
+  test('accepting a ring stops the ring sound and joins its call, never a new one', async () => {
+    const { store, api, rings, joins } = harness()
     await store.attachWorkspace('w1', api, async () => [])
-    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c1', 'dm', ['x']), from: 'u2' })
+    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c1', 'dm', ['x']), from: 'u2', to: 'me' })
     await store.acceptRing('c1', { video: false })
     expect(store.get().active?.conversationId).toBe('dm')
     expect(rings.at(-1)).toBe(false)
+    expect(joins.at(-1)).toMatchObject({ call_id: 'c1', answer: true })
   })
 
   test('a call that ends on the server ends the session and clears it', async () => {
@@ -112,20 +117,21 @@ describe('store upkeep', () => {
   test('a ring that never hears its stop ends by itself', async () => {
     const { store, api } = harness()
     await store.attachWorkspace('w1', api, async () => [])
-    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c1', 'dm', ['x']), from: 'u2' })
+    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c1', 'dm', ['x']), from: 'u2', to: 'me' })
     expect(Object.keys(store.get().calls.ringing)).toEqual(['c1'])
     await new Promise((resolve) => setTimeout(resolve, 80))
     expect(store.get().calls.ringing).toEqual({})
   })
 
   test('answering from outside the app joins an open call even without its ring', async () => {
-    const { store, api } = harness()
+    const { store, api, joins } = harness()
     let open: CallView[] = []
     await store.attachWorkspace('w1', api, async () => open)
     // The call started after the list was read: answering reads it again.
     open = [view('c1', 'dm', ['x'])]
     await store.answerCall('c1', 'dm', { video: false })
     expect(store.get().active?.conversationId).toBe('dm')
+    expect(joins.at(-1)).toMatchObject({ call_id: 'c1', answer: true })
   })
 
   test('answering a call that ended starts no new call', async () => {
@@ -146,10 +152,10 @@ describe('store upkeep', () => {
     })
     const rings = ringLog(store)
     await store.attachWorkspace('w1', api, async () => [])
-    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c1', 'dm', ['x']), from: 'u2', system: true })
+    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c1', 'dm', ['x']), from: 'u2', to: 'me', system: true })
     expect(Object.keys(store.get().calls.ringing)).toEqual(['c1'])
     expect(rings).toEqual([])
-    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c2', 'dm2', ['x']), from: 'u3', system: false })
+    store.handleWire('w1', { type: 'call.ring', workspace_id: 'w1', call: view('c2', 'dm2', ['x']), from: 'u3', to: 'me', system: false })
     expect(rings).toEqual([true])
   })
 
