@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
@@ -52,7 +52,8 @@ export type RowPagesOptions = {
 
 /**
  * The pages of one query of `POST …/query` and their rows parsed for the view. `null` waits. A `400 invalid_cursor`
- * (the server changed engines between two pages) starts the list again from the top.
+ * (the query's schema changed between two pages) starts the list again from the top, once per query: when a cursor
+ * fails again, the list keeps the rows it has and `loadPage` asks for no more, rather than starting over forever.
  */
 export function useRowPages(workspaceId: string, databaseId: string, request: RowsRequest | null, properties: readonly Property[], options: RowPagesOptions = {}) {
   const queryClient = useQueryClient()
@@ -69,19 +70,21 @@ export function useRowPages(workspaceId: string, databaseId: string, request: Ro
     retry: (count, error) => !isInvalidCursor(error) && count < 2,
   })
   const failed = isInvalidCursor(query.error)
+  const keyText = JSON.stringify(key)
+  const restarted = useRef(new Set<string>())
   useEffect(() => {
-    if (failed) void queryClient.resetQueries({ queryKey: key, exact: true })
-    // `key` is a new array each render; the request it holds is what matters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [failed, queryClient, JSON.stringify(key)])
+    if (!failed || restarted.current.has(keyText)) return
+    restarted.current.add(keyText)
+    void queryClient.resetQueries({ queryKey: JSON.parse(keyText) as QueryKey, exact: true })
+  }, [failed, queryClient, keyText])
   const data = query.data as RowPages | undefined
   const rows = useMemo(() => loadedRows(data).map((row) => parseRow(row, properties)), [data, properties])
   return { query, data, rows }
 }
 
-/** Loads the next or previous page unless one is on its way. */
+/** Loads the next or previous page unless one is on its way or the server refused a cursor of the query. */
 export function loadPage(query: ReturnType<typeof useRowPages>['query'], which: 'next' | 'previous' | null): void {
-  if (!which || query.isFetching) return
+  if (!which || query.isFetching || isInvalidCursor(query.error)) return
   if (which === 'next') void query.fetchNextPage()
   else void query.fetchPreviousPage()
 }

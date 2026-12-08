@@ -13,6 +13,7 @@ import {
   patchCachedRow,
   placeChangedRow,
   rememberCreatedRow,
+  restartRefusedPages,
   rowKey,
   rowPagesOptions,
   rowsContext,
@@ -84,6 +85,21 @@ test('a 400 invalid_cursor is told apart from other failures, so the list starts
   const failure = await fetchPage(server.client, 'w1', 'd1', request, 'stale').catch((error: unknown) => error)
   expect(isInvalidCursor(failure)).toBe(true)
   expect(isInvalidCursor(new Error('offline'))).toBe(false)
+})
+
+test('a refused cursor starts the pages over once per query, then keeps the loaded rows', async () => {
+  const server = fakeServer(five)
+  const queryClient = new QueryClient()
+  const options = rowPagesOptions(server.client, 'w1', 'd1', request)
+  const refused = await fetchPage(server.client, 'w1', 'd1', request, 'stale').catch((error: unknown) => error)
+  const restarted = new Set<string>()
+  await queryClient.fetchInfiniteQuery(options)
+  expect(restartRefusedPages(queryClient, options.queryKey, refused, restarted)).toBe(true)
+  expect(queryClient.getQueryData(options.queryKey)).toBeUndefined()
+  await queryClient.fetchInfiniteQuery(options)
+  expect(restartRefusedPages(queryClient, options.queryKey, refused, restarted)).toBe(false)
+  expect(ids(queryClient.getQueryData<RowPages>(options.queryKey))).toEqual([['a', 'b']])
+  expect(restartRefusedPages(queryClient, options.queryKey, new Error('offline'), new Set())).toBe(false)
 })
 
 test('a card moved to another column leaves its column at once and joins the other', async () => {

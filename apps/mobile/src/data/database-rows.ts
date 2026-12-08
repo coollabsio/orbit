@@ -48,9 +48,21 @@ export async function fetchPage(client: OrbitClient, workspaceId: string, databa
   return data
 }
 
-/** The server changed engines between two pages: the list starts again from the top. */
+/** The server refused a cursor (the query's schema changed between two pages): the list starts again from the top. */
 export function isInvalidCursor(error: unknown): boolean {
   return error instanceof ApiProblem && error.code === 'invalid_cursor'
+}
+
+/**
+ * Starts the pages of `key` again from the top after a `400 invalid_cursor`, once per key in `restarted`: when a cursor
+ * fails again, the list keeps the rows it has rather than starting over forever. True when it started over.
+ */
+export function restartRefusedPages(queryClient: QueryClient, key: QueryKey, error: unknown, restarted: Set<string>): boolean {
+  const keyText = JSON.stringify(key)
+  if (!isInvalidCursor(error) || restarted.has(keyText)) return false
+  restarted.add(keyText)
+  void queryClient.resetQueries({ queryKey: key, exact: true })
+  return true
 }
 
 /** The pages of one query; `null` waits. A list that only grows (`onEndReached`, "Show more") keeps every page. */

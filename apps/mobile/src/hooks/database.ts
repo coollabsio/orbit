@@ -22,6 +22,7 @@ import {
   isInvalidCursor,
   placeChangedRow,
   rememberCreatedRow,
+  restartRefusedPages,
   rowPagesOptions,
   rowKey,
   rowQueries,
@@ -95,26 +96,26 @@ export function useRememberRelatedPages() {
 
 /**
  * The pages of one query of `POST …/query` and their rows parsed for the view; `null` waits. A `400 invalid_cursor`
- * (the server changed engines between two pages) starts the list again from the top.
+ * starts the list again from the top, once per query (`restartRefusedPages`); then `loadNext` asks for no more.
  */
 export function useRowPages(databaseId: string, request: RowsRequest | null, properties: readonly Property[], options: { keepPrevious?: boolean } = {}) {
   const { client, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
   const pagesOptions = rowPagesOptions(client, workspaceId, databaseId, request)
   const query = useInfiniteQuery({ ...pagesOptions, ...(options.keepPrevious ? { placeholderData: keepPreviousData } : {}) })
-  const failed = isInvalidCursor(query.error)
   const keyText = JSON.stringify(pagesOptions.queryKey)
+  const restarted = useRef(new Set<string>())
   useEffect(() => {
-    if (failed) void queryClient.resetQueries({ queryKey: JSON.parse(keyText) as QueryKey, exact: true })
-  }, [failed, queryClient, keyText])
+    restartRefusedPages(queryClient, JSON.parse(keyText) as QueryKey, query.error, restarted.current)
+  }, [query.error, queryClient, keyText])
   const data = query.data as RowPages | undefined
   const rows = useMemo(() => loadedRows(data).map((row) => parseRow(row, properties)), [data, properties])
   return { query, data, rows }
 }
 
-/** Loads the next page unless one is on its way or none is left (`onEndReached`, "Show more"). */
+/** Loads the next page unless one is on its way, none is left or the server refused a cursor (`onEndReached`, "Show more"). */
 export function loadNext(query: ReturnType<typeof useRowPages>['query']): void {
-  if (query.hasNextPage && !query.isFetching) void query.fetchNextPage()
+  if (query.hasNextPage && !query.isFetching && !isInvalidCursor(query.error)) void query.fetchNextPage()
 }
 
 /** The rows created on this device, parsed: the view that made one pins it where it was added. */

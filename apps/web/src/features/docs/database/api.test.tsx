@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import type { DatabaseDetail, DatabaseRow } from '@orbit/api/generated/types.gen'
 import { cellOf, displayText, parseProperty, parseRow } from '@orbit/database/values'
 import { useDatabase, useDatabaseRow, useDeleteView, useUpdateValues } from './api'
-import { useRowPages } from './rowsApi'
+import { loadPage, useRowPages } from './rowsApi'
 
 const originalFetch = globalThis.fetch
 afterEach(() => {
@@ -118,6 +118,23 @@ function renderRows<T>(hook: () => T) {
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
   return renderHook(hook, { wrapper })
 }
+
+test('a refused cursor starts the rows over once, then keeps the loaded rows and asks for no more', async () => {
+  const calls = mockRows(() => problem(400, 'invalid_cursor'))
+  const queries = () => calls.filter((call) => call.path.endsWith('/query'))
+  const view = renderRows(() => useRowPages('ws', 'db', { limit: 1 }, parsedProperties))
+  await waitFor(() => expect(view.result.current.rows).toHaveLength(1))
+  for (let round = 0; round < 4; round++) {
+    await act(async () => {
+      loadPage(view.result.current.query, 'next')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+  }
+  await waitFor(() => expect(view.result.current.query.isFetching).toBe(false))
+  // First page, refused cursor, first page again, refused cursor: then nothing more.
+  expect(queries().map((call) => Boolean((call.body as { cursor?: string }).cursor))).toEqual([false, true, false, true])
+  expect(view.result.current.rows).toHaveLength(1)
+})
 
 test('a write in a linked view refetches the rows of the database', async () => {
   const calls = mockRows(
