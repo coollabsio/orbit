@@ -111,19 +111,59 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 
 	path := "/api/v1/workspaces/" + f.workspace.String() + "/databases/" + f.database.String()
 	var bytes int
-	get := func() {
-		request := httptest.NewRequest("GET", path, nil)
+	send := func(method, uri, body string) map[string]any {
+		request := httptest.NewRequest(method, uri, strings.NewReader(body))
+		if body != "" {
+			request.Header.Set("Content-Type", "application/json")
+		}
 		request.Header.Set("Authorization", "Bearer "+c.token)
 		response := httptest.NewRecorder()
 		c.router.ServeHTTP(response, request)
 		if response.Code != 200 {
-			t.Fatalf("GET %d %s", response.Code, response.Body.String()[:200])
+			t.Fatalf("%s %s: %d %s", method, uri, response.Code, response.Body.String()[:min(200, response.Body.Len())])
 		}
 		bytes = response.Body.Len()
+		var decoded map[string]any
+		if err := json.Unmarshal(response.Body.Bytes(), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		return decoded
 	}
-	get()
-	benchReport("GET database (all rows)", benchMeasure(3, get))
-	fmt.Printf("  response %.1f MB, process RSS after the GET %.0f MB\n", float64(bytes)/1e6, benchRSSMB())
+	benchReport("GET database (row_count, no rows)", benchMeasure(5, func() { send("GET", path, "") }))
+	fmt.Printf("  response %.1f KB, process RSS %.0f MB\n", float64(bytes)/1e3, benchRSSMB())
+	benchReport("GET one row", benchMeasure(5, func() { send("GET", path+"/rows/"+main[seeded/2].String(), "") }))
+
+	viewQuery := func(extra string) string {
+		return `{"limit":100,"config":{"sorts":[{"property_id":"` + status + `","direction":"asc"},` +
+			`{"property_id":"` + points + `","direction":"desc"}],"filter":{"op":"and","children":[` +
+			`{"property_id":"` + points + `","operator":">","value":100},` +
+			`{"property_id":"` + done + `","operator":"is","value":true},` +
+			`{"property_id":"` + note + `","operator":"contains","value":"1"}]}` + extra
+	}
+	benchReport("full load alone (rows, values, formulas, rollups)", benchMeasure(5, func() {
+		if _, err := f.store.loadRows(context.Background(), UTCScope(f.workspace, f.owner), f.database, nil); err != nil {
+			t.Fatal(err)
+		}
+	}))
+	var first map[string]any
+	benchReport("query first page: 2 sorts + 3 filters, 100 rows", benchMeasure(5, func() {
+		first = send("POST", path+"/query", viewQuery("}}"))
+	}))
+	fmt.Printf("  %v rows match, page %.1f KB, process RSS %.0f MB\n", first["total"], float64(bytes)/1e3, benchRSSMB())
+	next := viewQuery(`}, "cursor":"` + first["next_cursor"].(string) + `"}`)
+	benchReport("query next page (keyset cursor)", benchMeasure(5, func() { send("POST", path+"/query", next) }))
+	benchReport("query first page with footer sum", benchMeasure(5, func() {
+		send("POST", path+"/query", viewQuery(`,"calculations":{"`+points+`":"sum"}}}`))
+	}))
+	board := benchIDOf(t, c.must(201, "POST", "databases/"+f.database.String()+"/views",
+		`{"name":"Board","type":"board","config":{"group_by":"`+status+`"}}`), "view")
+	benchReport("board first page with group counts", benchMeasure(5, func() {
+		send("POST", path+"/query", `{"view_id":"`+board+`"}`)
+	}))
+	benchReport("board column page (group)", benchMeasure(5, func() {
+		send("POST", path+"/query", `{"view_id":"`+board+`","group":{"key":"a"}}`)
+	}))
+	fmt.Printf("  process RSS after the queries %.0f MB\n", benchRSSMB())
 
 	limit := 50
 	var filter, sorts any
