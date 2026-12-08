@@ -14,13 +14,13 @@ import {
 import { matches } from './filter'
 import { isComputed, operatorsOf, sortable } from './meta'
 import { sortRows } from './sort'
-import { ctx, row } from './testing'
+import { ctx, row, parseFixture } from './testing'
 import type { CellValue, DatabaseFilterOperator, DatabaseProperty, Property } from './types'
-import { apiValue, displayText, parseDatabase, parseValue } from './values'
+import { apiValue, displayText, parseValue } from './values'
 
 const photo = (file_id: string, name: string) => ({ file_id, name })
 
-const database = parseDatabase({
+const database = parseFixture({
   database: { id: 'db', title: 'Contacts', icon: null, locked: false, row_count: 4 },
   properties: [
     { id: 'p-title', name: 'Name', type: 'title', config: {}, position: 0 },
