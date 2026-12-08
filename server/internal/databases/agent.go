@@ -863,7 +863,8 @@ func (s *Store) AgentQuery(ctx context.Context, workspaceID, databaseID, actorID
 	for pageID, page := range detail.RelatedPages {
 		query.Related[pageID] = page.Title
 	}
-	rows := QueryRows(detail.Rows, n.properties, filter, sorts, &query)
+	matched := filterRows(detail.Rows, n.properties, filter, &query)
+	rows := sortPage(matched, n.properties, sorts, &query, nil, len(matched)).rows
 	total := uint64(len(rows))
 	end := total
 	if offset < total && offset+uint64(limit) < total {
