@@ -812,7 +812,7 @@ func (s *Store) AgentQuery(ctx context.Context, workspaceID, databaseID, actorID
 			sorts = slices.Clone(view.Config.Sorts)
 		}
 	}
-	hash := queryHash(filter, sorts, input.ViewID, nil, scope.TZ, nil)
+	hash := queryHash(filter, sorts, n.properties, input.ViewID, nil, scope.TZ, nil)
 	after, err := decodeCursor(input.Cursor, hash)
 	if err != nil {
 		return AgentRowPage{}, err

@@ -780,9 +780,9 @@ func TestAgentHelpers(t *testing.T) {
 	// The hash is of the JSON text with sorted keys: the same query always gives the same hash.
 	propertyID := id.MustParse("01900000-0000-7000-8000-000000000001")
 	filter := AllRules([]FilterRule{{PropertyID: propertyID, Operator: OpIsEmpty}})
-	sum := queryHash(filter, nil, nil, nil, "UTC", nil)
-	if len(sum) != 16 || sum != queryHash(filter, []ViewSort{}, nil, nil, "UTC", nil) ||
-		sum == queryHash(filter, nil, nil, nil, "Europe/Budapest", nil) {
+	sum := queryHash(filter, nil, nil, nil, nil, "UTC", nil)
+	if len(sum) != 16 || sum != queryHash(filter, []ViewSort{}, nil, nil, nil, "UTC", nil) ||
+		sum == queryHash(filter, nil, nil, nil, nil, "Europe/Budapest", nil) {
 		t.Fatalf("hash %s", sum)
 	}
 	text, _ := jsonx.Marshal(toValue(map[string]any{"filter": filter, "sorts": []ViewSort{}, "view_id": nil, "tz": "UTC"}))

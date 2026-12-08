@@ -335,3 +335,14 @@ func TestGetRowReadsOneLiveRowOfTheDatabase(t *testing.T) {
 		scExpect(t, "an unknown link", status, body, 404, "code", "database_link_not_found")
 	})
 }
+
+func TestQueryRefusesACursorAfterASortedPropertyChangesType(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		s := newVQSeed(t, database)
+		cursor := s.query(map[string]any{"config": s.byScore("asc"), "limit": 2})["next_cursor"].(string)
+		s.c.must(200, "PATCH", "databases/"+s.f.database.String()+"/properties/"+s.score, `{"type": "text"}`)
+		status, response := s.c.call("POST", "databases/"+s.f.database.String()+"/query",
+			vqBody(t, map[string]any{"config": s.byScore("asc"), "limit": 2, "cursor": cursor}))
+		scExpect(t, "retyped sort", status, response, 400, "code", "invalid_cursor")
+	})
+}

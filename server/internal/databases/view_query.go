@@ -127,16 +127,27 @@ type cursor struct {
 
 // queryHash is what a cursor was made for: a hash of the resolved query (sha256 of the JSON text with sorted
 // keys, the first 8 bytes as hex). extra holds the other parts of a view query (search, group, window), nil
-// for MCP and the token API.
-func queryHash(filter FilterGroup, sorts []ViewSort, viewID, linkID *id.ID, tz string, extra any) string {
+// for MCP and the token API. The hash covers the type of each sorted property (with a formula's result type and
+// a rollup's function), so a cursor made before a sorted property changes type does not compare keys of
+// another kind.
+func queryHash(filter FilterGroup, sorts []ViewSort, properties []Property, viewID, linkID *id.ID, tz string,
+	extra any) string {
 	idText := func(value *id.ID) any {
 		if value == nil {
 			return nil
 		}
 		return value.String()
 	}
+	byID := propertiesByID(properties)
+	sortTypes := make([]any, len(sorts))
+	for i, sort := range sorts {
+		if property, ok := byID[sort.PropertyID]; ok {
+			sortTypes[i] = []any{property.Kind.Type, property.Kind.Formula.ResultType.String(),
+				property.Kind.Rollup.Function}
+		}
+	}
 	text, _ := jsonx.Marshal(toValue(map[string]any{"filter": filter, "sorts": nonNil(sorts),
-		"view_id": idText(viewID), "link_id": idText(linkID), "tz": tz, "extra": extra}))
+		"sort_types": sortTypes, "view_id": idText(viewID), "link_id": idText(linkID), "tz": tz, "extra": extra}))
 	digest := sha256.Sum256(text)
 	return hex.EncodeToString(digest[:8])
 }
@@ -301,7 +312,7 @@ func (s *Store) QueryView(ctx context.Context, scope ComputeScope, databaseID id
 	if groupBy != nil {
 		laneBy = property(config.SubGroupBy)
 	}
-	hash := queryHash(config.Filter, config.Sorts, input.ViewID, input.Link, scope.TZ,
+	hash := queryHash(config.Filter, config.Sorts, n.properties, input.ViewID, input.Link, scope.TZ,
 		viewQueryExtra(search, input.Group, config, place, days))
 	after, err := decodeCursor(input.Cursor, hash)
 	if err != nil {
