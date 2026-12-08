@@ -220,3 +220,30 @@ func (c *client) getRows(database id.ID) map[string]any {
 		body["cursor"] = page["next_cursor"]
 	}
 }
+
+// runSearchTextJobs runs and removes the queued search text jobs, as the worker would; it returns how many ran.
+func (f *fixture) runSearchTextJobs(t *testing.T) int {
+	t.Helper()
+	rows, err := f.db.Pool().QueryContext(context.Background(),
+		"SELECT id, payload_json FROM jobs WHERE kind = $1 AND state = 'queued' ORDER BY created_at, id", SearchTextJob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type queued struct{ id, payload string }
+	var jobs []queued
+	for rows.Next() {
+		var job queued
+		if err := rows.Scan(&job.id, &job.payload); err != nil {
+			t.Fatal(err)
+		}
+		jobs = append(jobs, job)
+	}
+	rows.Close()
+	for _, job := range jobs {
+		if err := f.store.RunSearchTextJob(context.Background(), json.RawMessage(job.payload)); err != nil {
+			t.Fatal(err)
+		}
+		f.exec(t, "DELETE FROM jobs WHERE id = $1", job.id)
+	}
+	return len(jobs)
+}

@@ -889,3 +889,60 @@ func TestDeletingAPropertyWithManyValuesLeavesNoValue(t *testing.T) {
 		}
 	})
 }
+
+// A property delete leaves the search text of every row to the search text job, which then shows the other
+// values only. 1,000 rows cross two job batches.
+func TestDeletingAPropertyLeavesTheSearchTextOfEveryRowRight(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		owner := f.http(t, f.owner)
+		note := scAddProperty(owner, f.database, `{"name": "Note", "type": "text"}`)["id"].(string)
+		keep := scAddProperty(owner, f.database, `{"name": "Keep", "type": "text"}`)["id"].(string)
+		rows := scSeedRows(t, f, f.database, 2*SearchTextBatch)
+		now := timestamp.Now()
+		for start := 0; start < len(rows); start += 250 {
+			query := db.NewSqlBuilder("INSERT INTO page_property_values (page_id, property_id, workspace_id, " +
+				"value_json, updated_by, updated_at) VALUES ")
+			for i, row := range rows[start:min(start+250, len(rows))] {
+				for property, value := range map[string]string{note: "gone", keep: fmt.Sprintf("kept %d", start+i)} {
+					if len(query.Args()) > 0 {
+						query.Push(", ")
+					}
+					query.Push("(").PushBind(row).Push(", ").PushBind(property).Push(", ").PushBind(f.workspace).
+						Push(", ").PushBind(`"` + value + `"`).Push(", ").PushBind(f.owner).Push(", ").PushBind(now).
+						Push(")")
+				}
+			}
+			f.exec(t, query.SQL(), query.Args()...)
+		}
+		// The search text as the rows had it before the delete.
+		f.exec(t, "UPDATE pages SET property_text = 'gone' WHERE parent_id = $1", f.database)
+
+		owner.must(204, "DELETE", "databases/"+f.database.String()+"/properties/"+note, "")
+		if ran := f.runSearchTextJobs(t); ran != 1 {
+			t.Fatalf("%d search text jobs", ran)
+		}
+		texts := map[string]string{}
+		query, err := f.db.Pool().Query("SELECT id, property_text FROM pages WHERE parent_id = $1", f.database)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer query.Close()
+		for query.Next() {
+			var row string
+			var text *string
+			if err := query.Scan(&row, &text); err != nil {
+				t.Fatal(err)
+			}
+			texts[row] = fmt.Sprint(text)
+			if text != nil {
+				texts[row] = *text
+			}
+		}
+		for i, row := range rows {
+			if want := fmt.Sprintf("kept %d", i); texts[row.String()] != want {
+				t.Fatalf("row %d: search text %q, want %q", i, texts[row.String()], want)
+			}
+		}
+	})
+}

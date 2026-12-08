@@ -919,6 +919,9 @@ func TestSearchFindsRowsByTheirPropertyValues(t *testing.T) {
 		}
 		vwWantText(t, f, row, "Finished\nZEBRA-7", "value write")
 		vwDeleteProperty(t, f, f.database, ticket)
+		if ran := f.runSearchTextJobs(t); ran != 1 {
+			t.Fatalf("property delete queued %d search text jobs", ran)
+		}
 		vwWantText(t, f, row, "Finished", "property delete")
 
 		// A copy of the database copies the searchable values of its rows (the database half of the duplicate).

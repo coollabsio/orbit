@@ -410,7 +410,7 @@ func (s *Store) DeleteProperty(ctx context.Context, workspaceID, databaseID, pro
 	if err := renumberRows(ctx, tx, "database_properties", propertiesIDs(properties)); err != nil {
 		return err
 	}
-	if err := refreshSearchText(ctx, tx, workspaceID, databaseID, properties, searchAll); err != nil {
+	if err := refreshSearchTextLater(ctx, tx, workspaceID, databaseID, now); err != nil {
 		return err
 	}
 	views, err := rawViews(ctx, tx, databaseID, allViews)
