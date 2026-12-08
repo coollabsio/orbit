@@ -173,7 +173,8 @@ export function useDatabaseMutation<Vars, Result>(workspaceId: string, databaseI
       if (snapshot?.detail && spec.optimistic) queryClient.setQueryData(key, snapshot.detail)
       if (spec.rows) for (const [rowsKey, data] of snapshot?.rows ?? []) queryClient.setQueryData(rowsKey, data)
       if (snapshot?.row) queryClient.setQueryData(...snapshot.row)
-      void queryClient.invalidateQueries({ queryKey: key })
+      // The database's key covers the detail of a linked view and every query of its rows.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.database(workspaceId, databaseId) })
       // A read-only workspace has its own banner and toast.
       if (!isPaymentRequired(error)) toast.error(databaseErrorMessage(error, spec.error))
     },
@@ -191,7 +192,7 @@ export function useDatabaseMutation<Vars, Result>(workspaceId: string, databaseI
         const { reconcile } = spec.row
         changeCachedRow(queryClient, workspaceId, databaseId, spec.row.id(vars), (cached) => reconcile(cached, result, vars))
       }
-      if (spec.refetch) void queryClient.invalidateQueries({ queryKey: key })
+      if (spec.refetch) void queryClient.invalidateQueries({ queryKey: queryKeys.database(workspaceId, databaseId) })
     },
   })
 }

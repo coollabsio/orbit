@@ -3,8 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { DatabaseDetail, DatabaseRow } from '@orbit/api/generated/types.gen'
-import { cellOf, displayText, parseRow } from '@orbit/database/values'
-import { useDatabase, useDatabaseRow, useUpdateValues } from './api'
+import { cellOf, displayText, parseProperty, parseRow } from '@orbit/database/values'
+import { useDatabase, useDatabaseRow, useDeleteView, useUpdateValues } from './api'
+import { useRowPages } from './rowsApi'
 
 const originalFetch = globalThis.fetch
 afterEach(() => {
@@ -87,4 +88,48 @@ test('a refused cell edit goes back to the stored value', async () => {
   })
 
   await waitFor(() => expect(shownScore(view)).toBe('10%'))
+})
+
+const parsedProperties = detail.properties.map(parseProperty)
+
+const problem = (status: number, code: string) =>
+  Response.json(
+    { type: 'about:blank', title: code, status, code, detail: code, instance: '/', request_id: 'r' },
+    { status, headers: { 'content-type': 'application/problem+json' } },
+  )
+
+/** `POST …/query` answers with `page` for the first page and with `next` for a request with a cursor. */
+function mockRows(next: () => Response, other: (call: Call) => Response = () => Response.json(detail)) {
+  const calls: Call[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const request = input as Request
+    const text = await request.text()
+    const call = { method: request.method, path: new URL(request.url).pathname, body: text ? JSON.parse(text) : undefined }
+    calls.push(call)
+    if (!call.path.endsWith('/query')) return other(call)
+    if ((call.body as { cursor?: string }).cursor) return next()
+    return Response.json({ rows: [row({})], next_cursor: 'c1', total: 2, related_pages: {} })
+  }) as unknown as typeof fetch
+  return calls
+}
+
+function renderRows<T>(hook: () => T) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  return renderHook(hook, { wrapper })
+}
+
+test('a write in a linked view refetches the rows of the database', async () => {
+  const calls = mockRows(
+    () => problem(400, 'invalid_cursor'),
+    (call) => (call.method === 'DELETE' ? problem(422, 'validation_failed') : Response.json(detail)),
+  )
+  const queries = () => calls.filter((call) => call.path.endsWith('/query'))
+  const view = renderRows(() => ({ rows: useRowPages('ws', 'db', { limit: 1 }, parsedProperties), remove: useDeleteView('ws', 'db', 'link1') }))
+  await waitFor(() => expect(view.result.current.rows.rows).toHaveLength(1))
+  expect(queries()).toHaveLength(1)
+  await act(async () => {
+    await view.result.current.remove.mutateAsync('v1').catch(() => undefined)
+  })
+  await waitFor(() => expect(queries()).toHaveLength(2))
 })
