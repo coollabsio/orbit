@@ -686,7 +686,7 @@ func (f *fixture) rlDuplicate(t *testing.T, database id.ID, rows ...id.ID) id.ID
 			t.Fatal(err)
 		}
 	}
-	if _, err := CopyDatabaseData(ctx, tx, f.workspace, []id.ID{database}, copies, nil, f.owner, now); err != nil {
+	if _, err := CopyDatabaseData(ctx, tx, f.workspace, []id.ID{database}, copies, nil, nil, f.owner, now); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {

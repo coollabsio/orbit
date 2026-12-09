@@ -113,7 +113,7 @@ func exportOne(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID i
 		}
 	}
 	// The stored rows and computed values of one batch at a time; only the export text of the others.
-	var after *rowPlace
+	var after *RowPlace
 	for {
 		rows, err := rowsAfter(ctx, tx, workspaceID, databaseID, after, exportBatch)
 		if err != nil || len(rows) == 0 {
@@ -132,7 +132,7 @@ func exportOne(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID i
 			return exported, nil
 		}
 		last := rows[len(rows)-1]
-		after = &rowPlace{position: last.Position, id: last.ID}
+		after = &RowPlace{Position: last.Position, ID: last.ID}
 	}
 }
 

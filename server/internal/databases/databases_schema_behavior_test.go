@@ -793,7 +793,7 @@ func scCopy(t *testing.T, f *fixture, databases []id.ID, pages map[id.ID]id.ID) 
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := CopyDatabaseData(ctx, tx, f.workspace, databases, pages, nil, f.owner, timestamp.Now()); err != nil {
+	if _, err := CopyDatabaseData(ctx, tx, f.workspace, databases, pages, nil, nil, f.owner, timestamp.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {

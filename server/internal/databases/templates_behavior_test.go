@@ -510,7 +510,7 @@ func tbDuplicate(t *testing.T, f *fixture, databases []id.ID, pages map[id.ID]id
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := CopyDatabaseData(tbCtx, tx, f.workspace, databases, pages, FileCopies{}, f.owner,
+	if _, err := CopyDatabaseData(tbCtx, tx, f.workspace, databases, pages, nil, FileCopies{}, f.owner,
 		timestamp.Now()); err != nil {
 		t.Fatal(err)
 	}

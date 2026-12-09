@@ -171,7 +171,7 @@ func copyTemplateIntoRow(ctx context.Context, tx *sql.Tx, workspaceID, templateI
 	if teamspaceID != nil {
 		space = TeamspaceSpace(*teamspaceID)
 	}
-	if err := CopyPages(ctx, tx, workspaceID, subPages, pages, space, actorID, requestID, now); err != nil {
+	if _, err := CopyPages(ctx, tx, workspaceID, subPages, pages, space, actorID, requestID, now, nil); err != nil {
 		return nil, err
 	}
 	return copies, nil

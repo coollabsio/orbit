@@ -6,6 +6,7 @@ package databases
 import (
 	"context"
 	"database/sql"
+	"slices"
 
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
@@ -192,11 +193,19 @@ func RetainFittingValues(ctx context.Context, tx *sql.Tx, databaseID, pageID id.
 	return kept, nil
 }
 
+// RowsInto names rows copied into a copy of their database made before (a batch of a large duplicate):
+// Properties maps the database's properties to the copy's.
+type RowsInto struct {
+	DatabaseID id.ID
+	Properties map[id.ID]id.ID
+}
+
 // CopyDatabaseData copies database data for a page duplicate: the properties and views of each database in
-// databases and the values of every copied page (pages: original id → copy id). It returns the copied property
-// ids (original id → copy id).
+// databases and the values of every copied page (pages: original id → copy id). With into, the copied rows of that
+// database get their values and relation links under the copy's properties, and values of other properties are
+// left out. It returns the copied property ids (original id → copy id).
 func CopyDatabaseData(ctx context.Context, tx *sql.Tx, workspaceID id.ID, databases []id.ID, pages map[id.ID]id.ID,
-	files FileCopies, actorID id.ID, now timestamp.Millis) (map[id.ID]id.ID, error) {
+	into *RowsInto, files FileCopies, actorID id.ID, now timestamp.Millis) (map[id.ID]id.ID, error) {
 	originals := make([]id.ID, 0, len(pages))
 	for original := range pages {
 		originals = append(originals, original)
@@ -205,5 +214,31 @@ func CopyDatabaseData(ctx context.Context, tx *sql.Tx, workspaceID id.ID, databa
 	if err != nil {
 		return nil, err
 	}
-	return WriteDatabaseData(ctx, tx, workspaceID, data, pages, files, actorID, now)
+	if into == nil {
+		return WriteDatabaseData(ctx, tx, workspaceID, data, pages, files, actorID, now)
+	}
+	ours := map[id.ID]bool{}
+	for _, item := range data.properties {
+		ours[item.Property.ID] = true
+	}
+	data.Values = slices.DeleteFunc(data.Values, func(value StoredValue) bool {
+		_, copied := into.Properties[value.PropertyID]
+		return !copied && !ours[value.PropertyID]
+	})
+	propertyIDs, err := WriteDatabaseSchema(ctx, tx, workspaceID, data, pages, now)
+	if err != nil {
+		return nil, err
+	}
+	for original, copy := range into.Properties {
+		propertyIDs[original] = copy
+	}
+	if err := WriteRowValues(ctx, tx, workspaceID, data, data.Values, pages, propertyIDs, files, actorID,
+		now); err != nil {
+		return nil, err
+	}
+	properties, err := propertiesInTx(ctx, tx, into.DatabaseID)
+	if err != nil {
+		return nil, err
+	}
+	return propertyIDs, copyLinks(ctx, tx, workspaceID, properties, into.Properties, pages, now)
 }
