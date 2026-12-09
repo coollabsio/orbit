@@ -1389,7 +1389,7 @@ Only performance. The cap stays at 5,000 and nothing refuses a memory query (P4b
   fewer stays on the memory engine, as before (9.18). The same refusal reaches the web query route, REST
   `query_database` and MCP `query_database`.
   - Keys not filled (`blockKeys`), or a stored formula or rollup whose values are not ready: 503
-    `database_indexing`, "This database is being indexed. Try again in a minute.", with `Retry-After: 30`.
+    `database_indexing`, "This database is being indexed. Try again shortly.", with `Retry-After: 30`.
   - Any other blocker: 422 `database_query_unsupported`. The detail names the term, for example
     `Sort by "Today" (<reason>) is not supported in a database this large.` MCP adds "Send the query without that
     term."

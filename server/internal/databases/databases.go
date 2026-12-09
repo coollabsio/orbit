@@ -178,7 +178,7 @@ var (
 )
 
 // IndexingDetail is the problem detail of ErrIndexing.
-const IndexingDetail = "This database is being indexed. Try again in a minute."
+const IndexingDetail = "This database is being indexed. Try again shortly."
 
 // The Retry-After of ErrIndexing: a full pass of a job (keys, or every value of a stored property), or the drain
 // of the rows that a write marked, which the write already queued.

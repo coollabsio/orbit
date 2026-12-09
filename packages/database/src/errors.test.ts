@@ -6,12 +6,12 @@ import { INDEXING_RETRY_MS, refetchWhileIndexing, retryRows, viewProblem } from 
 const problem = (status: number, code: string, detail: string) =>
   new ApiProblem({ type: 'about:blank', title: 'Problem', status, code, detail, instance: '/query', request_id: 'r' })
 
-const indexing = problem(503, 'database_indexing', 'This database is being indexed. Try again in a minute.')
+const indexing = problem(503, 'database_indexing', 'This database is being indexed. Try again shortly.')
 const indexingSoon = new ApiProblem(indexing.problem, 3)
 const unsupported = problem(422, 'database_query_unsupported', 'Sort by "Today" (it reads the time) is not supported in a database this large.')
 
 test('a refused view query shows the server sentence and is not retried', () => {
-  expect(viewProblem(indexing)).toBe('This database is being indexed. Try again in a minute.')
+  expect(viewProblem(indexing)).toBe('This database is being indexed. Try again shortly.')
   expect(viewProblem(unsupported)).toContain('Sort by "Today"')
   expect(viewProblem(problem(500, 'internal_error', 'x'))).toBeNull()
   expect(retryRows(0, indexing)).toBe(false)
