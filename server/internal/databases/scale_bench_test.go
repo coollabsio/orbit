@@ -265,6 +265,11 @@ func TestQueryEngineBench(t *testing.T) {
 		fmt.Printf("computed values stored in %.1f s: %d values in %d transactions, slowest %d ms, RSS %.0f MB\n",
 			time.Since(started).Seconds(), run.Values, run.Transactions, run.Slowest.Milliseconds(), benchRSSMB())
 
+		if database.Backend() == db.Postgres {
+			// Autovacuum analyzes the seeded tables at a random time, and a plan without statistics nests
+			// loops over the matching rows (spec 9.19).
+			f.exec(t, "ANALYZE")
+		}
 		var config ViewConfig
 		if err := json.Unmarshal([]byte(`{"sorts":[{"property_id":"`+b.status+`","direction":"asc"},`+
 			`{"property_id":"`+b.points+`","direction":"desc"}],"filter":{"op":"and","children":[`+
