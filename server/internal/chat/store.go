@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/access"
+	"github.com/coollabsio/orbit/server/internal/klipy"
 	"github.com/coollabsio/orbit/server/internal/live"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/files"
@@ -466,14 +467,18 @@ const messageSelect = "SELECT m.id, m.conversation_id, m.thread_root_id, m.kind,
 	"m.edited_at, m.deleted_at, m.created_at, m.reply_count, m.reply_user_ids, m.last_reply_id, " +
 	"l.author_id AS last_author_id, l.body AS last_body, l.created_at AS last_created_at, " +
 	"l.bot_name AS last_bot_name, " +
-	"l.sticker_id IS NOT NULL AS last_sticker, q.sticker_id IS NOT NULL AS quoted_sticker, " +
+	"(l.sticker_id IS NOT NULL OR COALESCE(l.media_kind, '') = 'sticker') AS last_sticker, " +
+	"COALESCE(l.media_kind, '') = 'gif' AS last_gif, " +
+	"(q.sticker_id IS NOT NULL OR COALESCE(q.media_kind, '') = 'sticker') AS quoted_sticker, " +
+	"COALESCE(q.media_kind, '') = 'gif' AS quoted_gif, " +
 	"m.reply_to_id, q.author_id AS quoted_author_id, substr(q.body, 1, 200) AS quoted_body, " +
 	"m.forward_of_id, m.forward_conversation_id, m.forward_author_id, m.forward_created_at, " +
 	"m.forward_bot_name, q.bot_name AS quoted_bot_name, m.webhook_id, m.bot_name, m.bot_icon_url, m.bot_icon_emoji, " +
 	"CAST(CASE WHEN wh.request_url IS NOT NULL AND wh.revoked_at IS NULL THEN 1 ELSE 0 END AS BIGINT) " +
 	"AS bot_interactive, " +
 	"m.blocks, " +
-	"m.sticker_id, s.workspace_id AS sticker_workspace_id, s.name AS sticker_name " +
+	"m.sticker_id, s.workspace_id AS sticker_workspace_id, s.name AS sticker_name, " +
+	"m.media_kind, m.media_url, m.media_width, m.media_height, m.media_title " +
 	"FROM chat_messages m LEFT JOIN chat_messages l ON l.id = m.last_reply_id " +
 	"LEFT JOIN chat_messages q ON q.id = m.reply_to_id AND q.deleted_at IS NULL " +
 	"LEFT JOIN custom_stickers s ON s.id = m.sticker_id " +
@@ -494,7 +499,7 @@ type messageRow struct {
 	lastBody                                            *string
 	lastCreatedAt                                       *int64
 	lastBotName                                         *string
-	lastSticker, quotedSticker                          db.Flag
+	lastSticker, lastGif, quotedSticker, quotedGif      db.Flag
 	replyToID, quotedAuthorID                           *id.ID
 	quotedBody                                          *string
 	forwardOfID, forwardConversationID, forwardAuthorID *id.ID
@@ -506,16 +511,19 @@ type messageRow struct {
 	blocks                                              *string
 	stickerID, stickerWorkspaceID                       *id.ID
 	stickerName                                         *string
+	mediaKind, mediaURL, mediaTitle                     *string
+	mediaWidth, mediaHeight                             *int64
 }
 
 func (r *messageRow) dest() []any {
 	return []any{&r.id, &r.conversationID, &r.threadRootID, &r.kind, &r.authorID, &r.body, &r.mentionChannel,
 		&r.mentionHere, &r.alsoInChannel, &r.nonce, &r.pinnedAt, &r.editedAt, &r.deletedAt, &r.createdAt,
 		&r.replyCount, &r.replyUserIDs, &r.lastReplyID, &r.lastAuthorID, &r.lastBody, &r.lastCreatedAt,
-		&r.lastBotName, &r.lastSticker, &r.quotedSticker, &r.replyToID, &r.quotedAuthorID, &r.quotedBody,
+		&r.lastBotName, &r.lastSticker, &r.lastGif, &r.quotedSticker, &r.quotedGif, &r.replyToID, &r.quotedAuthorID, &r.quotedBody,
 		&r.forwardOfID, &r.forwardConversationID, &r.forwardAuthorID, &r.forwardCreatedAt, &r.forwardBotName,
 		&r.quotedBotName, &r.webhookID, &r.botName, &r.botIconURL, &r.botIconEmoji, &r.botInteractive,
-		&r.blocks, &r.stickerID, &r.stickerWorkspaceID, &r.stickerName}
+		&r.blocks, &r.stickerID, &r.stickerWorkspaceID, &r.stickerName, &r.mediaKind, &r.mediaURL, &r.mediaWidth,
+		&r.mediaHeight, &r.mediaTitle}
 }
 
 func str(p *string) string {
@@ -531,6 +539,14 @@ func millisPtr(p *int64) *timestamp.Millis {
 	}
 	m := timestamp.FromMillis(*p)
 	return &m
+}
+
+// storedSide is a stored width or height of message media.
+func storedSide(value *int64) (uint32, bool) {
+	if value == nil || *value < 0 || *value > 1<<32-1 {
+		return 0, false
+	}
+	return uint32(*value), true
 }
 
 // record is message_from_row.
@@ -552,6 +568,7 @@ func (r *messageRow) record() (MessageRecord, error) {
 			AuthorID:  *r.lastAuthorID,
 			Body:      str(r.lastBody),
 			Sticker:   bool(r.lastSticker),
+			Gif:       bool(r.lastGif),
 			CreatedAt: timestamp.FromMillis(createdAt),
 			BotName:   r.lastBotName,
 		}
@@ -566,6 +583,7 @@ func (r *messageRow) record() (MessageRecord, error) {
 			AuthorID: *r.quotedAuthorID,
 			Body:     str(r.quotedBody),
 			Sticker:  bool(r.quotedSticker),
+			Gif:      bool(r.quotedGif),
 			BotName:  r.quotedBotName,
 		}
 	}
@@ -588,6 +606,16 @@ func (r *messageRow) record() (MessageRecord, error) {
 			Name: str(r.stickerName),
 			URL:  stickerImageURL(*r.stickerWorkspaceID, *r.stickerID),
 		}
+	}
+	var media *MessageMediaRecord
+	if !deleted && r.mediaKind != nil {
+		kind, ok := klipy.ParseKind(*r.mediaKind)
+		width, okWidth := storedSide(r.mediaWidth)
+		height, okHeight := storedSide(r.mediaHeight)
+		if !ok || r.mediaURL == nil || !okWidth || !okHeight {
+			return MessageRecord{}, corrupt("message media")
+		}
+		media = &MessageMediaRecord{Kind: kind, URL: *r.mediaURL, Width: width, Height: height, Title: str(r.mediaTitle)}
 	}
 	var bot *BotRecord
 	if r.webhookID != nil {
@@ -647,6 +675,7 @@ func (r *messageRow) record() (MessageRecord, error) {
 		Forwarded:      forwarded,
 		StickerID:      r.stickerID,
 		Sticker:        sticker,
+		Media:          media,
 		Bot:            bot,
 		Blocks:         blocks,
 		lastReplyID:    r.lastReplyID,

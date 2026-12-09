@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/coollabsio/orbit/server/internal/chat"
+	"github.com/coollabsio/orbit/server/internal/klipy"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
@@ -349,6 +350,18 @@ func TestAChatMessageIsPushedToTheMembersItIsFor(t *testing.T) {
 		sticker.StickerID = id.Ptr(id.New())
 		if sent := send(sticker); len(sent) != 1 || sent[0].payload["body"] != "Sticker" {
 			t.Fatalf("sticker: %v", sent)
+		}
+		klipySticker := general.message(f.owner, "")
+		klipySticker.Media = &chat.MessageMediaRecord{Kind: klipy.Sticker, URL: "https://static.klipy.com/s.webp",
+			Width: 64, Height: 64}
+		if sent := send(klipySticker); len(sent) != 1 || sent[0].payload["body"] != "Sticker" {
+			t.Fatalf("KLIPY sticker: %v", sent)
+		}
+		gif := general.message(f.owner, "")
+		gif.Media = &chat.MessageMediaRecord{Kind: klipy.Gif, URL: "https://static.klipy.com/g.webp", Width: 64,
+			Height: 64}
+		if sent := send(gif); len(sent) != 1 || sent[0].payload["body"] != "Sent a GIF" {
+			t.Fatalf("gif: %v", sent)
 		}
 		file := general.message(f.owner, " ")
 		file.Attachments = []chat.ChatFileRecord{{}}
