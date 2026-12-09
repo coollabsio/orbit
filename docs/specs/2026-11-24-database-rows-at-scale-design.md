@@ -1064,3 +1064,141 @@ load average 2.5 to 5.4, one run per backend):
 Each value is two statements (`UPDATE`, item `DELETE`) and a multi-value cell a third (item `INSERT`), so
 Postgres pays about 1.25 million round trips (inferred limit, not profiled); no transaction comes near the 2 s
 warning.
+
+### 9.18 Go port: step 9, the SQL engine, and search in SQL (2026-12-09)
+
+Built as 5.3, 9.9 and the search half of 9.12. `QueryView` and `AgentQuery` share `runQuery`
+(`server/internal/databases/view_query.go`). It runs a query on the SQL engine when the keys of the database
+are ready (9.17) and `plan` (`planner.go`, pure) finds an SQL form for every term of the query. Otherwise it
+runs the query on the memory engine, which is the code as it was before. `plan` returns the first term that
+keeps a query in memory as a typed `Blocker`, and a debug log names it. `sql_query.go` runs the plan:
+
+- `total`
+- the ids of the page (keyset, `limit + 1`)
+- on the first page: the board columns and lanes, the footers and the timeline bounds
+- `rowsAmong` and `computedFill` for the ids of the page only
+
+The next cursor is `sortKeyOf` of the last row, so a cursor has the memory format. The engine is part of the
+cursor hash (`"engine":"sql"`), so each engine refuses a cursor of the other with `ErrInvalidCursor`. The memory
+hash is unchanged.
+
+- **What runs in SQL.**
+  - Filter groups: `and` and `or`, nested.
+  - Every operator of the memory engine on stored kinds:
+    - Text operators read `value_json` and the title, because keys are cut. Case is folded with `lower` plus
+      U+0130 and U+212A.
+    - Numbers.
+    - Dates, absolute and relative, in the request time zone. A local day is the span of instants from its
+      first instant to the next day's (`dayStart`, also across a skipped midnight).
+    - Checkbox.
+    - Select and status by option id. A status without a value reads as its default option.
+    - Multi-select, person and files through `page_property_items`.
+    - Empty and not empty.
+    - Created and edited time and by.
+  - Sorts:
+    - Select and status: option position.
+    - Multi-select: option positions in item order.
+    - Person and created/edited by: member names, bound as a `CASE`.
+    - Title: `title_key`.
+    - Dates: local midnight ms. The offset changes in the span of the dates are bound, at most 64.
+    - Files: their count.
+    - Relation and button: a constant key, as in memory.
+    - Ties: position, then id.
+  - Board group counts and lanes, and one picked column or lane.
+  - Footers on stored kinds. The sum reads every number in position order, so the floating-point sum is the
+    memory sum (9.9).
+  - Calendar and timeline windows, undated rows and timeline bounds.
+- **Blockers** (`Blocker{Kind, Property, Reason}`). The query runs on the memory engine:
+  - `keys`: the keys are not ready.
+  - `small search`: a search on a database of at most 5,000 live rows (below).
+  - `filter on`:
+    - a formula or rollup (not stored yet: P3)
+    - a relation (its titles depend on the reader)
+    - a text rule with a non-ASCII value
+    - a relative date rule on a day where the local date steps back
+  - `sort by`:
+    - a formula or rollup
+    - more than 64 offset changes in the span of the dates
+    - more than 500 named members
+    - a person value whose joined names can pass the 64 compared characters
+  - `search in`: a shown relation, files, formula, rollup, or created/edited time column.
+  - `calculation of`:
+    - a formula, rollup or relation
+    - unique files
+    - dates with too many offset changes
+  - `dates of`: a calendar or timeline date that is not stored, or a span whose local date steps back.
+- **Search.** A database with more than 5,000 live rows (`Store.searchMemoryRows`) searches in SQL. Each term
+  matches when one of these holds:
+  - The title matches the words of the term in `page_search` (`fts.Query`, FTS5 on SQLite; `fts.TSQuery`,
+    weight A, on Postgres).
+  - The row's indexed property text (`props`, weight C) matches the words, and a shown text, URL, email, phone,
+    number, unique id or date value contains the term.
+  - A shown select, status or multi-select value holds an option whose name contains the term. A shown person
+    value, or the creator or editor, is a member whose name contains the term. Names resolve to ids in Go first.
+  - A shown checkbox is checked and the term is part of "true".
+
+  `server/internal/platform/fts` now builds the query strings for page search and database search. A database of
+  5,000 rows or fewer keeps the memory search, which matches substrings, as Rust does. Semantic differences of the
+  SQL search on a larger database:
+  - Words match by prefix, not as substrings: "cme" does not find "Acme".
+  - A number matches its JSON text.
+  - SQLite folds ASCII case only in the check of the shown value.
+  - A person term can match across the ", " that joins the names.
+
+  Nobody sees these differences before P4, because the cap is still 5,000.
+- **Shared cases** (`sql_query_test.go`, both backends). Every case of `packages/database/cases` runs on the
+  planned engine and again on the memory engine (title keys removed). Both must give the expected ids, in pages
+  of two and in one page, and the same totals. Board cases also check each column and each lane cell with a pick.
+
+  | File | Cases | SQL | Memory (blocker) |
+  |---|---|---|---|
+  | filter | 61 | 49 | 12 (relation 4, rollup 6, formula 2) |
+  | sort | 24 | 20 | 4 (rollup 3, formula 1) |
+  | search | 22 | 5 | 17 (a relation column is shown) |
+  | search, computed columns hidden | 22 | 22 | 0 |
+  | board | 9 | 9 | 0 |
+  | calculate | 55 | 50 | 5 |
+  | range | 12 | 12 | 0 |
+
+  The 38 cases that run on the memory engine are listed with their blockers but not asserted, because the
+  seeded database stores no computed values. `sql_engine_behavior_test.go` covers the rest:
+  - more than two pages of equal keys around the Budapest offset change, against memory and a single page
+  - each engine refuses the other's cursor
+  - `AgentQuery` uses the same engines
+  - the memory engine runs until the keys are filled
+  - search above and below 5,000 rows
+  - blocker names
+  - local day bounds
+- **Benchmark** (`TestQueryEngineBench`, scale bench schema: 21 properties, 5 formulas, 2 rollups over 10,000
+  target rows; keys filled, no `ANALYZE`; `systemd-run` 4 cores and 6 GB, load average about 2). The bench seeds
+  above the 5,000 cap with SQL. Times are p95 of 20 runs (median in brackets), limit 100. Memory is one run with
+  one title key missing.
+
+  | Query | 5,000 SQLite | 5,000 Postgres | 50,000 SQLite | 50,000 Postgres |
+  |---|---|---|---|---|
+  | First page, 2 sorts + 3 filters (805 / 9,490 match) | sql 76 (69) ms | sql 68 (65) ms | sql 786 (771) ms | sql 386 (370) ms |
+  | Next page (keyset) | sql 73 (69) ms | sql 62 (60) ms | sql 804 (778) ms | sql 503 (395) ms |
+  | First page with sum footer | sql 86 (85) ms | sql 88 (78) ms | sql 961 (936) ms | sql 603 (561) ms |
+  | Board counts (3 columns) | sql 62 (61) ms | sql 45 (41) ms | sql 663 (636) ms | sql 325 (297) ms |
+  | First page on memory | 188 ms | 181 ms | 1,569 ms | 1,461 ms |
+
+  **Gate 4.6 (p95 ≤ 300 ms at 50,000) fails on both backends.** Rust failed it at the same step too (9.9: 911 and
+  460 ms). Timing probes on the SQLite first page at 5,000 rows, 20 runs, show where the time goes:
+  - total: 27 ms (16 ms after `ANALYZE`)
+  - page ids: 17 ms
+  - `computedFill` of the 100 rows: 20 ms
+  - everything else: under 3 ms
+
+  The count and the page query grow with the rows (×10 from 5,000 to 50,000). Each one reads three joined
+  values of every row and the JSON text of the note. `computedFill` does not grow, because the rollup target
+  stays at 10,000 rows. So the limit at 50,000 is the two scans of the matching rows. Rust passed the gate
+  (9.14) after step 8 removed `computedFill` from the page, and with `ANALYZE`.
+- **Next.**
+  - P3 stores formula and rollup values. That lifts their filter, sort, search and calculation blockers and
+    removes `computedFill` from the page.
+  - P4:
+    - Run `PRAGMA optimize` (SQLite).
+    - Cut the second scan, for example a `COUNT(*) OVER ()` in the page query.
+    - Run this bench again to pass gate 4.6.
+    - Then raise `MaxRows` to 50,000 and refuse memory-only queries above 5,000 rows, as Rust does with a 422.
+    - Add a `.changes` file for the search semantics.
