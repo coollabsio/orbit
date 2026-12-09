@@ -676,13 +676,15 @@ func (c *compiler) textOf(property *Property) string {
 }
 
 // storedText is the text of a stored text value: the JSON string of value_json, or text_json (the display text)
-// of a stored formula or rollup. A NUL, which Postgres cannot hold in a text, reads as U+FFFD.
+// of a stored formula or rollup. A NUL, which Postgres cannot hold in a text, reads as U+FFFD. Each escaped
+// backslash is first written as \u005c, the same character, so the only \u0000 left is a NUL escape: replace scans
+// left to right, and in a JSON string a backslash pair starts where an escape starts.
 func (c *compiler) storedText(at int) string {
 	column := "value_json"
 	if _, ok := c.stored[c.joins[at]]; ok {
 		column = "text_json"
 	}
-	safe := fmt.Sprintf(`replace(replace(v%d.%s, '\\', '\'), '\u0000', '�')`, at, column)
+	safe := fmt.Sprintf(`replace(replace(v%d.%s, '\\', '\u005c'), '\u0000', '�')`, at, column)
 	if c.backend == db.Postgres {
 		return "(" + safe + "::jsonb #>> '{}')"
 	}

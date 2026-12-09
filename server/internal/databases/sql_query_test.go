@@ -640,3 +640,41 @@ func derefOr(text *string) string {
 	}
 	return *text
 }
+
+// Texts whose JSON escapes hold backslashes and NUL (cases/text_escapes.json): every text operator, the search and
+// count_unique read the text on both engines, the stored formula's display text included.
+func TestSQLEngineTextEscapeCases(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		c := seedCases(t, database, "text_escapes")
+		c.store.searchMemoryRows = 0
+		for _, cs := range c.f.cases {
+			name := caseName(cs["name"])
+			switch {
+			case cs["filter"] != nil:
+				var filter FilterGroup
+				if err := json.Unmarshal(cs["filter"], &filter); err != nil {
+					t.Fatal(err)
+				}
+				c.check(name, ViewQuery{Config: &ViewConfig{Filter: filter}}, caseIDs(t, cs["expected_ids"]))
+			case cs["search"] != nil:
+				var term string
+				if err := json.Unmarshal(cs["search"], &term); err != nil {
+					t.Fatal(err)
+				}
+				c.check(name, ViewQuery{ViewID: c.view(ViewTable, json.RawMessage(`{}`), nil), Search: term},
+					caseIDs(t, cs["expected_ids"]))
+			default:
+				var function Calculation
+				if err := json.Unmarshal(cs["calculation"], &function); err != nil {
+					t.Fatal(err)
+				}
+				property := c.f.property(t, cs["property_id"])
+				input := ViewQuery{Config: &ViewConfig{Calculations: map[id.ID]Calculation{property.ID: function}}}
+				if planned := c.check(name, input, idsOfRows(c.f.rows)); planned.engine == engineSQL {
+					wantJSON(t, cs["name"], planned.Calculations[property.ID.String()], cs["expected"])
+				}
+			}
+		}
+		c.report("text_escapes", 0)
+	})
+}
