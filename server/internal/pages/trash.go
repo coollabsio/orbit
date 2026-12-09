@@ -416,11 +416,11 @@ func CopyPages(ctx context.Context, tx *sql.Tx, workspaceID id.ID, originals []R
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, icon, "+
 			"cover_url, cover_position, content_json, content_text, position, creator_id, updated_by, "+
-			"version, created_at, updated_at, full_width, kind) "+
-			"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18)",
+			"version, created_at, updated_at, full_width, kind, title_key) "+
+			"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18, $19)",
 			pageID, workspaceID, parentID, space.teamspaceColumn(), space.ownerColumn(), title, original.Icon, coverURL,
 			original.CoverPosition, marshalBlocks(content), ContentText(content), position, actorID, actorID, now, now,
-			boolInt(original.FullWidth), string(original.Kind)); err != nil {
+			boolInt(original.FullWidth), string(original.Kind), databases.TextKey(title)); err != nil {
 			return err
 		}
 		if err := audit.Record(ctx, tx, workspaceID, audit.Entry{ActorID: &actorID, Action: "page.duplicated",

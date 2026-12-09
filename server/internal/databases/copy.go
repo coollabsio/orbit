@@ -115,6 +115,7 @@ func WriteDatabaseData(ctx context.Context, tx *sql.Tx, workspaceID id.ID, data 
 			return nil, err
 		}
 	}
+	values := make([]StoredValue, 0, len(data.Values))
 	for _, value := range data.Values {
 		valueJSON, ok := remapStored(value.ValueJSON, value.PageID, files)
 		if !ok {
@@ -124,11 +125,10 @@ func WriteDatabaseData(ctx context.Context, tx *sql.Tx, workspaceID id.ID, data 
 		if copy, ok := propertyIDs[propertyID]; ok {
 			propertyID = copy
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO page_property_values (page_id, property_id, workspace_id, "+
-			"value_json, updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, $6)", pages[value.PageID], propertyID,
-			workspaceID, valueJSON, actorID, now); err != nil {
-			return nil, err
-		}
+		values = append(values, StoredValue{PageID: pages[value.PageID], PropertyID: propertyID, ValueJSON: valueJSON})
+	}
+	if err := insertStoredValues(ctx, tx, workspaceID, actorID, now, values); err != nil {
+		return nil, err
 	}
 	copies := make([]id.ID, 0, len(pages))
 	for _, copy := range pages {

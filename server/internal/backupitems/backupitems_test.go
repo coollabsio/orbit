@@ -543,6 +543,15 @@ func TestADatabaseRestoresWithItsPropertiesViewsRowsAndValues(t *testing.T) {
 		expect(t, "rows", rows, []any{[]any{"First", map[string]any{newPriority: high, newDone: true}},
 			[]any{"Second", map[string]any{}}})
 		expect(t, "row_count", database["database"].(map[string]any)["row_count"], 2)
+		// Restored values and titles get their sort keys at once (spec 5.3a).
+		var stale int64
+		if err := f.database.Pool().QueryRowContext(context.Background(), "SELECT "+
+			"(SELECT COUNT(*) FROM page_property_values v JOIN pages p ON p.id = v.page_id WHERE p.parent_id = $1 "+
+			"AND (v.keys_version IS NULL OR (v.property_id = $2 AND v.text_key IS DISTINCT FROM $3))) + "+
+			"(SELECT COUNT(*) FROM pages WHERE parent_id = $4 AND title_key IS DISTINCT FROM lower(title))",
+			copied, newPriority, high, copied).Scan(&stale); err != nil || stale != 0 {
+			t.Fatalf("%d restored values or titles without current keys: %v", stale, err)
+		}
 	})
 }
 

@@ -572,11 +572,11 @@ func (s *Store) writePages(ctx context.Context, staging *blobStaging, snapshotPa
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, "+
 			"title, icon, cover_url, cover_position, content_json, content_text, position, creator_id, updated_by, "+
-			"version, created_at, updated_at, full_width, kind) "+
-			"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18)",
+			"version, created_at, updated_at, full_width, kind, title_key) "+
+			"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18, $19)",
 			pageID, workspaceID, parent, space.TeamspaceID(), ownerColumn, pageTitle, page.icon, coverURL, page.coverAt,
 			string(doc.Marshal(content)), pages.ContentText(content), position, actorID, actorID, now, now,
-			flag(page.fullWidth), string(page.kind)); err != nil {
+			flag(page.fullWidth), string(page.kind), databases.TextKey(pageTitle)); err != nil {
 			return RestoredItem{}, err
 		}
 	}

@@ -99,11 +99,11 @@ func insertCSVDatabase(ctx context.Context, database *db.Database, pageID, works
 	index := insertIndex(input.Position, len(siblings))
 	siblings = insertAt(siblings, index, pageID)
 	if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, "+
-		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, kind) "+
-		"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, $15)",
+		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, kind, "+
+		"title_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, $15, $16)",
 		pageID, workspaceID, input.ParentID, space.teamspaceColumn(), space.ownerColumn(), input.Title, input.Icon,
 		int64(index), actorID, actorID, now, now, marshalBlocks(nil), ContentText(nil),
-		string(KindDatabase)); err != nil {
+		string(KindDatabase), databases.TextKey(input.Title)); err != nil {
 		return Record{}, err
 	}
 	if err := databases.InsertSchemaOf(ctx, tx, workspaceID, pageID, space.teamspaceColumn(), actorID, schema,

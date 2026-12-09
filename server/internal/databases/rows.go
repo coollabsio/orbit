@@ -117,9 +117,9 @@ func insertRowInTx(ctx context.Context, tx *sql.Tx, rowID, workspaceID, database
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, "+
 		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, "+
-		"property_text) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, '[]', '', $13)",
+		"property_text, title_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, '[]', '', $13, $14)",
 		rowID, workspaceID, databaseID, space.teamspace, space.owner, input.Title, input.Icon, position, actorID,
-		actorID, now, now, searchText(properties, searchValues)); err != nil {
+		actorID, now, now, searchText(properties, searchValues), TextKey(input.Title)); err != nil {
 		return DatabaseRow{}, err
 	}
 	if filled != nil {
@@ -426,28 +426,6 @@ func writeValues(ctx context.Context, tx *sql.Tx, workspaceID, rowID id.ID, valu
 	}
 	_, err := tx.ExecContext(ctx, "UPDATE pages SET updated_by = $1, updated_at = CASE WHEN updated_at < $2 THEN $3 "+
 		"ELSE updated_at + 1 END WHERE id = $4", actorID, now, now, row)
-	return err
-}
-
-func upsertValue(ctx context.Context, tx *sql.Tx, workspaceID id.ID, row string, propertyID id.ID, value CellValue,
-	actorID id.ID, now timestamp.Millis) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, "+
-		"updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (page_id, property_id) DO UPDATE "+
-		"SET value_json = excluded.value_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
-		row, propertyID, workspaceID, value.StoredJSON(), actorID, now)
-	return err
-}
-
-// updateValue replaces a stored value without touching who changed it last (conversions, option removal).
-func updateValue(ctx context.Context, tx *sql.Tx, row string, propertyID id.ID, value CellValue) error {
-	_, err := tx.ExecContext(ctx, "UPDATE page_property_values SET value_json = $1 WHERE page_id = $2 "+
-		"AND property_id = $3", value.StoredJSON(), row, propertyID)
-	return err
-}
-
-func deleteValue(ctx context.Context, tx *sql.Tx, row string, propertyID id.ID) error {
-	_, err := tx.ExecContext(ctx, "DELETE FROM page_property_values WHERE page_id = $1 AND property_id = $2", row,
-		propertyID)
 	return err
 }
 

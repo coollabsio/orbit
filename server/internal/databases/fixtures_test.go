@@ -43,6 +43,12 @@ func newFixture(t *testing.T, database *db.Database) *fixture {
 	f.exec(t, "INSERT INTO teamspaces (id, workspace_id, name, position, version, created_at, updated_at) "+
 		"VALUES ($1, $2, 'General', 0, 0, $3, $4)", f.teamspace, f.workspace, now, now)
 	f.database, f.title, f.tags, f.view = f.databasePage(t, "Tasks DB")
+	// Every write a test makes leaves the keys of the values it wrote current (spec 5.3a).
+	t.Cleanup(func() {
+		if mismatches := ckMismatches(t, database, f.workspace, false); len(mismatches) > 0 {
+			t.Errorf("stale cell keys:\n%s", strings.Join(mismatches, "\n"))
+		}
+	})
 	return f
 }
 

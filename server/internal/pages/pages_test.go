@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/collab"
+	"github.com/coollabsio/orbit/server/internal/databases"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/pages"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
@@ -173,6 +174,13 @@ func TestPagesCanBeCreatedReadUpdatedAndListedInTreeOrder(t *testing.T) {
 		if err := f.database.Pool().QueryRow("SELECT content_text FROM pages WHERE id = $1", first["id"]).
 			Scan(&text); err != nil || text != "hello world" {
 			t.Fatalf("content_text %q %v", text, err)
+		}
+		for page, title := range map[any]string{first["id"]: "Renamed", child["id"]: "Child"} {
+			var key string
+			if err := f.database.Pool().QueryRow("SELECT title_key FROM pages WHERE id = $1", page).Scan(&key); err != nil ||
+				key != databases.TextKey(title) {
+				t.Fatalf("title_key of %s: %q %v", title, key, err)
+			}
 		}
 		descendants := items(f.owner.must(200, "GET", f.page(first)+"/descendants", ""))
 		if len(descendants) != 1 || descendants[0]["id"] != child["id"] {

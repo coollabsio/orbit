@@ -24,10 +24,8 @@ const (
 	MaxTitleChars = 500
 	// MaxImportColumns: CSV columns per import.
 	MaxImportColumns = 100
-	// importRowBatch: rows per insert statement (13 bound values each).
+	// importRowBatch: rows per insert statement (14 bound values each).
 	importRowBatch = 200
-	// importValueBatch: values per insert statement (6 bound values each).
-	importValueBatch = 500
 )
 
 // ImportTarget is where a CSV column goes: an existing property (Property), a new property of NewType named after
@@ -441,7 +439,7 @@ func insertImportRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID i
 	for chunk := 0; chunk < len(rows.rows); chunk += importRowBatch {
 		query := db.NewSqlBuilder("INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, " +
 			"position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, " +
-			"property_text) VALUES ")
+			"property_text, title_key) VALUES ")
 		for index := chunk; index < min(chunk+importRowBatch, len(rows.rows)); index++ {
 			row := rows.rows[index]
 			if index > chunk {
@@ -459,18 +457,14 @@ func insertImportRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID i
 			query.Push(", 0, ").PushBind(int64(now))
 			query.Push(", ").PushBind(int64(now))
 			query.Push(", '[]', '', ").PushBind(row.searchText)
+			query.Push(", ").PushBind(TextKey(row.title))
 			query.Push(")")
 		}
 		if _, err := tx.ExecContext(ctx, query.SQL(), query.Args()...); err != nil {
 			return err
 		}
 	}
-	type valueRow struct {
-		row      int
-		property id.ID
-		value    CellValue
-	}
-	var values []valueRow
+	var cells []newCell
 	for index, row := range rows.rows {
 		for _, value := range row.values {
 			cell := *value.Value
@@ -486,30 +480,10 @@ func insertImportRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID i
 				}
 				cell.People = kept
 			}
-			values = append(values, valueRow{row: index, property: value.PropertyID, value: cell})
+			cells = append(cells, newCellOf(ids[index], value.PropertyID, cell))
 		}
 	}
-	for chunk := 0; chunk < len(values); chunk += importValueBatch {
-		query := db.NewSqlBuilder("INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, " +
-			"updated_by, updated_at) VALUES ")
-		for index := chunk; index < min(chunk+importValueBatch, len(values)); index++ {
-			value := values[index]
-			if index > chunk {
-				query.Push(", ")
-			}
-			query.Push("(").PushBind(ids[value.row])
-			query.Push(", ").PushBind(value.property.String())
-			query.Push(", ").PushBind(workspace)
-			query.Push(", ").PushBind(value.value.StoredJSON())
-			query.Push(", ").PushBind(actor)
-			query.Push(", ").PushBind(int64(now))
-			query.Push(")")
-		}
-		if _, err := tx.ExecContext(ctx, query.SQL(), query.Args()...); err != nil {
-			return err
-		}
-	}
-	return nil
+	return insertCells(ctx, tx, workspaceID, actorID, now, cells)
 }
 
 // ImportCSV adds the CSV rows to the database (a merge adds rows, it never changes existing ones), with the new

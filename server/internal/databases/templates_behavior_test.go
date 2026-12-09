@@ -134,8 +134,8 @@ func tbEditPage(t *testing.T, f *fixture, page id.ID, title string, icon *string
 	content := `[{"id":"b1","type":"paragraph","props":{"backgroundColor":"default","textColor":"default",` +
 		`"textAlignment":"left"},"content":[{"type":"text","text":` + encodeJSON(t, body) +
 		`,"styles":{}}],"children":[]}]`
-	f.exec(t, "UPDATE pages SET title = $1, icon = $2, content_json = $3, content_text = $4, version = version + 1 "+
-		"WHERE id = $5", title, icon, content, body, page)
+	f.exec(t, "UPDATE pages SET title = $1, icon = $2, content_json = $3, content_text = $4, version = version + 1, "+
+		"title_key = $5 WHERE id = $6", title, icon, content, body, TextKey(title), page)
 }
 
 // tbPrivate makes a page the owner's private page.

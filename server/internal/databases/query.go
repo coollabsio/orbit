@@ -924,16 +924,19 @@ func sortKeyOf(row *DatabaseRow, property *Property, ctx *QueryContext) *sortKey
 const sortTextRunes = 64
 
 // textKey is the sort key of text: its first sortTextRunes characters, for every row alike.
-func textKey(text string) *sortKey {
+func textKey(text string) *sortKey { return &sortKey{kind: keyText, text: sortText(text)} }
+
+// sortText is the part of text that a sort compares: its first sortTextRunes characters. The stored text_key
+// (TextKey) is made from the same part, so both engines give one order.
+func sortText(text string) string {
 	runes := 0
 	for at := range text {
 		if runes == sortTextRunes {
-			text = text[:at]
-			break
+			return text[:at]
 		}
 		runes++
 	}
-	return &sortKey{kind: keyText, text: text}
+	return text
 }
 
 func optionPosition(kind PropertyKind, optionID string) int {
