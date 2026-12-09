@@ -8,7 +8,7 @@ import (
 )
 
 // SQLite only: on Postgres RefreshStatistics does nothing, autovacuum analyzes.
-func TestRefreshStatisticsAnalyzesATableWhoseSizeMoved(t *testing.T) {
+func TestRefreshStatisticsAnalyzesATableWhoseSizeMovedOrWithANewIndex(t *testing.T) {
 	ctx := context.Background()
 	database := openTestSqlite(t)
 	exec := func(query string) {
@@ -48,6 +48,10 @@ func TestRefreshStatisticsAnalyzesATableWhoseSizeMoved(t *testing.T) {
 	}
 	if got := refresh(); len(got) != 0 {
 		t.Fatalf("the statistics are current: %q", got)
+	}
+	exec("CREATE INDEX stats_probe_kind_id ON stats_probe (kind, id)")
+	if got := refresh(); !slices.Equal(got, []string{"stats_probe"}) {
+		t.Fatalf("an index had no statistics: %q", got)
 	}
 	insert(1001, 1200)
 	if got := refresh(); len(got) != 0 {

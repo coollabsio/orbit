@@ -13,8 +13,9 @@ import (
 const statisticsDrift = 0.25
 
 // RefreshStatistics gives the SQLite planner current statistics: a full ANALYZE of each table whose statistics
-// are missing or whose row count moved statisticsDrift away from them, one table per write transaction. It returns
-// the tables it analyzed. On Postgres it does nothing: autovacuum analyzes.
+// are missing (also those of one index: the planner does not pick an index it has none for) or whose row count
+// moved statisticsDrift away from them, one table per write transaction. It returns the tables it analyzed. On
+// Postgres it does nothing: autovacuum analyzes.
 //
 // A connection plans with the statistics it read when it opened, so the pool replaces connections after 30
 // minutes (configurePool).
@@ -43,6 +44,7 @@ func (d *Database) RefreshStatistics(ctx context.Context) ([]string, error) {
 		// The first number of a stat is the entries of its index: the most is the table's rows (a partial index
 		// holds fewer).
 		known := -1.0
+		unknown := "SELECT COUNT(*) FROM sqlite_schema WHERE type = 'index' AND tbl_name = $1"
 		if hasStats {
 			stats, err := d.column(ctx, "SELECT stat FROM sqlite_stat1 WHERE tbl = $1", table)
 			if err != nil {
@@ -54,14 +56,18 @@ func (d *Database) RefreshStatistics(ctx context.Context) ([]string, error) {
 					known = max(known, n)
 				}
 			}
+			unknown += " AND name NOT IN (SELECT idx FROM sqlite_stat1 WHERE tbl = $1 AND idx IS NOT NULL)"
 		}
-		var counted float64
+		var counted, missing float64
 		if err := d.pool.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+quoted).Scan(&counted); err != nil {
 			return nil, err
 		}
-		stale := counted > 0
-		if known >= 0 {
-			stale = math.Abs(counted-known) > known*statisticsDrift
+		if err := d.pool.QueryRowContext(ctx, unknown, table).Scan(&missing); err != nil {
+			return nil, err
+		}
+		stale := counted > 0 && (known < 0 || missing > 0)
+		if known >= 0 && math.Abs(counted-known) > known*statisticsDrift {
+			stale = true
 		}
 		if !stale {
 			continue
