@@ -412,3 +412,47 @@ func TestTheFullPassStoresARowRestoredBehindItsCursor(t *testing.T) {
 		}
 	})
 }
+
+// A round of the full pass writes only rows that did not change since its read: a row purged in between gets no
+// value (no foreign-key error), and a row edited in between keeps the value its edit stored.
+func TestTheFullPassSkipsRowsChangedSinceItsRead(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		points := scAddProperty(c, f.database, `{"name": "Points", "type": "number"}`)["id"].(string)
+		scAddProperty(c, f.database, `{"name": "Double", "type": "formula", "config": {"expression": "prop(\"Points\") * 2"}}`)
+		rows := benchSeedRows(t, f, f.database, 5, func(i int) map[string]string {
+			return map[string]string{points: fmt.Sprint(i)}
+		})
+		ctx := context.Background()
+		run := ComputedValuesRun{logged: map[id.ID]bool{}}
+		if err := f.store.syncComputed(ctx, f.database, &run); err != nil {
+			t.Fatal(err)
+		}
+		run.beforeWrite = func() {
+			run.beforeWrite = nil
+			f.exec(t, "DELETE FROM pages WHERE id = $1", rows[1])
+			if status, body := scSetValues(c, f.database, rows[2].String(), `{"`+points+`": 100}`); status != 200 {
+				t.Fatalf("edit: %d %v", status, body)
+			}
+		}
+		for rounds := 0; ; rounds++ {
+			worked, err := f.store.fillComputed(ctx, &run)
+			if err != nil || rounds == 10 {
+				t.Fatalf("the full pass does not end: %v", err)
+			}
+			if !worked {
+				break
+			}
+		}
+		for worked := true; worked; {
+			var err error
+			if worked, err = f.store.drainComputed(ctx, &run); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if mismatches := storedMismatches(t, database, f.workspace, f.owner); len(mismatches) > 0 {
+			t.Fatalf("after the full pass:\n%s", strings.Join(mismatches, "\n"))
+		}
+	})
+}

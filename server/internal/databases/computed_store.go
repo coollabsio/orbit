@@ -464,6 +464,8 @@ type ComputedValuesRun struct {
 	// The full pass of fillDatabase stored the rows up to fillAfter (in id order).
 	fillDatabase id.ID
 	fillAfter    string
+	// beforeWrite runs between a round's read and its write transaction (tests).
+	beforeWrite func()
 }
 
 func (r *ComputedValuesRun) wrote(values int, took time.Duration) {
@@ -775,15 +777,32 @@ func (s *Store) fillComputed(ctx context.Context, run *ComputedValuesRun) (bool,
 			return false, err
 		}
 	}
+	stamps := map[string]pageStamp{}
+	for _, row := range rows {
+		stamps[row.ID.String()] = pageStamp{row.Version, row.UpdatedAt}
+	}
 	read.Rollback()
+	if run.beforeWrite != nil {
+		run.beforeWrite()
+	}
 	started := time.Now()
 	tx, err := s.db.WorkspaceTransaction(ctx, workspaceText)
 	if err != nil {
 		return false, err
 	}
 	defer tx.Rollback()
+	// A row trashed, purged or written since the read keeps no value of this round: a write stored its own
+	// values, and a pass from the start finds a row that still lacks one.
+	now, err := pageStamps(ctx, tx, ids)
+	if err != nil {
+		return false, err
+	}
 	written := 0
 	for at, p := range pending {
+		values[at] = slices.DeleteFunc(values[at], func(value pageValue) bool {
+			stamp, live := now[value.page]
+			return !live || stamp != stamps[value.page]
+		})
 		var epoch int64
 		err := tx.QueryRowContext(ctx, "SELECT epoch FROM page_computed_properties WHERE property_id = $1",
 			p.property.ID).Scan(&epoch)
