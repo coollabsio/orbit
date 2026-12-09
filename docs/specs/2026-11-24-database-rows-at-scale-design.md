@@ -324,11 +324,11 @@ Benchmark at 1,000,000 rows, 20 properties, on SQLite and on Postgres:
 | 3 | Snapshot cache, query endpoint, keyset cursor, memory engine, guards (3, 4.1). `query_database` uses it. | Tests + shared cases in Rust |
 | 4 | Web: paged table, board, calendar, timeline, gallery, list, pickers (4.4). | Dev env in a browser at 50,000 seeded rows |
 | 5 | Mobile port of step 4. | `bunx tsc --noEmit -p .`, `bun test src`, iOS bundle on Metro |
-| 6 | Remove `rows` from `GET`. Benchmark gate 4.6. Cap to 50,000. **`rows` removed (9.11); the cap stays 5,000, gate 4.6 not run.** | Benchmark numbers in this file |
+| 6 | Remove `rows` from `GET`. Benchmark gate 4.6. Cap to 50,000. **`rows` removed (9.11). Go port: the cap is 50,000; gate 4.6 at 50,000 in 9.20 and 9.21.** | Benchmark numbers in this file |
 | 7 | Key columns, items table, backfill job, `sql_ready` (5.1). | Migration on a copy of a large dev database |
 | 8 | Stored formulas and rollups (5.2). | Tests: change a related row, wait for the job, query |
 | 9 | SQL compiler and planner (5.3); shared cases on 3 engines. | Tests on both backends |
-| 10 | Benchmark gate 5.5. Cap to 1,000,000 (5.4). **Gate failed at 100,000 rows; the cap is 50,000 (9.14).** | Benchmark numbers in this file |
+| 10 | Benchmark gate 5.5. Cap to 1,000,000 (5.4). **Gate failed at 100,000 rows; the cap is 50,000 (9.14). Go port: the cap is 50,000, a memory-only query above 5,000 rows is refused, and the heavy paths work in batches (9.21).** | Benchmark numbers in this file |
 
 Steps 1–6 are Phase 1. Steps 7–10 are Phase 2.
 
@@ -1381,3 +1381,69 @@ Only performance. The cap stays at 5,000 and nothing refuses a memory query (P4b
   27.8 s on SQLite and 111 s against 101 s on Postgres, one run each: the new index is one more index to write.
 - **Next (P4b).** Raise `MaxRows` to 50,000, refuse memory-only queries above 5,000 rows, and add the `.changes`
   files.
+
+### 9.21 Go port: P4b, the guard, batches and the cap of 50,000 (2026-12-09)
+
+- **Guard.** `runQuery` counts the live rows once (`liveRowCount`, the index of a page's live children). Above
+  `MemoryEngineRows` (5,000), a query that `plan` keeps on the memory engine is refused. A search of 5,000 rows or
+  fewer stays on the memory engine, as before (9.18). The same refusal reaches the web query route, REST
+  `query_database` and MCP `query_database`.
+  - Keys not filled (`blockKeys`), or a stored formula or rollup whose values are not ready: 503
+    `database_indexing`, "This database is being indexed. Try again in a minute.", with `Retry-After: 30`.
+  - Any other blocker: 422 `database_query_unsupported`. The detail names the term, for example
+    `Sort by "Today" (<reason>) is not supported in a database this large.` MCP adds "Send the query without that
+    term."
+  - Web and mobile show the server's sentence where the rows of the view would be (Rust ed07a79b). React Query
+    does not retry a 422. On a 503 it refetches every 30 s until the query answers.
+  - The memory engine (`memoryQuery`) is the only Go path that loads every row for a request. `GET` of a database
+    reads `row_count` only (9.11), and a formula preview reads the first rows (`rowsAfter`).
+  - Test hooks `LowerRowCap` and `LowerMemoryEngineRows` lower the limits of one database, so a test reaches them
+    with 20 rows. `TestALargeDatabaseRefusesQueriesOnlyTheMemoryEngineRuns` uses the real 5,001 rows.
+- **Batches** (the Go form of 9.13).
+
+  | Path | Now |
+  |---|---|
+  | Export (`exportOne`) | 2,000 rows at a time by `(position, id)` (`rowsAfter`), computed per batch, in one read transaction (`REPEATABLE READ READ ONLY` on Postgres) |
+  | CSV import (`ImportCSV`, `InsertSchemaRows`) | `WriteBatches`: 200 rows per `WorkspaceTransaction`. A new database gets its rows after the commit that made it. The search text goes to the `docs.search_text` job |
+  | Backup page restore (`writePages`) | `WriteBatches`: 200 pages, the values of 200 pages, or 200 files per transaction |
+  | Duplicate (`Duplicate`) | A database with more than 200 rows: the request copies its page, properties, views and templates, and queues `docs.copy_rows`. The job copies 200 rows with their sub-pages per `WorkspaceTransaction`, with derived UUIDv7 ids, so a run after a stop skips the copied rows |
+  | Notion import | Already one row per transaction (`CreateRowWithID`); only its message changed |
+
+  `copyLinks` reads the links of the copied rows only, so a batch does not read the links of the whole database.
+  Left as in Rust: `numberRows` numbers all new import rows in the last transaction, and the copy job does not
+  check `MaxRows` again.
+- **Cap.** `MaxRows` is 50,000. Every 409 `database_row_limit` says "A database holds at most 50,000 rows."
+  (`RowLimitDetail`). The CSV limit of the clients, the Notion import text and `openapi.json` say 50,000.
+- **Benchmark** (`TestScaleBench`, `BENCH_ROWS=50000`, one run per backend under the limits of 9.14). The bench now
+  fills the keys, runs `docs.computed_values` and reads the planner statistics before it queries, because a query
+  without them gets 503. Queries are p95 of 20 runs through the HTTP route, limit 100. Load average 2.3 at the
+  start, 2.9 between the backends.
+
+  | Measure | SQLite | Postgres | Limit |
+  |---|---|---|---|
+  | First page, 2 sorts + 3 filters | 191 ms | 154 ms | 300 ms pass |
+  | Next page (keyset) | 195 ms | 308 ms | 300 ms: Postgres over |
+  | First page with sum footer | 220 ms | 133 ms | 300 ms pass |
+  | Board first page with group counts | 125 ms | 86 ms | 300 ms pass |
+  | Board column page | 87 ms | 107 ms | 300 ms pass |
+  | Formula sort, rollup filter, formula sum | 265 ms | 89 ms | 300 ms pass |
+  | `query_database`, 50 rows (median of 3) | 199 ms | 123 ms | |
+  | Process RSS after the queries | 61 MB | 53 MB | 400 MB pass |
+  | `docs.computed_values` fill, slowest transaction | 11.9 s, 311 ms | 15.0 s, 271 ms | 500 ms pass |
+  | `docs.cell_keys` fill | 35.8 s | 104.9 s | |
+  | Statistics (`RefreshStatistics`) | 1.6 s, 33 tables | `ANALYZE` | |
+  | `GET` database, median of 5 | 25 ms | 19 ms | |
+  | `GET` one row, median of 5 | 1 ms | 3 ms | |
+  | Create a row at the top, median of 3 | 125 ms | 74 ms | 50 ms: over |
+  | Edit a number, median of 3 | 4 ms | 6 ms | 50 ms pass |
+  | Move a row, median of 3 | 54 ms | 59 ms | 50 ms: over |
+  | First move (spreads the seeded 0..n positions) | 920 ms | 1,334 ms | |
+  | Delete a text property (request) | 2.9 s | 5.2 s | |
+  | Search text job after the delete | 5.1 s | 8.9 s | |
+
+  - The Postgres next page has a median of 140 ms. Two of its 20 runs took 2.2 and 2.7 times the median, the
+    pattern of a busy sibling core that 9.20 recorded. The brief allowed one run, so this is not settled.
+  - A row create or move reads the `(id, position)` of every live row (`rowSlots` in `placeRow`) before it finds
+    its gap: about 50 ms at 50,000 rows. A create at the top took 125 ms on SQLite. Reading only the neighbours of
+    the gap is the next step.
+
