@@ -27,6 +27,7 @@ const (
 	scheduledBackup = "backup.scheduled"
 	searchTextFill  = databases.SearchTextJob
 	cellKeysFill    = databases.CellKeysJob
+	computedFill    = databases.ComputedValuesJob
 )
 
 // schedules are the instance-wide schedules that every server ensures at startup, in this order. The
@@ -46,6 +47,7 @@ var schedules = []struct {
 	{"mail.certificate.renew", 24 * time.Hour},
 	{searchTextFill, time.Hour},
 	{cellKeysFill, time.Hour},
+	{computedFill, time.Hour},
 }
 
 // maintenanceKind is the policy of every scheduled maintenance job: one at a time on the cluster.

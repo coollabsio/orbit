@@ -22,9 +22,19 @@ func init() {
 		}
 		// docs.cell_keys writes the sort and filter keys of values and titles that have none, a batch per
 		// transaction.
-		return m.Job(databases.CellKeysKind(), func(ctx context.Context, _ jobs.JobContext) error {
+		if err := m.Job(databases.CellKeysKind(), func(ctx context.Context, _ jobs.JobContext) error {
 			if err := store.RunCellKeysJob(ctx); err != nil {
 				return jobs.Retryable("filling cell keys failed: " + err.Error())
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		// docs.computed_values stores formula and rollup values: new and changed properties, then marked rows,
+		// a batch per transaction.
+		return m.Job(databases.ComputedValuesKind(), func(ctx context.Context, job jobs.JobContext) error {
+			if _, err := store.RunComputedValuesJob(ctx, job.Job.Payload); err != nil {
+				return jobs.Retryable("storing computed values failed: " + err.Error())
 			}
 			return nil
 		})

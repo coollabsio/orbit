@@ -611,6 +611,9 @@ func (s *Store) ImportCSV(ctx context.Context, workspaceID, databaseID, actorID 
 		"rows": plan.result.CreatedRows, "property_ids": added}, requestID, now); err != nil {
 		return ImportResult{}, err
 	}
+	if err := queueComputedIn(ctx, tx, computedPayload{DatabaseID: &databaseID}, now); err != nil {
+		return ImportResult{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return ImportResult{}, err
 	}

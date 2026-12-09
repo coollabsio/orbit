@@ -164,6 +164,9 @@ func insertRowInTx(ctx context.Context, tx *sql.Tx, rowID, workspaceID, database
 		map[string]any{"row_id": row}, requestID, now); err != nil {
 		return DatabaseRow{}, err
 	}
+	if err := queueComputedIfNeeded(ctx, tx, now); err != nil {
+		return DatabaseRow{}, err
+	}
 	return singleRow(ctx, tx, UTCScope(workspaceID, actorID), databaseID, rowID)
 }
 
@@ -232,6 +235,9 @@ func (s *Store) UpdateValues(ctx context.Context, workspaceID, databaseID, rowID
 	if err != nil {
 		return DatabaseRow{}, err
 	}
+	if err := queueComputedIfNeeded(ctx, tx, now); err != nil {
+		return DatabaseRow{}, err
+	}
 	return row, tx.Commit()
 }
 
@@ -278,6 +284,9 @@ func (s *Store) TrashRows(ctx context.Context, workspaceID, databaseID, actorID 
 	}
 	if err := recordWith(ctx, tx, workspaceID, actorID, "database.rows_trashed", databaseID,
 		map[string]any{"pages": trashed}, requestID, now); err != nil {
+		return err
+	}
+	if err := queueComputedIfNeeded(ctx, tx, now); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
