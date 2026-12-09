@@ -26,6 +26,7 @@ const (
 	integrityWeekly = "integrity.weekly"
 	scheduledBackup = "backup.scheduled"
 	searchTextFill  = databases.SearchTextJob
+	cellKeysFill    = databases.CellKeysJob
 )
 
 // schedules are the instance-wide schedules that every server ensures at startup, in this order. The
@@ -44,6 +45,7 @@ var schedules = []struct {
 	{"mail.purge", 24 * time.Hour},
 	{"mail.certificate.renew", 24 * time.Hour},
 	{searchTextFill, time.Hour},
+	{cellKeysFill, time.Hour},
 }
 
 // maintenanceKind is the policy of every scheduled maintenance job: one at a time on the cluster.
