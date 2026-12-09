@@ -552,3 +552,16 @@ func TestTitleWritersWriteTheKey(t *testing.T) {
 		}
 	})
 }
+
+// A text with NUL saves on both backends: its search text holds U+FFFD, which Postgres can store.
+func TestATextWithNulSaves(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		notes := scAddProperty(c, f.database, `{"name": "Notes", "type": "text"}`)["id"].(string)
+		row := scAddRow(c, f.database, `{"title": "Row", "values": {"`+notes+`": "n\u0000l"}}`)
+		if got := row["values"].(map[string]any)[notes]; got != "n\x00l" {
+			t.Fatalf("value %q", got)
+		}
+	})
+}
