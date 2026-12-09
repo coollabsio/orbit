@@ -187,11 +187,12 @@ func TestRowsPastTheCapRollBackTheWholeImport(t *testing.T) {
 				Rows: rows,
 			}
 		}
-		result, err := msImport(f, input(MaxRows-1), false)
+		LowerRowCap(f.database, 20)
+		result, err := msImport(f, input(19), false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.CreatedRows != MaxRows-1 {
+		if result.CreatedRows != 19 {
 			t.Fatalf("created %d", result.CreatedRows)
 		}
 		for _, dryRun := range []bool{true, false} {
@@ -202,7 +203,7 @@ func TestRowsPastTheCapRollBackTheWholeImport(t *testing.T) {
 		}
 		detail := msDetail(t, f, f.database)
 		rows := msItems(detail["rows"])
-		if len(rows) != MaxRows-1 {
+		if len(rows) != 19 {
 			t.Fatalf("rows %d", len(rows))
 		}
 		extras := 0
@@ -214,7 +215,7 @@ func TestRowsPastTheCapRollBackTheWholeImport(t *testing.T) {
 		if extras != 1 {
 			t.Fatalf("properties %v", msPropertyNames(detail))
 		}
-		if last := rows[len(rows)-1].(map[string]any)["title"]; last != "Row 4998" {
+		if last := rows[len(rows)-1].(map[string]any)["title"]; last != "Row 18" {
 			t.Fatalf("last row %v", last)
 		}
 	})

@@ -5447,7 +5447,7 @@ export const queryDatabase = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
- * Adds a row (a sub-page of the database). At most 5,000 live rows (409 `database_row_limit`).
+ * Adds a row (a sub-page of the database). At most 50,000 live rows (409 `database_row_limit`).
  */
 export const createDatabaseRow = <ThrowOnError extends boolean = false>(options: Options<CreateDatabaseRowData, ThrowOnError>): RequestResult<CreateDatabaseRowResponses, CreateDatabaseRowErrors, ThrowOnError> => (options.client ?? client).post<CreateDatabaseRowResponses, CreateDatabaseRowErrors, ThrowOnError>({
     security: [{

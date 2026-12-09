@@ -33,7 +33,7 @@ func databaseProblem(err error) *httpx.Error {
 			"The cursor does not match this database query.")
 	case errors.Is(err, databases.ErrRowLimit):
 		return newProblem(http.StatusConflict, "database_row_limit", "Database row limit",
-			"A database holds at most 5,000 rows.")
+			databases.RowLimitDetail)
 	case errors.Is(err, databases.ErrLocked):
 		return newProblem(http.StatusLocked, "page_locked", "Doc locked", "The database is locked.")
 	case errors.Is(err, databases.ErrPropertyLimit):

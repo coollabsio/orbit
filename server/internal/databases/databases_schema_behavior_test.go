@@ -616,14 +616,17 @@ func TestRemovingOptionsAndPropertiesCleansValuesAndViews(t *testing.T) {
 	})
 }
 
-func TestADatabaseHoldsAtMost5000LiveRows(t *testing.T) {
+// The cap is MaxRows; the test lowers it for its database so that a few rows reach it.
+func TestADatabaseHoldsAtMostItsCapOfLiveRows(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := newFixture(t, database)
 		c := f.http(t, f.owner)
-		rows := scSeedRows(t, f, f.database, 5_000)
+		LowerRowCap(f.database, 20)
+		rows := scSeedRows(t, f, f.database, 20)
 		base := "databases/" + f.database.String()
 		status, body := c.call("POST", base+"/rows", `{}`)
-		scExpect(t, "row 5001", status, body, 409, "code", "database_row_limit")
+		scExpect(t, "row 21", status, body, 409, "code", "database_row_limit")
+		scExpect(t, "row 21", status, body, 409, "detail", "A database holds at most 50,000 rows.")
 
 		c.must(204, "POST", base+"/rows/trash", fmt.Sprintf(`{"row_ids": [%q]}`, rows[0]))
 		row := c.must(201, "POST", base+"/rows", `{"after_row_id": null}`).(scObject)
@@ -638,7 +641,8 @@ func TestRestoringOrDuplicatingARowOfAFullDatabaseIsRefused(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := newFixture(t, database)
 		ctx := context.Background()
-		rows := scSeedRows(t, f, f.database, 5_000)
+		LowerRowCap(f.database, 20)
+		rows := scSeedRows(t, f, f.database, 20)
 		capacity := func() error {
 			t.Helper()
 			tx, err := f.db.Pool().BeginTx(ctx, nil)

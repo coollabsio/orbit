@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/billing"
 	"github.com/coollabsio/orbit/server/internal/databases"
@@ -160,7 +161,7 @@ func databaseDetail(err error) string {
 	case errors.Is(err, databases.ErrTemplateNotFound):
 		return "Database template is not available"
 	case errors.Is(err, databases.ErrRowLimit):
-		return "A database holds at most 5,000 rows"
+		return strings.TrimSuffix(databases.RowLimitDetail, ".")
 	case errors.Is(err, databases.ErrLocked):
 		return "Database is locked"
 	case errors.Is(err, databases.ErrPropertyNotFound):

@@ -3638,7 +3638,7 @@ export type ImportDatabaseCsvBody = {
      */
     dry_run?: boolean;
     /**
-     * Cell text per row (at most 5,000 rows); a row may be shorter than `columns`.
+     * Cell text per row (at most 50,000 rows); a row may be shorter than `columns`.
      */
     rows: Array<Array<string>>;
 };
@@ -6907,7 +6907,7 @@ export type NotionImportReport = {
      */
     previously_imported: number;
     /**
-     * Database rows not imported because their database holds the most rows allowed (5,000).
+     * Database rows not imported because their database holds the most rows allowed (50,000).
      */
     rows_truncated: number;
     /**

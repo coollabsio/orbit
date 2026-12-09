@@ -142,7 +142,8 @@ func TestAFailedActionRollsBackEveryEarlierOne(t *testing.T) {
 		}
 
 		// A full target database also rolls the press back.
-		tbSeedRows(t, f, db, MaxRows-1)
+		LowerRowCap(db, 20)
+		tbSeedRows(t, f, db, 19)
 		_, err = tbPress(f, f.owner, db, task, run, nil, timestamp.Now())
 		tbWantErr(t, err, ErrRowLimit)
 		tbSame(t, "values after row limit", tbRowIn(t, tbGet(t, f, db), task).Values, `{}`)

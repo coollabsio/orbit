@@ -28,7 +28,7 @@ func (s *Store) Pages(ctx context.Context, workspaceID, actorID id.ID) (List, er
 	if _, err := access.Require(ctx, s.db.Pool(), workspaceID, actorID); err != nil {
 		return List{}, err
 	}
-	// A database can hold 5,000 rows; the tree would be slow and full.
+	// A database can hold 50,000 rows; the tree would be slow and full.
 	return querySummaries(ctx, s.db.Pool(), "WITH RECURSIVE in_database(id) AS ( "+
 		"SELECT row_page.id FROM pages AS row_page JOIN pages AS db ON db.id = row_page.parent_id "+
 		"WHERE db.workspace_id = $1 AND db.kind = 'database' "+

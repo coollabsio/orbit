@@ -71,7 +71,7 @@ export function notionDatabaseNotes(report: Report): {
     );
   if (report.rows_truncated > 0)
     notes.push(
-      `${count(report.rows_truncated, "row was", "rows were")} not imported: an Orbit database holds at most 5,000 rows.`,
+      `${count(report.rows_truncated, "row was", "rows were")} not imported: an Orbit database holds at most 50,000 rows.`,
     );
   const lossy: Record<string, number> = {};
   const viewTypes: [string, number][] = [];

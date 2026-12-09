@@ -310,7 +310,8 @@ func TestTemplatesDoNotCountTowardTheRowCap(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := newFixture(t, database)
 		tbTemplate(t, f, f.database, NewTemplate{Name: "A"})
-		tbSeedRows(t, f, f.database, MaxRows-1)
+		LowerRowCap(f.database, 20)
+		tbSeedRows(t, f, f.database, 19)
 		tbRow(t, f, f.database, NewRow{Title: "Last"})
 		_, err := f.store.CreateRow(tbCtx, f.workspace, f.database, f.owner, NewRow{}, "req", timestamp.Now())
 		tbWantErr(t, err, ErrRowLimit)

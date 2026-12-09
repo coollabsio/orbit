@@ -152,7 +152,7 @@ var problems = []struct {
 	{ErrLocked, http.StatusLocked, "page_locked", "Page locked",
 		"The database is locked. Unlock it to change its properties and views."},
 	{ErrRowLimit, http.StatusConflict, "database_row_limit", "Database row limit",
-		"A database holds at most 5,000 rows."},
+		RowLimitDetail},
 	{ErrPropertyLimit, http.StatusConflict, "database_property_limit", "Database property limit",
 		"A database holds at most 100 properties."},
 	{ErrViewLimit, http.StatusConflict, "database_view_limit", "Database view limit",

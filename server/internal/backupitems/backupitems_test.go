@@ -596,20 +596,25 @@ func TestARowRestoresIntoItsLiveDatabaseWithTheValuesThatStillFit(t *testing.T) 
 	})
 }
 
-func TestARowDoesNotRestoreIntoADatabaseThatHolds5000Rows(t *testing.T) {
+func TestARowDoesNotRestoreIntoAFullDatabase(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		db, _, _, _ := f.createDatabase("Tasks")
 		first := f.rows(db)[0].(map[string]any)["id"].(string)
 		backupID := f.backup()
 		teamspace := f.page(db)["teamspace_id"]
-		// Two rows exist; SQL fills the database to the cap.
+		// Two rows exist; SQL fills the database to its lowered cap.
 		now := timestamp.Now()
 		ctx := context.Background()
 		tx, err := f.database.Pool().BeginTx(ctx, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for position := 2; position < 5000; position++ {
+		databaseID, err := id.Parse(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		databases.LowerRowCap(databaseID, 20)
+		for position := 2; position < 20; position++ {
 			if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, "+
 				"position, creator_id, updated_by, created_at, updated_at) VALUES ($1, $2, $3, $4, 'Row', $5, $6, $7, "+
 				"$8, $9)", id.New(), f.ws, db, teamspace, position, f.ownerID, f.ownerID, now, now); err != nil {
@@ -622,7 +627,7 @@ func TestARowDoesNotRestoreIntoADatabaseThatHolds5000Rows(t *testing.T) {
 		code, body := f.restore(backupID, map[string]any{"kind": "page", "id": first})
 		expect(t, "refused", []any{code, body["code"]}, []any{409, "database_row_limit"})
 		expect(t, "rows", f.scalar("SELECT CAST(COUNT(*) AS TEXT) FROM pages WHERE parent_id = $1 "+
-			"AND deleted_at IS NULL", db), "5000")
+			"AND deleted_at IS NULL", db), "20")
 	})
 }
 

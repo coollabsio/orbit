@@ -25,7 +25,9 @@ import (
 )
 
 const (
-	MaxRows = 5_000
+	MaxRows = 50_000
+	// RowLimitDetail is the message of the row cap (MaxRows).
+	RowLimitDetail = "A database holds at most 50,000 rows."
 	// MemoryEngineRows: live rows above which a query that only the memory engine runs is refused, because the
 	// memory engine loads every row (spec 2026-11-24, 9.21).
 	MemoryEngineRows = 5_000

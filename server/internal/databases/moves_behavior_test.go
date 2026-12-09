@@ -202,7 +202,8 @@ func TestAFullDatabaseRefusesAPageMovingIn(t *testing.T) {
 		ctx := context.Background()
 		f := newFixture(t, database)
 		full := msDatabase(t, f, "Full")
-		msSeedRows(t, f, full, MaxRows)
+		LowerRowCap(full, 20)
+		msSeedRows(t, f, full, 20)
 
 		capacity := func(adding int64) error {
 			tx, err := f.db.Transaction(ctx)
