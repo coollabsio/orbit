@@ -26,7 +26,8 @@ import (
 //
 // Up to MaxRows the database holds BENCH_ROWS rows after the creates. Above it, the rows are seeded past the cap
 // with SQL and a create gets 409. The rows are seeded with positions 0..n, as older code numbered them, so the
-// first move spreads them once.
+// first move spreads them once. The queries run after prepareBench, as the background jobs leave a database; a
+// query runs 20 times for its p95.
 func TestScaleBench(t *testing.T) {
 	rows, _ := strconv.Atoi(os.Getenv("BENCH_ROWS"))
 	if rows == 0 {
@@ -130,6 +131,7 @@ func seedBench(t *testing.T, database *db.Database, rows int) benchDB {
 
 func scaleBench(t *testing.T, database *db.Database, rows int) {
 	b := seedBench(t, database, rows)
+	prepareBench(t, database, b)
 	f, c, points, status, note, label, done, main, seeded := b.f, b.c, b.points, b.status, b.note, b.label, b.done,
 		b.main, b.seeded
 
@@ -164,38 +166,36 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 			`{"property_id":"` + done + `","operator":"is","value":true},` +
 			`{"property_id":"` + note + `","operator":"contains","value":"1"}]}` + extra
 	}
-	benchReport("full load alone (rows, values, formulas, rollups)", benchMeasure(5, func() {
-		tx, err := f.db.Transaction(context.Background())
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer tx.Rollback()
-		properties, err := propertiesInTx(context.Background(), tx, f.database)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := loadRows(context.Background(), tx, UTCScope(f.workspace, f.owner), f.database,
-			properties); err != nil {
-			t.Fatal(err)
-		}
-	}))
 	var first map[string]any
-	benchReport("query first page: 2 sorts + 3 filters, 100 rows", benchMeasure(5, func() {
+	benchReport("query first page: 2 sorts + 3 filters, 100 rows", benchMeasure(20, func() {
 		first = send("POST", path+"/query", viewQuery("}}"))
 	}))
 	fmt.Printf("  %v rows match, page %.1f KB, process RSS %.0f MB\n", first["total"], float64(bytes)/1e3, benchRSSMB())
 	next := viewQuery(`}, "cursor":"` + first["next_cursor"].(string) + `"}`)
-	benchReport("query next page (keyset cursor)", benchMeasure(5, func() { send("POST", path+"/query", next) }))
-	benchReport("query first page with footer sum", benchMeasure(5, func() {
+	benchReport("query next page (keyset cursor)", benchMeasure(20, func() { send("POST", path+"/query", next) }))
+	benchReport("query first page with footer sum", benchMeasure(20, func() {
 		send("POST", path+"/query", viewQuery(`,"calculations":{"`+points+`":"sum"}}}`))
 	}))
 	board := benchIDOf(t, c.must(201, "POST", "databases/"+f.database.String()+"/views",
 		`{"name":"Board","type":"board","config":{"group_by":"`+status+`"}}`), "view")
-	benchReport("board first page with group counts", benchMeasure(5, func() {
+	benchReport("board first page with group counts", benchMeasure(20, func() {
 		send("POST", path+"/query", `{"view_id":"`+board+`"}`)
 	}))
-	benchReport("board column page (group)", benchMeasure(5, func() {
+	benchReport("board column page (group)", benchMeasure(20, func() {
 		send("POST", path+"/query", `{"view_id":"`+board+`","group":{"key":"a"}}`)
+	}))
+	properties, err := f.store.Properties(context.Background(), f.workspace, f.database, f.owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]string{}
+	for _, property := range properties {
+		named[property.Name] = property.ID.String()
+	}
+	benchReport("formula sort, rollup filter, formula sum", benchMeasure(20, func() {
+		send("POST", path+"/query", `{"limit":100,"config":{"sorts":[{"property_id":"`+named["F1"]+
+			`","direction":"desc"}],"filter":{"op":"and","children":[{"property_id":"`+named["R sum"]+
+			`","operator":">","value":100}]},"calculations":{"`+named["F0"]+`":"sum"}}}`)
 	}))
 	fmt.Printf("  process RSS after the queries %.0f MB\n", benchRSSMB())
 
@@ -233,6 +233,47 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 	benchReport("search text job after the delete", benchMeasure(1, func() { f.runSearchTextJobs(t) }))
 }
 
+// prepareBench brings the bench's database to the state the background jobs leave it in: the keys filled, the
+// formula and rollup values stored and the planner statistics read (spec 9.18-9.20). Before that, a query of a
+// database over MemoryEngineRows gets 503 database_indexing.
+func prepareBench(t *testing.T, database *db.Database, b benchDB) {
+	f, ctx := b.f, context.Background()
+	started := time.Now()
+	for {
+		filled, err := f.store.FillCellKeys(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if filled == 0 {
+			break
+		}
+	}
+	fmt.Printf("keys filled in %.1f s\n", time.Since(started).Seconds())
+	started = time.Now()
+	run, err := f.store.RunComputedValuesJob(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Printf("computed values stored in %.1f s: %d values in %d transactions, slowest %d ms, RSS %.0f MB\n",
+		time.Since(started).Seconds(), run.Values, run.Transactions, run.Slowest.Milliseconds(), benchRSSMB())
+	if database.Backend() == db.Postgres {
+		// Autovacuum analyzes the seeded tables at a random time, and a plan without statistics nests loops over
+		// the matching rows (spec 9.19).
+		f.exec(t, "ANALYZE")
+		return
+	}
+	// What the job database.statistics does, then the new connections that the pool opens within 30 minutes: a
+	// connection plans with the statistics it read when it opened (spec 9.20).
+	started = time.Now()
+	tables, err := database.RefreshStatistics(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fmt.Printf("statistics of %d tables in %d ms\n", len(tables), time.Since(started).Milliseconds())
+	database.Pool().SetMaxIdleConns(0)
+	database.Pool().SetMaxIdleConns(5)
+}
+
 // TestQueryEngineBench times the view queries of the scale bench on the engine that the planner picks, once the
 // keys are filled, the job stored the formula and rollup values and the planner has statistics (spec 9.18-9.20): first page (2 sorts + 3
 // filters), next page, footer sum, board counts and a formula sort with a rollup filter, p95 of 20 runs. Each
@@ -246,41 +287,7 @@ func TestQueryEngineBench(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		b := seedBench(t, database, rows)
 		f, ctx := b.f, context.Background()
-		started := time.Now()
-		for {
-			filled, err := f.store.FillCellKeys(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if filled == 0 {
-				break
-			}
-		}
-		fmt.Printf("keys filled in %.1f s\n", time.Since(started).Seconds())
-		started = time.Now()
-		run, err := f.store.RunComputedValuesJob(ctx, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		fmt.Printf("computed values stored in %.1f s: %d values in %d transactions, slowest %d ms, RSS %.0f MB\n",
-			time.Since(started).Seconds(), run.Values, run.Transactions, run.Slowest.Milliseconds(), benchRSSMB())
-
-		if database.Backend() == db.Postgres {
-			// Autovacuum analyzes the seeded tables at a random time, and a plan without statistics nests
-			// loops over the matching rows (spec 9.19).
-			f.exec(t, "ANALYZE")
-		} else {
-			// What the job database.statistics does, then the new connections that the pool opens within 30
-			// minutes: a connection plans with the statistics it read when it opened (spec 9.20).
-			started := time.Now()
-			tables, err := database.RefreshStatistics(ctx)
-			if err != nil {
-				t.Fatal(err)
-			}
-			fmt.Printf("statistics of %d tables in %d ms\n", len(tables), time.Since(started).Milliseconds())
-			database.Pool().SetMaxIdleConns(0)
-			database.Pool().SetMaxIdleConns(5)
-		}
+		prepareBench(t, database, b)
 		var config ViewConfig
 		if err := json.Unmarshal([]byte(`{"sorts":[{"property_id":"`+b.status+`","direction":"asc"},`+
 			`{"property_id":"`+b.points+`","direction":"desc"}],"filter":{"op":"and","children":[`+
@@ -497,8 +504,14 @@ func benchMeasure(runs int, work func()) []float64 {
 	return times
 }
 
+// benchReport prints the median and the range, and the p95 from 20 runs on.
 func benchReport(name string, times []float64) {
-	fmt.Printf("%s: median %.0f ms (range %.0f..%.0f)\n", name, times[len(times)/2], times[0], times[len(times)-1])
+	p95 := ""
+	if len(times) >= 20 {
+		p95 = fmt.Sprintf(", p95 %.0f ms", times[(len(times)*95+99)/100-1])
+	}
+	fmt.Printf("%s: median %.0f ms%s (range %.0f..%.0f)\n", name, times[len(times)/2], p95, times[0],
+		times[len(times)-1])
 }
 
 // benchRSSMB is the resident memory of the test process.
