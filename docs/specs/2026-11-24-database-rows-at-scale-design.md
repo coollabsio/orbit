@@ -1447,3 +1447,68 @@ Only performance. The cap stays at 5,000 and nothing refuses a memory query (P4b
     its gap: about 50 ms at 50,000 rows. A create at the top took 125 ms on SQLite. Reading only the neighbours of
     the gap is the next step.
 
+
+### 9.22 Go port: bounded placement and own-row values in the write (2026-12-09)
+
+The two items that 9.21 left.
+
+- **Placement.** `placeRow` reads the anchor row (`after_row_id`) and the rows next to the place with keyset
+  `LIMIT` reads of `pages_workspace_parent_position (workspace_id, parent_id, position, id)`. The index already
+  existed, so this step adds no migration.
+  - While the gap has room, a create or move reads at most 2 rows on each side of the place and writes one row.
+  - When the gap has no room, it reads the window that `sparsePositions` grows (1, 3, 7, … rows on each side), plus
+    one row past each end, and spreads it with the same `spread`. A list numbered 0..n still grows to one end on its
+    first write, as before.
+  - When two of the rows that it read share a position (older data), it places the row in the whole list
+    (`placeAmongAll`, the old path). That path gives those rows positions of their own.
+  - `TestPlaceBetweenGivesThePositionsOfTheWholeList` compares the result with `sparsePositions` over the whole
+    list on 3,000 random lists (0..n, crowded, sparse). `PlaceRows` (page moves, restore), CSV import append and
+    template order are not changed.
+- **Own-row values in the write.** `storeRowValues` is the Go form of Rust `store_rows`. The writes that call it are
+  row create, value update, move with values, a button press that writes values, a page title change, and
+  `ReplaceContent`. In the write's transaction, it computes the row's stored formulas and rollups, writes them, and
+  clears the row's marks. Then it queues a drain for the marks that are left, for example the rows that link to the
+  edited row. A title change did not queue a drain before, so its marks waited for the hourly schedule.
+  - It stores only properties that are `ready`. When a property is ready, no fill round of the job runs for it, so
+    no fill round can write an older value over the stored one.
+  - **Race fixed.** A new mark has generation 0. Suppose that a drain round reads mark 0 of a row. A write then
+    clears that mark, and an edit of a linked row marks the row again with generation 0. The drain's
+    `DELETE … generation = 0` succeeds and leaves its older value with no mark. Rust has the same gap. Now each
+    write that calls `storeRowValues` changes the row's `version` or `updated_at`. In its write transaction, the drain
+    skips each row whose `(version, updated_at)` changed after its read (`pageStamps`). The next round computes the
+    row again. A button press that writes no value only queues a drain.
+- **Retry-After.** `ErrIndexing` is now an `IndexingError` that has the seconds to wait. The wait is 3 s
+  (`IndexingMarksRetrySeconds`) when every stored property has its current fingerprint and is ready, and only
+  marked rows wait for the drain that the write queued. The wait stays 30 s for missing keys or a full pass (a new
+  fingerprint, or values that are not ready). The web route and the REST API send this value. `ApiProblem` keeps
+  the `Retry-After` header (seconds only). `refetchWhileIndexing` in `@orbit/database/errors` asks again after that
+  time, which web and mobile both use. Without the header, it waits 30 s.
+- **Benchmark** (`TestScaleBench`, `BENCH_ROWS=50000`, one run of both backends in one process under the limits of
+  9.14). The load average was 2.0 at the start and 10.3 during the SQLite run. Many Postgres numbers are slower
+  than in 9.21, including paths that this step did not change: property delete 10.3 s against 5.2 s, and the
+  search text job 21.0 s against 8.9 s. So the Postgres run had noise. One run is not enough to compare the two
+  sections closely.
+
+  | Measure | SQLite 9.21 | SQLite now | Postgres 9.21 | Postgres now | Limit |
+  |---|---|---|---|---|---|
+  | Create a row at the top, median of 3 | 125 ms | 34 ms (20..96) | 74 ms | 61 ms (48..71) | 50 ms: Postgres over |
+  | Move a row, median of 3 | 54 ms | 11 ms | 59 ms | 6 ms | 50 ms pass |
+  | Edit a number (now also stores 7 own values), median of 3 | 4 ms | 5 ms | 6 ms | 20 ms | 50 ms pass |
+  | Edit a number, then the formula sort (200, no 503) | | 161 ms | | 236 ms | |
+  | First move (spreads the seeded 0..n positions) | 920 ms | 976 ms | 1,334 ms | 2,625 ms | |
+  | First page, 2 sorts + 3 filters (p95) | 191 ms | 182 ms | 154 ms | 301 ms | 300 ms: Postgres at the limit |
+  | Next page (p95) | 195 ms | 190 ms | 308 ms | 267 ms | 300 ms pass |
+  | First page with sum footer (p95) | 220 ms | 231 ms | 133 ms | 263 ms | 300 ms pass |
+  | Board first page (p95) | 125 ms | 200 ms | 86 ms | 154 ms | 300 ms pass |
+  | Board column page (p95) | 87 ms | 76 ms | 107 ms | 198 ms | 300 ms pass |
+  | Formula sort, rollup filter, formula sum (p95) | 265 ms | 160 ms | 89 ms | 218 ms | 300 ms pass |
+  | `GET` database (live row count), median of 5 | 25 ms | 26 ms | 19 ms | 34 ms | |
+
+  The first Postgres page had one run of 982 ms out of 20, so its p95 is that outlier's neighbour (301 ms). Its
+  median was 230 ms.
+- **Left.**
+  - A create still counts the live rows for the row cap (`ensureRowCapacity`). This count is a scan of the same
+    form as the live row count of `GET` database (26 ms SQLite, 34 ms Postgres at 50,000), so most of the create
+    time is probably this count (inferred, not profiled). A count that is kept up to date, or a check that stops at
+    the cap, would remove it.
+  - Run the Postgres numbers again on a quiet machine before you compare them with 9.21.
