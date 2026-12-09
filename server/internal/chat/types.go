@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/coollabsio/orbit/server/internal/klipy"
 	"github.com/coollabsio/orbit/server/internal/live"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/jsonx"
@@ -201,9 +202,12 @@ type MentionsRecord struct {
 
 // ReplyPreviewRecord is the newest reply of a thread, shown under its root.
 type ReplyPreviewRecord struct {
-	AuthorID  id.ID            `json:"author_id"`
-	Body      string           `json:"body"`
-	Sticker   bool             `json:"sticker"`
+	AuthorID id.ID  `json:"author_id"`
+	Body     string `json:"body"`
+	// The reply has a sticker (a custom one or one from KLIPY): a preview with no text says so.
+	Sticker bool `json:"sticker"`
+	// The reply has a GIF: a preview with no text says so.
+	Gif       bool             `json:"gif"`
 	CreatedAt timestamp.Millis `json:"created_at"`
 	BotName   *string          `json:"bot_name"`
 }
@@ -213,8 +217,11 @@ type ReplyToRecord struct {
 	ID       id.ID `json:"id"`
 	AuthorID id.ID `json:"author_id"`
 	// The first 200 characters of the quoted body.
-	Body    string  `json:"body"`
-	Sticker bool    `json:"sticker"`
+	Body string `json:"body"`
+	// The quoted message has a sticker (a custom one or one from KLIPY): a quote with no text says so.
+	Sticker bool `json:"sticker"`
+	// The quoted message has a GIF: a quote with no text says so.
+	Gif     bool    `json:"gif"`
 	BotName *string `json:"bot_name"`
 }
 
@@ -230,7 +237,8 @@ func replyToOf(target *MessageRecord) *ReplyToRecord {
 		ID:       target.ID,
 		AuthorID: target.AuthorID,
 		Body:     takeChars(target.Body, replyToBodyChars),
-		Sticker:  target.StickerID != nil,
+		Sticker:  target.StickerID != nil || target.mediaKind() == klipy.Sticker,
+		Gif:      target.mediaKind() == klipy.Gif,
 	}
 	if target.Bot != nil {
 		name := target.Bot.Name
@@ -278,6 +286,17 @@ type StickerRecord struct {
 	URL string `json:"url"`
 }
 
+// MessageMediaRecord is a GIF or sticker from KLIPY that a message shows, straight from KLIPY's CDN.
+type MessageMediaRecord struct {
+	Kind klipy.Kind `json:"kind"`
+	// An https URL on klipy.com or one of its subdomains.
+	URL    string `json:"url"`
+	Width  uint32 `json:"width"`
+	Height uint32 `json:"height"`
+	// May be empty.
+	Title string `json:"title"`
+}
+
 // stickerImageURL is the URL of a sticker's image.
 func stickerImageURL(workspaceID, stickerID id.ID) string {
 	return "/api/v1/workspaces/" + workspaceID.String() + "/chat/stickers/" + stickerID.String() + "/image"
@@ -314,11 +333,21 @@ type MessageRecord struct {
 	Forwarded    *ForwardedRecord    `json:"forwarded"`
 	StickerID    *id.ID              `json:"sticker_id"`
 	Sticker      *StickerRecord      `json:"sticker"`
-	Bot          *BotRecord          `json:"bot"`
+	// A GIF or sticker from KLIPY; its body may be empty. Null when the message has none, or is deleted.
+	Media *MessageMediaRecord `json:"media"`
+	Bot   *BotRecord          `json:"bot"`
 	// Layout blocks that show as a card in place of body; body is then their plain text.
 	Blocks *[]MessageBlock `json:"blocks"`
 
 	lastReplyID *id.ID
+}
+
+// mediaKind is the kind of the message's KLIPY media; empty without media.
+func (m *MessageRecord) mediaKind() klipy.Kind {
+	if m.Media == nil {
+		return ""
+	}
+	return m.Media.Kind
 }
 
 // inMain is whether the message shows in the conversation's main list.

@@ -644,7 +644,7 @@ func TestA2AReplyQuotesAMessageOfItsConversationAndKeepsTheIDOfADeletedOne(t *te
 		a2Equal(t, "reply_to_id", result(sent)["reply_to_id"], target)
 		a2Equal(t, "thread_root_id", result(sent)["thread_root_id"], nil)
 		a2Equal(t, "reply_to", result(sent)["reply_to"], map[string]any{
-			"id": target, "author_id": owner.id.String(), "body": strings.Repeat("é", 200), "sticker": false, "bot_name": nil,
+			"id": target, "author_id": owner.id.String(), "body": strings.Repeat("é", 200), "sticker": false, "gif": false, "bot_name": nil,
 		})
 		// The event that the other members get carries the quote too.
 		a2Equal(t, "event type", a2At(sent, "events", 0, "type"), "message.created")

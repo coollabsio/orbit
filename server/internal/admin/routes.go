@@ -86,6 +86,8 @@ func Register(r *httpx.Router, database *db.Database, options Options) {
 	r.Handle("PUT /api/v1/admin/settings/smtp", h.saveSMTP)
 	r.Handle("DELETE /api/v1/admin/settings/smtp", h.removeSMTP)
 	r.Handle("POST /api/v1/admin/settings/smtp/test", h.sendTestEmail)
+	r.Handle("PUT /api/v1/admin/settings/klipy", h.saveKlipy)
+	r.Handle("DELETE /api/v1/admin/settings/klipy", h.removeKlipy)
 	r.Handle("PUT /api/v1/admin/settings/s3", h.saveS3)
 	r.Handle("DELETE /api/v1/admin/settings/s3", h.removeS3)
 	r.Handle("PUT /api/v1/admin/settings/sign-in-providers/{provider}", h.saveSignInProvider)
@@ -235,6 +237,14 @@ type environmentView struct {
 	S3KeepDeletedDays bool                `json:"s3_keep_deleted_days"`
 	ImageProxyFetches bool                `json:"image_proxy_fetches"`
 	SignInProviders   []instance.Provider `json:"sign_in_providers"`
+	// ORBIT_KLIPY_API_KEY.
+	Klipy bool `json:"klipy"`
+}
+
+// klipyView is GIFs and stickers from KLIPY in chat. The key itself is never returned.
+type klipyView struct {
+	// A KLIPY API key is saved here or set by ORBIT_KLIPY_API_KEY: chat members can send GIFs and stickers.
+	KeySet bool `json:"key_set"`
 }
 
 type settingsView struct {
@@ -247,6 +257,7 @@ type settingsView struct {
 	Mail              mailView               `json:"mail"`
 	SignInProviders   []signInProviderView   `json:"sign_in_providers"`
 	CustomPages       custompages.PolicyView `json:"custom_pages"`
+	Klipy             klipyView              `json:"klipy"`
 	Environment       environmentView        `json:"environment"`
 }
 
@@ -278,7 +289,12 @@ func (h *routes) settingsView(c *httpx.Ctx) error {
 	if err != nil {
 		return httpx.Internal(err)
 	}
+	klipyKey, err := h.instance.KlipyAPIKey(ctx)
+	if err != nil {
+		return httpx.Internal(err)
+	}
 	view := settingsView{
+		Klipy:             klipyView{KeySet: klipyKey != nil},
 		RegistrationOpen:  settings.RegistrationOpen,
 		OIDCProvision:     settings.OIDCProvision,
 		RegistrationReady: canConfirmSignUp(h.Billing, settings.SMTP != nil, len(providers) > 0),
@@ -304,6 +320,7 @@ func (h *routes) settingsView(c *httpx.Ctx) error {
 		AttachmentsInS3: env.AttachmentsInS3 != nil, BackupsInS3: env.BackupsInS3 != nil,
 		BackupSchedule: env.BackupSchedule != nil, S3KeepDeletedDays: env.S3KeepDeletedDays != nil,
 		ImageProxyFetches: env.ImageProxyFetches != nil, SignInProviders: []instance.Provider{},
+		Klipy: env.KlipyAPIKey != nil,
 	}
 	for _, p := range instance.EnvironmentOf(h.db).SignInProviders {
 		view.Environment.SignInProviders = append(view.Environment.SignInProviders, p.Provider)
@@ -614,6 +631,62 @@ func (h *routes) removeSMTP(c *httpx.Ctx) error {
 			"Orbit Cloud needs a mail server. Save a different one instead.")
 	}
 	if err != nil {
+		return httpx.Internal(err)
+	}
+	return h.settingsView(c)
+}
+
+// ---- KLIPY ------------------------------------------------------------------------------------------------
+
+type klipyBody struct {
+	// The KLIPY API key (at most 200 bytes, no spaces). It is stored encrypted and never returned.
+	APIKey string `json:"api_key"`
+}
+
+// saveKlipy saves the KLIPY API key that lets chat members send GIFs and stickers. 422 invalid_klipy_settings for
+// an empty or too long key, 409 set_by_environment when ORBIT_KLIPY_API_KEY sets it.
+func (h *routes) saveKlipy(c *httpx.Ctx) error {
+	var body klipyBody
+	if err := c.DecodeJSON(&body); err != nil {
+		return err
+	}
+	s, err := h.requireRoot(c)
+	if err != nil {
+		return err
+	}
+	if h.Environment.KlipyAPIKey != nil {
+		return setByEnvironment("ORBIT_KLIPY_API_KEY")
+	}
+	apiKey := strings.TrimSpace(body.APIKey)
+	if !config.ValidKlipyAPIKey(apiKey) {
+		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_klipy_settings", "Invalid KLIPY settings",
+			"api_key: enter the KLIPY API key (at most 200 characters, no spaces).")
+	}
+	key := h.key()
+	if key == nil {
+		return appKeyMissing()
+	}
+	sealed, err := secretbox.EncryptSecret(key, apiKey)
+	if err != nil {
+		return httpx.Internal(errors.New("could not encrypt the secret"))
+	}
+	if err := h.settings.SaveKlipyAPIKey(c.Context(), s.User.ID, sealed, c.RequestID(), timestamp.Now()); err != nil {
+		return httpx.Internal(err)
+	}
+	return h.settingsView(c)
+}
+
+// removeKlipy removes the saved KLIPY API key: chat members can no longer send GIFs and stickers. 409
+// set_by_environment when ORBIT_KLIPY_API_KEY sets it.
+func (h *routes) removeKlipy(c *httpx.Ctx) error {
+	s, err := h.requireRoot(c)
+	if err != nil {
+		return err
+	}
+	if h.Environment.KlipyAPIKey != nil {
+		return setByEnvironment("ORBIT_KLIPY_API_KEY")
+	}
+	if err := h.settings.SaveKlipyAPIKey(c.Context(), s.User.ID, nil, c.RequestID(), timestamp.Now()); err != nil {
 		return httpx.Internal(err)
 	}
 	return h.settingsView(c)

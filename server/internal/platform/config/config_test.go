@@ -186,3 +186,35 @@ func TestInstanceGroups(t *testing.T) {
 		t.Fatal(origins)
 	}
 }
+
+func TestKlipyKeyIsReadFromItsFileAndRedacted(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "klipy")
+	os.WriteFile(path, []byte("klipy-secret-key\n"), 0o600)
+	config, err := FromEnvironment(production(map[string]string{"ORBIT_KLIPY_API_KEY_FILE": path}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key := config.Instance.KlipyAPIKey; key == nil || key.Expose() != "klipy-secret-key" {
+		t.Fatalf("%v", key)
+	}
+	lines := strings.Join(config.Instance.RedactedLines(), "\n")
+	if !strings.Contains(lines, "ORBIT_KLIPY_API_KEY=[REDACTED]") || strings.Contains(lines, "klipy-secret-key") {
+		t.Fatal(lines)
+	}
+	if key := invalidKey(t, production(map[string]string{"ORBIT_KLIPY_API_KEY": "a/b"})); key != "ORBIT_KLIPY_API_KEY" {
+		t.Fatal(key)
+	}
+	_, err = FromEnvironment(production(map[string]string{"ORBIT_KLIPY_API_KEY": "key",
+		"ORBIT_KLIPY_API_KEY_FILE": "/run/secrets/klipy"}))
+	var ambiguous *AmbiguousSecretError
+	if !errors.As(err, &ambiguous) {
+		t.Fatalf("expected an ambiguous secret, got %v", err)
+	}
+	for key, want := range map[string]bool{"abc-123_XYZ": true, "": false, "a b": false, "a%2F": false, "a?b": false,
+		"a#b": false, "é": false, strings.Repeat("a", 200): true, strings.Repeat("a", 201): false} {
+		if got := ValidKlipyAPIKey(key); got != want {
+			t.Errorf("ValidKlipyAPIKey(%q) = %v", key, got)
+		}
+	}
+}
