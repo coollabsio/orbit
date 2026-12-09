@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/coollabsio/orbit/server/internal/access"
@@ -402,12 +403,20 @@ func sameSchema(left, right []Property) bool {
 	return true
 }
 
+// afterImportBatches is a test hook: databaseID → a func that runs after each committed batch of an import into it.
+var afterImportBatches sync.Map
+
 // insertImportRows inserts converted rows at the end of databaseID, importRowBatch rows per write transaction of
-// batches. Person values keep only current members.
+// batches. Person values keep only current members. When capped, each transaction checks the row cap and the
+// trial for its rows, so writes that landed between batches count. unique, when the database has one, numbers the
+// rows of each transaction in their order, from its next number then.
 func insertImportRows(ctx context.Context, batches *WriteBatches, workspaceID, databaseID id.ID, space pageSpace,
-	actorID id.ID, rows *ImportRows, now timestamp.Millis) error {
+	actorID id.ID, rows *ImportRows, unique *Property, capped bool, now timestamp.Millis) error {
 	if rows == nil || len(rows.rows) == 0 {
 		return nil
+	}
+	if hook, ok := afterImportBatches.Load(databaseID); ok {
+		batches.afterCommit = hook.(func())
 	}
 	tx, err := batches.Next(ctx, 0)
 	if err != nil {
@@ -483,6 +492,27 @@ func insertImportRows(ctx context.Context, batches *WriteBatches, workspaceID, d
 		tx, err := batches.Next(ctx, end-chunk)
 		if err != nil {
 			return err
+		}
+		if capped {
+			if err := ensureRowCapacity(ctx, tx, databaseID, int64(len(ids))); err != nil {
+				return err
+			}
+			if err := ensureTrialCapacity(ctx, tx, workspaceID, int64(len(ids))); err != nil {
+				return err
+			}
+		}
+		if unique != nil {
+			next, err := nextUniqueNumber(ctx, tx, unique)
+			if err != nil {
+				return err
+			}
+			for at, rowID := range ids {
+				cells = append(cells, newCellOf(rowID, unique.ID,
+					CellValue{Kind: CellUniqueID, UniqueID: next + int64(at)}))
+			}
+			if err := setNextUniqueNumber(ctx, tx, unique, next+int64(len(ids))); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, query.SQL(), query.Args()...); err != nil {
 			return err
@@ -598,22 +628,24 @@ func (s *Store) ImportCSV(ctx context.Context, workspaceID, databaseID, actorID 
 			}
 		}
 	}
+	var unique *Property
+	if at := slices.IndexFunc(plan.properties, func(property Property) bool {
+		return property.Kind.Type == TypeUniqueID
+	}); at >= 0 {
+		unique = &plan.properties[at]
+	}
 	batches := NewWriteBatches(s.db, workspaceID, tx)
 	defer batches.Rollback()
 	if err := insertImportRows(ctx, batches, workspaceID, databaseID, page.space(actorID), actorID, &plan.rows,
-		now); err != nil {
+		unique, true, now); err != nil {
 		return ImportResult{}, err
 	}
 	if tx, err = batches.Finish(ctx); err != nil {
 		return ImportResult{}, err
 	}
-	numbered, err := numberRows(ctx, tx, workspaceID, databaseID, plan.properties, actorID, now)
-	if err != nil {
-		return ImportResult{}, err
-	}
-	// A new status property shows its default option on the rows that were already there: the job writes their
-	// search text, a batch per transaction.
-	if plan.changesSchema() || len(numbered) > 0 {
+	// A new status property shows its default option on the rows that were already there, and the search text of
+	// numbered rows lacks their number: the job writes it, a batch per transaction.
+	if plan.changesSchema() || unique != nil && len(plan.rows.rows) > 0 {
 		if err := refreshSearchTextLater(ctx, tx, workspaceID, databaseID, now); err != nil {
 			return ImportResult{}, err
 		}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -345,5 +346,99 @@ func TestAnImportLargerThanAWriteBatchWritesEveryRowInOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 		check(created, msPropertyNamed(t, msDetail(t, f, created), "N")["id"].(string))
+	})
+}
+
+// msImportTitles is an import of rows titled "Row 000", "Row 001", … into the title of f's database, as a body.
+func msImportTitles(t *testing.T, f *fixture, count int) string {
+	rows := make([][]string, count)
+	for at := range rows {
+		rows[at] = []string{fmt.Sprintf("Row %03d", at)}
+	}
+	return vqBody(t, map[string]any{"rows": rows,
+		"columns": []map[string]any{{"name": "Name", "target": map[string]any{"property_id": f.title.String()}}}})
+}
+
+func msLiveRows(t *testing.T, f *fixture) int64 {
+	t.Helper()
+	var live int64
+	if err := f.db.Pool().QueryRow("SELECT CAST(COUNT(*) AS BIGINT) FROM pages WHERE parent_id = $1 "+
+		"AND deleted_at IS NULL", f.database).Scan(&live); err != nil {
+		t.Fatal(err)
+	}
+	return live
+}
+
+// Each batch of an import checks the row cap: a row created between two batches counts, and the import stops at
+// the cap with 409, keeping the batches it committed.
+func TestAnImportStopsAtTheCapWhenARowLandsBetweenItsBatches(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		before := msLiveRows(t, f)
+		LowerRowCap(f.database, before+RowsPerTransaction+5)
+		afterImportBatches.Store(f.database, func() { scAddRow(c, f.database, `{"title": "Between"}`) })
+		defer afterImportBatches.Delete(f.database)
+		status, body := c.call("POST", "databases/"+f.database.String()+"/import",
+			msImportTitles(t, f, RowsPerTransaction+5))
+		if status != 409 || body.(map[string]any)["code"] != "database_row_limit" {
+			t.Fatalf("import: %d %v", status, body)
+		}
+		if live := msLiveRows(t, f); live != before+RowsPerTransaction+1 {
+			t.Fatalf("%d live rows, want %d", live, before+RowsPerTransaction+1)
+		}
+	})
+}
+
+// An import of more than one batch numbers its rows in their order, each batch in its own transaction: with a row
+// created between two batches, the numbers still run 1..n with no gap.
+func TestAnImportOfManyBatchesNumbersItsRowsInOrder(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		key := scAddProperty(c, f.database, `{"name": "Key", "type": "unique_id"}`)["id"].(string)
+		before := msLiveRows(t, f)
+		afterImportBatches.Store(f.database, func() { scAddRow(c, f.database, `{"title": "Between"}`) })
+		defer afterImportBatches.Delete(f.database)
+		imported := 2*RowsPerTransaction + 50
+		c.must(200, "POST", "databases/"+f.database.String()+"/import", msImportTitles(t, f, imported))
+		rows, err := database.Pool().Query("SELECT pages.title, CAST(v.value_json AS BIGINT) FROM pages "+
+			"JOIN page_property_values v ON v.page_id = pages.id AND v.property_id = $1 "+
+			"WHERE pages.parent_id = $2 ORDER BY 2", key, f.database)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var titles []string
+		for number := int64(1); rows.Next(); number++ {
+			var title string
+			var got int64
+			if err := rows.Scan(&title, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got != number {
+				t.Fatalf("number %d is %d (%s)", number, got, title)
+			}
+			if strings.HasPrefix(title, "Row ") {
+				titles = append(titles, title)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if want := before + int64(imported) + 2; msLiveRows(t, f) != want {
+			t.Fatalf("%d live rows, want %d", msLiveRows(t, f), want)
+		}
+		if len(titles) != imported || !slices.IsSorted(titles) {
+			t.Fatalf("imported rows by number: %d, sorted %v", len(titles), slices.IsSorted(titles))
+		}
+		var config string
+		if err := database.Pool().QueryRow("SELECT config_json FROM database_properties WHERE id = $1", key).
+			Scan(&config); err != nil {
+			t.Fatal(err)
+		}
+		if want := fmt.Sprintf(`"next":%d`, before+int64(imported)+3); !strings.Contains(config, want) {
+			t.Fatalf("config %s, want %s", config, want)
+		}
 	})
 }

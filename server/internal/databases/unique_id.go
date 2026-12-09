@@ -123,7 +123,6 @@ func numberRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, 
 	if property == nil {
 		return nil, nil
 	}
-	config := &property.Kind.UniqueID
 	rows, err := strings1(ctx, tx, "SELECT pages.id FROM pages WHERE pages.workspace_id = $1 AND pages.parent_id = $2 "+
 		"AND "+notTemplate+" AND NOT EXISTS (SELECT 1 FROM page_property_values "+
 		"WHERE page_property_values.page_id = pages.id AND page_property_values.property_id = $3) "+
@@ -131,20 +130,11 @@ func numberRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, 
 	if err != nil {
 		return nil, err
 	}
-	var highest sql.NullInt64
-	if err := tx.QueryRowContext(ctx, "SELECT CAST(MAX(CAST(value_json AS BIGINT)) AS BIGINT) FROM page_property_values "+
-		"WHERE property_id = $1", property.ID).Scan(&highest); err != nil {
+	next, err := nextUniqueNumber(ctx, tx, property)
+	if err != nil {
 		return nil, err
 	}
-	start := int64(1)
-	if highest.Valid {
-		start = highest.Int64 + 1
-	}
-	if config.Next > start {
-		start = config.Next
-	}
 	numbered := make([]id.ID, 0, len(rows))
-	next := start
 	for _, row := range rows {
 		if err := upsertValue(ctx, tx, workspaceID, row, property.ID, CellValue{Kind: CellUniqueID, UniqueID: next},
 			actorID, now); err != nil {
@@ -157,14 +147,34 @@ func numberRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, 
 		numbered = append(numbered, rowID)
 		next++
 	}
-	if next != config.Next {
-		config.Next = next
-		if _, err := tx.ExecContext(ctx, "UPDATE database_properties SET config_json = $1 WHERE id = $2",
-			uniqueConfigText(*config), property.ID); err != nil {
-			return nil, err
-		}
+	return numbered, setNextUniqueNumber(ctx, tx, property, next)
+}
+
+// nextUniqueNumber is the number the next row of the unique ID property gets: the larger of its next and the
+// highest stored number + 1.
+func nextUniqueNumber(ctx context.Context, tx *sql.Tx, property *Property) (int64, error) {
+	var highest sql.NullInt64
+	if err := tx.QueryRowContext(ctx, "SELECT CAST(MAX(CAST(value_json AS BIGINT)) AS BIGINT) FROM page_property_values "+
+		"WHERE property_id = $1", property.ID).Scan(&highest); err != nil {
+		return 0, err
 	}
-	return numbered, nil
+	next := int64(1)
+	if highest.Valid {
+		next = highest.Int64 + 1
+	}
+	return max(next, property.Kind.UniqueID.Next), nil
+}
+
+// setNextUniqueNumber stores next as the next number of the unique ID property, in property too.
+func setNextUniqueNumber(ctx context.Context, tx *sql.Tx, property *Property, next int64) error {
+	config := &property.Kind.UniqueID
+	if next == config.Next {
+		return nil
+	}
+	config.Next = next
+	_, err := tx.ExecContext(ctx, "UPDATE database_properties SET config_json = $1 WHERE id = $2",
+		uniqueConfigText(*config), property.ID)
+	return err
 }
 
 // clearUniqueID drops the number of pageID (a copy or a template is not the row it came from).

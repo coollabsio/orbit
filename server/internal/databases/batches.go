@@ -23,6 +23,8 @@ type WriteBatches struct {
 	workspaceID id.ID
 	tx          *sql.Tx
 	rows        int
+	// afterCommit runs after each commit of a batch, before the next transaction starts (tests).
+	afterCommit func()
 }
 
 // NewWriteBatches starts in tx, the caller's write transaction.
@@ -37,6 +39,9 @@ func (b *WriteBatches) Next(ctx context.Context, rows int) (*sql.Tx, error) {
 			return nil, err
 		}
 		b.tx = nil
+		if b.afterCommit != nil {
+			b.afterCommit()
+		}
 	}
 	if b.tx == nil {
 		tx, err := b.database.WorkspaceTransaction(ctx, b.workspaceID.String())

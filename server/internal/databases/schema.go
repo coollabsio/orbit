@@ -163,7 +163,8 @@ func InsertSchemaRows(ctx context.Context, database *db.Database, workspaceID, d
 	}
 	batches := NewWriteBatches(database, workspaceID, nil)
 	defer batches.Rollback()
-	if err := insertImportRows(ctx, batches, workspaceID, databaseID, space, actorID, schema.rows, now); err != nil {
+	if err := insertImportRows(ctx, batches, workspaceID, databaseID, space, actorID, schema.rows, nil, false,
+		now); err != nil {
 		return err
 	}
 	tx, err := batches.Finish(ctx)
