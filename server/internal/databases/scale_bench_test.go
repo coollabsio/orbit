@@ -192,10 +192,11 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 	for _, property := range properties {
 		named[property.Name] = property.ID.String()
 	}
+	formulaQuery := `{"limit":100,"config":{"sorts":[{"property_id":"` + named["F1"] +
+		`","direction":"desc"}],"filter":{"op":"and","children":[{"property_id":"` + named["R sum"] +
+		`","operator":">","value":100}]},"calculations":{"` + named["F0"] + `":"sum"}}}`
 	benchReport("formula sort, rollup filter, formula sum", benchMeasure(20, func() {
-		send("POST", path+"/query", `{"limit":100,"config":{"sorts":[{"property_id":"`+named["F1"]+
-			`","direction":"desc"}],"filter":{"op":"and","children":[{"property_id":"`+named["R sum"]+
-			`","operator":">","value":100}]},"calculations":{"`+named["F0"]+`":"sum"}}}`)
+		send("POST", path+"/query", formulaQuery)
 	}))
 	fmt.Printf("  process RSS after the queries %.0f MB\n", benchRSSMB())
 
@@ -222,6 +223,12 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 	benchReport("edit a number of a row", benchMeasure(3, func() {
 		i++
 		c.must(200, "PATCH", db+"/rows/"+main[seeded/2].String()+"/values", fmt.Sprintf(`{%q:%d}`, points, i))
+	}))
+	// The edit stores the row's own formulas (F0, F1 read Points), so the formula query answers 200, not 503.
+	benchReport("edit a number, then the formula sort", benchMeasure(3, func() {
+		i++
+		c.must(200, "PATCH", db+"/rows/"+main[seeded/3].String()+"/values", fmt.Sprintf(`{%q:%d}`, points, 1000+i))
+		send("POST", path+"/query", formulaQuery)
 	}))
 	move := func() {
 		i++
