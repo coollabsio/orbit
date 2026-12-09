@@ -449,13 +449,29 @@ func (s *Store) sqlQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 	run := sqlRun{backend: s.db.Backend(), workspaceID: scope.WorkspaceID, databaseID: databaseID, plan: p}
 	out := rowResult{engine: engineSQL}
 	aggregates := run.aggregatesOf(after == nil)
+	var counts *groupCounts
+	if after == nil && run.plan.columns != nil {
+		board, err := run.groupCounts(ctx, tx)
+		if err != nil {
+			return rowResult{}, err
+		}
+		counts = &board
+		if run.plan.columns.items == nil && len(aggregates.exprs) == 1 {
+			// Each row is in one column: the columns count every row.
+			var total uint64
+			for _, n := range board.columns {
+				total += n
+			}
+			aggregates.values = []sql.NullFloat64{{Float64: float64(total), Valid: true}}
+		}
+	}
 	ids, more, err := run.page(ctx, tx, after, q.limit, &aggregates)
 	if err != nil {
 		return rowResult{}, err
 	}
 	out.total = aggregates.total()
 	if after == nil {
-		if err := s.sqlSummary(ctx, tx, run, n, qctx, q, aggregates, &out); err != nil {
+		if err := s.sqlSummary(ctx, tx, run, n, qctx, q, counts, aggregates, &out); err != nil {
 			return rowResult{}, err
 		}
 	}
@@ -494,16 +510,12 @@ func (s *Store) sqlQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 	return out, nil
 }
 
-// sqlSummary fills the first page's board counts, footer calculations and timeline bounds; aggregates is what the
-// page's scan gave.
+// sqlSummary fills the first page's board counts (counts, nil without columns), footer calculations and timeline
+// bounds; aggregates is what the page's scan gave.
 func (s *Store) sqlSummary(ctx context.Context, tx *sql.Tx, run sqlRun, n *names, qctx *QueryContext, q rowQuery,
-	aggregates aggregates, out *rowResult) error {
-	if run.plan.columns != nil {
-		counts, err := run.groupCounts(ctx, tx)
-		if err != nil {
-			return err
-		}
-		out.groups, out.lanes = sqlBoardCounts(counts, q.columns, q.lanes, q.config, qctx.Members)
+	counts *groupCounts, aggregates aggregates, out *rowResult) error {
+	if counts != nil {
+		out.groups, out.lanes = sqlBoardCounts(*counts, q.columns, q.lanes, q.config, qctx.Members)
 	}
 	for i, calc := range run.plan.calcs {
 		var folded []sql.NullFloat64

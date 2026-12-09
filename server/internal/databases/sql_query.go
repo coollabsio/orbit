@@ -182,12 +182,13 @@ func (r sqlRun) counted(ctx context.Context, q db.Querier, a *aggregates) error 
 
 // page is the ids of the rows after after in sort order, at most limit, and whether more follow, and fills the
 // values of a. With sorts the page query reads every filtered row anyway, so it gives a as window aggregates of
-// the same scan; without sorts it reads rows in position order up to the limit, and a is a query of its own.
+// the same scan; without sorts it reads rows in position order up to the limit, and a is a query of its own
+// unless the caller already filled it.
 // after must fit the plan's sorts (ErrInvalidCursor).
 func (r sqlRun) page(ctx context.Context, q db.Querier, after *RowKey, limit int, a *aggregates) ([]string, bool,
 	error) {
 	windowed := len(r.plan.sorts) > 0
-	if !windowed {
+	if !windowed && a.values == nil {
 		if err := r.counted(ctx, q, a); err != nil {
 			return nil, false, err
 		}
