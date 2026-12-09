@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 )
 
@@ -93,14 +94,49 @@ type BlobStore interface {
 	CreateTemporary() (string, error)
 	Install(ctx context.Context, upload *StagedUpload) (StoredObject, error)
 	Open(ctx context.Context, storageKey string) (io.ReadCloser, error)
+	// OpenRange is the bytes start..=endInclusive of the blob (fewer when the blob ends earlier). The local disk
+	// seeks, S3 sends a Range GET. A store without either can use SkipToRange on Open.
+	OpenRange(ctx context.Context, storageKey string, start, endInclusive uint64) (io.ReadCloser, error)
 	// Delete deletes the blob now.
 	Delete(ctx context.Context, storageKey string) error
 	// Release: the database no longer references the blob. A store whose blobs are not in backups keeps it for a
 	// while (reconcile deletes it later as an untracked object), so restoring an older backup still finds it.
 	Release(ctx context.Context, storageKey string) error
 	DeleteTemporary(ctx context.Context, path string) error
+	// TemporaryDirectory is the directory of CreateTemporary, for a staging file with a fixed name; false for a
+	// store without one.
+	TemporaryDirectory() (string, bool)
 	// BlobModifiedAt is the newest modification time in Unix milliseconds; false when no tier has the blob.
 	BlobModifiedAt(ctx context.Context, storageKey string) (int64, bool, error)
 	Blobs(ctx context.Context) ([]BlobObject, error)
 	TemporaryFiles(ctx context.Context) ([]BlobObject, error)
+}
+
+// rangeLength is the length of start..=endInclusive; 0 when endInclusive is before start.
+func rangeLength(start, endInclusive uint64) uint64 {
+	if endInclusive < start {
+		return 0
+	}
+	if endInclusive == math.MaxUint64 && start == 0 {
+		return math.MaxUint64
+	}
+	return endInclusive - start + 1
+}
+
+// limitedReadCloser reads at most length bytes of reader and closes it.
+func limitedReadCloser(reader io.ReadCloser, length uint64) io.ReadCloser {
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.LimitReader(reader, int64(min(length, math.MaxInt64))), reader}
+}
+
+// SkipToRange turns a reader of a whole blob into one of its bytes start..=endInclusive (fewer when the blob ends
+// earlier): it reads and drops the bytes before start. For a BlobStore that cannot seek (a test double).
+func SkipToRange(reader io.ReadCloser, start, endInclusive uint64) (io.ReadCloser, error) {
+	if _, err := io.CopyN(io.Discard, reader, int64(min(start, math.MaxInt64))); err != nil && err != io.EOF {
+		reader.Close()
+		return nil, err
+	}
+	return limitedReadCloser(reader, rangeLength(start, endInclusive)), nil
 }

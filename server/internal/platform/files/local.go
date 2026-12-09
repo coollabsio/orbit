@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -47,6 +48,9 @@ func (s *LocalBlobStore) Path(storageKey string) (string, error) {
 func (s *LocalBlobStore) temporaryDirectory() string {
 	return filepath.Join(s.root, TemporaryDirectory)
 }
+
+// TemporaryDirectory is the directory of CreateTemporary, for a staging file with a fixed name.
+func (s *LocalBlobStore) TemporaryDirectory() (string, bool) { return s.temporaryDirectory(), true }
 
 func (s *LocalBlobStore) Blobs(context.Context) ([]BlobObject, error) {
 	return listFiles(s.root, filepath.Join(s.root, "blobs"))
@@ -160,6 +164,23 @@ func (s *LocalBlobStore) Open(_ context.Context, storageKey string) (io.ReadClos
 		return nil, ioError(path, err)
 	}
 	return file, nil
+}
+
+// OpenRange seeks to start and reads up to endInclusive (fewer bytes when the file ends earlier).
+func (s *LocalBlobStore) OpenRange(_ context.Context, storageKey string, start, endInclusive uint64) (io.ReadCloser, error) {
+	path, err := s.Path(storageKey)
+	if err != nil {
+		return nil, err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, ioError(path, err)
+	}
+	if _, err := file.Seek(int64(min(start, math.MaxInt64)), io.SeekStart); err != nil {
+		file.Close()
+		return nil, ioError(path, err)
+	}
+	return limitedReadCloser(file, rangeLength(start, endInclusive)), nil
 }
 
 func (s *LocalBlobStore) Delete(_ context.Context, storageKey string) error {

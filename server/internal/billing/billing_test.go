@@ -87,6 +87,7 @@ func TestClassify(t *testing.T) {
 		{"POST", "/notifications/n1/read", check{}},
 		{"POST", "/chat/conversations/c1/read", check{}},
 		{"PUT", "/view-preferences/tasks", check{}},
+		{"POST", "/drive/items/i1/view", check{}},
 		{"DELETE", "/api-tokens/t1", check{}},
 	}
 	for _, c := range cases {

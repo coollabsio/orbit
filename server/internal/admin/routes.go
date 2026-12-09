@@ -206,8 +206,10 @@ type storageView struct {
 type limitsView struct {
 	MaxOwnedWorkspaces         *uint32 `json:"max_owned_workspaces"`
 	WorkspaceStorageQuotaBytes *uint64 `json:"workspace_storage_quota_bytes"`
-	ImageProxyFetches          uint32  `json:"image_proxy_fetches"`
-	ChatMessageMaxChars        uint32  `json:"chat_message_max_chars"`
+	// Bytes of the largest file Drive accepts.
+	DriveMaxFileBytes   uint64 `json:"drive_max_file_bytes"`
+	ImageProxyFetches   uint32 `json:"image_proxy_fetches"`
+	ChatMessageMaxChars uint32 `json:"chat_message_max_chars"`
 }
 
 type mailView struct {
@@ -284,8 +286,8 @@ func (h *routes) settingsView(c *httpx.Ctx) error {
 		RegistrationReady: canConfirmSignUp(h.Billing, settings.SMTP != nil, len(providers) > 0),
 		SignInProviders:   []signInProviderView{},
 		Limits: limitsView{MaxOwnedWorkspaces: limits.MaxOwnedWorkspaces,
-			WorkspaceStorageQuotaBytes: limits.WorkspaceStorageQuotaBytes,
-			ImageProxyFetches:          limits.ImageProxyFetches, ChatMessageMaxChars: limits.ChatMessageMaxChars},
+			WorkspaceStorageQuotaBytes: limits.WorkspaceStorageQuotaBytes, DriveMaxFileBytes: limits.DriveMaxFileBytes,
+			ImageProxyFetches: limits.ImageProxyFetches, ChatMessageMaxChars: limits.ChatMessageMaxChars},
 		Mail: mailView{MailEnabled: mailEnabled},
 	}
 	for _, p := range providers {
@@ -1051,6 +1053,8 @@ type limitsBody struct {
 	ChatMessageMaxChars *uint32 `json:"chat_message_max_chars"`
 	// 1–256. Omitted: unchanged.
 	ImageProxyFetches *uint32 `json:"image_proxy_fetches"`
+	// From 1048576 (1 MiB) to 5000000000000 (5 TB). Omitted: unchanged.
+	DriveMaxFileBytes *uint64 `json:"drive_max_file_bytes"`
 }
 
 const (
@@ -1083,6 +1087,10 @@ func (h *routes) saveLimits(c *httpx.Ctx) error {
 	if quota != nil && *quota == 0 {
 		quota = nil
 	}
+	if d := body.DriveMaxFileBytes; d != nil && (*d < instance.DriveMaxFileBytesMin || *d > instance.DriveMaxFileBytesMax) {
+		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_limits", "Invalid limits",
+			"The Drive file size limit must be between 1048576 bytes (1 MiB) and 5000000000000 bytes (5 TB).")
+	}
 	if (maxOwned != nil && *maxOwned > 1_000_000) || (quota != nil && *quota > 1<<63-1) ||
 		(body.ChatMessageMaxChars != nil &&
 			(*body.ChatMessageMaxChars < messageMaxCharsFloor || *body.ChatMessageMaxChars > messageMaxCharsCeiling)) {
@@ -1095,7 +1103,11 @@ func (h *routes) saveLimits(c *httpx.Ctx) error {
 		return httpx.Internal(err)
 	}
 	limits := instance.Limits{MaxOwnedWorkspaces: maxOwned, WorkspaceStorageQuotaBytes: quota,
-		ImageProxyFetches: saved.ImageProxyFetches, ChatMessageMaxChars: saved.ChatMessageMaxChars}
+		DriveMaxFileBytes: saved.DriveMaxFileBytes, ImageProxyFetches: saved.ImageProxyFetches,
+		ChatMessageMaxChars: saved.ChatMessageMaxChars}
+	if body.DriveMaxFileBytes != nil {
+		limits.DriveMaxFileBytes = *body.DriveMaxFileBytes
+	}
 	if body.ImageProxyFetches != nil {
 		limits.ImageProxyFetches = *body.ImageProxyFetches
 	}

@@ -315,6 +315,14 @@ func (s *Store) ChangeRole(ctx context.Context, workspaceID, membershipID, actor
 	if err := joinPublicChannels(ctx, tx, workspaceID, target.userID, now); err != nil {
 		return err
 	}
+	// Guests have no Drive: a member who becomes one leaves it as a removed member does. Their My Drive stays an
+	// orphan for the admins, and comes back untouched if they become a member again. (The policy refuses a
+	// downgrade to guest today, GuestDowngrade; this keeps a later change from skipping the cleanup.)
+	if role == policy.Guest && target.role != policy.Guest {
+		if err := hooks.DriveLeaverCleanup(ctx, tx, workspaceID, target.userID, now); err != nil {
+			return err
+		}
+	}
 	if err := record(ctx, tx, workspaceID, &actorID, "membership.role_changed", audit.Success, "membership",
 		&membershipID, requestID, map[string]any{"role": string(role)}, now); err != nil {
 		return err
@@ -385,6 +393,9 @@ func (s *Store) removeMember(ctx context.Context, workspaceID, membershipID, act
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE workspace_exports SET expires_at = $1 WHERE requested_by = $2 "+
 		"AND workspace_id = $3 AND expires_at > $1", now, target.userID, workspaceID); err != nil {
+		return err
+	}
+	if err := hooks.DriveLeaverCleanup(ctx, tx, workspaceID, target.userID, now); err != nil {
 		return err
 	}
 	if err := record(ctx, tx, workspaceID, &actorID, "membership.removed", audit.Success, "membership", &membershipID,

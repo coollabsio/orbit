@@ -200,29 +200,40 @@ func (s *Store) FinalizeFile(ctx context.Context, workspaceID, actorID id.ID, up
 // can read the conversation.
 func (s *Store) DownloadFile(ctx context.Context, workspaceID, actorID, fileID id.ID) (*files.BlobDownload, error) {
 	return s.uploads.Download(ctx, func(ctx context.Context) (files.AuthorizedAttachment, error) {
-		var (
-			found     files.AuthorizedAttachment
-			deletedAt *int64
-		)
-		err := s.db.Pool().QueryRowContext(ctx,
-			"SELECT b.storage_key, b.deleted_at, f.mime_type, f.file_name FROM chat_message_files f "+
-				"JOIN attachment_blobs b ON b.id = f.blob_id AND b.workspace_id = f.workspace_id "+
-				"JOIN workspaces w ON w.id = f.workspace_id AND w.deleted_at IS NULL "+
-				"JOIN memberships me ON me.workspace_id = f.workspace_id AND me.user_id = $1 "+
-				"LEFT JOIN chat_conversations c ON c.id = f.conversation_id "+
-				"WHERE f.id = $2 AND f.workspace_id = $3 AND ( "+
-				"(f.message_id IS NULL AND f.uploaded_by = me.user_id) "+
-				"OR (c.kind = 'public' AND me.role <> 'guest') "+
-				"OR (EXISTS (SELECT 1 FROM chat_members cm "+
-				"WHERE cm.conversation_id = c.id AND cm.user_id = me.user_id) "+
-				"AND "+reachableDm+"))",
-			actorID, fileID, workspaceID).Scan(&found.StorageKey, &deletedAt, &found.MediaType, &found.DisplayName)
-		if errors.Is(err, sql.ErrNoRows) {
-			return found, ErrNotFound
-		}
-		found.Deleted = deletedAt != nil
-		return found, err
+		return s.authorizedFile(ctx, workspaceID, actorID, fileID)
 	})
+}
+
+// AuthorizeFile is the check of a chat file download, for a file Drive saves: ErrNotFound unless actorID may
+// open it.
+func (s *Store) AuthorizeFile(ctx context.Context, workspaceID, actorID, fileID id.ID) (files.AuthorizedAttachment, error) {
+	return s.authorizedFile(ctx, workspaceID, actorID, fileID)
+}
+
+// authorizedFile is a chat file as actorID may open it, or ErrNotFound.
+func (s *Store) authorizedFile(ctx context.Context, workspaceID, actorID, fileID id.ID) (files.AuthorizedAttachment, error) {
+	var (
+		found     files.AuthorizedAttachment
+		deletedAt *int64
+	)
+	err := s.db.Pool().QueryRowContext(ctx,
+		"SELECT b.storage_key, b.deleted_at, f.mime_type, f.file_name FROM chat_message_files f "+
+			"JOIN attachment_blobs b ON b.id = f.blob_id AND b.workspace_id = f.workspace_id "+
+			"JOIN workspaces w ON w.id = f.workspace_id AND w.deleted_at IS NULL "+
+			"JOIN memberships me ON me.workspace_id = f.workspace_id AND me.user_id = $1 "+
+			"LEFT JOIN chat_conversations c ON c.id = f.conversation_id "+
+			"WHERE f.id = $2 AND f.workspace_id = $3 AND ( "+
+			"(f.message_id IS NULL AND f.uploaded_by = me.user_id) "+
+			"OR (c.kind = 'public' AND me.role <> 'guest') "+
+			"OR (EXISTS (SELECT 1 FROM chat_members cm "+
+			"WHERE cm.conversation_id = c.id AND cm.user_id = me.user_id) "+
+			"AND "+reachableDm+"))",
+		actorID, fileID, workspaceID).Scan(&found.StorageKey, &deletedAt, &found.MediaType, &found.DisplayName)
+	if errors.Is(err, sql.ErrNoRows) {
+		return found, ErrNotFound
+	}
+	found.Deleted = deletedAt != nil
+	return found, err
 }
 
 // ListFiles is the messages of a conversation that have files, newest first.

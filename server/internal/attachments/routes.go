@@ -226,14 +226,14 @@ func (h *routes) download(c *httpx.Ctx, ofComment bool) error {
 // and 410 for a deleted file.
 func WriteDownload(c *httpx.Ctx, download *files.BlobDownload) error {
 	defer download.Reader.Close()
-	metadata := download.Metadata
-	if !validHeaderValue(metadata.ContentType) || !validHeaderValue(metadata.ContentDisposition) {
+	headers, ok := ContentHeaders(download.Metadata)
+	if !ok {
 		return httpx.Internal(errors.New("invalid stored file headers"))
 	}
 	header := c.W.Header()
-	header.Set("Content-Type", metadata.ContentType)
-	header.Set("Content-Disposition", metadata.ContentDisposition)
-	header.Set("X-Content-Type-Options", metadata.XContentTypeOptions)
+	for name, values := range headers {
+		header[name] = values
+	}
 	status := http.StatusOK
 	if download.Deleted {
 		status = http.StatusGone
@@ -241,6 +241,20 @@ func WriteDownload(c *httpx.Ctx, download *files.BlobDownload) error {
 	c.W.WriteHeader(status)
 	_, _ = io.Copy(c.W, download.Reader)
 	return nil
+}
+
+// ContentHeaders are the safety headers of a served blob: Content-Type, Content-Disposition and
+// `X-Content-Type-Options: nosniff` (content_headers). False when the stored metadata cannot form header values.
+// Drive's download uses them and then replaces the disposition.
+func ContentHeaders(metadata files.DownloadMetadata) (http.Header, bool) {
+	if !validHeaderValue(metadata.ContentType) || !validHeaderValue(metadata.ContentDisposition) {
+		return nil, false
+	}
+	header := http.Header{}
+	header.Set("Content-Type", metadata.ContentType)
+	header.Set("Content-Disposition", metadata.ContentDisposition)
+	header.Set("X-Content-Type-Options", metadata.XContentTypeOptions)
+	return header, true
 }
 
 // validHeaderValue is HeaderValue::from_str: no control character but tab.

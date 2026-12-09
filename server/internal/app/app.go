@@ -316,6 +316,8 @@ func limits(cfg config.Config, largeUpload *httpx.LargeUpload) httpx.Limits {
 	l := httpx.DefaultLimits()
 	l.MaxBodyBytes = int64(min(cfg.Uploads.MaxRequestBytes, uint64(1<<63-1)))
 	l.LargeUpload = largeUpload
+	// Drive tus upload chunks (32 MiB from the client, plus slack).
+	l.RawUpload = &httpx.RawUpload{PathMarker: "/drive/uploads/", MaxBytes: 64 * 1024 * 1024}
 	return l
 }
 

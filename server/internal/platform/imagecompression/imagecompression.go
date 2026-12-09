@@ -5,8 +5,10 @@
 package imagecompression
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"math"
 	"sync"
@@ -36,6 +38,21 @@ func megabytes(bytes uint64) string {
 	return fmt.Sprintf("%.1f MB", float64(bytes)/(1024*1024))
 }
 
+// startsLikeShrinkableImage reports whether the first bytes of the blob are a JPEG, PNG or WebP. An unreadable blob
+// counts as not an image.
+func startsLikeShrinkableImage(ctx context.Context, uploads *files.UploadService, storageKey string) bool {
+	reader, err := uploads.OpenBlob(ctx, storageKey)
+	if err != nil {
+		return false
+	}
+	defer reader.Close()
+	head := make([]byte, 12)
+	filled, _ := io.ReadFull(reader, head)
+	head = head[:filled]
+	return bytes.HasPrefix(head, []byte{0xFF, 0xD8, 0xFF}) || bytes.HasPrefix(head, []byte("\x89PNG\r\n\x1a\n")) ||
+		(len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "WEBP")
+}
+
 // CompressImages compresses every large image blob. With dryRun, it only reports what would change. progress gets
 // the running totals after each blob.
 func CompressImages(ctx context.Context, database *db.Database, uploads *files.UploadService, dryRun bool, progress func(CompressSummary)) (CompressSummary, error) {
@@ -45,7 +62,9 @@ func CompressImages(ctx context.Context, database *db.Database, uploads *files.U
 		minBytes = int64(files.ShrinkMinBytes)
 	}
 	rows, err := database.Pool().QueryContext(ctx,
-		"SELECT id, storage_key FROM attachment_blobs WHERE byte_size >= $1 AND deleted_at IS NULL ORDER BY created_at, id",
+		"SELECT id, storage_key FROM attachment_blobs WHERE byte_size >= $1 AND deleted_at IS NULL "+
+			"AND NOT EXISTS (SELECT 1 FROM drive_items WHERE drive_items.blob_id = attachment_blobs.id) "+
+			"ORDER BY created_at, id",
 		minBytes)
 	if err != nil {
 		return summary, &files.DatabaseError{Err: err}
@@ -65,6 +84,12 @@ func CompressImages(ctx context.Context, database *db.Database, uploads *files.U
 	}
 	for _, blob := range blobs {
 		blobID, storageKey := blob[0], blob[1]
+		// Only a JPEG, PNG or WebP can shrink: look at its first bytes before reading the whole file.
+		if !startsLikeShrinkableImage(ctx, uploads, storageKey) {
+			summary.Skipped++
+			progress(summary)
+			continue
+		}
 		// Unreadable (for example, an S3 file while the command runs offline): skip it, do not stop.
 		original, err := uploads.ReadBlob(ctx, storageKey)
 		if err != nil {
