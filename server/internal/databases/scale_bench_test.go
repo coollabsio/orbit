@@ -199,6 +199,75 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 	benchReport("search text job after the delete", benchMeasure(1, func() { f.runSearchTextJobs(t) }))
 }
 
+// TestCellKeysBackfillBench times docs.cell_keys on BENCH_KEYS_ROWS rows of 12 values each and a title, all
+// seeded without keys (spec 9.17). Run it under the same resource limit as TestScaleBench.
+func TestCellKeysBackfillBench(t *testing.T) {
+	rows, _ := strconv.Atoi(os.Getenv("BENCH_KEYS_ROWS"))
+	if rows == 0 {
+		t.Skip("BENCH_KEYS_ROWS not set")
+	}
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		prop := func(name, kind, config string) string {
+			body := fmt.Sprintf(`{"name":%q,"type":%q`, name, kind)
+			if config != "" {
+				body += `,"config":` + config
+			}
+			return benchIDOf(t, c.must(201, "POST", "databases/"+f.database.String()+"/properties", body+"}"), "property")
+		}
+		opts := `{"options":[{"id":"a","name":"A"},{"id":"b","name":"B"},{"id":"c","name":"C"}]}`
+		var numbers []string
+		for _, name := range []string{"Points", "Score", "Amount", "Count", "Size"} {
+			numbers = append(numbers, prop(name, "number", ""))
+		}
+		status, priority, tags := prop("Status", "select", opts), prop("Priority", "select", opts),
+			prop("Tags", "multi_select", opts)
+		note, label, due, done := prop("Note", "text", ""), prop("Label", "text", ""), prop("Due", "date", ""),
+			prop("Done", "checkbox", "")
+		benchSeedRows(t, f, f.database, rows, func(i int) map[string]string {
+			values := map[string]string{
+				status: `"` + string(rune('a'+i%3)) + `"`, priority: `"` + string(rune('a'+(i/3)%3)) + `"`,
+				tags: `["a","c"]`, note: fmt.Sprintf(`"Note %d of the bench"`, i), label: fmt.Sprintf(`"L%d"`, i%50),
+				due:  fmt.Sprintf(`{"start":"2026-%02d-%02d","end":"2026-12-%02d"}`, 1+i%11, 1+i%28, 1+i%28),
+				done: "true",
+			}
+			for at, number := range numbers {
+				values[number] = strconv.Itoa(i % (7 + at*100))
+			}
+			return values
+		})
+		var values int64
+		if err := f.db.Pool().QueryRow("SELECT COUNT(*) FROM page_property_values WHERE keys_version IS NULL").
+			Scan(&values); err != nil {
+			t.Fatal(err)
+		}
+		ctx := context.Background()
+		started := time.Now()
+		var rounds int
+		var slowest time.Duration
+		for {
+			round := time.Now()
+			filled, err := f.store.FillCellKeys(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if filled == 0 {
+				break
+			}
+			rounds++
+			slowest = max(slowest, time.Since(round))
+		}
+		elapsed := time.Since(started)
+		fmt.Printf("%s: %d values and %d titles in %.1f s (%.0f values/s), %d transactions, slowest %d ms\n",
+			database.Backend(), values, rows, elapsed.Seconds(), float64(values)/elapsed.Seconds(), rounds,
+			slowest.Milliseconds())
+		if ready, err := keysReady(ctx, f.db.Pool(), f.db.Backend(), f.database); err != nil || !ready {
+			t.Fatalf("not ready after the job: %v", err)
+		}
+	})
+}
+
 func benchIDOf(t *testing.T, out any, key string) string {
 	t.Helper()
 	m, _ := out.(map[string]any)
