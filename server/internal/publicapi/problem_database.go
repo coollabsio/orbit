@@ -23,7 +23,7 @@ func databaseProblem(err error) *httpx.Error {
 			unsupported.Reason)
 	case errors.Is(err, databases.ErrIndexing):
 		return newProblem(http.StatusServiceUnavailable, "database_indexing", "Database indexing",
-			databases.IndexingDetail).WithRetryAfter(databases.IndexingRetrySeconds)
+			databases.IndexingDetail).WithRetryAfter(databases.IndexingRetryAfter(err))
 	case errors.As(err, &invalid):
 		return validation(invalid.Field, databases.InvalidDetail(invalid.Field))
 	case errors.As(err, &formula):

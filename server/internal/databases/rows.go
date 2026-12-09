@@ -166,7 +166,7 @@ func insertRowInTx(ctx context.Context, tx *sql.Tx, rowID, workspaceID, database
 		map[string]any{"row_id": row}, requestID, now); err != nil {
 		return DatabaseRow{}, err
 	}
-	if err := queueComputedIfNeeded(ctx, tx, now); err != nil {
+	if err := storeRowValues(ctx, tx, workspaceID, databaseID, []id.ID{rowID}, now); err != nil {
 		return DatabaseRow{}, err
 	}
 	return singleRow(ctx, tx, UTCScope(workspaceID, actorID), databaseID, rowID)
@@ -227,6 +227,10 @@ func (s *Store) UpdateValues(ctx context.Context, workspaceID, databaseID, rowID
 		map[string]any{"row_id": rowID.String(), "property_ids": propertyIDs}, requestID, now); err != nil {
 		return DatabaseRow{}, err
 	}
+	// A template is no live row: this only queues a drain for the rows that link to it.
+	if err := storeRowValues(ctx, tx, workspaceID, databaseID, []id.ID{rowID}, now); err != nil {
+		return DatabaseRow{}, err
+	}
 	scope := UTCScope(workspaceID, actorID)
 	var row DatabaseRow
 	if *children == childRows {
@@ -235,9 +239,6 @@ func (s *Store) UpdateValues(ctx context.Context, workspaceID, databaseID, rowID
 		row, err = templateRow(ctx, tx, scope, databaseID, rowID)
 	}
 	if err != nil {
-		return DatabaseRow{}, err
-	}
-	if err := queueComputedIfNeeded(ctx, tx, now); err != nil {
 		return DatabaseRow{}, err
 	}
 	return row, tx.Commit()
@@ -327,6 +328,9 @@ func (s *Store) MoveRow(ctx context.Context, workspaceID, databaseID, rowID, act
 			return DatabaseRow{}, err
 		}
 		if err := refreshSearchText(ctx, tx, workspaceID, databaseID, properties, searchOne(rowID)); err != nil {
+			return DatabaseRow{}, err
+		}
+		if err := storeRowValues(ctx, tx, workspaceID, databaseID, []id.ID{rowID}, now); err != nil {
 			return DatabaseRow{}, err
 		}
 	}

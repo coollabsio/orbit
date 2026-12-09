@@ -180,8 +180,27 @@ var (
 // IndexingDetail is the problem detail of ErrIndexing.
 const IndexingDetail = "This database is being indexed. Try again in a minute."
 
-// IndexingRetrySeconds is the Retry-After of ErrIndexing.
-const IndexingRetrySeconds = 30
+// The Retry-After of ErrIndexing: a full pass of a job (keys, or every value of a stored property), or the drain
+// of the rows that a write marked, which the write already queued.
+const (
+	IndexingRetrySeconds      = 30
+	IndexingMarksRetrySeconds = 3
+)
+
+// IndexingError is ErrIndexing with the seconds a client waits before it asks again.
+type IndexingError struct{ RetryAfter int }
+
+func (e *IndexingError) Error() string { return ErrIndexing.Error() }
+func (e *IndexingError) Unwrap() error { return ErrIndexing }
+
+// IndexingRetryAfter is the Retry-After of an ErrIndexing.
+func IndexingRetryAfter(err error) int {
+	var indexing *IndexingError
+	if errors.As(err, &indexing) {
+		return indexing.RetryAfter
+	}
+	return IndexingRetrySeconds
+}
 
 // QueryUnsupportedError is a query that only the memory engine runs, on a database with more live rows than it
 // loads (422 database_query_unsupported). Reason is a sentence for the user.

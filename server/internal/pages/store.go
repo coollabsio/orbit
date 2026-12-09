@@ -422,6 +422,12 @@ func (s *Store) write(ctx context.Context, workspaceID, pageID, actorID id.ID, e
 		workspaceID, int64(current.Version), databases.TextKey(title)); err != nil {
 		return Record{}, err
 	}
+	// A row's title feeds its own formulas: they are stored now, so a view of a large database keeps them current.
+	if title != current.Title {
+		if err := databases.StoreRowValues(ctx, tx, pageID, now); err != nil {
+			return Record{}, err
+		}
+	}
 	if write != nil && contentChanged && !reconciled {
 		if err := write.Replace(ctx, tx, changes.Content, actorID, now); err != nil {
 			return Record{}, err

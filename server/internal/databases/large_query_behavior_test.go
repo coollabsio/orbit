@@ -121,3 +121,71 @@ func (c *client) raw(method, path, body string) *httptest.ResponseRecorder {
 	c.router.ServeHTTP(response, request)
 	return response
 }
+
+// A write stores its own row's formulas and rollups in its transaction (spec 9.22), so a view of a large database
+// that sorts or filters by them answers at once. A rollup of another row that links to the edited row waits for the
+// drain: 503 with a short Retry-After, then the new value.
+func TestAWriteKeepsItsOwnStoredValuesCurrentForALargeDatabase(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		m := f.cvModel(t)
+		f.assertStored(t, "created")
+		LowerMemoryEngineRows(m.tasks, 1)
+		c := f.http(t, f.owner)
+		path := "databases/" + m.tasks.String() + "/query"
+		first := func(body string) map[string]any {
+			t.Helper()
+			rows := c.must(200, "POST", path, body).(map[string]any)["rows"].([]any)
+			if len(rows) == 0 {
+				t.Fatalf("%s: no rows", body)
+			}
+			return rows[0].(map[string]any)
+		}
+		byDouble := fmt.Sprintf(`{"config": {"sorts": [{"property_id": %q, "direction": "desc"}]}, "limit": 1}`,
+			m.double)
+		if got := first(byDouble)["id"]; got != m.t1.String() {
+			t.Fatalf("first by Double %v, want t1", got)
+		}
+
+		// t2's Hours: its Double is stored with the edit.
+		if err := f.rlSet(t, f.owner, m.tasks, m.t2, fmt.Sprintf(`{%q: 10}`, m.hours)); err != nil {
+			t.Fatal(err)
+		}
+		row := first(byDouble)
+		if row["id"] != m.t2.String() || row["values"].(map[string]any)[m.double.String()] != 20.0 {
+			t.Fatalf("after the edit, first by Double %v %v, want t2 with 20", row["id"], row["values"])
+		}
+		// t2's own link to p2 (5.25 points): its Total is stored with the edit.
+		if err := f.rlSet(t, f.owner, m.tasks, m.t2, fmt.Sprintf(`{%q: [%q]}`, m.project, m.p2)); err != nil {
+			t.Fatal(err)
+		}
+		filtered := fmt.Sprintf(`{"config": {"filter": {"op": "and", "children": [{"property_id": %q, "operator": ">", "value": 4}]}}}`, m.total)
+		if rows := c.must(200, "POST", path, filtered).(map[string]any)["rows"].([]any); len(rows) != 1 ||
+			rows[0].(map[string]any)["id"] != m.t2.String() {
+			t.Fatalf("filter Total > 4: %v", rows)
+		}
+
+		// p1's Points feed t1's Total through the relation: t1 is marked until the drain.
+		if err := f.rlSet(t, f.owner, m.projects, m.p1, fmt.Sprintf(`{%q: 100}`, m.points)); err != nil {
+			t.Fatal(err)
+		}
+		byTotal := fmt.Sprintf(`{"config": {"sorts": [{"property_id": %q, "direction": "desc"}]}, "limit": 1}`,
+			m.total)
+		response := c.raw("POST", path, byTotal)
+		if response.Code != 503 || response.Header().Get("Retry-After") != fmt.Sprint(IndexingMarksRetrySeconds) {
+			t.Fatalf("a marked rollup: %d %q %s", response.Code, response.Header().Get("Retry-After"), response.Body)
+		}
+		if n := f.rlCount(t, "SELECT COUNT(*) FROM jobs WHERE kind = $1 AND state = 'queued'",
+			ComputedValuesJob); n == 0 {
+			t.Fatal("the edit of a linked row queues no drain")
+		}
+		if _, err := f.store.RunComputedValuesJob(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		row = first(byTotal)
+		if row["id"] != m.t1.String() || row["values"].(map[string]any)[m.total.String()] != 100.0 {
+			t.Fatalf("after the drain, first by Total %v %v, want t1 with 100", row["id"], row["values"])
+		}
+		f.assertStored(t, "after the edits")
+	})
+}

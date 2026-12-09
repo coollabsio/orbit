@@ -1,7 +1,8 @@
 package databases
 
-// The one writer of stored formula and rollup values (spec 5.2, 9.19): page_computed_values, page_computed_items,
-// page_computed_properties and page_computed_sources, and the only code that clears marks of page_computed_dirty.
+// The writer of stored formula and rollup values (spec 5.2, 9.19, 9.22): page_computed_values,
+// page_computed_items, page_computed_properties and page_computed_sources, and the only code that clears marks of
+// page_computed_dirty. The job writes them, and a write stores its own row's values (storeRowValues).
 // The triggers of migration 20261209081759_computed_values mark a row in the transaction of every write that can
 // change one of its stored values; storageOf decides what is stored.
 //
@@ -194,6 +195,9 @@ type computedState struct {
 	unstored map[id.ID]string
 	// The job has work for the database: nil when every stored property is usable.
 	stale *computedPayload
+	// Some stored property waits for a full pass (a new fingerprint, or values not ready), not only for the drain
+	// of marked rows.
+	filling bool
 }
 
 // computedStateOf is the computedState of databaseID, whose properties are properties.
@@ -212,8 +216,9 @@ func computedStateOf(ctx context.Context, q db.Querier, databaseID id.ID, proper
 		entry, ok := entries[propertyID]
 		switch {
 		case !ok || entry.fingerprint != s.fingerprint:
-			state.stale = &computedPayload{DatabaseID: &databaseID}
+			state.stale, state.filling = &computedPayload{DatabaseID: &databaseID}, true
 		case !entry.ready || entry.dirty:
+			state.filling = state.filling || !entry.ready
 			if state.stale == nil {
 				state.stale = &computedPayload{Drain: true}
 			}
@@ -351,6 +356,82 @@ func queueComputedIfNeeded(ctx context.Context, tx *sql.Tx, now timestamp.Millis
 		return err
 	}
 	return queueComputedIn(ctx, tx, computedPayload{Drain: true}, now)
+}
+
+// storeRowValues stores the values of every current stored formula and rollup of rowIDs (rows of databaseID that a
+// write changed in tx) and clears their marks, so a read after the commit finds them current (spec 5.5: the row's
+// own formulas in the write). It reads the row and its links only. Rows that are not live are skipped: the job
+// drops their marks. Then it queues a drain when marks are left, such as the rows that link to rowIDs. The write
+// must have changed the version or updated_at of each row (pageStamp): that is how a drain round that read a
+// cleared mark knows to leave the row alone.
+func storeRowValues(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, rowIDs []id.ID,
+	now timestamp.Millis) error {
+	var stored db.Flag
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM page_computed_properties WHERE database_id = $1)",
+		databaseID).Scan(&stored); err != nil {
+		return err
+	}
+	if stored {
+		properties, err := propertiesInTx(ctx, tx, databaseID)
+		if err != nil {
+			return err
+		}
+		// Only ready ones: no fill round of the job is under way for them, so none can write over these values.
+		current, _, err := currentProperties(ctx, tx, databaseID, properties, ready)
+		if err != nil {
+			return err
+		}
+		if len(current) > 0 {
+			ids := make([]string, len(rowIDs))
+			for i, rowID := range rowIDs {
+				ids[i] = rowID.String()
+			}
+			rows, err := computeRows(ctx, tx, workspaceID, databaseID, properties, ids)
+			if err != nil {
+				return err
+			}
+			logged := map[id.ID]bool{}
+			for _, p := range current {
+				values, err := valuesOf(p.property, rows, logged)
+				if err != nil {
+					return err
+				}
+				if len(values) == 0 {
+					continue
+				}
+				if err := writeComputedValues(ctx, tx, p.property.ID, p.epoch, values); err != nil {
+					return err
+				}
+				clear := db.NewSqlBuilder("DELETE FROM page_computed_dirty WHERE property_id = ").
+					PushBind(p.property.ID).Push(" AND page_id IN (")
+				list := clear.Separated(", ")
+				for _, value := range values {
+					list.PushBind(value.page)
+				}
+				clear.Push(")")
+				if _, err := tx.ExecContext(ctx, clear.SQL(), clear.Args()...); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return queueComputedIfNeeded(ctx, tx, now)
+}
+
+// StoreRowValues is storeRowValues for a page whose title a write changed in tx, when it is a row of a database;
+// else it only queues a drain for the marks the write left.
+func StoreRowValues(ctx context.Context, tx *sql.Tx, pageID id.ID, now timestamp.Millis) error {
+	var workspaceID, databaseID id.ID
+	err := tx.QueryRowContext(ctx, "SELECT pages.workspace_id, parent.id FROM pages JOIN pages AS parent "+
+		"ON parent.id = pages.parent_id AND parent.kind = 'database' WHERE pages.id = $1", pageID).
+		Scan(&workspaceID, &databaseID)
+	if isNoRows(err) {
+		return queueComputedIfNeeded(ctx, tx, now)
+	}
+	if err != nil {
+		return err
+	}
+	return storeRowValues(ctx, tx, workspaceID, databaseID, []id.ID{pageID}, now)
 }
 
 // queueStale queues the job after a read that found stale values (nil: none). A failure is logged: the read
@@ -541,16 +622,20 @@ func dropEntry(ctx context.Context, tx *sql.Tx, propertyID id.ID) error {
 	return nil
 }
 
+func anyEntry(computedEntry) bool   { return true }
+func ready(e computedEntry) bool    { return e.ready }
+func notReady(e computedEntry) bool { return !e.ready }
+
 // pendingProperty is a current stored property of a database, as the job read it.
 type pendingProperty struct {
 	property Property
 	epoch    int64
 }
 
-// currentProperties is the stored properties of databaseID whose entry has the fingerprint the config gives (and
-// is not ready, with notReady), and whether some entry has another fingerprint (the database needs a sync).
+// currentProperties is the stored properties of databaseID whose entry has the fingerprint the config gives and
+// that pick takes, and whether some entry has another fingerprint (the database needs a sync).
 func currentProperties(ctx context.Context, tx *sql.Tx, databaseID id.ID, properties []Property,
-	notReady bool) ([]pendingProperty, bool, error) {
+	pick func(computedEntry) bool) ([]pendingProperty, bool, error) {
 	stored, _, err := storages(ctx, tx, properties)
 	if err != nil {
 		return nil, false, err
@@ -568,7 +653,7 @@ func currentProperties(ctx context.Context, tx *sql.Tx, databaseID id.ID, proper
 			outdated = true
 			continue
 		}
-		if !notReady || !entry.ready {
+		if pick(entry) {
 			out = append(out, pendingProperty{property: *property, epoch: entry.epoch})
 		}
 	}
@@ -648,7 +733,7 @@ func (s *Store) fillComputed(ctx context.Context, run *ComputedValuesRun) (bool,
 	if err != nil {
 		return false, err
 	}
-	pending, outdated, err := currentProperties(ctx, read, databaseID, properties, true)
+	pending, outdated, err := currentProperties(ctx, read, databaseID, properties, notReady)
 	if err != nil {
 		return false, err
 	}
@@ -827,7 +912,7 @@ func (s *Store) drainComputed(ctx context.Context, run *ComputedValuesRun) (bool
 	if err != nil {
 		return false, err
 	}
-	current, outdated, err := currentProperties(ctx, read, databaseID, properties, false)
+	current, outdated, err := currentProperties(ctx, read, databaseID, properties, anyEntry)
 	if err != nil {
 		return false, err
 	}
@@ -846,8 +931,10 @@ func (s *Store) drainComputed(ctx context.Context, run *ComputedValuesRun) (bool
 		return false, err
 	}
 	live := map[string]bool{}
+	stamps := map[string]pageStamp{}
 	for _, row := range rows {
 		live[row.ID.String()] = true
+		stamps[row.ID.String()] = pageStamp{row.Version, row.UpdatedAt}
 	}
 	byProperty := map[string]map[string]storedValue{}
 	for _, p := range current {
@@ -871,8 +958,17 @@ func (s *Store) drainComputed(ctx context.Context, run *ComputedValuesRun) (bool
 	for _, p := range current {
 		epochs[p.property.ID.String()] = p.epoch
 	}
+	// A write that stored a row's own values since the read (storeRowValues) also changed the row: its mark may
+	// be a new one with the generation the round read, so the round leaves that row to the next one.
+	now, err := pageStamps(ctx, tx, pages)
+	if err != nil {
+		return false, err
+	}
 	write := map[string][]pageValue{}
 	for _, mark := range marks {
+		if live[mark.page] && now[mark.page] != stamps[mark.page] {
+			continue
+		}
 		result, err := tx.ExecContext(ctx, "DELETE FROM page_computed_dirty WHERE property_id = $1 AND page_id = $2 "+
 			"AND generation = $3", mark.property, mark.page, mark.generation)
 		if err != nil {
@@ -911,6 +1007,37 @@ func (s *Store) drainComputed(ctx context.Context, run *ComputedValuesRun) (bool
 	}
 	run.wrote(written, time.Since(started))
 	return true, nil
+}
+
+// pageStamp is what changes on every write to a row's values or title.
+type pageStamp struct {
+	version   uint64
+	updatedAt timestamp.Millis
+}
+
+// pageStamps is the pageStamp of each live page of pages.
+func pageStamps(ctx context.Context, tx *sql.Tx, pages []string) (map[string]pageStamp, error) {
+	out := map[string]pageStamp{}
+	for batch := range slices.Chunk(pages, rowIDBatch) {
+		query := db.NewSqlBuilder("SELECT id, version, updated_at FROM pages WHERE deleted_at IS NULL AND id IN (")
+		list := query.Separated(", ")
+		for _, page := range batch {
+			list.PushBind(page)
+		}
+		query.Push(")")
+		if err := each(ctx, tx, query.SQL(), query.Args(), func(r *sql.Rows) error {
+			var page string
+			var stamp pageStamp
+			if err := r.Scan(&page, &stamp.version, &stamp.updatedAt); err != nil {
+				return err
+			}
+			out[page] = stamp
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // writeComputedValues replaces the stored values of property for the pages of values, at epoch, with multi-row

@@ -402,6 +402,7 @@ func (s *Store) runQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 	}
 	small := q.search != nil && int64(live) <= s.searchMemoryRows
 	var stale *computedPayload
+	filling := true
 	if !small {
 		ready, err := keysReady(ctx, tx, input.backend, databaseID)
 		if err != nil {
@@ -413,7 +414,7 @@ func (s *Store) runQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 			if err != nil {
 				return rowResult{}, err
 			}
-			input.stored, input.unstored, stale = state.usable, state.unstored, state.stale
+			input.stored, input.unstored, stale, filling = state.usable, state.unstored, state.stale, state.filling
 			if input.facts, err = readFacts(ctx, tx, standIns(n.properties, input.stored), input.stored, q.sorts,
 				q.calcs, q.place, location); err != nil {
 				return rowResult{}, err
@@ -430,7 +431,7 @@ func (s *Store) runQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 	if !small && int64(live) > memoryEngineRows(databaseID) {
 		slog.DebugContext(ctx, "database query refused on a large database", "database_id", databaseID,
 			"blocker", blocker.String())
-		return rowResult{}, tooLarge(blocker, n.properties)
+		return rowResult{}, tooLarge(blocker, n.properties, filling)
 	}
 	slog.DebugContext(ctx, "database query runs on the memory engine", "database_id", databaseID,
 		"blocker", blocker.String())
@@ -439,12 +440,16 @@ func (s *Store) runQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 	return result, err
 }
 
-// tooLarge is why a database above MemoryEngineRows refuses blocker: ErrIndexing when the jobs will lift it
-// (keys, or the values of a stored formula or rollup that are not current yet), else a QueryUnsupportedError
-// such as `Sort by "Due" (a formula that reads a date) is not supported in a database this large.`
-func tooLarge(blocker *Blocker, properties []Property) error {
-	if blocker.Kind == blockKeys || blocker.Reason == reasonNotReady {
-		return ErrIndexing
+// tooLarge is why a database above MemoryEngineRows refuses blocker: an IndexingError when the jobs will lift it
+// (keys, or the values of a stored formula or rollup that are not current yet: soon when only marked rows wait,
+// unless filling), else a QueryUnsupportedError such as
+// `Sort by "Due" (a formula that reads a date) is not supported in a database this large.`
+func tooLarge(blocker *Blocker, properties []Property, filling bool) error {
+	switch {
+	case blocker.Kind == blockKeys || blocker.Reason == reasonNotReady && filling:
+		return &IndexingError{RetryAfter: IndexingRetrySeconds}
+	case blocker.Reason == reasonNotReady:
+		return &IndexingError{RetryAfter: IndexingMarksRetrySeconds}
 	}
 	term := "This query"
 	if property := findProperty(properties, blocker.Property); property != nil {

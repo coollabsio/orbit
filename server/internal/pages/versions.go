@@ -266,6 +266,9 @@ func ReplaceContent(ctx context.Context, tx *sql.Tx, r ContentReplacement, write
 	} else if updated != 1 {
 		return ErrNotFound
 	}
+	if err := databases.StoreRowValues(ctx, tx, r.PageID, now); err != nil {
+		return err
+	}
 	return write.Replace(ctx, tx, r.Content, r.ActorID, now)
 }
 
