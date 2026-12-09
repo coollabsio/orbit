@@ -3,12 +3,12 @@ package pages
 import (
 	"context"
 	"strings"
-	"unicode"
 	"unicode/utf16"
 
 	"github.com/coollabsio/orbit/server/internal/access"
 	"github.com/coollabsio/orbit/server/internal/databases"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
+	"github.com/coollabsio/orbit/server/internal/platform/fts"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 )
 
@@ -21,9 +21,9 @@ func (s *Store) Search(ctx context.Context, workspaceID, actorID id.ID, query st
 		return Search{}, err
 	}
 	postgres := s.db.Backend() == db.Postgres
-	expression, ok := FTSQuery(query)
+	expression, ok := fts.Query(query, "")
 	if postgres {
-		expression, ok = PGTSQuery(query)
+		expression, ok = fts.TSQuery(query, "")
 	}
 	if !ok {
 		return Search{Items: []SearchResult{}}, nil
@@ -136,75 +136,6 @@ func (s *Store) Search(ctx context.Context, workspaceID, actorID id.ID, query st
 	}
 	return Search{Items: items}, nil
 }
-
-// FTSQuery builds an FTS5 query from user input without exposing FTS syntax: every whitespace-separated word
-// becomes a quoted string, words without a letter or digit are dropped, the last word matches as a prefix, and
-// all words must match. false when nothing is searchable (fts_query).
-func FTSQuery(input string) (string, bool) {
-	var terms []string
-	for _, term := range strings.FieldsFunc(input, unicode.IsSpace) {
-		// `"` separates tokens anyway; inside the quoted string it would end it.
-		term = strings.ReplaceAll(term, `"`, " ")
-		if !strings.ContainsFunc(term, isAlphanumeric) {
-			continue
-		}
-		terms = append(terms, term)
-		if len(terms) == searchMaxTerms {
-			break
-		}
-	}
-	if len(terms) == 0 {
-		return "", false
-	}
-	quoted := make([]string, len(terms))
-	for i, term := range terms {
-		quoted[i] = `"` + term + `"`
-		if i == len(terms)-1 {
-			quoted[i] += "*"
-		}
-	}
-	return strings.Join(quoted, " "), true
-}
-
-// PGTSQuery is the Postgres counterpart of FTSQuery: a to_tsquery('orbit_search', …) string. Every
-// whitespace-separated term is split into alphanumeric runs like the unicode61 tokenizer; the runs of one term
-// form a phrase, terms are ANDed, and the last run is a prefix (pg_tsquery).
-func PGTSQuery(input string) (string, bool) {
-	var terms [][]string
-	for _, term := range strings.FieldsFunc(input, unicode.IsSpace) {
-		var parts []string
-		for _, part := range strings.FieldsFunc(term, func(r rune) bool { return !isAlphanumeric(r) }) {
-			parts = append(parts, rustLower(part))
-		}
-		if len(parts) == 0 {
-			continue
-		}
-		terms = append(terms, parts)
-		if len(terms) == searchMaxTerms {
-			break
-		}
-	}
-	if len(terms) == 0 {
-		return "", false
-	}
-	phrases := make([]string, len(terms))
-	for i, parts := range terms {
-		phrases[i] = strings.Join(parts, " <-> ")
-		if i == len(terms)-1 {
-			phrases[i] += ":*"
-		}
-	}
-	return strings.Join(phrases, " & "), true
-}
-
-// isAlphanumeric reports Unicode Alphabetic or Numeric (Nd, Nl, No).
-func isAlphanumeric(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.Is(unicode.Other_Alphabetic, r) ||
-		unicode.Is(unicode.Nl, r)
-}
-
-// rustLower is strings.ToLower (final sigma aside, which tsquery folds anyway).
-func rustLower(s string) string { return strings.ToLower(s) }
 
 // withEllipses adds … where a Postgres ts_headline excerpt cuts body, like FTS5 snippet().
 func withEllipses(marked, body string) string {
