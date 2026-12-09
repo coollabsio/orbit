@@ -412,3 +412,48 @@ func emailOf(email string) *string {
 	}
 	return &email
 }
+
+// DriveIndex is drive/drives.json.
+type DriveIndex struct {
+	Drives []Drive `json:"drives"`
+}
+
+type Drive struct {
+	ID string `json:"id"`
+	// Kind is personal or shared.
+	Kind string `json:"kind"`
+	// Name is null for a My Drive.
+	Name      *string `json:"name"`
+	ProjectID *string `json:"project_id"`
+	// Owner is the member a My Drive belongs to.
+	Owner   *Person       `json:"owner"`
+	Members []DriveMember `json:"members"`
+}
+
+type DriveMember struct {
+	User *Person `json:"user"`
+	Role string  `json:"role"`
+}
+
+// DriveItem is one entry of drive/<drive-id>/items-<n>.json, parents before children.
+type DriveItem struct {
+	ID       string  `json:"id"`
+	ParentID *string `json:"parent_id"`
+	// Kind is folder or file.
+	Kind      string  `json:"kind"`
+	Name      string  `json:"name"`
+	MediaType *string `json:"media_type"`
+	CreatedBy *Person `json:"created_by"`
+	UpdatedBy *Person `json:"updated_by"`
+	CreatedAt string  `json:"created_at"`
+	UpdatedAt string  `json:"updated_at"`
+	// Path is the archive entry that holds the file; nil when it could not be read from storage.
+	Path   *string      `json:"path"`
+	Shares []DriveShare `json:"shares"`
+}
+
+type DriveShare struct {
+	User     *Person `json:"user"`
+	Role     string  `json:"role"`
+	SharedBy *Person `json:"shared_by"`
+}

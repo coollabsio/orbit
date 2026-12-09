@@ -250,6 +250,17 @@ type TreeChannel struct {
 	MessageCount uint64 `json:"message_count"`
 }
 
+type TreeDrive struct {
+	ID string `json:"id"`
+	// Kind is personal (a member's My Drive) or shared.
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	// OwnerName is, for a My Drive, the name of the member it belongs to, when the archive says.
+	OwnerName *string `json:"owner_name,omitempty"`
+	// ItemCount is the folders and files the archive holds for the drive.
+	ItemCount uint64 `json:"item_count"`
+}
+
 // Tree is what the archive holds, for the selection (OrbitImportTree).
 type Tree struct {
 	Projects   []TreeProject   `json:"projects"`
@@ -259,13 +270,16 @@ type Tree struct {
 	// CustomPageCount is the sidebar's custom pages (full exports only); absent in a tree stored before them.
 	CustomPageCount uint64        `json:"custom_page_count"`
 	Channels        []TreeChannel `json:"channels"`
+	// Drives of the archive. Archives made before Drive have none.
+	Drives []TreeDrive `json:"drives"`
 }
 
 func newTree() Tree {
-	return Tree{Projects: []TreeProject{}, Teamspaces: []TreeTeamspace{}, Channels: []TreeChannel{}}
+	return Tree{Projects: []TreeProject{}, Teamspaces: []TreeTeamspace{}, Channels: []TreeChannel{},
+		Drives: []TreeDrive{}}
 }
 
-// UnmarshalJSON decodes the JSON: the lists are required, custom_page_count defaults to 0.
+// UnmarshalJSON decodes the JSON: the lists are required, custom_page_count defaults to 0 and drives to [].
 func (t *Tree) UnmarshalJSON(data []byte) error {
 	var raw struct {
 		Projects         *[]TreeProject   `json:"projects"`
@@ -273,6 +287,7 @@ func (t *Tree) UnmarshalJSON(data []byte) error {
 		PrivatePageCount *uint64          `json:"private_page_count"`
 		CustomPageCount  uint64           `json:"custom_page_count"`
 		Channels         *[]TreeChannel   `json:"channels"`
+		Drives           []TreeDrive      `json:"drives"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return err
@@ -281,12 +296,15 @@ func (t *Tree) UnmarshalJSON(data []byte) error {
 		return errors.New("missing field")
 	}
 	*t = Tree{Projects: *raw.Projects, Teamspaces: *raw.Teamspaces, PrivatePageCount: *raw.PrivatePageCount,
-		CustomPageCount: raw.CustomPageCount, Channels: *raw.Channels}
+		CustomPageCount: raw.CustomPageCount, Channels: *raw.Channels, Drives: raw.Drives}
+	if t.Drives == nil {
+		t.Drives = []TreeDrive{}
+	}
 	return nil
 }
 
-// Selection is what to import (OrbitImportSelection). Personal mode accepts only include_private_pages and
-// channel_ids.
+// Selection is what to import (OrbitImportSelection). Personal mode accepts only include_private_pages,
+// channel_ids and the member's My Drive in drive_ids.
 type Selection struct {
 	ProjectIDs          []string `json:"project_ids"`
 	TeamspaceIDs        []string `json:"teamspace_ids"`
@@ -294,6 +312,9 @@ type Selection struct {
 	// IncludeCustomPages: the sidebar's custom pages; a page whose address this workspace already uses is skipped.
 	IncludeCustomPages bool     `json:"include_custom_pages"`
 	ChannelIDs         []string `json:"channel_ids"`
+	// DriveIDs are the drives to import: a shared drive, or a My Drive (which is merged into a folder when the owner
+	// has one here).
+	DriveIDs []string `json:"drive_ids"`
 }
 
 // UnmarshalJSON decodes the JSON: missing fields default, unknown fields and nulls
@@ -318,7 +339,8 @@ func strictDecode(data []byte, dst any) error {
 	}
 	for name, raw := range fields {
 		switch name {
-		case "project_ids", "teamspace_ids", "include_private_pages", "include_custom_pages", "channel_ids":
+		case "project_ids", "teamspace_ids", "include_private_pages", "include_custom_pages", "channel_ids",
+			"drive_ids":
 		default:
 			return errors.New("unknown field `" + name + "`")
 		}
@@ -330,7 +352,7 @@ func strictDecode(data []byte, dst any) error {
 }
 
 func (s *Selection) normalize() {
-	for _, list := range []*[]string{&s.ProjectIDs, &s.TeamspaceIDs, &s.ChannelIDs} {
+	for _, list := range []*[]string{&s.ProjectIDs, &s.TeamspaceIDs, &s.ChannelIDs, &s.DriveIDs} {
 		if *list == nil {
 			*list = []string{}
 		}
@@ -338,13 +360,17 @@ func (s *Selection) normalize() {
 }
 
 type Created struct {
-	Projects    uint64 `json:"projects"`
-	Tasks       uint64 `json:"tasks"`
-	Pages       uint64 `json:"pages"`
-	Channels    uint64 `json:"channels"`
-	Messages    uint64 `json:"messages"`
-	Files       uint64 `json:"files"`
-	CustomPages uint64 `json:"custom_pages"`
+	Projects uint64 `json:"projects"`
+	Tasks    uint64 `json:"tasks"`
+	Pages    uint64 `json:"pages"`
+	Channels uint64 `json:"channels"`
+	Messages uint64 `json:"messages"`
+	Files    uint64 `json:"files"`
+	// Drives is the drives created, and My Drives that received a folder.
+	Drives uint64 `json:"drives"`
+	// DriveFolders is the folders of drives.
+	DriveFolders uint64 `json:"drive_folders"`
+	CustomPages  uint64 `json:"custom_pages"`
 }
 
 type UnmatchedUser struct {
@@ -353,7 +379,7 @@ type UnmatchedUser struct {
 }
 
 type Failure struct {
-	// Kind is teamspace, project, task, page or channel.
+	// Kind is teamspace, project, task, page, channel or drive_file.
 	Kind  string `json:"kind"`
 	Title string `json:"title"`
 	Error string `json:"error"`
@@ -378,9 +404,21 @@ type storedReport struct {
 	Created         Created         `json:"created"`
 	SkippedExisting uint64          `json:"skipped_existing"`
 	UnmatchedUsers  []UnmatchedUser `json:"unmatched_users"`
+	// DriveItemsPlanned is the Drive items counted into the import's total, once.
+	DriveItemsPlanned uint64 `json:"drive_items_planned"`
+	// SkippedDriveFiles are the first Drive files that were left out, with the reason.
+	SkippedDriveFiles []storedFailure `json:"skipped_drive_files"`
 }
 
-func newStoredReport() storedReport { return storedReport{UnmatchedUsers: []UnmatchedUser{}} }
+// storedFailure is a Drive file that was left out (StoredFailure).
+type storedFailure struct {
+	Title string `json:"title"`
+	Error string `json:"error"`
+}
+
+func newStoredReport() storedReport {
+	return storedReport{UnmatchedUsers: []UnmatchedUser{}, SkippedDriveFiles: []storedFailure{}}
+}
 
 // decodeStoredReport is report_json parsed, or the default when it is missing or invalid.
 func decodeStoredReport(text *string) storedReport {
@@ -390,6 +428,9 @@ func decodeStoredReport(text *string) storedReport {
 	}
 	if report.UnmatchedUsers == nil {
 		report.UnmatchedUsers = []UnmatchedUser{}
+	}
+	if report.SkippedDriveFiles == nil {
+		report.SkippedDriveFiles = []storedFailure{}
 	}
 	return report
 }
@@ -666,7 +707,7 @@ func (s *Service) Get(ctx context.Context, workspaceID, userID, importID id.ID, 
 }
 
 // Start stores the selection and queues the import job. Every id must be in the tree, and a personal import
-// selects only private pages and channels.
+// selects only private pages, channels and the member's My Drive.
 func (s *Service) Start(ctx context.Context, workspaceID, userID, importID id.ID,
 	selection Selection) (OrbitImport, error) {
 	if err := s.requireImporter(ctx, workspaceID, userID, nil); err != nil {
@@ -919,6 +960,18 @@ func checkedSelection(selection Selection, tree Tree, mode workspaceexport.Expor
 		selection.IncludeCustomPages) {
 		return Selection{}, &InvalidError{Field: "project_ids"}
 	}
+	// The tree of a personal archive lists only the member's My Drive; the check also holds for a stored tree.
+	if mode == workspaceexport.ModePersonal {
+		for _, driveID := range selection.DriveIDs {
+			personal := false
+			for _, drive := range tree.Drives {
+				personal = personal || drive.ID == driveID && drive.Kind == "personal"
+			}
+			if !personal {
+				return Selection{}, &InvalidError{Field: "drive_ids"}
+			}
+		}
+	}
 	projects, err := keep(selection.ProjectIDs, func(value string) bool {
 		for _, project := range tree.Projects {
 			if project.ID == value {
@@ -952,10 +1005,21 @@ func checkedSelection(selection Selection, tree Tree, mode workspaceexport.Expor
 	if err != nil {
 		return Selection{}, err
 	}
+	drives, err := keep(selection.DriveIDs, func(value string) bool {
+		for _, drive := range tree.Drives {
+			if drive.ID == value {
+				return true
+			}
+		}
+		return false
+	}, "drive_ids")
+	if err != nil {
+		return Selection{}, err
+	}
 	checked := Selection{ProjectIDs: projects, TeamspaceIDs: teamspaceIDs,
 		IncludePrivatePages: selection.IncludePrivatePages, IncludeCustomPages: selection.IncludeCustomPages,
-		ChannelIDs: channels}
-	count := len(projects) + len(teamspaceIDs) + len(channels)
+		ChannelIDs: channels, DriveIDs: drives}
+	count := len(projects) + len(teamspaceIDs) + len(channels) + len(drives)
 	if count == 0 && !checked.IncludePrivatePages && !checked.IncludeCustomPages {
 		return Selection{}, &InvalidError{Field: "selection"}
 	}
@@ -1056,6 +1120,9 @@ func (s *Service) loadView(ctx context.Context, workspaceID, userID, importID id
 		failures, err := s.failures(ctx, importID)
 		if err != nil {
 			return OrbitImport{}, err
+		}
+		for _, file := range stored.SkippedDriveFiles {
+			failures = append(failures, Failure{Kind: "drive_file", Title: file.Title, Error: file.Error})
 		}
 		report = &Report{Created: stored.Created, SkippedExisting: stored.SkippedExisting,
 			UnmatchedUsers: stored.UnmatchedUsers, Failures: failures,
