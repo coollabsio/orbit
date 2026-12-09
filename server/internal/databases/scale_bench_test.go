@@ -236,7 +236,7 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 // TestQueryEngineBench times the view queries of the scale bench on the engine that the planner picks, once the
 // keys are filled, the job stored the formula and rollup values and the planner has statistics (spec 9.18-9.20): first page (2 sorts + 3
 // filters), next page, footer sum, board counts and a formula sort with a rollup filter, p95 of 20 runs. Each
-// query then runs once on the memory engine, with one title key missing. The gate of a 50,000 row cap (spec 4.6)
+// query then runs once with one title key missing: the memory engine up to MemoryEngineRows, else a refusal. The gate of a 50,000 row cap (spec 4.6)
 // is a p95 of 300 ms. Run it under the same resource limit as TestScaleBench.
 func TestQueryEngineBench(t *testing.T) {
 	rows, _ := strconv.Atoi(os.Getenv("BENCH_QUERY_ROWS"))
@@ -343,14 +343,21 @@ func TestQueryEngineBench(t *testing.T) {
 			fmt.Printf("  %s: %s, median %.0f ms, p95 %.0f ms, gate %s\n", q.name, engine, times[len(times)/2], p95,
 				map[bool]string{true: "pass", false: "FAIL"}[p95 <= 300])
 		}
+		// Above MemoryEngineRows a query that would run on the memory engine is refused (spec 9.21).
 		f.exec(t, "UPDATE pages SET title_key = NULL WHERE id = $1", b.main[0])
 		for _, q := range queries {
 			if q.input.Cursor != nil {
 				continue // a cursor of the SQL engine is refused by the memory engine
 			}
-			var engine string
-			times := benchMeasure(1, func() { engine = query(q.input).engine })
-			fmt.Printf("  %s: %s, %.0f ms\n", q.name, engine, times[0])
+			var outcome string
+			times := benchMeasure(1, func() {
+				page, err := f.store.QueryView(ctx, scope, f.database, q.input)
+				outcome = page.engine
+				if err != nil {
+					outcome = err.Error()
+				}
+			})
+			fmt.Printf("  keys missing, %s: %s, %.0f ms\n", q.name, outcome, times[0])
 		}
 	})
 }

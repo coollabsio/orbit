@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/apitokens"
+	"github.com/coollabsio/orbit/server/internal/databases"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
@@ -263,5 +265,47 @@ func TestDatabaseRefusalsMapToTheirProblems(t *testing.T) {
 		only := items[0].(map[string]any)["id"].(string)
 		expect(t, writer.call("DELETE", page+"/views/"+only, ""), http.StatusConflict, "database_last_view")
 		expect(t, writer.call("DELETE", page+"/views/"+id.New().String(), ""), http.StatusNotFound, "")
+	})
+}
+
+// POST …/database/query on a database above the memory engine's limit (lowered here): a query the SQL engine runs
+// answers, one that only the memory engine runs is refused with its term, and missing keys answer 503 with a
+// Retry-After (spec 9.21).
+func TestALargeDatabaseRefusesMemoryOnlyQueries(t *testing.T) {
+	eachContentBackend(t, func(t *testing.T, database *db.Database) {
+		f := contentSetup(t, database)
+		writer := f.token(f.owner, nil, apitokens.DocsRead, apitokens.DocsWrite)
+		created := writer.call("POST", f.base+"/databases",
+			`{"title":"Tracker","properties":[{"name":"Points","type":"number"}]}`)
+		expect(t, created, http.StatusCreated, "")
+		databaseID := created.body["id"].(string)
+		page := f.base + "/docs/" + databaseID
+		expect(t, writer.call("POST", page+"/database/properties",
+			`{"name":"Today","type":"formula","config":{"expression":"format(today())"}}`), http.StatusCreated, "")
+		for i := range 3 {
+			expect(t, writer.call("POST", page+"/rows", fmt.Sprintf(`{"title":"R%d","values":{"Points":%d}}`, i, i)),
+				http.StatusCreated, "")
+		}
+		databases.LowerMemoryEngineRows(id.MustParse(databaseID), 2)
+		sorted := writer.call("POST", page+"/database/query",
+			`{"sorts":[{"property_id":"Points","direction":"desc"}],"limit":1}`)
+		expect(t, sorted, http.StatusOK, "")
+		if sorted.body["total"] != 3.0 {
+			t.Fatalf("SQL query: %s", sorted.raw)
+		}
+		refused := writer.call("POST", page+"/database/query", `{"sorts":[{"property_id":"Today"}]}`)
+		expect(t, refused, http.StatusUnprocessableEntity, "database_query_unsupported")
+		if detail, _ := refused.body["detail"].(string); !strings.HasPrefix(detail, `Sort by "Today" (`) {
+			t.Fatalf("detail: %s", refused.raw)
+		}
+		if _, err := database.Pool().ExecContext(context.Background(),
+			"UPDATE pages SET title_key = NULL WHERE parent_id = $1", databaseID); err != nil {
+			t.Fatal(err)
+		}
+		indexing := writer.call("POST", page+"/database/query", `{}`)
+		expect(t, indexing, http.StatusServiceUnavailable, "database_indexing")
+		if indexing.header.Get("Retry-After") != "30" {
+			t.Fatalf("Retry-After %q", indexing.header.Get("Retry-After"))
+		}
 	})
 }

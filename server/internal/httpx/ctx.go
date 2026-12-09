@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"strconv"
 )
 
 // Handler is the signature of every route. It writes its response through c and returns nil, or returns an
@@ -99,6 +100,9 @@ func (c *Ctx) Fail(err error) {
 		} else {
 			c.Info.Cause = routeError.Code
 		}
+	}
+	if routeError.retryAfter > 0 {
+		c.W.Header().Set("Retry-After", strconv.Itoa(routeError.retryAfter))
 	}
 	WriteProblem(c.W, problem)
 }

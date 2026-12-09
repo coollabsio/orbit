@@ -13,10 +13,17 @@ import (
 // databaseProblem maps a database refusal; any other refusal is the generic not found.
 func databaseProblem(err error) *httpx.Error {
 	var (
-		invalid *databases.InvalidError
-		formula *databases.FormulaInvalidError
+		invalid     *databases.InvalidError
+		formula     *databases.FormulaInvalidError
+		unsupported *databases.QueryUnsupportedError
 	)
 	switch {
+	case errors.As(err, &unsupported):
+		return newProblem(http.StatusUnprocessableEntity, "database_query_unsupported", "Database query unsupported",
+			unsupported.Reason)
+	case errors.Is(err, databases.ErrIndexing):
+		return newProblem(http.StatusServiceUnavailable, "database_indexing", "Database indexing",
+			databases.IndexingDetail).WithRetryAfter(databases.IndexingRetrySeconds)
 	case errors.As(err, &invalid):
 		return validation(invalid.Field, databases.InvalidDetail(invalid.Field))
 	case errors.As(err, &formula):

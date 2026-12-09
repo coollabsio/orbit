@@ -396,15 +396,11 @@ func (s *Store) runQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 		days: q.days, undated: q.undated, bounds: q.place != nil && q.place.timeline, calcs: q.calcs}
 	var sqlPlan *sqlPlan
 	blocker := &Blocker{Kind: blockSmallSearch}
-	small := false
-	if q.search != nil {
-		var live int64
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM pages WHERE parent_id = $1 AND deleted_at IS NULL "+
-			"AND "+notTemplate, databaseID).Scan(&live); err != nil {
-			return rowResult{}, err
-		}
-		small = live <= s.searchMemoryRows
+	live, err := liveRowCount(ctx, tx, scope.WorkspaceID, databaseID)
+	if err != nil {
+		return rowResult{}, err
 	}
+	small := q.search != nil && int64(live) <= s.searchMemoryRows
 	var stale *computedPayload
 	if !small {
 		ready, err := keysReady(ctx, tx, input.backend, databaseID)
@@ -430,11 +426,32 @@ func (s *Store) runQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 		result.stale = stale
 		return result, err
 	}
+	// The memory engine loads every row: above its limit the query is refused instead (spec 9.21).
+	if !small && int64(live) > memoryEngineRows(databaseID) {
+		slog.DebugContext(ctx, "database query refused on a large database", "database_id", databaseID,
+			"blocker", blocker.String())
+		return rowResult{}, tooLarge(blocker, n.properties)
+	}
 	slog.DebugContext(ctx, "database query runs on the memory engine", "database_id", databaseID,
 		"blocker", blocker.String())
 	result, err := s.memoryQuery(ctx, tx, scope, databaseID, n, location, q)
 	result.blocker, result.stale = blocker, stale
 	return result, err
+}
+
+// tooLarge is why a database above MemoryEngineRows refuses blocker: ErrIndexing when the jobs will lift it
+// (keys, or the values of a stored formula or rollup that are not current yet), else a QueryUnsupportedError
+// such as `Sort by "Due" (a formula that reads a date) is not supported in a database this large.`
+func tooLarge(blocker *Blocker, properties []Property) error {
+	if blocker.Kind == blockKeys || blocker.Reason == reasonNotReady {
+		return ErrIndexing
+	}
+	term := "This query"
+	if property := findProperty(properties, blocker.Property); property != nil {
+		kind := string(blocker.Kind)
+		term = strings.ToUpper(kind[:1]) + kind[1:] + " \"" + property.Name + "\" (" + blocker.Reason + ")"
+	}
+	return &QueryUnsupportedError{Reason: term + " is not supported in a database this large."}
 }
 
 // sqlQuery is runQuery on the SQL engine: the ids of the page, the total and the first page's summary in SQL,

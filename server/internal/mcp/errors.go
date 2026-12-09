@@ -145,9 +145,14 @@ func pageText(err error) string {
 func databaseDetail(err error) string {
 	var field *databases.InvalidError
 	var formula *databases.FormulaInvalidError
+	var unsupported *databases.QueryUnsupportedError
 	switch {
 	case errors.As(err, &field):
 		return "Invalid database input " + field.Field + ". " + databases.InvalidDetail(field.Field)
+	case errors.As(err, &unsupported):
+		return unsupported.Reason + " Send the query without that term."
+	case errors.Is(err, databases.ErrIndexing):
+		return databases.IndexingDetail
 	case errors.Is(err, databases.ErrViewNotFound):
 		return "Database view is not available"
 	case errors.Is(err, databases.ErrInvalidCursor):
