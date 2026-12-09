@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/platform/db"
+	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 	"github.com/coollabsio/orbit/server/internal/testdb"
 )
 
@@ -187,5 +188,47 @@ func TestAWriteKeepsItsOwnStoredValuesCurrentForALargeDatabase(t *testing.T) {
 			t.Fatalf("after the drain, first by Total %v %v, want t1 with 100", row["id"], row["values"])
 		}
 		f.assertStored(t, "after the edits")
+	})
+}
+
+// A restore marks the restored row (and the rows that link to it), not its whole database: a view of a large
+// database sorted by a stored formula answers 503 with the drain's short Retry-After, then the row's value. The
+// row lost its values in the trash (a linked row changed), so only its own mark brings them back.
+func TestARestoreMarksTheRestoredRowOfALargeDatabase(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		m := f.cvModel(t)
+		LowerMemoryEngineRows(m.tasks, 1)
+		c := f.http(t, f.owner)
+		ctx := context.Background()
+		f.exec(t, "UPDATE pages SET deleted_at = $1 WHERE id = $2", timestamp.Now(), m.t1)
+		if err := f.rlSet(t, f.owner, m.projects, m.p1, fmt.Sprintf(`{%q: 100}`, m.points)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.store.RunComputedValuesJob(ctx, nil); err != nil {
+			t.Fatal(err)
+		}
+		if n := f.rlCount(t, "SELECT COUNT(*) FROM page_computed_values WHERE page_id = $1 AND property_id = $2",
+			m.t1, m.double); n != 0 {
+			t.Fatalf("the trashed row keeps %d Double values", n)
+		}
+
+		f.exec(t, "UPDATE pages SET deleted_at = NULL WHERE id = $1", m.t1)
+		path := "databases/" + m.tasks.String() + "/query"
+		byDouble := fmt.Sprintf(`{"config": {"sorts": [{"property_id": %q, "direction": "desc"}]}, "limit": 1}`,
+			m.double)
+		response := c.raw("POST", path, byDouble)
+		if response.Code != 503 || response.Header().Get("Retry-After") != fmt.Sprint(IndexingMarksRetrySeconds) {
+			t.Fatalf("after the restore: %d %q %s", response.Code, response.Header().Get("Retry-After"),
+				response.Body)
+		}
+		if _, err := f.store.RunComputedValuesJob(ctx, nil); err != nil {
+			t.Fatal(err)
+		}
+		row := c.must(200, "POST", path, byDouble).(map[string]any)["rows"].([]any)[0].(map[string]any)
+		if row["id"] != m.t1.String() || row["values"].(map[string]any)[m.double.String()] != 106.0 {
+			t.Fatalf("after the drain, first by Double %v %v, want t1 with 106", row["id"], row["values"])
+		}
+		f.assertStored(t, "after the restore")
 	})
 }

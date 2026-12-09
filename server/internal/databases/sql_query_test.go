@@ -597,8 +597,9 @@ func TestSQLEngineCalculateCases(t *testing.T) {
 			for _, row := range c.f.rows {
 				c.exec("UPDATE pages SET deleted_at = NULL, position = $1 WHERE id = $2", row.Position, row.ID)
 			}
-			// A restore sends the database back to the job's full pass; the rows kept their stored values.
-			c.exec("UPDATE page_computed_properties SET ready = 1 WHERE database_id = $1", c.database)
+			// A restore marks the restored rows for the job; they kept their stored values.
+			c.exec("DELETE FROM page_computed_dirty WHERE page_id IN (SELECT id FROM pages WHERE parent_id = $1)",
+				c.database)
 		}
 		c.report("calculate", 3)
 	})

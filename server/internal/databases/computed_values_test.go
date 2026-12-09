@@ -376,7 +376,8 @@ func TestStoredNumbersRoundTripExactly(t *testing.T) {
 }
 
 // The full pass goes on after the last row of the round before (spec 9.20). A row restored behind that cursor
-// lacks a value, and a restore marks nothing: the pass looks again from the start before the property is ready.
+// lacks a value: the pass looks again from the start before the property is ready (the restore's mark is the
+// drain's).
 func TestTheFullPassStoresARowRestoredBehindItsCursor(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := newFixture(t, database)
@@ -405,6 +406,15 @@ func TestTheFullPassStoresARowRestoredBehindItsCursor(t *testing.T) {
 			}
 			if !worked {
 				break
+			}
+		}
+		if n := f.rlCount(t, "SELECT COUNT(*) FROM page_computed_values WHERE page_id = $1", rows[0]); n != 1 {
+			t.Fatalf("the restored row has %d stored values after the full pass", n)
+		}
+		for worked := true; worked; {
+			var err error
+			if worked, err = f.store.drainComputed(ctx, &run); err != nil {
+				t.Fatal(err)
 			}
 		}
 		if mismatches := storedMismatches(t, database, f.workspace, f.owner); len(mismatches) > 0 {
