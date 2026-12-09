@@ -448,15 +448,14 @@ func (s *Store) sqlQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 	}
 	run := sqlRun{backend: s.db.Backend(), workspaceID: scope.WorkspaceID, databaseID: databaseID, plan: p}
 	out := rowResult{engine: engineSQL}
-	if out.total, err = run.total(ctx, tx); err != nil {
-		return rowResult{}, err
-	}
-	ids, more, err := run.pageIDs(ctx, tx, after, q.limit)
+	aggregates := run.aggregatesOf(after == nil)
+	ids, more, err := run.page(ctx, tx, after, q.limit, &aggregates)
 	if err != nil {
 		return rowResult{}, err
 	}
+	out.total = aggregates.total()
 	if after == nil {
-		if err := s.sqlSummary(ctx, tx, run, n, qctx, q, &out); err != nil {
+		if err := s.sqlSummary(ctx, tx, run, n, qctx, q, aggregates, &out); err != nil {
 			return rowResult{}, err
 		}
 	}
@@ -495,9 +494,10 @@ func (s *Store) sqlQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 	return out, nil
 }
 
-// sqlSummary fills the first page's board counts, footer calculations and timeline bounds.
+// sqlSummary fills the first page's board counts, footer calculations and timeline bounds; aggregates is what the
+// page's scan gave.
 func (s *Store) sqlSummary(ctx context.Context, tx *sql.Tx, run sqlRun, n *names, qctx *QueryContext, q rowQuery,
-	out *rowResult) error {
+	aggregates aggregates, out *rowResult) error {
 	if run.plan.columns != nil {
 		counts, err := run.groupCounts(ctx, tx)
 		if err != nil {
@@ -505,8 +505,12 @@ func (s *Store) sqlSummary(ctx context.Context, tx *sql.Tx, run sqlRun, n *names
 		}
 		out.groups, out.lanes = sqlBoardCounts(counts, q.columns, q.lanes, q.config, qctx.Members)
 	}
-	for _, calc := range run.plan.calcs {
-		result, err := run.calculation(ctx, tx, calc, out.total)
+	for i, calc := range run.plan.calcs {
+		var folded []sql.NullFloat64
+		if at := aggregates.at[i]; at >= 0 {
+			folded = aggregates.values[at:]
+		}
+		result, err := run.calculation(ctx, tx, calc, out.total, folded)
 		if err != nil {
 			return err
 		}

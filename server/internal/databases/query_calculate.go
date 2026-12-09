@@ -144,7 +144,7 @@ func numeric(function Calculation, numbers []float64) *float64 {
 		for _, number := range sorted {
 			sum += number
 		}
-		return result(clean(jsRound(sum/float64(len(sorted))*10_000) / 10_000))
+		return average(sum, len(sorted))
 	case "median":
 		middle := len(sorted) / 2
 		if len(sorted)%2 == 1 {
@@ -157,6 +157,12 @@ func numeric(function Calculation, numbers []float64) *float64 {
 		return result(last)
 	}
 	return result(clean(last - first))
+}
+
+// average is the average of count numbers whose sum is sum, to four decimals.
+func average(sum float64, count int) *float64 {
+	value := clean(jsRound(sum/float64(count)*10_000) / 10_000)
+	return &value
 }
 
 // timedPoint is a date point and its epoch ms (a day from its local midnight).

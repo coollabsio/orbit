@@ -107,21 +107,109 @@ func (r sqlRun) count(ctx context.Context, q db.Querier, b *db.SqlBuilder) (int,
 	return int(n), err
 }
 
-// total is how many rows pass the filter.
-func (r sqlRun) total(ctx context.Context, q db.Querier) (int, error) {
-	b := db.NewSqlBuilder("SELECT CAST(COUNT(*) AS BIGINT) ")
-	r.from(b, r.plan.filterJoins, nil, r.plan.filter)
-	return r.count(ctx, q, b)
+// aggregates are what one scan of the rows that pass the filter gives besides their ids: the total first, then
+// the aggregates of each footer calculation that needs no query of its own (folded).
+type aggregates struct {
+	exprs []sqlFrag
+	// at: per calculation of the plan, the index of its first aggregate; -1 when it runs its own query.
+	at     []int
+	values []sql.NullFloat64
 }
 
-// pageIDs is the ids of the rows after after in sort order, at most limit, and whether more follow. after must
-// fit the plan's sorts (ErrInvalidCursor).
-func (r sqlRun) pageIDs(ctx context.Context, q db.Querier, after *RowKey, limit int) ([]string, bool, error) {
-	b := db.NewSqlBuilder("SELECT q.id FROM (SELECT pages.id AS id, pages.position AS position")
+// aggregatesOf is the total, and with footers the folded aggregates of the plan's calculations.
+func (r sqlRun) aggregatesOf(footers bool) aggregates {
+	a := aggregates{exprs: []sqlFrag{sqlText("COUNT(*)")}}
+	for _, calc := range r.plan.calcs {
+		at := -1
+		if exprs := r.folded(calc); footers && exprs != nil {
+			at = len(a.exprs)
+			a.exprs = append(a.exprs, exprs...)
+		}
+		a.at = append(a.at, at)
+	}
+	return a
+}
+
+func (a aggregates) total() int { return int(a.values[0].Float64) }
+
+// folded is the aggregates over the filtered rows that answer calc, nil when calc runs its own query (calculation
+// reads them in this order). A sum or an average is folded as the SQL sum and a check that it is exact (every
+// number an integer, and the count times the largest magnitude at most 2^53): then the sum is the same in every
+// order, so it is the memory engine's sum in row order. Otherwise numbers reads every number.
+func (r sqlRun) folded(calc sqlCalc) []sqlFrag {
+	key := fmt.Sprintf("v%d.num_key", calc.at)
+	switch {
+	case calc.kind == calcCount:
+		cond := sqlText("SUM(CASE WHEN ")
+		cond.add(calc.cond)
+		cond.push(" THEN 1 ELSE 0 END)")
+		return []sqlFrag{cond}
+	case calc.kind == calcNumbers && (calc.function == "min" || calc.function == "max" || calc.function == "range"):
+		return []sqlFrag{sqlText("MIN(" + key + ")"), sqlText("MAX(" + key + ")")}
+	case calc.kind == calcNumbers && (calc.function == "sum" || calc.function == "average"):
+		integral := "CAST(" + key + " AS INTEGER)"
+		if r.backend == db.Postgres {
+			integral = "trunc(" + key + ")"
+		}
+		return []sqlFrag{sqlText("COUNT(" + key + ")"), sqlText("SUM(" + key + ")"), sqlText("MAX(ABS(" + key + "))"),
+			sqlText("MIN(CASE WHEN " + key + " = " + integral + " THEN 1 ELSE 0 END)")}
+	}
+	return nil
+}
+
+// counted runs the aggregates of a over the filtered rows.
+func (r sqlRun) counted(ctx context.Context, q db.Querier, a *aggregates) error {
+	b := db.NewSqlBuilder("SELECT ")
+	for at, expr := range a.exprs {
+		if at > 0 {
+			b.Push(", ")
+		}
+		expr.render(b)
+	}
+	b.Push(" ")
+	if len(a.exprs) == 1 {
+		r.from(b, r.plan.filterJoins, nil, r.plan.filter)
+	} else {
+		r.filtered(b)
+	}
+	a.values = make([]sql.NullFloat64, len(a.exprs))
+	targets := make([]any, len(a.values))
+	for i := range a.values {
+		targets[i] = &a.values[i]
+	}
+	return q.QueryRowContext(ctx, b.SQL(), b.Args()...).Scan(targets...)
+}
+
+// page is the ids of the rows after after in sort order, at most limit, and whether more follow, and fills the
+// values of a. With sorts the page query reads every filtered row anyway, so it gives a as window aggregates of
+// the same scan; without sorts it reads rows in position order up to the limit, and a is a query of its own.
+// after must fit the plan's sorts (ErrInvalidCursor).
+func (r sqlRun) page(ctx context.Context, q db.Querier, after *RowKey, limit int, a *aggregates) ([]string, bool,
+	error) {
+	windowed := len(r.plan.sorts) > 0
+	if !windowed {
+		if err := r.counted(ctx, q, a); err != nil {
+			return nil, false, err
+		}
+	}
+	b := db.NewSqlBuilder("SELECT q.id")
+	if windowed {
+		for at := range a.exprs {
+			b.Push(fmt.Sprintf(", q.a%d", at))
+		}
+	}
+	b.Push(" FROM (SELECT pages.id AS id, pages.position AS position")
 	for at, sort := range r.plan.sorts {
 		b.Push(", ")
 		sort.key.render(b)
 		b.Push(fmt.Sprintf(" AS k%d", at))
+	}
+	if windowed {
+		for at, expr := range a.exprs {
+			b.Push(", ")
+			expr.render(b)
+			b.Push(fmt.Sprintf(" OVER () AS a%d", at))
+		}
 	}
 	b.Push(" ")
 	r.filtered(b)
@@ -145,9 +233,17 @@ func (r sqlRun) pageIDs(ctx context.Context, q db.Querier, after *RowKey, limit 
 	}
 	b.Push("q.position, q.id LIMIT ").PushBind(int64(limit + 1))
 	var ids []string
+	values := make([]sql.NullFloat64, len(a.exprs))
+	targets := []any{nil}
+	if windowed {
+		for i := range values {
+			targets = append(targets, &values[i])
+		}
+	}
 	err := each(ctx, q, b.SQL(), b.Args(), func(rows *sql.Rows) error {
 		var rowID string
-		if err := rows.Scan(&rowID); err != nil {
+		targets[0] = &rowID
+		if err := rows.Scan(targets...); err != nil {
 			return err
 		}
 		ids = append(ids, rowID)
@@ -155,6 +251,17 @@ func (r sqlRun) pageIDs(ctx context.Context, q db.Querier, after *RowKey, limit 
 	})
 	if err != nil {
 		return nil, false, err
+	}
+	switch {
+	case !windowed:
+	case len(ids) > 0 || after == nil:
+		// Without a row on the first page no row passes the filter: every aggregate is of no rows (NULL).
+		a.values = values
+	default:
+		// No row after the cursor carries the total.
+		if err := r.counted(ctx, q, a); err != nil {
+			return nil, false, err
+		}
 	}
 	if len(ids) > limit {
 		return ids[:limit], true, nil
@@ -264,8 +371,15 @@ func (r sqlRun) countBy(ctx context.Context, q db.Querier, keys []*groupExpr, ad
 	})
 }
 
-// calculation is the footer result of calc over total filtered rows.
-func (r sqlRun) calculation(ctx context.Context, q db.Querier, calc sqlCalc, total int) (CalculationResult, error) {
+// calculation is the footer result of calc over total filtered rows; folded is its aggregates (folded), nil when
+// it was not folded.
+func (r sqlRun) calculation(ctx context.Context, q db.Querier, calc sqlCalc, total int,
+	folded []sql.NullFloat64) (CalculationResult, error) {
+	if folded != nil {
+		if result, ok := foldedResult(calc, total, folded); ok {
+			return result, nil
+		}
+	}
 	itemsOf := func(distinct string) (int, error) {
 		table := "page_property_items"
 		if calc.computed {
@@ -321,6 +435,32 @@ func (r sqlRun) calculation(ctx context.Context, q db.Querier, calc sqlCalc, tot
 		return CalculationResult{}, err
 	}
 	return tallyResult(calc.function, total, count), nil
+}
+
+// foldedResult is the result of calc from its aggregates; false when they do not give it exactly (a sum that is
+// not exact).
+func foldedResult(calc sqlCalc, total int, values []sql.NullFloat64) (CalculationResult, bool) {
+	if calc.kind == calcCount {
+		return tallyResult(calc.function, total, int(values[0].Float64)), true
+	}
+	if calc.function == "min" || calc.function == "max" || calc.function == "range" {
+		var numbers []float64
+		if values[0].Valid && values[1].Valid {
+			numbers = []float64{values[0].Float64, values[1].Float64}
+		}
+		return CalculationResult{Raw: numeric(calc.function, numbers)}, true
+	}
+	count, sum, largest, integral := values[0].Float64, values[1].Float64, values[2].Float64, values[3].Float64
+	if count == 0 {
+		return CalculationResult{Raw: numeric(calc.function, nil)}, true
+	}
+	if integral != 1 || count*largest > 1<<53 {
+		return CalculationResult{}, false
+	}
+	if calc.function == "sum" {
+		return CalculationResult{Raw: numeric("sum", []float64{sum})}, true
+	}
+	return CalculationResult{Raw: average(sum, int(count))}, true
 }
 
 // numbers is what a number function reads: the smallest and the largest for min, max and range, else every

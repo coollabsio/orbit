@@ -382,3 +382,39 @@ func hiddenColumns(properties []Property, types ...PropertyType) []ViewColumn {
 	}
 	return columns
 }
+
+// The SQL engine counts the matching rows in the scan of a sorted page (spec 9.20): every page has the total, also
+// a page after a cursor whose later rows are gone.
+func TestTheSQLEngineGivesTheTotalOnEveryPage(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		s := newEngineSeed(t, database)
+		config := &ViewConfig{Sorts: []ViewSort{{PropertyID: id.MustParse(s.score), Direction: SortDesc}},
+			Filter: FilterGroup{Op: GroupAnd, Children: []FilterNode{
+				{Rule: &FilterRule{PropertyID: id.MustParse(s.note), Operator: OpContains, Value: "10"}}}}}
+		limit := 1
+		input := ViewQuery{Config: config, Limit: &limit}
+		var ids []string
+		for {
+			page := s.query(t, input)
+			if page.engine != engineSQL || page.Total != 4 {
+				t.Fatalf("page %d: engine %s, total %d, want sql and 4", len(ids)+1, page.engine, page.Total)
+			}
+			ids = append(ids, idsOfRows(page.Rows)...)
+			if page.NextCursor == nil {
+				break
+			}
+			input.Cursor = page.NextCursor
+		}
+		if len(ids) != 4 {
+			t.Fatalf("got %d rows, want 4", len(ids))
+		}
+		limit = 3
+		first := s.query(t, ViewQuery{Config: config, Limit: &limit})
+		s.f.exec(t, "UPDATE pages SET deleted_at = $1 WHERE id = $2", time.Now().UnixMilli(), ids[3])
+		last := s.query(t, ViewQuery{Config: config, Limit: &limit, Cursor: first.NextCursor})
+		if len(last.Rows) != 0 || last.Total != 3 || last.NextCursor != nil {
+			t.Fatalf("after the trashed last row: %d rows, total %d, more %v; want 0, 3, none", len(last.Rows),
+				last.Total, last.NextCursor != nil)
+		}
+	})
+}
