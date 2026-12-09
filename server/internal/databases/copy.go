@@ -86,22 +86,28 @@ func LoadDatabaseData(ctx context.Context, tx *sql.Tx, databases []id.ID, pages 
 // copy id.
 func WriteDatabaseData(ctx context.Context, tx *sql.Tx, workspaceID id.ID, data DatabaseData, pages map[id.ID]id.ID,
 	files FileCopies, actorID id.ID, now timestamp.Millis) (map[id.ID]id.ID, error) {
+	propertyIDs, err := WriteDatabaseSchema(ctx, tx, workspaceID, data, pages, now)
+	if err != nil {
+		return nil, err
+	}
+	return propertyIDs, WriteRowValues(ctx, tx, workspaceID, data, data.Values, pages, propertyIDs, files, actorID, now)
+}
+
+// WriteDatabaseSchema is the schema part of WriteDatabaseData: the properties, templates and views of the
+// databases of data under their copies in pages. It returns original property id → copy id.
+func WriteDatabaseSchema(ctx context.Context, tx *sql.Tx, workspaceID id.ID, data DatabaseData,
+	pages map[id.ID]id.ID, now timestamp.Millis) (map[id.ID]id.ID, error) {
 	propertyIDs := make(map[id.ID]id.ID, len(data.properties))
 	for _, item := range data.properties {
 		propertyIDs[item.Property.ID] = id.New()
 	}
-	properties := make([]Property, len(data.properties))
-	for i, item := range data.properties {
-		properties[i] = item.Property
+	for _, item := range data.properties {
 		copy := item.Property
 		copy.ID = propertyIDs[item.Property.ID]
 		copy.Kind = copiedKind(item.Property.Kind, propertyIDs)
 		if err := insertProperty(ctx, tx, workspaceID, pages[item.DatabaseID], copy, now); err != nil {
 			return nil, err
 		}
-	}
-	if err := copyLinks(ctx, tx, workspaceID, properties, propertyIDs, pages, now); err != nil {
-		return nil, err
 	}
 	if err := writeTemplateCopies(ctx, tx, workspaceID, data.templates, pages, propertyIDs, now); err != nil {
 		return nil, err
@@ -115,29 +121,45 @@ func WriteDatabaseData(ctx context.Context, tx *sql.Tx, workspaceID id.ID, data 
 			return nil, err
 		}
 	}
-	values := make([]StoredValue, 0, len(data.Values))
-	for _, value := range data.Values {
+	return propertyIDs, nil
+}
+
+// WriteRowValues is the row part of WriteDatabaseData for the copies in pages (a batch of a large write): the
+// relation links of the copied pages under the copied properties of data, values (of pages in pages) under
+// propertyIDs, and the search text of the copied rows.
+func WriteRowValues(ctx context.Context, tx *sql.Tx, workspaceID id.ID, data DatabaseData, values []StoredValue,
+	pages map[id.ID]id.ID, propertyIDs map[id.ID]id.ID, files FileCopies, actorID id.ID, now timestamp.Millis) error {
+	properties := make([]Property, len(data.properties))
+	for i, item := range data.properties {
+		properties[i] = item.Property
+	}
+	if err := copyLinks(ctx, tx, workspaceID, properties, propertyIDs, pages, now); err != nil {
+		return err
+	}
+	copied := make([]StoredValue, 0, len(values))
+	for _, value := range values {
+		copy, ok := pages[value.PageID]
+		if !ok {
+			continue
+		}
 		valueJSON, ok := remapStored(value.ValueJSON, value.PageID, files)
 		if !ok {
 			continue
 		}
 		propertyID := value.PropertyID
-		if copy, ok := propertyIDs[propertyID]; ok {
-			propertyID = copy
+		if mapped, ok := propertyIDs[propertyID]; ok {
+			propertyID = mapped
 		}
-		values = append(values, StoredValue{PageID: pages[value.PageID], PropertyID: propertyID, ValueJSON: valueJSON})
+		copied = append(copied, StoredValue{PageID: copy, PropertyID: propertyID, ValueJSON: valueJSON})
 	}
-	if err := insertStoredValues(ctx, tx, workspaceID, actorID, now, values); err != nil {
-		return nil, err
+	if err := insertStoredValues(ctx, tx, workspaceID, actorID, now, copied); err != nil {
+		return err
 	}
 	copies := make([]id.ID, 0, len(pages))
 	for _, copy := range pages {
 		copies = append(copies, copy)
 	}
-	if err := RefreshRows(ctx, tx, copies); err != nil {
-		return nil, err
-	}
-	return propertyIDs, nil
+	return RefreshRows(ctx, tx, copies)
 }
 
 // RetainFittingValues keeps only the values of pageID that fit databaseID's live properties: the property still

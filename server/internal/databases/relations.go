@@ -669,6 +669,11 @@ func copiedKind(kind PropertyKind, ids map[id.ID]id.ID) PropertyKind {
 // (pages: old page id → new). Each copy stores its links itself (one-way).
 func copyLinks(ctx context.Context, tx *sql.Tx, workspaceID id.ID, properties []Property, ids map[id.ID]id.ID,
 	pages map[id.ID]id.ID, now timestamp.Millis) error {
+	originals := make([]string, 0, len(pages))
+	for original := range pages {
+		originals = append(originals, original.String())
+	}
+	slices.Sort(originals)
 	for _, property := range properties {
 		if property.Kind.Type != TypeRelation {
 			continue
@@ -682,17 +687,26 @@ func copyLinks(ctx context.Context, tx *sql.Tx, workspaceID id.ID, properties []
 			row, page string
 			position  int64
 		}
+		// Only the links of the copied pages: a batch of a large copy reads its own.
 		var list []link
-		if err := each(ctx, tx, "SELECT "+side.mine+" AS row_id, "+side.other+" AS page_id, position FROM "+
-			"page_relations WHERE property_id = $1", []any{side.key}, func(rows *sql.Rows) error {
-			var item link
-			if err := rows.Scan(&item.row, &item.page, &item.position); err != nil {
+		for chunk := range slices.Chunk(originals, rowIDBatch) {
+			query := db.NewSqlBuilder("SELECT " + side.mine + " AS row_id, " + side.other + " AS page_id, position " +
+				"FROM page_relations WHERE property_id = ").PushBind(side.key).Push(" AND " + side.mine + " IN (")
+			ids := query.Separated(", ")
+			for _, original := range chunk {
+				ids.PushBind(original)
+			}
+			query.Push(")")
+			if err := each(ctx, tx, query.SQL(), query.Args(), func(rows *sql.Rows) error {
+				var item link
+				if err := rows.Scan(&item.row, &item.page, &item.position); err != nil {
+					return err
+				}
+				list = append(list, item)
+				return nil
+			}); err != nil {
 				return err
 			}
-			list = append(list, item)
-			return nil
-		}); err != nil {
-			return err
 		}
 		for _, item := range list {
 			rowID, err := parseID(item.row)

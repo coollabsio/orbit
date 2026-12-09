@@ -752,3 +752,75 @@ func TestATaskWhoseProjectIsGoneIsRefused(t *testing.T) {
 		expect(t, "tasks", f.scalar("SELECT CAST(COUNT(*) AS TEXT) FROM tasks"), "1")
 	})
 }
+
+// A restore commits every 200 pages or values (spec 9.13): a database of more than two batches restores every
+// row once, in order, with its values and its sub-pages.
+func TestALargeDatabaseRestoresEveryRowInOrder(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		db, priorityID, _, high := f.createDatabase("Tasks")
+		teamspace := f.page(db)["teamspace_id"]
+		now := timestamp.Now()
+		ctx := context.Background()
+		tx, err := f.database.Pool().BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const seeded = 450
+		var rows []id.ID
+		for i := range seeded {
+			row := id.New()
+			rows = append(rows, row)
+			if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, "+
+				"position, creator_id, updated_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, "+
+				"$9, $10)", row, f.ws, db, teamspace, fmt.Sprintf("Row %03d", i), 1_000_000+i, f.ownerID, f.ownerID,
+				now, now); err != nil {
+				t.Fatal(err)
+			}
+			if i%2 == 0 {
+				if _, err := tx.ExecContext(ctx, "INSERT INTO page_property_values (page_id, property_id, "+
+					"workspace_id, value_json, updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, $6)", row,
+					priorityID, f.ws, `"`+high+`"`, f.ownerID, now); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		lastRow := rows[seeded-1].String()
+		f.createPage("Notes of the last row", &lastRow)
+		backupID := f.backup()
+		f.purge(db)
+
+		code, restored := f.restore(backupID, map[string]any{"kind": "page", "id": db})
+		expect(t, "status", code, 201)
+		copied := restored["id"].(string)
+		var newPriority string
+		for _, property := range f.ok("GET", f.databaseURI(copied), nil, 200)["properties"].([]any) {
+			if property.(map[string]any)["name"] == "Priority" {
+				newPriority = property.(map[string]any)["id"].(string)
+			}
+		}
+		var got []string
+		body := map[string]any{"limit": 200}
+		for {
+			page := f.ok("POST", f.databaseURI(copied+"/query"), body, 200)
+			for _, row := range page["rows"].([]any) {
+				row := row.(map[string]any)
+				got = append(got, fmt.Sprint(row["title"], " ", row["values"].(map[string]any)[newPriority] == high))
+			}
+			next, _ := page["next_cursor"].(string)
+			if next == "" {
+				break
+			}
+			body["cursor"] = next
+		}
+		want := []string{"First true", "Second false"}
+		for i := range seeded {
+			want = append(want, fmt.Sprintf("Row %03d %v", i, i%2 == 0))
+		}
+		expect(t, "rows", got, want)
+		expect(t, "sub-page", f.scalar("SELECT CAST(COUNT(*) AS TEXT) FROM pages WHERE title = 'Notes of the last row' "+
+			"AND deleted_at IS NULL"), "1")
+	})
+}
