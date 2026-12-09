@@ -1302,3 +1302,82 @@ values, and `readStored`.
   - Decide whether a write stores its own row's values in its transaction, so a busy database stays on SQL.
   - Find why the SQLite job fill takes 75 s at 50,000 rows (Postgres takes 33 s).
   - Add a `.changes` file for the search semantics.
+
+### 9.20 Go port: P4a, gate 4.6 on SQLite (2026-12-09)
+
+Only performance. The cap stays at 5,000 and nothing refuses a memory query (P4b).
+
+- **Method.** One seeded 50,000 row SQLite database, saved after the job stored its values. Timing probes on each
+  step of `sqlQuery` and of a fill round, `EXPLAIN QUERY PLAN` through the Go driver, and SQL variants on copies of
+  that file. The probes are not in the code.
+- **Noise.** The machine has 6 cores with 2 threads each, and other work kept the load at 4 to 7. The same query
+  on the same connection took either about t or about 2t (count: 169 or 335 ms), depending on whether the core's
+  other thread was busy. So the probe numbers below are the fastest of 5 runs, and the gate numbers are p95.
+- **Causes.**
+  - The fill rounds of `docs.computed_values` read pages in id order from the first row, without the workspace.
+    SQLite scanned the primary key past every stored row (`SCAN pages USING INDEX sqlite_autoindex_pages_1`). The
+    reads took 88 of the 107 s, from 4 ms in the first round to 790 ms in the last (O(n²)). Rust kept a cursor
+    (`after`) that the port lost.
+  - The ready check ran for seven properties in one transaction. Without the workspace it scanned the whole pages
+    index: 1.9 s.
+  - A sorted page read the matching rows three times: the count (168 ms), the page (190 ms), and on the first page
+    every number of a footer sum (about 165 ms).
+  - There were no planner statistics on SQLite. Without them the plan read the rows from the index of the first
+    filter. With `ANALYZE` it reads them from pages and looks up each value: count 168 to 145 ms, page 190 to
+    171 ms.
+  - Each value lookup searched the primary key index `(page_id, property_id)`, then the table for the keys. A
+    covering index of the keys: count 145 to 130 ms, page 171 to 142 ms, board count by column 92 to 58 ms.
+  - A board counted every row twice on the first page: the total (10 ms), then the rows per column.
+- **Fixes.**
+  - The fill goes on after the last row of the round before, through the workspace's page index, and looks once
+    more from the start before a property is ready. A restore marks nothing, so a restored row can lack a value
+    behind the cursor (`TestTheFullPassStoresARowRestoredBehindItsCursor`). Each property's ready check has its own
+    transaction.
+  - Job `database.statistics`, hourly and at startup, as Rust 93a95c1e. It runs a full `ANALYZE` of each table
+    whose statistics are missing (also those of one index: the planner does not pick an index without them) or
+    whose row count moved 25%, one write transaction per table. SQLite connections already live 30 minutes. It does
+    nothing on Postgres. At 50,000 rows the first run analyzes 33 tables in 1.4 to 1.9 s.
+  - A sorted page carries `COUNT(*) OVER ()` and the footer aggregates as window aggregates of its own scan
+    (197 ms for the page and the count, against 168 + 190 ms). Without sorts the page reads rows in position order
+    up to its limit, and one aggregate query gives the total and the footers. Folded footers: count, min, max and
+    range. A sum or an average folds when every number is an integer and the count times the largest magnitude is
+    at most 2^53, so that every order of addition gives the memory engine's sum. Otherwise, and for the median, the
+    footer reads every number as before. The total is on every page, because the client reads `pages[0].total`,
+    and `maxPages` can drop the first page (`TestTheSQLEngineGivesTheTotalOnEveryPage`).
+  - A board whose rows are each in one column takes its total from the column counts.
+  - Migration `20261209094524_value_keys_covering_index`: `page_property_values (page_id, property_id, num_key,
+    text_key, date_key, date_end_key, date_day)` on both backends.
+- **Not done.**
+  - `PRAGMA optimize` and `analysis_limit`, for the reasons of 93a95c1e.
+  - Counting only on the first page: see the client above.
+  - The modernc driver runs the same plans about 1.35 times as slowly as the sqlite3 shell 3.46, without
+    statistics: count 168 against 124 ms, page 190 against 142 ms. A cgo driver is not part of this step.
+- **Benchmark** (`TestQueryEngineBench`, as 9.19; SQLite now runs `RefreshStatistics` and opens new connections
+  before it times the queries). p95 of 20 runs, limit 100. Load average 5.3 at the start of the 50,000 run, 3.0 at
+  the 5,000 run.
+
+  | | 50,000 SQLite before | after | 50,000 Postgres before | after |
+  |---|---|---|---|---|
+  | First page, 2 sorts + 3 filters | 586 ms | 181 ms | 159 ms | 105 ms |
+  | Next page (keyset) | 567 ms | 186 ms | 166 ms | 108 ms |
+  | First page with sum footer | 859 ms | 183 ms | 242 ms | 115 ms |
+  | Board counts | 301 ms | 167 ms | 63 ms | 62 ms |
+  | Formula sort, rollup filter, formula sum | 382 ms | 124 ms | 99 ms | 59 ms |
+  | Job fill | 75.2 s | 12.8 s | 32.9 s | 14.8 s |
+  | Slowest job transaction | 507 ms | 402 ms | 296 ms | 291 ms |
+
+  | | 5,000 SQLite before | after | 5,000 Postgres before | after |
+  |---|---|---|---|---|
+  | First page | 69 ms | 31 ms | 48 ms | 32 ms |
+  | Next page | 67 ms | 28 ms | 43 ms | 43 ms |
+  | First page with sum footer | 78 ms | 28 ms | 61 ms | 38 ms |
+  | Board counts | 39 ms | 25 ms | 21 ms | 21 ms |
+  | Formula sort, rollup filter, formula sum | 34 ms | 24 ms | 34 ms | 26 ms |
+  | Job fill (slowest transaction) | 1.6 s (275 ms) | 0.9 s (26 ms) | 1.4 s (52 ms) | 1.4 s (46 ms) |
+
+  **Gate 4.6 passes on both backends at 50,000.** Before the board total and the covering index, the board failed
+  on SQLite (p95 306 ms) and the next page was at 297 ms. The slowest job transaction at 50,000 is a ready check of
+  one property, which reads every row of the database. The keys fill (`docs.cell_keys`, P1) took 30.3 s against
+  27.8 s on SQLite and 111 s against 101 s on Postgres, one run each: the new index is one more index to write.
+- **Next (P4b).** Raise `MaxRows` to 50,000, refuse memory-only queries above 5,000 rows, and add the `.changes`
+  files.
