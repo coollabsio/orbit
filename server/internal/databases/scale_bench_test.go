@@ -234,7 +234,7 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 }
 
 // TestQueryEngineBench times the view queries of the scale bench on the engine that the planner picks, once the
-// keys are filled and the job stored the formula and rollup values (spec 9.18, 9.19): first page (2 sorts + 3
+// keys are filled, the job stored the formula and rollup values and the planner has statistics (spec 9.18-9.20): first page (2 sorts + 3
 // filters), next page, footer sum, board counts and a formula sort with a rollup filter, p95 of 20 runs. Each
 // query then runs once on the memory engine, with one title key missing. The gate of a 50,000 row cap (spec 4.6)
 // is a p95 of 300 ms. Run it under the same resource limit as TestScaleBench.
@@ -269,6 +269,17 @@ func TestQueryEngineBench(t *testing.T) {
 			// Autovacuum analyzes the seeded tables at a random time, and a plan without statistics nests
 			// loops over the matching rows (spec 9.19).
 			f.exec(t, "ANALYZE")
+		} else {
+			// What the job database.statistics does, then the new connections that the pool opens within 30
+			// minutes: a connection plans with the statistics it read when it opened (spec 9.20).
+			started := time.Now()
+			tables, err := database.RefreshStatistics(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fmt.Printf("statistics of %d tables in %d ms\n", len(tables), time.Since(started).Milliseconds())
+			database.Pool().SetMaxIdleConns(0)
+			database.Pool().SetMaxIdleConns(5)
 		}
 		var config ViewConfig
 		if err := json.Unmarshal([]byte(`{"sorts":[{"property_id":"`+b.status+`","direction":"asc"},`+
