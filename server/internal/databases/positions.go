@@ -3,6 +3,9 @@ package databases
 import (
 	"context"
 	"database/sql"
+	"math"
+	"slices"
+	"strconv"
 
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
@@ -141,35 +144,201 @@ func longestOrderedRun(slots []slot) []bool {
 	return kept
 }
 
-// rowSlots is the live rows of a database in space (without templates and without exclude), in order.
+// rowSpace is the live rows of a database in one space (without templates and without exclude).
+type rowSpace struct {
+	where string
+	args  []any
+}
+
+func newRowSpace(workspaceID id.ID, space pageSpace, databaseID, exclude id.ID) rowSpace {
+	// The NULL side of the space is written as IS NULL, so Postgres reads the (…, parent_id, position, id) index.
+	r := rowSpace{where: "workspace_id = $1 AND parent_id = $2 AND deleted_at IS NULL AND id <> $3",
+		args: []any{workspaceID, databaseID, exclude}}
+	if space.teamspace != nil {
+		r.where += " AND teamspace_id = $4 AND owner_id IS NULL"
+		r.args = append(r.args, *space.teamspace)
+	} else {
+		r.where += " AND teamspace_id IS NULL AND owner_id = $4"
+		r.args = append(r.args, *space.owner)
+	}
+	r.where += " AND " + notTemplate
+	return r
+}
+
+// read is up to limit rows past from in manual order (descending: before it), nearest first; nil from starts at
+// that end of the list. One read of the pages_workspace_parent_position index.
+func (r rowSpace) read(ctx context.Context, tx *sql.Tx, from *slot, descending bool, limit int) ([]slot, error) {
+	query, order := "SELECT id, position FROM pages WHERE "+r.where, " ORDER BY position, id"
+	args := slices.Clone(r.args)
+	if descending {
+		order = " ORDER BY position DESC, id DESC"
+	}
+	if from != nil {
+		compare := ">"
+		if descending {
+			compare = "<"
+		}
+		query += " AND (position, id) " + compare + " ($5, $6)"
+		args = append(args, from.position, from.id)
+	}
+	query += order + " LIMIT " + strconv.Itoa(limit)
+	var out []slot
+	err := each(ctx, tx, query, args, func(rows *sql.Rows) error {
+		s := slot{placed: true}
+		if err := rows.Scan(&s.id, &s.position); err != nil {
+			return err
+		}
+		out = append(out, s)
+		return nil
+	})
+	return out, err
+}
+
+// rowSlots is every row of the space, in order.
 func rowSlots(ctx context.Context, tx *sql.Tx, workspaceID id.ID, space pageSpace, databaseID,
 	exclude id.ID) ([]slot, error) {
-	// The NULL side of the space is written as IS NULL, so Postgres reads the (…, parent_id, position, id) index.
-	args := []any{workspaceID, databaseID, exclude}
-	where := "workspace_id = $1 AND parent_id = $2 AND deleted_at IS NULL AND id <> $3"
-	if space.teamspace != nil {
-		where += " AND teamspace_id = $4 AND owner_id IS NULL"
-		args = append(args, *space.teamspace)
-	} else {
-		where += " AND teamspace_id IS NULL AND owner_id = $4"
-		args = append(args, *space.owner)
+	return newRowSpace(workspaceID, space, databaseID, exclude).read(ctx, tx, nil, false, math.MaxInt32)
+}
+
+// rowSide is the rows on one side of a new row's place, nearest first, read a few at a time.
+type rowSide struct {
+	rows []slot
+	// The rows reach that end of the list.
+	ended bool
+	more  func(from *slot, limit int) ([]slot, error)
+}
+
+// reach reads rows until the side holds n of them or ends.
+func (s *rowSide) reach(n int) error {
+	for !s.ended && len(s.rows) < n {
+		var from *slot
+		if len(s.rows) > 0 {
+			from = &s.rows[len(s.rows)-1]
+		}
+		limit := n - len(s.rows)
+		more, err := s.more(from, limit)
+		if err != nil {
+			return err
+		}
+		s.rows = append(s.rows, more...)
+		s.ended = len(more) < limit
 	}
-	var out []slot
-	err := each(ctx, tx, "SELECT id, position FROM pages WHERE "+where+" AND "+notTemplate+" ORDER BY position, id",
-		args, func(rows *sql.Rows) error {
-			s := slot{placed: true}
-			if err := rows.Scan(&s.id, &s.position); err != nil {
-				return err
-			}
-			out = append(out, s)
-			return nil
-		})
-	return out, err
+	return nil
+}
+
+// strictlyApart: positions of rows (nearest first) move away from the place on every step.
+func strictlyApart(rows []slot, descending bool) bool {
+	for i := 1; i < len(rows); i++ {
+		if descending && rows[i].position >= rows[i-1].position ||
+			!descending && rows[i].position <= rows[i-1].position {
+			return false
+		}
+	}
+	return true
+}
+
+// placeBetween is sparsePositions for a new row put between before and after, reading only the rows it needs: the
+// neighbours while their gap has room, else the window that sparsePositions grows, plus one row past each end of
+// it. It returns the rows whose positions it set (the new row at at) and their positions. ok is false when two of
+// the rows it read share a position: sparsePositions keeps only one of them, so the caller places the row among
+// the whole list.
+func placeBetween(before, after *rowSide, newRow slot) (window []slot, positions []int64, at int, ok bool,
+	err error) {
+	for width := 0; ; width = max(1, width*2) {
+		// Rows of each side inside the window: 0, 1, 3, 7, …, as sparsePositions grows it.
+		inside := max(0, 2*width-1)
+		if err := before.reach(inside + 2); err != nil {
+			return nil, nil, 0, false, err
+		}
+		if err := after.reach(inside + 2); err != nil {
+			return nil, nil, 0, false, err
+		}
+		if !strictlyApart(before.rows, true) || !strictlyApart(after.rows, false) ||
+			len(before.rows) > 0 && len(after.rows) > 0 && before.rows[0].position >= after.rows[0].position {
+			return nil, nil, 0, false, nil
+		}
+		var local []slot
+		start, end := 0, 0
+		if len(before.rows) > inside {
+			local, start = append(local, before.rows[inside]), 1
+		}
+		for i := min(inside, len(before.rows)) - 1; i >= 0; i-- {
+			local = append(local, before.rows[i])
+		}
+		at = len(local)
+		local = append(local, newRow)
+		local = append(local, after.rows[:min(inside, len(after.rows))]...)
+		end = len(local) - 1
+		if len(after.rows) > inside {
+			local = append(local, after.rows[inside])
+		}
+		positions = make([]int64, len(local))
+		for i, s := range local {
+			positions[i] = s.position
+		}
+		minStep := int64(1)
+		if width > 0 {
+			minStep = minRespreadStep
+		}
+		if spread(positions, start, end, minStep) {
+			return local[start : end+1], positions[start : end+1], at - start, true, nil
+		}
+	}
 }
 
 // placeRow finds rowID's place among the other rows of its database and space, writes the positions of the rows
 // that must make room (none while the gap has room), and returns rowID's position; the caller writes that one.
+// It reads the neighbours of the place by the pages_workspace_parent_position index, and more rows only while
+// the gap has no room, so a placement reads a few rows of a large database.
 func placeRow(ctx context.Context, tx *sql.Tx, workspaceID id.ID, space pageSpace, databaseID, rowID id.ID,
+	placement RowPlacement) (int64, error) {
+	rows := newRowSpace(workspaceID, space, databaseID, rowID)
+	side := func(descending bool) *rowSide {
+		return &rowSide{more: func(from *slot, limit int) ([]slot, error) {
+			return rows.read(ctx, tx, from, descending, limit)
+		}}
+	}
+	before, after := side(true), side(false)
+	switch {
+	case placement.First:
+		before.ended = true
+	case placement.After != nil:
+		var anchor slot
+		err := tx.QueryRowContext(ctx, "SELECT id, position FROM pages WHERE id = $5 AND "+rows.where,
+			append(slices.Clone(rows.args), *placement.After)...).Scan(&anchor.id, &anchor.position)
+		if isNoRows(err) {
+			return 0, fieldError("after_row_id")
+		}
+		if err != nil {
+			return 0, err
+		}
+		anchor.placed = true
+		before.rows = []slot{anchor}
+		after.rows, after.more = nil, func(from *slot, limit int) ([]slot, error) {
+			if from == nil {
+				from = &anchor
+			}
+			return rows.read(ctx, tx, from, false, limit)
+		}
+	default:
+		after.ended = true
+	}
+	window, positions, at, ok, err := placeBetween(before, after, slot{id: rowID})
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return placeAmongAll(ctx, tx, workspaceID, space, databaseID, rowID, placement)
+	}
+	if err := writePositions(ctx, tx, window, positions, rowID); err != nil {
+		return 0, err
+	}
+	return positions[at], nil
+}
+
+// placeAmongAll is placeRow over every row of the space, for rows that share a position (older data): it gives
+// them positions of their own on the way.
+func placeAmongAll(ctx context.Context, tx *sql.Tx, workspaceID id.ID, space pageSpace, databaseID, rowID id.ID,
 	placement RowPlacement) (int64, error) {
 	rows, err := rowSlots(ctx, tx, workspaceID, space, databaseID, rowID)
 	if err != nil {
