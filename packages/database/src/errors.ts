@@ -25,7 +25,7 @@ function validationMessage(field: string, fallback: string): string {
   return fallback
 }
 
-/** How long a view query that the server answered `503 database_indexing` waits before it asks again (the Retry-After). */
+/** How long a view query that the server answered `503 database_indexing` waits before it asks again, when the answer has no Retry-After. */
 export const INDEXING_RETRY_MS = 30_000
 
 /**
@@ -41,8 +41,12 @@ export function retryRows(count: number, error: unknown): boolean {
   return !(error instanceof ApiProblem && error.code === 'invalid_cursor') && viewProblem(error) === null && count < 2
 }
 
-/** A rows query's `refetchInterval`: an indexing answer is asked again after `INDEXING_RETRY_MS`, as it ends by itself. */
+/**
+ * A rows query's `refetchInterval`: an indexing answer is asked again after its Retry-After (a few seconds when only
+ * edited rows wait, 30 during a full pass), or `INDEXING_RETRY_MS` without one, as it ends by itself.
+ */
 export function refetchWhileIndexing(query: { state: { error: unknown } }): number | false {
   const error = query.state.error
-  return error instanceof ApiProblem && error.code === 'database_indexing' ? INDEXING_RETRY_MS : false
+  if (!(error instanceof ApiProblem) || error.code !== 'database_indexing') return false
+  return error.retryAfter === null ? INDEXING_RETRY_MS : Math.max(1, error.retryAfter) * 1000
 }
