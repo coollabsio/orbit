@@ -1,7 +1,8 @@
 package drive_test
 
 // The shared fixture of the Drive tests (drive_fixture/mod.rs): a workspace "Orbit" with its owner ("Owner") and a
-// project "General", extra members, and a router with the Drive routes that takes requests as a given user.
+// project "General", extra members, a local blob store (and an object storage a test can point at a fake S3), and a
+// router with the Drive routes (the file routes too) that takes requests as a given user.
 
 import (
 	"bytes"
@@ -19,7 +20,9 @@ import (
 	"github.com/coollabsio/orbit/server/internal/drive"
 	"github.com/coollabsio/orbit/server/internal/hooks"
 	"github.com/coollabsio/orbit/server/internal/httpx"
+	"github.com/coollabsio/orbit/server/internal/mailstore"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
+	"github.com/coollabsio/orbit/server/internal/platform/files"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 	"github.com/coollabsio/orbit/server/internal/policy"
@@ -46,13 +49,31 @@ type fixture struct {
 	project  id.ID
 	sessions bool
 	pushes   *fakeSender
+	// The blob store's root (its temporary directory is blobRoot/temporary), the object storage the uploads
+	// stage into, the upload service, Drive's upload service, and the mail store of Save to Drive.
+	blobRoot     string
+	storage      *files.ObjectStorage
+	uploads      *files.UploadService
+	driveUploads *drive.Uploads
+	mail         *mailstore.Store
 }
+
+// mailAppKey is the key of the fixture's mail store.
+var mailAppKey = [32]byte{4, 2}
 
 func setup(t *testing.T, database *db.Database) *fixture {
 	t.Helper()
 	f := &fixture{t: t, db: database, store: drive.NewStore(database), router: httpx.NewRouter()}
 	auth := session.NewAuthenticator(database, session.SecureCookies())
-	drive.Register(f.router, auth, f.store, apitokens.NewStore(database))
+	routes := drive.Register(f.router, auth, f.store, apitokens.NewStore(database))
+	f.blobRoot = t.TempDir()
+	f.storage = files.NewObjectStorage()
+	mutations := files.NewAttachmentMutationCoordinator()
+	f.uploads = files.NewUploadService(database, files.NewTieredBlobStore(files.NewLocalBlobStore(f.blobRoot),
+		f.storage, mutations), mutations, files.DefaultUploadLimits())
+	f.driveUploads = drive.NewUploads(f.store, f.uploads, f.storage)
+	f.mail = mailstore.NewStore(database, f.uploads, mailAppKey)
+	routes.RegisterFiles(f.router, f.driveUploads, drive.NewSaver(f.driveUploads, f.mail))
 	// Member removal, the change to guest and account deletion run Drive's cleanup, as the app sets it.
 	hooks.DriveLeaverCleanup = drive.LeaverCleanup
 	hooks.DriveAccountCleanup = drive.AccountCleanup

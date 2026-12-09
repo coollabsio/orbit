@@ -5,11 +5,13 @@ package drive_test
 import (
 	"context"
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/drive"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
+	"github.com/coollabsio/orbit/server/internal/workspaces"
 )
 
 func (f *fixture) trash(u tuser, ids ...id.ID) (int, js) {
@@ -459,5 +461,84 @@ func TestRestoreNeedsAnEditorRoleOnTheParent(t *testing.T) {
 		f.exec("UPDATE drive_members SET role = 'viewer' WHERE user_id = $1", editor.id)
 		status, _ = f.restore(editor, folder)
 		expect(t, status, 403, "restore")
+	})
+}
+
+// A purged workspace deletes a deep folder with files and more than a batch of other files at the root, and queues
+// the blob they shared for deletion.
+func TestAPurgedWorkspaceDeletesABigTreeAndQueuesItsBlobs(t *testing.T) {
+	eachBackend(t, func(t *testing.T, f *fixture) {
+		ctx := context.Background()
+		driveID := f.personalDrive(f.owner)
+		finalization, err := f.uploads.BeginFinalization(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release := sync.OnceFunc(finalization.Close)
+		defer release()
+		prepared, err := finalization.PrepareBytes(ctx, f.ws, []byte("purged with its workspace"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tx, err := f.db.ImmediateTransaction(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		blob, err := finalization.FinalizeBytesInTransaction(ctx, tx, prepared)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec := func(query string, args ...any) {
+			t.Helper()
+			if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+				t.Fatalf("%s: %v", query, err)
+			}
+		}
+		// A folder with files, which sort before more than a batch of other files at the root.
+		var parent *id.ID
+		for index := range 5 {
+			folder := id.New()
+			exec("INSERT INTO drive_items (id, workspace_id, drive_id, parent_id, kind, name, name_key, created_by, "+
+				"updated_by, created_at, updated_at, version) VALUES ($1, $2, $3, $4, 'folder', $5, $5, $6, $6, 1, 1, 0)",
+				folder, f.ws, driveID, parent, fmt.Sprintf("a%d", index), f.owner.id)
+			parent = &folder
+		}
+		// Multi-row inserts of 300 files each.
+		for start := 0; start < 2_700; start += 300 {
+			query := "INSERT INTO drive_items (id, workspace_id, drive_id, parent_id, kind, name, name_key, blob_id, " +
+				"byte_size, created_by, updated_by, created_at, updated_at, version) VALUES "
+			var args []any
+			for index := start; index < start+300; index++ {
+				if index > start {
+					query += ", "
+				}
+				n := len(args)
+				query += fmt.Sprintf("($%d, $%d, $%d, $%d, 'file', $%d, $%d, $%d, 25, $%d, $%d, 1, 1, 0)",
+					n+1, n+2, n+3, n+4, n+5, n+5, n+6, n+7, n+7)
+				inside, prefix := index < 600, "c"
+				var at *id.ID
+				if inside {
+					at, prefix = parent, "b"
+				}
+				args = append(args, id.New(), f.ws, driveID, at, fmt.Sprintf("%s%04d", prefix, index), blob.ID,
+					f.owner.id)
+			}
+			exec(query, args...)
+		}
+		exec("UPDATE workspaces SET deleted_at = 1 WHERE id = $1", f.ws)
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		release()
+
+		if _, err := workspaces.NewStore(f.db, false).PurgeRetention(ctx, timestamp.Now()); err != nil {
+			t.Fatal(err)
+		}
+		expect(t, f.allRows(), 0, "drive items")
+		expect(t, f.count("SELECT COUNT(*) FROM workspaces WHERE id = $1", f.ws), 0, "workspace")
+		expect(t, f.count("SELECT COUNT(*) FROM attachment_file_deletions WHERE path_kind = 'blob'"), 1, "queued")
+		expect(t, deref(f.text("SELECT path FROM attachment_file_deletions WHERE path_kind = 'blob'")),
+			blob.StorageKey, "queued path")
 	})
 }

@@ -5,8 +5,8 @@
 // read inside the transaction. The live events go out after the commit; a failure there is only logged. A missing
 // role is ErrNotFound (the item stays hidden); a role that is too low is ErrForbidden.
 //
-// The upload (tus), finalize, download, ZIP and Save to Drive code of the Rust server is not in this package yet;
-// the routes of this package leave room for it (see Register).
+// Files: resumable uploads (tus) in uploads.go and tus.go, the drive.finalize job in finalize.go, downloads and
+// folder ZIPs in download.go, and Save to Drive in save.go.
 package drive
 
 import (

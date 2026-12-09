@@ -4,8 +4,7 @@ package drive
 // trash and the admin routes; and its part of the public API under /api/public/v1/workspaces/{workspace_id}/drive
 // (API tokens with drive:read or drive:write).
 //
-// The upload (tus), download, ZIP and Save to Drive routes are not here yet: register them next to Register's
-// routes with the same helpers (scope, sessionScope, problem).
+// The routes that move bytes (tus uploads, downloads, folder ZIPs, Save to Drive) are in tus.go (RegisterFiles).
 
 import (
 	"context"
@@ -29,12 +28,13 @@ const (
 	publicPrefix  = "/api/public/v1/workspaces/{workspace_id}/drive"
 )
 
-// Routes serves the Drive API. Exported for the upload and download code, which adds its routes with the same
-// authentication.
+// Routes serves the Drive API. RegisterFiles adds the upload, download, ZIP and Save to Drive routes.
 type Routes struct {
-	auth   *session.Authenticator
-	store  *Store
-	tokens *apitokens.Store
+	auth    *session.Authenticator
+	store   *Store
+	tokens  *apitokens.Store
+	uploads *Uploads
+	saver   *Saver
 }
 
 // Register adds the Drive routes. tokens lets API tokens with drive:read or drive:write use the public routes.

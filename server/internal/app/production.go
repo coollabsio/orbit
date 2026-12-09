@@ -43,6 +43,7 @@ var schedules = []struct {
 	{"mail.purge", 24 * time.Hour},
 	{"mail.certificate.renew", 24 * time.Hour},
 	{searchTextFill, time.Hour},
+	{"drive.uploads.expire", time.Hour},
 }
 
 // maintenanceKind is the policy of every scheduled maintenance job: one at a time on the cluster.

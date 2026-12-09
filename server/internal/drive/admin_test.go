@@ -11,6 +11,7 @@ import (
 
 	"github.com/coollabsio/orbit/server/internal/drive"
 	"github.com/coollabsio/orbit/server/internal/identity"
+	"github.com/coollabsio/orbit/server/internal/platform/files"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 	"github.com/coollabsio/orbit/server/internal/policy"
@@ -485,14 +486,39 @@ func TestOrphansOfAnotherWorkspaceStayHidden(t *testing.T) {
 	})
 }
 
-// The Rust test also stored a blob for a file of the drive and checked that the reconcile after the purge
-// removed it; that part needs the uploads fixture and is left to the uploads port.
 func TestDeletedSharedDriveFreesItsProjectAndIsPurgedAfter30Days(t *testing.T) {
 	eachBackend(t, func(t *testing.T, f *fixture) {
+		ctx := context.Background()
 		created := f.must(201, "POST", f.path("/drives"), f.owner, map[string]any{"name": "Old", "project_id": f.project})
 		driveID := idOf(t, created)
 		folder := f.item(driveID, nil, "Folder", true)
-		f.item(driveID, &folder, "a.bin", false)
+		file := f.item(driveID, &folder, "a.bin", false)
+		finalization, err := f.uploads.BeginFinalization(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prepared, err := finalization.PrepareBytes(ctx, f.ws, []byte("shared drive bytes!"))
+		if err != nil {
+			finalization.Close()
+			t.Fatal(err)
+		}
+		tx, err := f.db.ImmediateTransaction(ctx)
+		if err != nil {
+			finalization.Close()
+			t.Fatal(err)
+		}
+		stored, err := finalization.FinalizeBytesInTransaction(ctx, tx, prepared)
+		if err == nil {
+			err = tx.Commit()
+		} else {
+			_ = tx.Rollback()
+		}
+		finalization.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.exec("UPDATE attachment_blobs SET quarantine_until = 0 WHERE id = $1", stored.ID)
+		f.exec("UPDATE drive_items SET blob_id = $1, byte_size = 10 WHERE id = $2", stored.ID, file)
 		upload := f.pendingUpload(f.owner, driveID)
 		// A share holder with no role on the drive.
 		f.exec("UPDATE projects SET private = 1 WHERE id = $1", f.project)
@@ -525,6 +551,22 @@ func TestDeletedSharedDriveFreesItsProjectAndIsPurgedAfter30Days(t *testing.T) {
 		f.purge(deletedAt + drive.RetentionMillis)
 		expect(t, f.count(items, driveID), 0, "rows at the cutoff")
 		expect(t, f.count("SELECT COUNT(*) FROM drives WHERE id = $1", driveID), 0, "drive at the cutoff")
+		// Nothing refers to the blob any more, so it leaves storage and stops counting in the quota.
+		later := deletedAt + drive.RetentionMillis + 48*60*60*1000
+		reconciled, err := f.uploads.Reconcile(ctx, later)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expect(t, reconciled.DeletedBlobs, 1, "deleted blobs")
+		path, err := files.NewLocalBlobStore(f.blobRoot).Path(stored.StorageKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if exists(path) {
+			t.Fatalf("%s is still there", path)
+		}
+		expect(t, f.count("SELECT COUNT(*) FROM attachment_blobs WHERE id = $1 AND deleted_at IS NULL", stored.ID), 0,
+			"live blob rows")
 	})
 }
 
