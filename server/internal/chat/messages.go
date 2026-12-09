@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/coollabsio/orbit/server/internal/klipy"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
@@ -43,14 +44,44 @@ type SendInput struct {
 	ThreadRootID   *id.ID
 	// The message this one quotes: a message of the same conversation.
 	ReplyToID *id.ID
-	// May be blank when the message has files or a sticker.
+	// May be blank when the message has files, a sticker or media.
 	Body      string
 	StickerID *id.ID
-	FileIDs   []id.ID
+	// A GIF or sticker from KLIPY; not with StickerID or files.
+	Media   *MediaInput
+	FileIDs []id.ID
 	// Who is online now: @here notifies these members only.
 	Online        []id.ID
 	AlsoInChannel bool
 	Nonce         string
+}
+
+// MediaInput is a GIF or sticker from KLIPY, as the sender's client picked it. Checked by checkMedia.
+type MediaInput struct {
+	Kind klipy.Kind
+	// An https URL on klipy.com or one of its subdomains.
+	URL    string
+	Width  int64
+	Height int64
+	Title  string
+}
+
+// checkMedia is the media to store, or invalid("media"): a URL that is not a KLIPY image, a width or height outside
+// 1–4096, or a title over 200 characters.
+func checkMedia(input *MediaInput) (*MessageMediaRecord, error) {
+	url, ok := klipy.MediaURL(input.URL)
+	if !ok || !klipy.ValidSide(input.Width) || !klipy.ValidSide(input.Height) {
+		return nil, invalid("media")
+	}
+	if _, ok := klipy.ParseKind(string(input.Kind)); !ok {
+		return nil, invalid("media")
+	}
+	title := strings.TrimSpace(input.Title)
+	if !klipy.ValidTitle(title) {
+		return nil, invalid("media")
+	}
+	return &MessageMediaRecord{Kind: input.Kind, URL: url, Width: uint32(input.Width), Height: uint32(input.Height),
+		Title: title}, nil
 }
 
 type ForwardInput struct {
@@ -287,9 +318,18 @@ func (s *Store) SendMessage(ctx context.Context, workspaceID, actorID id.ID, inp
 	if err != nil {
 		return nil, err
 	}
-	body, err := cleanBody(input.Body, len(input.FileIDs) > 0 || input.StickerID != nil, maxChars)
+	body, err := cleanBody(input.Body, len(input.FileIDs) > 0 || input.StickerID != nil || input.Media != nil, maxChars)
 	if err != nil {
 		return nil, err
+	}
+	var media *MessageMediaRecord
+	if input.Media != nil {
+		if media, err = checkMedia(input.Media); err != nil {
+			return nil, err
+		}
+		if input.StickerID != nil || len(input.FileIDs) > 0 {
+			return nil, invalid("media")
+		}
 	}
 	if len(input.FileIDs) > maxMessageFiles {
 		return nil, invalid("file_ids")
@@ -382,6 +422,7 @@ func (s *Store) SendMessage(ctx context.Context, workspaceID, actorID id.ID, inp
 		replyTo:        replyTo,
 		stickerID:      stickerID,
 		sticker:        sticker,
+		media:          media,
 		now:            now,
 	})
 	if err != nil {
@@ -554,6 +595,7 @@ func (s *Store) ForwardMessage(ctx context.Context, workspaceID, actorID id.ID, 
 		// The id of a deleted sticker is copied too.
 		stickerID: source.StickerID,
 		sticker:   source.Sticker,
+		media:     source.Media,
 		// The copy shows the same card.
 		blocks: source.Blocks,
 		now:    now,
@@ -780,7 +822,7 @@ func (s *Store) SetPinned(ctx context.Context, workspaceID, actorID, messageID i
 
 // cleanBody is the stored body: without the two control characters that the search index uses as highlight
 // markers, without empty lines and spaces at its start and end, at most max characters (Admin → Limits), and
-// not blank (unless the message has files or a sticker).
+// not blank (unless the message has files, a sticker or media).
 func cleanBody(body string, mayBeBlank bool, max int) (string, error) {
 	body = strings.TrimSpace(strings.NewReplacer("\x02", "", "\x03", "").Replace(body))
 	if utf8.RuneCountInString(body) > max {
@@ -1033,7 +1075,8 @@ func (s *Store) removeMessage(ctx context.Context, q db.Querier, workspaceID, ac
 		}
 		if _, err := q.ExecContext(ctx,
 			"UPDATE chat_messages SET body = '', deleted_at = $1, pinned_at = NULL, pinned_by = NULL, "+
-				"mention_channel = 0, mention_here = 0, sticker_id = NULL WHERE id = $2",
+				"mention_channel = 0, mention_here = 0, sticker_id = NULL, media_kind = NULL, media_url = NULL, "+
+				"media_width = NULL, media_height = NULL, media_title = NULL WHERE id = $2",
 			now, message.ID); err != nil {
 			return nil, err
 		}
@@ -1102,6 +1145,8 @@ type newMessage struct {
 	// The id alone on a forward of a message whose sticker is deleted.
 	stickerID *id.ID
 	sticker   *StickerRecord
+	// A GIF or sticker from KLIPY.
+	media *MessageMediaRecord
 	// Set when an integration posts the message.
 	bot    *BotRecord
 	blocks *[]MessageBlock
@@ -1120,7 +1165,13 @@ func (s *Store) insertMessage(ctx context.Context, q db.Querier, n newMessage) (
 		webhookID                                     *id.ID
 		botName, botIconURL, botIconEmoji             *string
 		blocks                                        *string
+		mediaKind, mediaURL, mediaTitle               *string
+		mediaWidth, mediaHeight                       *int64
 	)
+	if m := n.media; m != nil {
+		kind, width, height := string(m.Kind), int64(m.Width), int64(m.Height)
+		mediaKind, mediaURL, mediaTitle, mediaWidth, mediaHeight = &kind, &m.URL, &m.Title, &width, &height
+	}
 	if n.replyTo != nil {
 		replyToID = &n.replyTo.ID
 	}
@@ -1139,13 +1190,15 @@ func (s *Store) insertMessage(ctx context.Context, q db.Querier, n newMessage) (
 		"INSERT INTO chat_messages (id, conversation_id, thread_root_id, kind, author_id, body, "+
 			"mention_channel, mention_here, also_in_channel, nonce, reply_to_id, forward_of_id, "+
 			"forward_conversation_id, forward_author_id, forward_created_at, forward_bot_name, "+
-			"sticker_id, webhook_id, bot_name, bot_icon_url, bot_icon_emoji, blocks, created_at) "+
+			"sticker_id, webhook_id, bot_name, bot_icon_url, bot_icon_emoji, blocks, created_at, "+
+			"media_kind, media_url, media_width, media_height, media_title) "+
 			"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, "+
-			"$19, $20, $21, $22, $23)",
+			"$19, $20, $21, $22, $23, $24, $25, $26, $27, $28)",
 		messageID, n.conversationID, n.threadRootID, string(n.kind), n.authorID, n.body,
 		db.Flag(n.mentionChannel), db.Flag(n.mentionHere), db.Flag(n.alsoInChannel), n.nonce, replyToID,
 		forwardOf, forwardConversation, forwardAuthor, forwardCreatedAt, forwardBotName,
-		n.stickerID, webhookID, botName, botIconURL, botIconEmoji, blocks, n.now); err != nil {
+		n.stickerID, webhookID, botName, botIconURL, botIconEmoji, blocks, n.now,
+		mediaKind, mediaURL, mediaWidth, mediaHeight, mediaTitle); err != nil {
 		return nil, err
 	}
 	mentioned := []id.ID{}
@@ -1171,6 +1224,7 @@ func (s *Store) insertMessage(ctx context.Context, q db.Querier, n newMessage) (
 		Forwarded:      n.forwarded,
 		StickerID:      n.stickerID,
 		Sticker:        n.sticker,
+		Media:          n.media,
 		Bot:            n.bot,
 		Blocks:         n.blocks,
 	}, nil

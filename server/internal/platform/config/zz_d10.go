@@ -77,5 +77,8 @@ func (c InstanceConfig) RedactedLines() []string {
 			push(frameOrigins, p.Mode)
 		}
 	}
+	if c.KlipyAPIKey != nil {
+		push(klipyAPIKey, "[REDACTED]")
+	}
 	return lines
 }

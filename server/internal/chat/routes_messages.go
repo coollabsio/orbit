@@ -3,9 +3,14 @@ package chat
 // routes_messages.go: messages, threads, reactions and pins.
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 
 	"github.com/coollabsio/orbit/server/internal/httpx"
+	"github.com/coollabsio/orbit/server/internal/klipy"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 )
 
@@ -58,8 +63,63 @@ type sendBody struct {
 	FileIDs []bodyString `json:"file_ids" default:""`
 	// A custom sticker of the workspace.
 	StickerID *string `json:"sticker_id"`
+	// A GIF or sticker from KLIPY (an item of GET …/chat/klipy/{catalog}). With media the body may be empty; it
+	// cannot go with sticker_id or file_ids.
+	Media *mediaBody `json:"media"`
 	// Made by the caller (1–64 bytes). A send that is tried again with the same nonce returns the first message.
 	Nonce string `json:"nonce"`
+}
+
+// mediaKind is ChatMediaKind in a request: gif or sticker.
+type mediaKind klipy.Kind
+
+func (k *mediaKind) UnmarshalJSON(data []byte) error {
+	var value string
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	kind, ok := klipy.ParseKind(value)
+	if !ok {
+		return fmt.Errorf("unknown variant %s", data)
+	}
+	*k = mediaKind(kind)
+	return nil
+}
+
+// mediaBody is a GIF or sticker from KLIPY: the full image of a KlipyItem, its kind and title.
+type mediaBody struct {
+	Kind mediaKind `json:"kind"`
+	// An https URL on klipy.com or one of its subdomains, at most 2048 bytes.
+	URL string `json:"url"`
+	// 1–4096.
+	Width int64 `json:"width"`
+	// 1–4096.
+	Height int64 `json:"height"`
+	// At most 200 characters; may be empty.
+	Title string `json:"title" default:""`
+}
+
+// UnmarshalJSON refuses a missing or null kind, url, width or height, and an unknown field.
+func (m *mediaBody) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	for _, name := range []string{"kind", "url", "width", "height"} {
+		if raw, ok := fields[name]; !ok || string(bytes.TrimSpace(raw)) == "null" {
+			return fmt.Errorf("missing field `%s`", name)
+		}
+	}
+	type plain mediaBody
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode((*plain)(m)); err != nil {
+		return err
+	}
+	if decoder.More() {
+		return errors.New("trailing data")
+	}
+	return nil
 }
 
 type forwardBody struct {
@@ -122,6 +182,9 @@ func (h *routes) sendMessage(c *httpx.Ctx) error {
 	}
 	if input.StickerID, err = optionalBodyID(body.StickerID, "sticker_id"); err != nil {
 		return err
+	}
+	if m := body.Media; m != nil {
+		input.Media = &MediaInput{Kind: klipy.Kind(m.Kind), URL: m.URL, Width: m.Width, Height: m.Height, Title: m.Title}
 	}
 	input.Online = h.hub.Online(k.workspaceID)
 	written, err := write(c, h, k, func(ctx context.Context) (*Written[MessageRecord], error) {

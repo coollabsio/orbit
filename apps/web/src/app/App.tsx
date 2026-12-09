@@ -24,6 +24,7 @@ import { AccountLayout, AdminLayout, SettingsLayout } from '@/features/settings/
 import { AdminAlertsPage } from '@/features/admin/pages/AdminAlertsPage'
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage'
 import { AdminBackupsPage } from '@/features/admin/pages/AdminBackupsPage'
+import { AdminChatPage } from '@/features/admin/pages/AdminChatPage'
 import { AdminEmailPage } from '@/features/admin/pages/AdminEmailPage'
 import { AdminJobsPage } from '@/features/admin/pages/AdminJobsPage'
 import { AdminEmailLimitsPage, AdminLimitsPage } from '@/features/admin/pages/AdminLimitsPage'
@@ -195,6 +196,7 @@ export default function App() {
                   <Route path="storage" element={<AdminStoragePage />} />
                   <Route path="backups" element={<AdminBackupsPage />} />
                   <Route path="jobs" element={<AdminJobsPage />} />
+                  <Route path="chat" element={<AdminChatPage />} />
                   <Route path="mail">
                     <Route index element={<Navigate to="server" replace />} />
                     <Route path="server" element={<AdminMailPage />} />
