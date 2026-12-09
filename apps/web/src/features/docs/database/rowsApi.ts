@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
 import { queryDatabase } from '@orbit/api/generated/sdk.gen'
 import type { DatabaseDetail, DatabaseRow, DatabaseRowDetail, DatabaseRowPage } from '@orbit/api/generated/types.gen'
 import { ApiProblem } from '@orbit/api/problem'
+import { refetchWhileIndexing, retryRows, viewProblem } from '@orbit/database/errors'
 import { FIRST_PAGE, loadedRows, nextPageParam, previousPageParam, type PageParam, type RowModel, type RowPages, type RowsRequest } from '@orbit/database/pages'
 import type { Property, Row } from '@orbit/database/types'
 import { parseProperty, parseRow } from '@orbit/database/values'
@@ -43,6 +44,18 @@ function isInvalidCursor(error: unknown): boolean {
   return error instanceof ApiProblem && error.code === 'invalid_cursor'
 }
 
+/** The `viewProblem` of a rows query of the database on screen: why the server refuses the view's query, or null. */
+export function useViewProblem(workspaceId: string, databaseId: string): string | null {
+  const cache = useQueryClient().getQueryCache()
+  const subscribe = useCallback((onChange: () => void) => cache.subscribe(onChange), [cache])
+  const problem = () =>
+    cache
+      .findAll({ queryKey: rowsPrefix(workspaceId, databaseId), type: 'active' })
+      .map((query) => viewProblem(query.state.error))
+      .find((detail) => detail !== null) ?? null
+  return useSyncExternalStore(subscribe, problem)
+}
+
 export type RowPagesOptions = {
   /** A scrolled list keeps this many pages; a list that only grows ("Load more", a board column) keeps them all. */
   maxPages?: number
@@ -67,7 +80,8 @@ export function useRowPages(workspaceId: string, databaseId: string, request: Ro
     getPreviousPageParam: previousPageParam,
     ...(options.maxPages ? { maxPages: options.maxPages } : {}),
     ...(options.keepPrevious ? { placeholderData: keepPreviousData } : {}),
-    retry: (count, error) => !isInvalidCursor(error) && count < 2,
+    retry: retryRows,
+    refetchInterval: refetchWhileIndexing,
   })
   const failed = isInvalidCursor(query.error)
   const keyText = JSON.stringify(key)
@@ -165,6 +179,8 @@ export function useFirstPage(workspaceId: string, databaseId: string, request: R
     enabled: request !== null,
     queryFn: ({ signal }) => fetchPage(workspaceId, databaseId, request!, null, signal),
     placeholderData: keepPreviousData,
+    retry: retryRows,
+    refetchInterval: refetchWhileIndexing,
   })
 }
 

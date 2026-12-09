@@ -4,12 +4,12 @@
  */
 import { ApiProblem, isPaymentRequired } from '@orbit/api/problem'
 import type { CreateDatabaseRowBody, DatabaseDetail, DatabaseRelatedPage, DatabaseRow, DatabaseRowDetail } from '@orbit/api/generated/types.gen'
-import { databaseErrorMessage } from '@orbit/database/errors'
+import { databaseErrorMessage, refetchWhileIndexing, retryRows, viewProblem } from '@orbit/database/errors'
 import { loadedRows, type RowPages, type RowsRequest } from '@orbit/database/pages'
 import type { Property, Row, SelectOption, ViewConfig, ViewContext } from '@orbit/database/types'
 import { parseDatabase, parseRow, patchValues } from '@orbit/database/values'
 import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import { billingKey, workspaceBilling } from '../data/billing'
 import * as api from '../data/database-api'
@@ -27,6 +27,7 @@ import {
   rowKey,
   rowQueries,
   rowsContext,
+  rowsPrefix,
   withRelatedPages,
   type RowsContext,
 } from '../data/database-rows'
@@ -137,7 +138,22 @@ export function useFirstPage(databaseId: string, request: RowsRequest | null) {
     enabled: request !== null,
     queryFn: ({ signal }) => fetchPage(client, workspaceId, databaseId, request!, null, signal),
     placeholderData: keepPreviousData,
+    retry: retryRows,
+    refetchInterval: refetchWhileIndexing,
   })
+}
+
+/** The `viewProblem` of a rows query of the database on screen: why the server refuses the view's query, or null. */
+export function useViewProblem(databaseId: string): string | null {
+  const { workspaceId } = useOrbit()
+  const cache = useQueryClient().getQueryCache()
+  const subscribe = useCallback((onChange: () => void) => cache.subscribe(onChange), [cache])
+  const problem = () =>
+    cache
+      .findAll({ queryKey: rowsPrefix(workspaceId, databaseId), type: 'active' })
+      .map((query) => viewProblem(query.state.error))
+      .find((detail) => detail !== null) ?? null
+  return useSyncExternalStore(subscribe, problem)
 }
 
 /** A read-only workspace (Orbit Cloud billing) refuses every write; the billing line already says so. */
