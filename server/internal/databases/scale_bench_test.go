@@ -141,7 +141,17 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 			`{"property_id":"` + note + `","operator":"contains","value":"1"}]}` + extra
 	}
 	benchReport("full load alone (rows, values, formulas, rollups)", benchMeasure(5, func() {
-		if _, err := f.store.loadRows(context.Background(), UTCScope(f.workspace, f.owner), f.database, nil); err != nil {
+		tx, err := f.db.Transaction(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		properties, err := propertiesInTx(context.Background(), tx, f.database)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := loadRows(context.Background(), tx, UTCScope(f.workspace, f.owner), f.database,
+			properties); err != nil {
 			t.Fatal(err)
 		}
 	}))

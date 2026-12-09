@@ -502,18 +502,9 @@ func matchesRule(row *DatabaseRow, rule FilterRule, property *Property, ctx *Que
 	case OpIsNotEmpty:
 		return c != nil
 	}
-	value := jsonValue(rule.Value)
-	switch v := value.(type) {
-	case nil:
+	value, ok := filterValue(rule)
+	if !ok {
 		return true
-	case string:
-		if v == "" {
-			return true
-		}
-	case []any:
-		if len(v) == 0 {
-			return true
-		}
 	}
 	switch classOf(property.Kind) {
 	case classText, classPages:

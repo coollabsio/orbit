@@ -13,6 +13,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/coollabsio/orbit/server/internal/access"
 	"github.com/coollabsio/orbit/server/internal/audit"
@@ -217,9 +218,17 @@ func ensureTrialCapacity(ctx context.Context, tx *sql.Tx, workspaceID id.ID, add
 	return hooks.EnsureTrialCapacity(ctx, tx, workspaceID, hooks.TrialLimitPages, added)
 }
 
-type Store struct{ db *db.Database }
+type Store struct {
+	db *db.Database
+	// now is the clock that relative dates of a query count from.
+	now func() time.Time
+	// searchMemoryRows: a search of a database of at most this many rows runs on the memory engine.
+	searchMemoryRows int64
+}
 
-func NewStore(database *db.Database) *Store { return &Store{db: database} }
+func NewStore(database *db.Database) *Store {
+	return &Store{db: database, now: time.Now, searchMemoryRows: smallSearchRows}
+}
 
 // DB is the store's database (for the routes of other surfaces).
 func (s *Store) DB() *db.Database { return s.db }

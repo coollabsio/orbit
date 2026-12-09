@@ -37,16 +37,13 @@ func calculationResult(rows []DatabaseRow, property *Property, function Calculat
 			filled = append(filled, c)
 		}
 	}
-	empty := len(rows) - len(filled)
 	switch function {
-	case "count_all":
-		return rawResult(float64(len(rows)))
 	case "count_values":
 		count := 0
 		for _, c := range filled {
 			count += len(calculationItems(c))
 		}
-		return rawResult(float64(count))
+		return tallyResult(function, len(rows), count)
 	case "count_unique":
 		unique := map[string]bool{}
 		for _, c := range filled {
@@ -54,15 +51,7 @@ func calculationResult(rows []DatabaseRow, property *Property, function Calculat
 				unique[item] = true
 			}
 		}
-		return rawResult(float64(len(unique)))
-	case "count_empty", "unchecked":
-		return rawResult(float64(empty))
-	case "count_not_empty", "checked":
-		return rawResult(float64(len(filled)))
-	case "percent_empty", "percent_unchecked":
-		return rawResult(percent(empty, len(rows)))
-	case "percent_not_empty", "percent_checked":
-		return rawResult(percent(len(filled), len(rows)))
+		return tallyResult(function, len(rows), len(unique))
 	case "sum", "average", "median", "min", "max", "range":
 		var numbers []float64
 		for _, c := range filled {
@@ -71,8 +60,26 @@ func calculationResult(rows []DatabaseRow, property *Property, function Calculat
 			}
 		}
 		return CalculationResult{Raw: numeric(function, numbers)}
+	case "earliest_date", "latest_date", "date_range":
+		return dateResult(filled, function, location)
 	}
-	return dateResult(filled, function, location)
+	return tallyResult(function, len(rows), len(filled))
+}
+
+// tallyResult is a counting function over rows rows: count is the filled rows (empty, filled and their
+// percentages), the values (count_values) or the different values (count_unique).
+func tallyResult(function Calculation, rows, count int) CalculationResult {
+	switch function {
+	case "count_all":
+		return rawResult(float64(rows))
+	case "count_empty", "unchecked":
+		return rawResult(float64(rows - count))
+	case "percent_empty", "percent_unchecked":
+		return rawResult(percent(rows-count, rows))
+	case "percent_not_empty", "percent_checked":
+		return rawResult(percent(count, rows))
+	}
+	return rawResult(float64(count))
 }
 
 // calculationItems is what count_values and count_unique count: each item of a list (options, people, pages,
@@ -152,14 +159,16 @@ func numeric(function Calculation, numbers []float64) *float64 {
 	return result(clean(last - first))
 }
 
+// timedPoint is a date point and its epoch ms (a day from its local midnight).
+type timedPoint struct {
+	millis int64
+	at     point
+}
+
 // dateResult is the earliest start, the latest end (or start), or the span between them; a day counts from its
 // local midnight in location. On equal times the first row's point wins.
 func dateResult(filled []*cell, function Calculation, location *time.Location) CalculationResult {
-	type timed struct {
-		millis int64
-		at     point
-	}
-	var earliest, latest *timed
+	var earliest, latest *timedPoint
 	daysOnly := true
 	for _, c := range filled {
 		if c.kind != cellDate {
@@ -170,17 +179,22 @@ func dateResult(filled []*cell, function Calculation, location *time.Location) C
 			end = *c.end
 		}
 		daysOnly = daysOnly && c.start.isDay
-		if start := (timed{c.start.millis(location), c.start}); earliest == nil || start.millis < earliest.millis {
+		if start := (timedPoint{c.start.millis(location), c.start}); earliest == nil || start.millis < earliest.millis {
 			earliest = &start
 		}
-		if last := (timed{end.millis(location), end}); latest == nil || last.millis > latest.millis {
+		if last := (timedPoint{end.millis(location), end}); latest == nil || last.millis > latest.millis {
 			latest = &last
 		}
 	}
 	if earliest == nil || latest == nil {
 		return CalculationResult{}
 	}
-	at := func(t *timed) CalculationResult {
+	return dateOutcome(function, earliest, latest, daysOnly)
+}
+
+// dateOutcome is a date function's result from the earliest start and the latest end.
+func dateOutcome(function Calculation, earliest, latest *timedPoint, daysOnly bool) CalculationResult {
+	at := func(t *timedPoint) CalculationResult {
 		date := t.at.secondText()
 		result := rawResult(float64(t.millis))
 		result.Date = &date

@@ -1,17 +1,21 @@
 package databases
 
-// Keyset pages of a database view (spec 2026-11-24 "database rows at scale", 3 and 3.1): the view's filter,
-// search and sorts run in memory (query.go), and a cursor holds the sort keys of the last row it returned, so rows
-// edited between pages do not shift the others. MCP and the token API page their queries with the same cursor.
+// Keyset pages of a database view (spec 2026-11-24 "database rows at scale", 3, 3.1 and 9.18): the view's filter,
+// search and sorts run in SQL when the planner finds an exact form for every term (planner.go, sql_query.go), else
+// in memory (query.go). A cursor holds the sort keys of the last row it returned, so rows edited between pages do
+// not shift the others. MCP and the token API page their queries with the same cursor.
 
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -117,6 +121,9 @@ type RowPage struct {
 	Bounds *TimelineBounds `json:"bounds,omitempty"`
 	// The pages that a relation value of Rows links to, by page id.
 	RelatedPages map[string]RelatedPage `json:"related_pages"`
+	// The engine that answered (engineSQL or engineMemory), and the term that kept it in memory, for tests.
+	engine  string
+	blocker *Blocker
 }
 
 // cursor is a page's cursor: the hash of its query and the key of the last row it returned.
@@ -180,56 +187,44 @@ func decodeCursor(text *string, hash string) (*RowKey, error) {
 	return &decoded.K, nil
 }
 
-// loadedRows is every live row of a database with its computed values, for the engines that filter and sort in
-// memory.
-type loadedRows struct {
-	properties []Property
-	// The database's own views, or the link's.
-	views []DatabaseView
-	rows  []DatabaseRow
-	// Every page that a relation value of rows links to, by page id.
-	related map[string]RelatedPage
-}
-
-// loadRows reads a database the caller can see (through link when set) with every live row: a full load.
-func (s *Store) loadRows(ctx context.Context, scope ComputeScope, databaseID id.ID, link *id.ID) (loadedRows,
-	error) {
-	tx, err := s.db.Transaction(ctx)
-	if err != nil {
-		return loadedRows{}, err
-	}
-	defer tx.Rollback()
+// openQuery checks that the caller can read the database (through link when set) and reads its properties and
+// views (the link's views through a link), in the query's read transaction.
+func openQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID id.ID, link *id.ID) ([]Property,
+	[]DatabaseView, error) {
 	if _, err := open(ctx, tx, scope.WorkspaceID, databaseID, scope.ActorID); err != nil {
-		return loadedRows{}, err
+		return nil, nil, err
 	}
 	set := ownViews
 	if link != nil {
 		if _, err := requireLink(ctx, tx, databaseID, *link); err != nil {
-			return loadedRows{}, err
+			return nil, nil, err
 		}
 		set = linkViews(*link)
 	}
-	var out loadedRows
-	if out.properties, err = propertiesInTx(ctx, tx, databaseID); err != nil {
-		return loadedRows{}, err
-	}
-	if out.views, err = viewsInTx(ctx, tx, databaseID, set, out.properties); err != nil {
-		return loadedRows{}, err
-	}
-	if out.rows, err = rowsInTx(ctx, tx, databaseID, nil); err != nil {
-		return loadedRows{}, err
-	}
-	computed, err := computedFill(ctx, tx, scope, databaseID, out.properties, out.rows)
+	properties, err := propertiesInTx(ctx, tx, databaseID)
 	if err != nil {
-		return loadedRows{}, err
+		return nil, nil, err
 	}
-	out.related = computed.RelatedPages
-	return out, tx.Rollback()
+	views, err := viewsInTx(ctx, tx, databaseID, set, properties)
+	return properties, views, err
+}
+
+// loadRows is every live row of the database with its computed values (a full load), for the memory engine,
+// and the pages their relation values link to.
+func loadRows(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID id.ID,
+	properties []Property) ([]DatabaseRow, map[string]RelatedPage, error) {
+	rows, err := rowsInTx(ctx, tx, databaseID, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	computed, err := computedFill(ctx, tx, scope, databaseID, properties, rows)
+	return rows, computed.RelatedPages, err
 }
 
 // queryContext is who reads the rows, for the filters and sorts of a query.
-func queryContext(n *names, location *time.Location, related map[string]RelatedPage) *QueryContext {
-	ctx := &QueryContext{UserID: n.actorID, Now: time.Now(), Location: location,
+func queryContext(n *names, now time.Time, location *time.Location,
+	related map[string]RelatedPage) *QueryContext {
+	ctx := &QueryContext{UserID: n.actorID, Now: now, Location: location,
 		Members: make(map[id.ID]string, len(n.members)), Related: make(map[string]string, len(related))}
 	for _, m := range n.members {
 		ctx.Members[m.id] = m.name
@@ -240,7 +235,8 @@ func queryContext(n *names, location *time.Location, related map[string]RelatedP
 	return ctx
 }
 
-// QueryView is one page of the rows of a view, filtered, searched and sorted in memory.
+// QueryView is one page of the rows of a view, filtered, searched and sorted by the SQL engine when the plan
+// allows it, else in memory.
 func (s *Store) QueryView(ctx context.Context, scope ComputeScope, databaseID id.ID, input ViewQuery) (RowPage,
 	error) {
 	limit := defaultViewQueryRows
@@ -268,7 +264,12 @@ func (s *Store) QueryView(ctx context.Context, scope ComputeScope, databaseID id
 			return RowPage{}, fieldError("range")
 		}
 	}
-	loaded, err := s.loadRows(ctx, scope, databaseID, input.Link)
+	tx, err := s.db.Transaction(ctx)
+	if err != nil {
+		return RowPage{}, err
+	}
+	defer tx.Rollback()
+	properties, views, err := openQuery(ctx, tx, scope, databaseID, input.Link)
 	if err != nil {
 		return RowPage{}, err
 	}
@@ -276,14 +277,14 @@ func (s *Store) QueryView(ctx context.Context, scope ComputeScope, databaseID id
 	if err != nil {
 		return RowPage{}, err
 	}
-	n := &names{properties: loaded.properties, members: members, actorID: scope.ActorID}
+	n := &names{properties: properties, members: members, actorID: scope.ActorID}
 	viewType, config := ViewTable, ViewConfig{}
 	if input.ViewID != nil {
-		index := slices.IndexFunc(loaded.views, func(view DatabaseView) bool { return view.ID == *input.ViewID })
+		index := slices.IndexFunc(views, func(view DatabaseView) bool { return view.ID == *input.ViewID })
 		if index < 0 {
 			return RowPage{}, ErrViewNotFound
 		}
-		viewType, config = loaded.views[index].Type, loaded.views[index].Config
+		viewType, config = views[index].Type, views[index].Config
 	}
 	if input.Config != nil {
 		config = *input.Config
@@ -312,58 +313,267 @@ func (s *Store) QueryView(ctx context.Context, scope ComputeScope, databaseID id
 	if groupBy != nil {
 		laneBy = property(config.SubGroupBy)
 	}
-	hash := queryHash(config.Filter, config.Sorts, n.properties, input.ViewID, input.Link, scope.TZ,
-		viewQueryExtra(search, input.Group, config, place, days))
-	after, err := decodeCursor(input.Cursor, hash)
-	if err != nil {
-		return RowPage{}, err
-	}
-	qctx := queryContext(n, location, loaded.related)
-	rows := filterRows(loaded.rows, n.properties, config.Filter, qctx)
-	if search != nil {
-		rows = slices.DeleteFunc(rows, func(row DatabaseRow) bool { return !search.matches(&row, qctx) })
-	}
-	var out RowPage
-	if place != nil && place.timeline && after == nil {
-		if span, ok := bounds(rows, place, location); ok {
-			out.Bounds = &TimelineBounds{Start: span.start.Format(time.DateOnly), End: span.end.Format(time.DateOnly)}
-		}
-	}
-	if days != nil || input.Undated {
-		rows = windowRows(rows, place, window{days: days}, location)
-	}
 	if input.Group != nil {
-		if rows, err = pickGroup(rows, *input.Group, groupBy, laneBy); err != nil {
+		if err := checkPick(*input.Group, groupBy, laneBy); err != nil {
 			return RowPage{}, err
 		}
-	} else if groupBy != nil && after == nil {
-		out.Groups, out.Lanes = boardCounts(rows, groupBy, laneBy, config, qctx.Members)
 	}
-	if after == nil {
-		out.Calculations = footer(rows, config, n.properties, location)
-	}
-	page, err := sortPage(rows, n.properties, config.Sorts, qctx, after, limit)
+	result, err := s.runQuery(ctx, tx, scope, databaseID, n, location, rowQuery{
+		filter: config.Filter, sorts: config.Sorts, search: search, columns: groupBy, lanes: laneBy, config: config,
+		pick: input.Group, place: place, days: days, undated: input.Undated,
+		calcs: footerCalcs(config, n.properties), cursor: input.Cursor, limit: limit,
+		hash: func(engine string) string {
+			return queryHash(config.Filter, config.Sorts, n.properties, input.ViewID, input.Link, scope.TZ,
+				viewQueryExtra(search, input.Group, config, place, days, engine))
+		},
+	})
 	if err != nil {
 		return RowPage{}, err
+	}
+	if err := galleryFill(ctx, tx, []DatabaseView{{Type: viewType, Config: config}}, result.rows); err != nil {
+		return RowPage{}, err
+	}
+	return RowPage{Rows: result.rows, NextCursor: result.next, Total: uint64(result.total), Groups: result.groups,
+		Lanes: result.lanes, Calculations: result.calculations, Bounds: result.bounds,
+		RelatedPages: linkedPages(result.rows, n.properties, result.related), engine: result.engine,
+		blocker: result.blocker}, tx.Rollback()
+}
+
+// Engines of a query.
+const (
+	engineSQL    = "sql"
+	engineMemory = "memory"
+)
+
+// rowQuery is a resolved query of QueryView or AgentQuery.
+type rowQuery struct {
+	filter FilterGroup
+	sorts  []ViewSort
+	search *Search
+	// A board's column and lane properties, its config (group order, hidden groups), and one column to read.
+	columns, lanes *Property
+	config         ViewConfig
+	pick           *BoardPick
+	// A calendar or a timeline: the range or undated.
+	place   *placement
+	days    *daySpan
+	undated bool
+	calcs   []footerCalc
+	cursor  *string
+	limit   int
+	// hash is the cursor hash of the query on an engine. The SQL engine is part of it, so a cursor of one engine
+	// is refused by the other.
+	hash func(engine string) string
+}
+
+// rowResult is one page of a rowQuery.
+type rowResult struct {
+	engine       string
+	blocker      *Blocker
+	rows         []DatabaseRow
+	total        int
+	next         *string
+	groups       []BoardGroupCount
+	lanes        []BoardLaneCount
+	calculations map[string]CalculationResult
+	bounds       *TimelineBounds
+	// The pages that relation values of rows link to.
+	related map[string]RelatedPage
+}
+
+// runQuery answers q on the SQL engine when plan finds an exact SQL form for it, else on the memory engine.
+func (s *Store) runQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID id.ID, n *names,
+	location *time.Location, q rowQuery) (rowResult, error) {
+	qctx := queryContext(n, s.now(), location, nil)
+	input := planInput{backend: s.db.Backend(), properties: n.properties, ctx: qctx, filter: q.filter,
+		sorts: q.sorts, search: q.search, columns: q.columns, lanes: q.lanes, pick: q.pick, place: q.place,
+		days: q.days, undated: q.undated, bounds: q.place != nil && q.place.timeline, calcs: q.calcs}
+	var sqlPlan *sqlPlan
+	blocker := &Blocker{Kind: blockSmallSearch}
+	small := false
+	if q.search != nil {
+		var live int64
+		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM pages WHERE parent_id = $1 AND deleted_at IS NULL "+
+			"AND "+notTemplate, databaseID).Scan(&live); err != nil {
+			return rowResult{}, err
+		}
+		small = live <= s.searchMemoryRows
+	}
+	if !small {
+		ready, err := keysReady(ctx, tx, input.backend, databaseID)
+		if err != nil {
+			return rowResult{}, err
+		}
+		input.keysReady = ready
+		if ready {
+			if input.facts, err = readFacts(ctx, tx, n.properties, q.sorts, q.calcs, q.place, location); err != nil {
+				return rowResult{}, err
+			}
+		}
+		sqlPlan, blocker = plan(input)
+	}
+	if sqlPlan != nil {
+		return s.sqlQuery(ctx, tx, scope, databaseID, n, qctx, q, sqlPlan)
+	}
+	slog.DebugContext(ctx, "database query runs on the memory engine", "database_id", databaseID,
+		"blocker", blocker.String())
+	result, err := s.memoryQuery(ctx, tx, scope, databaseID, n, location, q)
+	result.blocker = blocker
+	return result, err
+}
+
+// sqlQuery is runQuery on the SQL engine: the ids of the page, the total and the first page's summary in SQL,
+// then the page's rows with their computed values.
+func (s *Store) sqlQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID id.ID, n *names,
+	qctx *QueryContext, q rowQuery, p *sqlPlan) (rowResult, error) {
+	hash := q.hash(engineSQL)
+	after, err := decodeCursor(q.cursor, hash)
+	if err != nil {
+		return rowResult{}, err
+	}
+	run := sqlRun{backend: s.db.Backend(), workspaceID: scope.WorkspaceID, databaseID: databaseID, plan: p}
+	out := rowResult{engine: engineSQL}
+	if out.total, err = run.total(ctx, tx); err != nil {
+		return rowResult{}, err
+	}
+	ids, more, err := run.pageIDs(ctx, tx, after, q.limit)
+	if err != nil {
+		return rowResult{}, err
+	}
+	if after == nil {
+		if err := s.sqlSummary(ctx, tx, run, n, qctx, q, &out); err != nil {
+			return rowResult{}, err
+		}
+	}
+	rows, err := rowsAmong(ctx, tx, databaseID, ids)
+	if err != nil {
+		return rowResult{}, err
+	}
+	if rows == nil {
+		rows = []DatabaseRow{}
+	}
+	order := make(map[string]int, len(ids))
+	for i, rowID := range ids {
+		order[rowID] = i
+	}
+	slices.SortFunc(rows, func(a, b DatabaseRow) int { return order[a.ID.String()] - order[b.ID.String()] })
+	computed, err := computedFill(ctx, tx, scope, databaseID, n.properties, rows)
+	if err != nil {
+		return rowResult{}, err
+	}
+	out.rows, out.related = rows, computed.RelatedPages
+	if more && len(rows) > 0 {
+		last := rows[len(rows)-1]
+		key := RowKey{Keys: []*sortKey{}, Position: last.Position, ID: last.ID}
+		byID := propertiesByID(n.properties)
+		for _, sort := range q.sorts {
+			if property, ok := byID[sort.PropertyID]; ok {
+				key.Keys = append(key.Keys, sortKeyOf(&last, property, qctx))
+			}
+		}
+		next, err := encodeCursor(hash, key)
+		if err != nil {
+			return rowResult{}, err
+		}
+		out.next = &next
+	}
+	return out, nil
+}
+
+// sqlSummary fills the first page's board counts, footer calculations and timeline bounds.
+func (s *Store) sqlSummary(ctx context.Context, tx *sql.Tx, run sqlRun, n *names, qctx *QueryContext, q rowQuery,
+	out *rowResult) error {
+	if run.plan.columns != nil {
+		counts, err := run.groupCounts(ctx, tx)
+		if err != nil {
+			return err
+		}
+		out.groups, out.lanes = sqlBoardCounts(counts, q.columns, q.lanes, q.config, qctx.Members)
+	}
+	for _, calc := range run.plan.calcs {
+		result, err := run.calculation(ctx, tx, calc, out.total)
+		if err != nil {
+			return err
+		}
+		if out.calculations == nil {
+			out.calculations = map[string]CalculationResult{}
+		}
+		out.calculations[calc.propertyID.String()] = result
+	}
+	if run.plan.bounds != nil {
+		span, ok, err := run.bounds(ctx, tx, qctx.Location)
+		if err != nil {
+			return err
+		}
+		if ok {
+			out.bounds = &TimelineBounds{Start: span.start.Format(time.DateOnly), End: span.end.Format(time.DateOnly)}
+		}
+	}
+	return nil
+}
+
+// memoryQuery is runQuery on the memory engine: every row is loaded, filtered, searched and sorted in Go.
+func (s *Store) memoryQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID id.ID, n *names,
+	location *time.Location, q rowQuery) (rowResult, error) {
+	hash := q.hash(engineMemory)
+	after, err := decodeCursor(q.cursor, hash)
+	if err != nil {
+		return rowResult{}, err
+	}
+	all, related, err := loadRows(ctx, tx, scope, databaseID, n.properties)
+	if err != nil {
+		return rowResult{}, err
+	}
+	qctx := queryContext(n, s.now(), location, related)
+	rows := filterRows(all, n.properties, q.filter, qctx)
+	if q.search != nil {
+		rows = slices.DeleteFunc(rows, func(row DatabaseRow) bool { return !q.search.matches(&row, qctx) })
+	}
+	out := rowResult{engine: engineMemory}
+	if q.place != nil && q.place.timeline && after == nil {
+		if span, ok := bounds(rows, q.place, location); ok {
+			out.bounds = &TimelineBounds{Start: span.start.Format(time.DateOnly), End: span.end.Format(time.DateOnly)}
+		}
+	}
+	if q.days != nil || q.undated {
+		rows = windowRows(rows, q.place, window{days: q.days}, location)
+	}
+	if q.pick != nil {
+		rows = pickGroup(rows, *q.pick, q.columns, q.lanes)
+	} else if q.columns != nil && after == nil {
+		out.groups, out.lanes = boardCounts(rows, q.columns, q.lanes, q.config, qctx.Members)
+	}
+	if after == nil {
+		for _, calc := range q.calcs {
+			if out.calculations == nil {
+				out.calculations = map[string]CalculationResult{}
+			}
+			out.calculations[calc.property.ID.String()] = calculationResult(rows, calc.property, calc.function, location)
+		}
+	}
+	page, err := sortPage(rows, n.properties, q.sorts, qctx, after, q.limit)
+	if err != nil {
+		return rowResult{}, err
 	}
 	if page.next != nil {
 		next, err := encodeCursor(hash, *page.next)
 		if err != nil {
-			return RowPage{}, err
+			return rowResult{}, err
 		}
-		out.NextCursor = &next
+		out.next = &next
 	}
-	if err := galleryFill(ctx, s.db.Pool(), []DatabaseView{{Type: viewType, Config: config}}, page.rows); err != nil {
-		return RowPage{}, err
-	}
-	out.Rows, out.Total = page.rows, uint64(page.total)
-	out.RelatedPages = linkedPages(page.rows, n.properties, loaded.related)
+	out.rows, out.total, out.related = page.rows, page.total, related
 	return out, nil
 }
 
-// viewQueryExtra is the parts of a view query besides its filter and sorts that a cursor's hash covers.
-func viewQueryExtra(search *Search, group *BoardPick, config ViewConfig, place *placement, days *daySpan) any {
+// viewQueryExtra is the parts of a view query besides its filter and sorts that a cursor's hash covers, and the
+// engine unless it is the memory engine.
+func viewQueryExtra(search *Search, group *BoardPick, config ViewConfig, place *placement, days *daySpan,
+	engine string) any {
 	extra := map[string]any{"search": nil, "group": nil, "window": nil}
+	if engine != engineMemory {
+		extra["engine"] = engine
+	}
 	if search != nil {
 		extra["search"] = search.key()
 	}
@@ -398,23 +608,28 @@ func parseDayRange(r DayRange) (daySpan, error) {
 	return daySpan{start: start, end: end}, nil
 }
 
-// pickGroup is the rows of one board column (and lane).
-func pickGroup(rows []DatabaseRow, pick BoardPick, groupBy, laneBy *Property) ([]DatabaseRow, error) {
+// checkPick refuses a board pick that names no column or lane of the board.
+func checkPick(pick BoardPick, groupBy, laneBy *Property) error {
 	if groupBy == nil {
-		return nil, fieldError("group")
+		return fieldError("group")
 	}
 	if !boardFits(groupBy, pick.Key) {
-		return nil, fieldError("group.key")
+		return fieldError("group.key")
 	}
 	if pick.InLane && (laneBy == nil || !boardFits(laneBy, pick.Lane)) {
-		return nil, fieldError("group.lane")
+		return fieldError("group.lane")
 	}
+	return nil
+}
+
+// pickGroup is the rows of one board column (and lane) of a checked pick.
+func pickGroup(rows []DatabaseRow, pick BoardPick, groupBy, laneBy *Property) []DatabaseRow {
 	in := func(groups []*string, key *string) bool {
 		return slices.ContainsFunc(groups, func(group *string) bool { return groupKey(group) == groupKey(key) })
 	}
 	return slices.DeleteFunc(rows, func(row DatabaseRow) bool {
 		return !in(groupIDs(&row, groupBy), pick.Key) || pick.InLane && !in(groupIDs(&row, laneBy), pick.Lane)
-	}), nil
+	})
 }
 
 // boardCounts is the column counts of a board, and its lane counts when it has lanes.
@@ -439,21 +654,56 @@ func boardCounts(rows []DatabaseRow, groupBy, laneBy *Property, config ViewConfi
 	return groups, lanes
 }
 
-// footer is the result of each calculation of config whose property exists and fits it; nil when none does.
-func footer(rows []DatabaseRow, config ViewConfig, properties []Property,
-	location *time.Location) map[string]CalculationResult {
-	var out map[string]CalculationResult
-	for propertyID, function := range config.Calculations {
-		property := findProperty(properties, propertyID)
-		if property == nil || !function.fits(filterType(property.Kind)) {
-			continue
+// footerCalcs is the calculations of config whose property exists and fits the function, in property order.
+func footerCalcs(config ViewConfig, properties []Property) []footerCalc {
+	var out []footerCalc
+	for i := range properties {
+		function, ok := config.Calculations[properties[i].ID]
+		if ok && function.fits(filterType(properties[i].Kind)) {
+			out = append(out, footerCalc{property: &properties[i], function: function})
 		}
-		if out == nil {
-			out = map[string]CalculationResult{}
-		}
-		out[propertyID.String()] = calculationResult(rows, property, function, location)
 	}
 	return out
+}
+
+// sqlBoardCounts is boardCounts from the SQL engine's group counts.
+func sqlBoardCounts(counts groupCounts, groupBy, laneBy *Property, config ViewConfig,
+	members map[id.ID]string) ([]BoardGroupCount, []BoardLaneCount) {
+	named := func(found map[string]uint64) []string {
+		var out []string
+		for key := range found {
+			if text, ok := strings.CutPrefix(key, "v"); ok {
+				out = append(out, text)
+			}
+		}
+		return out
+	}
+	columns := boardOrder(groupBy, named(counts.columns), config.GroupOrder, config.HiddenGroups, members)
+	if config.HideEmptyGroups {
+		columns = slices.DeleteFunc(columns, func(g boardGroup) bool { return counts.columns[groupKey(g.key)] == 0 })
+	}
+	groups := make([]BoardGroupCount, len(columns))
+	for i, column := range columns {
+		groups[i] = BoardGroupCount{Key: column.key, Count: counts.columns[groupKey(column.key)], Hidden: column.hidden}
+	}
+	if laneBy == nil {
+		return groups, nil
+	}
+	lanes := []BoardLaneCount{}
+	for _, lane := range boardOrder(laneBy, named(counts.lanes), config.SubGroupOrder, config.HiddenSubGroups,
+		members) {
+		count := counts.lanes[groupKey(lane.key)]
+		if config.HideEmptyGroups && count == 0 {
+			continue
+		}
+		cells := make([]BoardLaneColumn, len(columns))
+		for i, column := range columns {
+			cells[i] = BoardLaneColumn{Key: column.key,
+				Count: counts.cells[[2]string{groupKey(column.key), groupKey(lane.key)}]}
+		}
+		lanes = append(lanes, BoardLaneCount{Key: lane.key, Count: count, Hidden: lane.hidden, Columns: cells})
+	}
+	return groups, lanes
 }
 
 // linkedPages is the related pages that a relation value of rows links to.
