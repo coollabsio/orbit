@@ -374,3 +374,41 @@ func TestStoredNumbersRoundTripExactly(t *testing.T) {
 		}
 	}
 }
+
+// The full pass goes on after the last row of the round before (spec 9.20). A row restored behind that cursor
+// lacks a value, and a restore marks nothing: the pass looks again from the start before the property is ready.
+func TestTheFullPassStoresARowRestoredBehindItsCursor(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		points := scAddProperty(c, f.database, `{"name": "Points", "type": "number"}`)["id"].(string)
+		scAddProperty(c, f.database, `{"name": "Double", "type": "formula", "config": {"expression": "prop(\"Points\") * 2"}}`)
+		rows := benchSeedRows(t, f, f.database, computedBatch+50, func(i int) map[string]string {
+			return map[string]string{points: fmt.Sprint(i)}
+		})
+		ctx := context.Background()
+		f.exec(t, "UPDATE pages SET deleted_at = $1 WHERE id = $2", timestamp.Now(), rows[0])
+		run := ComputedValuesRun{logged: map[id.ID]bool{}}
+		if err := f.store.syncComputed(ctx, f.database, &run); err != nil {
+			t.Fatal(err)
+		}
+		for rounds := 0; run.fillAfter == ""; rounds++ {
+			if _, err := f.store.fillComputed(ctx, &run); err != nil || rounds == 5 {
+				t.Fatalf("no round stored rows: %v", err)
+			}
+		}
+		f.exec(t, "UPDATE pages SET deleted_at = NULL WHERE id = $1", rows[0])
+		for rounds := 0; ; rounds++ {
+			worked, err := f.store.fillComputed(ctx, &run)
+			if err != nil || rounds == 10 {
+				t.Fatalf("the full pass does not end: %v", err)
+			}
+			if !worked {
+				break
+			}
+		}
+		if mismatches := storedMismatches(t, database, f.workspace, f.owner); len(mismatches) > 0 {
+			t.Fatalf("after the full pass:\n%s", strings.Join(mismatches, "\n"))
+		}
+	})
+}

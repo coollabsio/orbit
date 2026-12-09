@@ -380,6 +380,9 @@ type ComputedValuesRun struct {
 	Slowest      time.Duration
 	// The properties whose timeout this run logged.
 	logged map[id.ID]bool
+	// The full pass of fillDatabase stored the rows up to fillAfter (in id order).
+	fillDatabase id.ID
+	fillAfter    string
 }
 
 func (r *ComputedValuesRun) wrote(values int, took time.Duration) {
@@ -653,25 +656,33 @@ func (s *Store) fillComputed(ctx context.Context, run *ComputedValuesRun) (bool,
 		read.Rollback()
 		return true, s.syncComputed(ctx, databaseID, run)
 	}
-	lacking := db.NewSqlBuilder("SELECT pages.id FROM pages WHERE pages.parent_id = ").PushBind(databaseID).
-		Push(" AND pages.deleted_at IS NULL AND " + notTemplate + " AND (")
-	for at, p := range pending {
-		if at > 0 {
-			lacking.Push(" OR ")
-		}
-		lacking.Push("NOT EXISTS (SELECT 1 FROM page_computed_values v WHERE v.page_id = pages.id " +
-			"AND v.property_id = ").PushBind(p.property.ID).Push(" AND v.epoch = ").PushBind(p.epoch).Push(")")
+	if run.fillDatabase != databaseID {
+		run.fillDatabase, run.fillAfter = databaseID, ""
 	}
+	// Each round goes on after the last row of the one before, so a round reads its own rows only. The rows of
+	// the database bind with their workspace, so the round walks the database's rows in id order on SQLite.
+	lacking := db.NewSqlBuilder("SELECT pages.id FROM pages WHERE pages.workspace_id = ").PushBind(workspaceID).
+		Push(" AND pages.parent_id = ").PushBind(databaseID).Push(" AND pages.deleted_at IS NULL AND pages.id > ").
+		PushBind(run.fillAfter).Push(" AND " + notTemplate + " AND (")
+	lackingValue(lacking, pending)
 	lacking.Push(") ORDER BY pages.id LIMIT ").PushBind(int64(computedBatch))
 	ids, err := strings1(ctx, read, lacking.SQL(), lacking.Args()...)
 	if err != nil {
 		return false, err
 	}
-	var rows []DatabaseRow
-	if len(ids) > 0 {
-		if rows, err = computeRows(ctx, read, workspaceID, databaseID, properties, ids); err != nil {
-			return false, err
-		}
+	if len(ids) == 0 && run.fillAfter != "" {
+		// A row before the cursor (a new or restored one) can lack a value: one more pass from the start.
+		run.fillAfter = ""
+		return true, nil
+	}
+	if len(ids) == 0 {
+		read.Rollback()
+		return true, s.markReady(ctx, run, workspaceText, workspaceID, databaseID, pending)
+	}
+	run.fillAfter = ids[len(ids)-1]
+	rows, err := computeRows(ctx, read, workspaceID, databaseID, properties, ids)
+	if err != nil {
+		return false, err
 	}
 	values := make([][]pageValue, len(pending))
 	for at, p := range pending {
@@ -697,16 +708,6 @@ func (s *Store) fillComputed(ctx context.Context, run *ComputedValuesRun) (bool,
 		if err != nil {
 			return false, err
 		}
-		if len(ids) == 0 {
-			if _, err := tx.ExecContext(ctx, "UPDATE page_computed_properties SET ready = 1 WHERE property_id = $1 "+
-				"AND epoch = $2 AND NOT EXISTS (SELECT 1 FROM pages WHERE pages.parent_id = $3 "+
-				"AND pages.deleted_at IS NULL AND "+notTemplate+" AND NOT EXISTS (SELECT 1 FROM page_computed_values v "+
-				"WHERE v.page_id = pages.id AND v.property_id = $4 AND v.epoch = $5))", p.property.ID, p.epoch,
-				databaseID, p.property.ID, p.epoch); err != nil {
-				return false, err
-			}
-			continue
-		}
 		if err := writeComputedValues(ctx, tx, p.property.ID, p.epoch, values[at]); err != nil {
 			return false, err
 		}
@@ -717,6 +718,46 @@ func (s *Store) fillComputed(ctx context.Context, run *ComputedValuesRun) (bool,
 	}
 	run.wrote(written, time.Since(started))
 	return true, nil
+}
+
+// markReady makes each property of pending ready when no live row of databaseID lacks a value of its epoch. The
+// check reads every row of the database, so each property has a transaction of its own.
+func (s *Store) markReady(ctx context.Context, run *ComputedValuesRun, workspaceText string, workspaceID,
+	databaseID id.ID, pending []pendingProperty) error {
+	for _, p := range pending {
+		started := time.Now()
+		tx, err := s.db.WorkspaceTransaction(ctx, workspaceText)
+		if err != nil {
+			return err
+		}
+		ready := db.NewSqlBuilder("UPDATE page_computed_properties SET ready = 1 WHERE property_id = ").
+			PushBind(p.property.ID).Push(" AND epoch = ").PushBind(p.epoch).
+			Push(" AND NOT EXISTS (SELECT 1 FROM pages WHERE pages.workspace_id = ").PushBind(workspaceID).
+			Push(" AND pages.parent_id = ").PushBind(databaseID).
+			Push(" AND pages.deleted_at IS NULL AND " + notTemplate + " AND ")
+		lackingValue(ready, []pendingProperty{p})
+		ready.Push(")")
+		if _, err := tx.ExecContext(ctx, ready.SQL(), ready.Args()...); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+		run.wrote(0, time.Since(started))
+	}
+	return nil
+}
+
+// lackingValue is the condition that pages lacks a value of the epoch of one of pending.
+func lackingValue(b *db.SqlBuilder, pending []pendingProperty) {
+	for at, p := range pending {
+		if at > 0 {
+			b.Push(" OR ")
+		}
+		b.Push("NOT EXISTS (SELECT 1 FROM page_computed_values v WHERE v.page_id = pages.id AND v.property_id = ").
+			PushBind(p.property.ID).Push(" AND v.epoch = ").PushBind(p.epoch).Push(")")
+	}
 }
 
 // computedMark is a row of page_computed_dirty as the job read it.
