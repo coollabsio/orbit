@@ -1,1 +1,15 @@
-
+DELETE /api/public/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}
+DELETE /api/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}
+GET /api/public/v1/workspaces/{workspace_id}/drive/items/{item_id}/download
+GET /api/public/v1/workspaces/{workspace_id}/drive/items/{item_id}/zip
+GET /api/v1/workspaces/{workspace_id}/drive/items/{item_id}/download
+GET /api/v1/workspaces/{workspace_id}/drive/items/{item_id}/zip
+HEAD /api/public/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}
+HEAD /api/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}
+OPTIONS /api/public/v1/workspaces/{workspace_id}/drive/uploads
+OPTIONS /api/v1/workspaces/{workspace_id}/drive/uploads
+PATCH /api/public/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}
+PATCH /api/v1/workspaces/{workspace_id}/drive/uploads/{upload_id}
+POST /api/public/v1/workspaces/{workspace_id}/drive/uploads
+POST /api/v1/workspaces/{workspace_id}/drive/save
+POST /api/v1/workspaces/{workspace_id}/drive/uploads
