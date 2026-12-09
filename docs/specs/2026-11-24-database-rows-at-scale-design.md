@@ -706,7 +706,7 @@ only writer of the new tables (checked by `cells::tests::only_cells_writes_value
 | Row created, value set or cleared, title changed, row moved, button pressed | The row's own formulas are written in the same transaction |
 | Row becomes a template, or a template becomes a row | The row is marked |
 | Row trashed | The rows that link to it are marked |
-| Row restored | The rows that link to it are marked, and its database goes back to the full pass |
+| Row restored | The row and the rows that link to it are marked (9.23) |
 | Link added, removed or reordered | The row on the property's side is marked |
 | Value, title, trash, restore of a related row, or a new related row | The rows that link to it are marked |
 | A change on the other side of a two-way relation | The rows on the synced side are marked |
@@ -1227,7 +1227,7 @@ values, and `readStored`.
   and clears ready, so the old values are never read.
 - **Marks.** The triggers mark a row in the transaction of every write that can change one of its stored values:
   - its own values and its title
-  - an insert, a trash or a restore of the row (a restore also clears ready)
+  - an insert, a trash or a restore of the row (a restore marks the row itself too, 9.23)
   - a template being added or removed
   - a link added, moved or removed
   - a write to a linked row, which marks the rows that link to it through `page_computed_sources`
@@ -1330,8 +1330,8 @@ Only performance. The cap stays at 5,000 and nothing refuses a memory query (P4b
   - A board counted every row twice on the first page: the total (10 ms), then the rows per column.
 - **Fixes.**
   - The fill goes on after the last row of the round before, through the workspace's page index, and looks once
-    more from the start before a property is ready. A restore marks nothing, so a restored row can lack a value
-    behind the cursor (`TestTheFullPassStoresARowRestoredBehindItsCursor`). Each property's ready check has its own
+    more from the start before a property is ready. A row restored during the pass can lack a value behind the
+    cursor (`TestTheFullPassStoresARowRestoredBehindItsCursor`). Each property's ready check has its own
     transaction.
   - Job `database.statistics`, hourly and at startup, as Rust 93a95c1e. It runs a full `ANALYZE` of each table
     whose statistics are missing (also those of one index: the planner does not pick an index without them) or
@@ -1512,3 +1512,40 @@ The two items that 9.21 left.
     time is probably this count (inferred, not profiled). A count that is kept up to date, or a check that stops at
     the cap, would remove it.
   - Run the Postgres numbers again on a quiet machine before you compare them with 9.21.
+
+### 9.23 Go port: review fixes of the SQL engine branch (2026-12-09)
+
+- **Escaped backslashes in stored texts.** `storedText` (`planner.go`) replaced `\\` with `\` in `value_json` and
+  `text_json` before it parsed them, to keep a NUL escape apart from a backslash followed by `u0000`. The SQL
+  literal `'\\'` is two backslashes, so every escaped backslash became a lone one. A text that ended in `\` made
+  `json_extract` and `::jsonb` fail, and the whole view query answered 500. `C:\new` read as `C:`, a newline and
+  `ew`. Text rules, the search of shown texts and stored formula or rollup texts, and `count_unique` all read
+  through `storedText`. Now each `\\` becomes `\u005c`, the same character. `replace` scans from left to right,
+  and in a JSON string a backslash pair starts where an escape starts, so the only `\u0000` left is a NUL. That
+  NUL then reads as U+FFFD. The shared cases `packages/database/cases/text_escapes.json` (`a\`, `C:\new`, a literal
+  `\u0000`, a NUL) run every text operator, search and `count_unique` on both engines and both backends, and in
+  TypeScript.
+- **NUL in the search text.** `searchText` wrote a NUL into `pages.property_text`, which Postgres refuses, so
+  creating a row whose text held NUL answered 500 on Postgres. This also happens on main. It now writes U+FFFD,
+  as `TextKey` does.
+- **Cap and trial in every import batch.** A batched import (9.21) checked the cap and the trial only in its first
+  transaction. A write that landed between two batches could then take the database past 50,000 rows. Each
+  batch now checks its own rows in its transaction and stops with 409 `database_row_limit`. The batches that
+  committed stay, as before. A database created from a CSV (`InsertSchemaRows`) does not check the trial for its
+  rows, which is also true on main.
+- **Unique IDs per batch.** The import numbered its rows with `numberRows` in its last transaction: up to 50,000
+  upserts in one write transaction. Each batch now numbers its own rows in CSV order, from the larger of the
+  property's `next` and the highest stored number + 1, read in that batch's transaction. The numbers go into the
+  batch's multi-row value insert, and `next` is stored with the batch. A row created between two batches takes the
+  next number, and the numbers have no gap.
+- **The fill skips changed rows.** `fillComputed` wrote every row that it had computed. A row purged between the
+  read and the write failed the job run with a foreign-key error. A row edited in between got an older value. The
+  write transaction now compares page stamps (`pageStamps`), as the drain does (9.22).
+- **A restore marks the row.** The trigger `pages_computed_trash` cleared `ready` for every stored property of the
+  database on any restore. Every large view on a stored formula then answered 503 for at least 30 s. Migration
+  `20261209112351_computed_restore_marks_row` replaces the trigger: a restore marks the row itself and the rows
+  that link to it, so a view waits for the drain (`Retry-After: 3`). The drain brings back the values that the
+  job dropped while the row was in the trash. A restore of many rows writes one mark per row and stored property,
+  where it wrote one `ready` update per property before.
+- **Message.** The 503 `database_indexing` detail is now "This database is being indexed. Try again shortly.",
+  because the wait can be 3 s.
