@@ -35,7 +35,18 @@ func TestScaleBench(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) { scaleBench(t, database, rows) })
 }
 
-func scaleBench(t *testing.T, database *db.Database, rows int) {
+// benchDB is the scale bench's database: 21 properties (11 plain, 5 formulas, a relation, 2 rollups) and rows.
+type benchDB struct {
+	f                                       *fixture
+	c                                       *client
+	points, status, note, label, done, link string
+	main                                    []id.ID
+	seeded                                  int
+}
+
+// seedBench makes the scale bench's schema and seeds rows rows (fewer by 3 up to MaxRows, which the bench then
+// creates) and 10,000 target rows, two links per row.
+func seedBench(t *testing.T, database *db.Database, rows int) benchDB {
 	f := newFixture(t, database)
 	c := f.http(t, f.owner)
 	target, _, _, _ := f.databasePage(t, "Target")
@@ -82,13 +93,17 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 		return map[string]string{value: strconv.Itoa(i % 97)}
 	})
 	main := benchSeedRows(t, f, f.database, seeded, func(i int) map[string]string {
-		return map[string]string{
+		values := map[string]string{
 			points: strconv.Itoa(i % 1000), score: strconv.Itoa(i % 37), amount: strconv.Itoa(i % 500),
 			count: strconv.Itoa(i % 11), size: strconv.Itoa(i % 7),
 			status: `"` + string(rune('a'+i%3)) + `"`, priority: `"` + string(rune('a'+(i/3)%3)) + `"`,
 			note: fmt.Sprintf(`"Note %d"`, i), label: fmt.Sprintf(`"L%d"`, i%50),
-			due: fmt.Sprintf(`{"start":"2026-%02d-%02d"}`, 1+i%12, 1+i%28), done: map[bool]string{true: "true", false: "false"}[i%2 == 0],
+			due: fmt.Sprintf(`{"start":"2026-%02d-%02d"}`, 1+i%12, 1+i%28),
 		}
+		if i%2 == 0 {
+			values[done] = "true" // the API stores no value for an unchecked box
+		}
+		return values
 	})
 	now := timestamp.Now()
 	for start := 0; start < len(main); start += 100 {
@@ -108,6 +123,14 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 		f.exec(t, b.String(), args...)
 	}
 	fmt.Printf("seeded %d rows (+10,000 target rows) in %.1f s\n", seeded, time.Since(started).Seconds())
+	return benchDB{f: f, c: c, points: points, status: status, note: note, label: label, done: done, link: link,
+		main: main, seeded: seeded}
+}
+
+func scaleBench(t *testing.T, database *db.Database, rows int) {
+	b := seedBench(t, database, rows)
+	f, c, points, status, note, label, done, main, seeded := b.f, b.c, b.points, b.status, b.note, b.label, b.done,
+		b.main, b.seeded
 
 	path := "/api/v1/workspaces/" + f.workspace.String() + "/databases/" + f.database.String()
 	var bytes int
@@ -207,6 +230,84 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 	benchReport("move a row to the middle", benchMeasure(3, move))
 	benchReport("delete a text property", benchMeasure(1, func() { c.must(204, "DELETE", db+"/properties/"+label, "") }))
 	benchReport("search text job after the delete", benchMeasure(1, func() { f.runSearchTextJobs(t) }))
+}
+
+// TestQueryEngineBench times the view queries of the scale bench on the engine that the planner picks, once the
+// keys are filled (spec 9.18): first page (2 sorts + 3 filters), next page, footer sum and board counts, p95 of 20
+// runs. Each query then runs once on the memory engine, with one title key missing. The gate of a 50,000 row cap
+// (spec 4.6) is a p95 of 300 ms. Run it under the same resource limit as TestScaleBench.
+func TestQueryEngineBench(t *testing.T) {
+	rows, _ := strconv.Atoi(os.Getenv("BENCH_QUERY_ROWS"))
+	if rows == 0 {
+		t.Skip("BENCH_QUERY_ROWS not set")
+	}
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		b := seedBench(t, database, rows)
+		f, ctx := b.f, context.Background()
+		started := time.Now()
+		for {
+			filled, err := f.store.FillCellKeys(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if filled == 0 {
+				break
+			}
+		}
+		fmt.Printf("keys filled in %.1f s\n", time.Since(started).Seconds())
+
+		var config ViewConfig
+		if err := json.Unmarshal([]byte(`{"sorts":[{"property_id":"`+b.status+`","direction":"asc"},`+
+			`{"property_id":"`+b.points+`","direction":"desc"}],"filter":{"op":"and","children":[`+
+			`{"property_id":"`+b.points+`","operator":">","value":100},`+
+			`{"property_id":"`+b.done+`","operator":"is","value":true},`+
+			`{"property_id":"`+b.note+`","operator":"contains","value":"1"}]}}`), &config); err != nil {
+			t.Fatal(err)
+		}
+		footer := config
+		footer.Calculations = map[id.ID]Calculation{id.MustParse(b.points): "sum"}
+		board := id.MustParse(benchIDOf(t, b.c.must(201, "POST", "databases/"+f.database.String()+"/views",
+			`{"name":"Board","type":"board","config":{"group_by":"`+b.status+`"}}`), "view"))
+		limit := 100
+		scope := UTCScope(f.workspace, f.owner)
+		query := func(input ViewQuery) RowPage {
+			page, err := f.store.QueryView(ctx, scope, f.database, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return page
+		}
+		first := query(ViewQuery{Config: &config, Limit: &limit})
+		if first.NextCursor == nil {
+			t.Fatal("one page only")
+		}
+		queries := []struct {
+			name  string
+			input ViewQuery
+		}{
+			{"first page: 2 sorts + 3 filters, 100 rows", ViewQuery{Config: &config, Limit: &limit}},
+			{"next page (keyset cursor)", ViewQuery{Config: &config, Limit: &limit, Cursor: first.NextCursor}},
+			{"first page with footer sum", ViewQuery{Config: &footer, Limit: &limit}},
+			{"board first page with group counts", ViewQuery{ViewID: &board}},
+		}
+		fmt.Printf("%s, %d rows, %d match the filter\n", database.Backend(), b.seeded, first.Total)
+		for _, q := range queries {
+			var engine string
+			times := benchMeasure(20, func() { engine = query(q.input).engine })
+			p95 := times[(len(times)*95+99)/100-1]
+			fmt.Printf("  %s: %s, median %.0f ms, p95 %.0f ms, gate %s\n", q.name, engine, times[len(times)/2], p95,
+				map[bool]string{true: "pass", false: "FAIL"}[p95 <= 300])
+		}
+		f.exec(t, "UPDATE pages SET title_key = NULL WHERE id = $1", b.main[0])
+		for _, q := range queries {
+			if q.input.Cursor != nil {
+				continue // a cursor of the SQL engine is refused by the memory engine
+			}
+			var engine string
+			times := benchMeasure(1, func() { engine = query(q.input).engine })
+			fmt.Printf("  %s: %s, %.0f ms\n", q.name, engine, times[0])
+		}
+	})
 }
 
 // TestCellKeysBackfillBench times docs.cell_keys on BENCH_KEYS_ROWS rows of 12 values each and a title, all
