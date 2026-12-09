@@ -1202,3 +1202,103 @@ hash is unchanged.
     - Run this bench again to pass gate 4.6.
     - Then raise `MaxRows` to 50,000 and refuse memory-only queries above 5,000 rows, as Rust does with a 422.
     - Add a `.changes` file for the search semantics.
+
+### 9.19 Go port: P3, stored formula and rollup values (2026-12-09)
+
+Built as 5.2, on the tables and triggers of the Rust migration (`20261209081759_computed_values`, SQLite and
+Postgres). `computed_deps.go` decides what is stored. `computed_store.go` is the job, the only writer of stored
+values, and `readStored`.
+
+- **Tables.** `page_computed_properties` holds one entry per stored property: fingerprint, epoch and ready.
+  `page_computed_sources` lists the relations that feed it. `page_computed_values` holds the value with the keys of
+  9.17 and `text_json`, the display text that text rules and search read. `page_computed_items` holds the items of
+  a text list. `page_computed_dirty` holds the marks, each with a generation.
+- **Stored.** A formula or rollup is stored only when its value is the same for every reader at every time:
+  - A rollup of numbers, checkboxes or text over a relation whose target every reader of the database can read.
+  - A formula whose result reads as a number, checkbox, text or text list. It reads only such properties and
+    stored rollups.
+- **Never stored** (`storageOf` gives the reason, and the planner names it):
+  - `now()`, `today()` or any date function, a date result, or a formula that reads a date: the time zone.
+  - Person or page results, formulas that read people, and rollups of member names: names can change.
+  - Rollups of a computed value, of titles one level further, or of the last edited time.
+  - A relation whose target some reader cannot read, such as a private database.
+- **Fingerprint.** It is the sha256 of the JSON of `computeVersion`, the property's id, type and config, each
+  property it reads, and the relation and rolled-up property of a rollup. A changed fingerprint gives a new epoch
+  and clears ready, so the old values are never read.
+- **Marks.** The triggers mark a row in the transaction of every write that can change one of its stored values:
+  - its own values and its title
+  - an insert, a trash or a restore of the row (a restore also clears ready)
+  - a template being added or removed
+  - a link added, moved or removed
+  - a write to a linked row, which marks the rows that link to it through `page_computed_sources`
+
+  Each mark bumps a generation. A property config change, a property delete and a CSV import queue a sync. A
+  property delete drops the entry first, then deletes its values in batches.
+- **Job `docs.computed_values`.** One job runs at a time on the cluster (`ComputedValuesKind`, concurrency 1). A
+  schedule runs it at startup and hourly, like `docs.cell_keys`. Writes that leave a mark queue a drain. A read
+  that finds stale values queues one after its transaction. A new job is not queued when the same one waits. Each
+  round computes in a read, then writes at most 200 rows in one workspace transaction:
+  - sync: entries and sources from the current config
+  - fill: rows that lack a value of the current epoch, then ready
+  - drain: marked rows; a mark is cleared, and its value kept, only when its generation is the one the round read
+
+  A second run writes nothing. A formula that runs out of time is stored as its error and logged once per
+  property, so it never keeps its property from being ready.
+- **Reads.** A stored value is current when its property's fingerprint is the one the current config gives, the
+  property is ready, the value has its epoch, and its row has no mark. `readStored` checks this in one statement.
+  `computedFill` reads current values for every caller (query pages, `GET` one row, `AgentQuery`) and computes
+  only the rest. A formula that an evaluated formula reads is evaluated too. Values go through
+  `jsonx.FormatFloat`, so a stored number reads back with the same bytes (20,000 random floats in a test).
+- **Planner.** A usable stored property reads as a plain kind (number, checkbox, text, date), and its join reads
+  `page_computed_values`. `count_values` and `count_unique` of a text list read `page_computed_items`. Blockers:
+  - `not ready`: the property is stored but some value is not current.
+  - The `storageOf` reason when the property is never stored.
+  - A search term that is not ASCII, on a stored text: it matches as a substring there.
+- **Differences from Rust.**
+  - The write transaction stores no value of its own row. The row is marked, and the job stores it. A read
+    computes a marked value until then. P4 may need this store to keep the SQL engine on a busy database.
+  - Values of a property that stops being stored are never deleted. They stay unread.
+  - Grouping by a formula stays in memory, because `boardFits` does not allow it.
+  - On Postgres (READ COMMITTED) the state check and the queries of one read can see different commits.
+- **Relations per page.** `relationsFill` read every link of the database (about 37 ms at 5,000 rows). It now
+  reads the links of the rows it fills when there are at most 2,000 rows, as in Rust d96ee366. The fill of 100 rows
+  takes 8.8 ms.
+- **Shared cases.** 14 of the 38 memory cases now run on SQL: filter 8, sort 4, calculate 2. The other 24 stay
+  in memory for relations and files: filter 4, search 17 (a relation column is shown), calculate 3. All cases give
+  the same ids and order on both engines when the values are stored. A fixture's cleanup runs the job and compares
+  every stored value with a read's value.
+
+  | File | Cases on memory before | After |
+  |---|---|---|
+  | filter | 12 | 4 |
+  | sort | 4 | 0 |
+  | search | 17 | 17 |
+  | calculate | 5 | 3 |
+
+- **Benchmark** (`TestQueryEngineBench`, as 9.18, plus a query that sorts by a formula, filters by a rollup and
+  sums a formula). Times are p95 of 20 runs, limit 100. Gate 4.6 is a p95 of 300 ms at 50,000. The bench now runs
+  `ANALYZE` on Postgres before it times the queries. Without statistics, Postgres nests loops over the matching
+  rows: the first run at 5,000 had a p95 of 719 ms for the first page and 995 ms with the footer, and `ANALYZE`
+  brought them to 48 and 61 ms. Autovacuum gives a server the statistics. SQLite has no `ANALYZE` yet (P4).
+
+  | | 5,000 SQLite | 5,000 Postgres | 50,000 SQLite | 50,000 Postgres |
+  |---|---|---|---|---|
+  | Job fill | 1.6 s | 1.4 s | 75.2 s | 32.9 s |
+  | Values (transactions) | 34,979 (27) | 34,979 (27) | 350,000 (252) | 350,000 (252) |
+  | Slowest job transaction | 275 ms | 52 ms | 507 ms | 296 ms |
+  | First page, 2 sorts + 3 filters | 69 ms | 48 ms | 586 ms (fail) | 159 ms |
+  | Next page (keyset) | 67 ms | 43 ms | 567 ms (fail) | 166 ms |
+  | First page with sum footer | 78 ms | 61 ms | 859 ms (fail) | 242 ms |
+  | Board counts | 39 ms | 21 ms | 301 ms (fail) | 63 ms |
+  | Formula sort, rollup filter, formula sum | 34 ms | 34 ms | 382 ms (fail) | 99 ms |
+  | First page on memory (one run) | 266 ms | 213 ms | 2,640 ms | 1,767 ms |
+
+  Postgres passes gate 4.6 at 50,000. SQLite fails it: the count and the page query still scan the matching rows
+  twice without statistics (9.18). The 5,000 Postgres column is the run with `ANALYZE`.
+- **Next (P4).**
+  - Run `PRAGMA optimize` on SQLite, cut the second scan of the matching rows, and run this bench again for gate
+    4.6.
+  - Raise `MaxRows` to 50,000 and refuse memory-only queries above 5,000 rows.
+  - Decide whether a write stores its own row's values in its transaction, so a busy database stays on SQL.
+  - Find why the SQLite job fill takes 75 s at 50,000 rows (Postgres takes 33 s).
+  - Add a `.changes` file for the search semantics.
