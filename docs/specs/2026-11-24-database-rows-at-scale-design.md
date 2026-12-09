@@ -1022,3 +1022,45 @@ full load (9.15), whose 50,000 rows link the 10,000 targets, so it still reads e
 **After.** Not measured yet: on 2026-12-08 the load average of the shared machine stayed between 7 and 27 for more
 than 20 minutes, above the bench limit of 6. Rerun `TestScaleBench` at 5,000 and 50,000 rows; it now also times
 the search text job after the delete.
+
+### 9.17 Go port: step 7 and title keys (2026-12-09)
+
+Built as 5.3a and the title half of 9.12, with one change to the text key rule (below). Migration
+`20261209072041_cell_keys` adds the key columns, `page_property_items` and `pages.title_key` with the partial
+indexes `page_property_values_keys_missing` and `pages_title_key_missing`. No query reads the keys yet: the SQL
+engine is the next step.
+
+- **One writer.** `server/internal/databases/cells.go` holds every statement that inserts or updates value and
+  item rows: `upsertValue`, `updateValue`, `insertCells` (CSV import, multi-row), `insertStoredValues` (database
+  and row duplicate, backup restore: the keys come from the property kinds in the transaction), `copyPageValues`
+  (template from a row) and `writeKeys` (the job, file remaps). Deletes stay where they are: items go with their
+  value row (`ON DELETE CASCADE`). `TestOnlyCellsWritesValueRows` reads the server source and fails on value SQL
+  elsewhere; `TestTitleWritersWriteTheKey` fails on SQL that writes `pages.title` without `title_key` (9 writers in
+  `databases`, `pages` and `backupitems`).
+- **Text key.** The memory engine compares the first 64 characters of a text (`sortTextRunes`, 492bfdc6), so
+  `TextKey` is made from that same part (`sortText`): lower case, NUL as U+FFFD, each digit run without its
+  leading zeros padded to 64 digits, not 20. A run of 64 characters has at most 64 digits, so the byte order of
+  two keys is the `compareText` order of the two texts for every text, and the Rust limits go away: no cut at 200
+  characters, no wrong order for runs over 20 digits, no `pages_title_key_lossy` index. A cursor must keep the
+  cut text, as now, not the key: a key can reach 2,176 bytes, and 10 of them pass the 8,192-character cursor
+  limit. Cost: a key with
+  digits is longer ("Item 2" is 69 bytes, not 25); the longest index entry stays under the 2,704-byte btree limit
+  of Postgres. The one remaining difference: a text with NUL sorts as if it held U+FFFD.
+- **Job.** `docs.cell_keys` (startup, then hourly, one at a time on the cluster) writes 200 value rows of one
+  database per workspace transaction, then 200 page titles of one workspace. `keysReady(databaseID)` is two
+  `EXISTS` probes of the partial indexes; SQLite names them with `INDEXED BY` (Rust d307d0ad).
+- **Tests.** `cells_test.go` on both backends: key rules (20,000 random pairs against `compareText`), keys of
+  each kind, every write path through the API, the job on a database seeded without keys (twice), readiness and
+  title keys. The fixture of every `databases` test fails on a stored key that differs from its value.
+
+Backfill (`TestCellKeysBackfillBench`, 50,000 rows of 12 values and a title, `systemd-run` 4 cores and 6 GB,
+load average 2.5 to 5.4, one run per backend):
+
+| Backend | Time | Values/s | Transactions | Slowest |
+|---|---|---|---|---|
+| SQLite | 34.6 s | 17,329 | 3,251 | 262 ms |
+| Postgres | 111.9 s | 5,360 | 3,251 | 304 ms |
+
+Each value is two statements (`UPDATE`, item `DELETE`) and a multi-value cell a third (item `INSERT`), so
+Postgres pays about 1.25 million round trips (inferred limit, not profiled); no transaction comes near the 2 s
+warning.
