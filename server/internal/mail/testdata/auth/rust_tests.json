@@ -1,0 +1,406 @@
+{
+ "kind": "check",
+ "cases": [
+  {
+   "name": "spf_passes_for_an_allowed_ip",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_fails_for_another_ip",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "null_sender_checks_the_helo_name",
+   "dns": [
+    [
+     "txt",
+     "mail.example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": null,
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_follows_mx",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx a:out.example.com -all"
+    ],
+    [
+     "mx",
+     "example.com",
+     10,
+     "mx.example.com"
+    ],
+    [
+     "a",
+     "mx.example.com",
+     "192.0.2.10"
+    ],
+    [
+     "aaaa",
+     "out.example.com",
+     "2001:db8::25"
+    ],
+    [
+     "a",
+     "out.example.com",
+     "192.0.2.25"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_follows_a",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx a:out.example.com -all"
+    ],
+    [
+     "mx",
+     "example.com",
+     10,
+     "mx.example.com"
+    ],
+    [
+     "a",
+     "mx.example.com",
+     "192.0.2.10"
+    ],
+    [
+     "aaaa",
+     "out.example.com",
+     "2001:db8::25"
+    ],
+    [
+     "a",
+     "out.example.com",
+     "192.0.2.25"
+    ]
+   ],
+   "ip": "192.0.2.25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_follows_aaaa",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 mx a:out.example.com -all"
+    ],
+    [
+     "mx",
+     "example.com",
+     10,
+     "mx.example.com"
+    ],
+    [
+     "a",
+     "mx.example.com",
+     "192.0.2.10"
+    ],
+    [
+     "aaaa",
+     "out.example.com",
+     "2001:db8::25"
+    ],
+    [
+     "a",
+     "out.example.com",
+     "192.0.2.25"
+    ]
+   ],
+   "ip": "2001:db8::25",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "no_spf_record_is_none",
+   "dns": [],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dkim_passes_and_aligns_dmarc",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "s1._domainkey.example.com",
+     "v=DKIM1; k=ed25519; p={ed25519}"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "eml": "signed/ed_basic.eml"
+  },
+  {
+   "name": "dkim_fails_after_a_body_change",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "s1._domainkey.example.com",
+     "v=DKIM1; k=ed25519; p={ed25519}"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "eml": "signed/ed_basic.eml",
+   "replace": [
+    [
+     "BODYTOKEN",
+     "CHANGED"
+    ]
+   ]
+  },
+  {
+   "name": "dkim_fails_after_a_signed_header_change",
+   "dns": [
+    [
+     "txt",
+     "s1._domainkey.example.com",
+     "v=DKIM1; k=ed25519; p={ed25519}"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "eml": "signed/ed_basic.eml",
+   "replace": [
+    [
+     "Subject: Hello",
+     "Subject: Changed"
+    ]
+   ]
+  },
+  {
+   "name": "dmarc_reject_fails_without_aligned_pass",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_spf_pass_from_another_domain_is_not_aligned",
+   "dns": [
+    [
+     "txt",
+     "bounce.example.net",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=quarantine"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "b@bounce.example.net",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_passes_on_aligned_spf",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dns_timeout_is_a_temporary_error",
+   "dns": [
+    [
+     "temp",
+     "example.com"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dmarc_lookup_timeout_is_a_temporary_error",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 ip4:192.0.2.10 -all"
+    ],
+    [
+     "temp",
+     "_dmarc.example.com"
+    ]
+   ],
+   "ip": "198.51.100.7",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "unlisted_names_fail_fast_without_the_network",
+   "dns": [
+    [
+     "txt",
+     "example.com",
+     "v=spf1 a:mx.unlisted.example -all"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "spf_temp_error_does_not_defer_a_dmarc_pass",
+   "dns": [
+    [
+     "temp",
+     "example.com"
+    ],
+    [
+     "txt",
+     "s1._domainkey.example.com",
+     "v=DKIM1; k=ed25519; p={ed25519}"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "eml": "signed/ed_basic.eml"
+  },
+  {
+   "name": "provider_spf_pass_aligns_dmarc_without_dkim",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "pass",
+    "domain": "example.com"
+   },
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "provider_spf_none_and_no_dkim_fails_dmarc",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": null,
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "dkim_still_checked_by_orbit",
+   "dns": [
+    [
+     "txt",
+     "s1._domainkey.example.com",
+     "v=DKIM1; k=ed25519; p={ed25519}"
+    ],
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": null,
+   "eml": "signed/ed_basic.eml",
+   "replace": [
+    [
+     "BODYTOKEN",
+     "CHANGED"
+    ]
+   ]
+  }
+ ]
+}

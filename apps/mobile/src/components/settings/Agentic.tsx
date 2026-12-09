@@ -1,6 +1,7 @@
 import { mcpClientCommands, mcpUrl } from '@orbit/api/mcp'
 import * as Clipboard from 'expo-clipboard'
-import { useEffect, useState } from 'react'
+import { Link } from 'expo-router'
+import { type ReactNode, useEffect, useState } from 'react'
 import { View } from 'react-native'
 
 import { Note, RowIcon, RowText, SettingsCard, SettingsRow, SettingsShell, type SettingsNavItem, SmallOutlineButton } from './Shell'
@@ -10,18 +11,35 @@ import { errorMessage } from '../../session-context'
 import { Button, Text } from '../../ui'
 
 /**
- * The web's Agentic page: the MCP server address, the command that adds it to each client, and the connected clients.
- * Each block has the web's Copy button. It sits in both the workspace and the account settings, as on the web.
+ * The account's Agentic page: the MCP server address, the command that adds it to each client, and the connected
+ * clients. The workspace shows the same cards on its API & MCP page (`settings/api.tsx`).
  */
 export function AgenticScreen({ title, nav }: { title: string; nav: readonly SettingsNavItem[] }) {
-  const { session } = useOrbit()
   const connections = useOAuthConnections()
-  const disconnect = useDisconnectOAuth()
-  const url = mcpUrl(session.server)
-  const list = connections.data ?? []
-
   return (
     <SettingsShell title={title} nav={nav} onRefresh={() => connections.refetch()}>
+      <McpCards
+        tokens={
+          <>
+            A client that cannot sign in with OAuth can send an API token with selected permissions instead. Create it in{' '}
+            <Link href="/settings/api" className="text-foreground underline">
+              Settings → API & MCP
+            </Link>
+            .
+          </>
+        }
+      />
+      <ConnectedApps />
+    </SettingsShell>
+  )
+}
+
+/** The MCP server address and the command that adds it to each client, each with the web's Copy button; `tokens` is the last note. */
+export function McpCards({ tokens }: { tokens: ReactNode }) {
+  const { session } = useOrbit()
+  const url = mcpUrl(session.server)
+  return (
+    <>
       <SettingsCard title="MCP server" description="AI clients such as Claude, Codex and Grok can use tasks, docs, chat and mail through this address. Sign in with your Orbit account and select the workspace, projects and permissions.">
         <Code text={url} />
       </SettingsCard>
@@ -36,24 +54,32 @@ export function AgenticScreen({ title, nav }: { title: string; nav: readonly Set
             </View>
           ))}
           <Text className="text-xs text-muted-foreground">For a remote server, run claude mcp login orbit --no-browser or codex mcp login orbit --no-browser. Open the printed link in your browser, select “Client runs on a remote server”, then copy the callback URL into your terminal.</Text>
-          <Text className="text-xs text-muted-foreground">A client that cannot sign in with OAuth can send an API token with selected permissions instead. A workspace admin creates it in the web app, in Settings → API tokens.</Text>
+          <Text className="text-xs text-muted-foreground">{tokens}</Text>
         </View>
       </SettingsCard>
+    </>
+  )
+}
 
-      <SettingsCard title="Connected apps" description="MCP clients with approved Orbit access. Disconnecting an app stops its access and refresh tokens." flush>
-        {connections.isPending ? <View className="p-4"><Note loading>Loading connections…</Note></View> : null}
-        {connections.isError ? <View className="p-4"><Note error>Connections could not be loaded.</Note></View> : null}
-        {connections.data && list.length === 0 ? <View className="p-4"><Note>No connected apps.</Note></View> : null}
-        {list.map((connection, index) => (
-          <SettingsRow key={connection.id} first={index === 0}>
-            <RowIcon icon="robot" />
-            <RowText title={connection.client_name} subtitle={`${connection.workspace_name} · ${connection.scope} · ${connection.project_names.join(', ')} · Connected ${connectedAt(connection.created_at)}`} />
-            <Button label="Disconnect" variant="ghost" size="sm" disabled={disconnect.isPending} onPress={() => disconnect.mutate(connection.id)} />
-          </SettingsRow>
-        ))}
-        {disconnect.isError ? <View className="p-4"><Note error>The app could not be disconnected. {errorMessage(disconnect.error)}</Note></View> : null}
-      </SettingsCard>
-    </SettingsShell>
+/** The MCP clients with approved access, each with Disconnect. */
+export function ConnectedApps() {
+  const connections = useOAuthConnections()
+  const disconnect = useDisconnectOAuth()
+  const list = connections.data ?? []
+  return (
+    <SettingsCard title="Connected apps" description="MCP clients with approved Orbit access. Disconnecting an app stops its access and refresh tokens." flush>
+      {connections.isPending ? <View className="p-4"><Note loading>Loading connections…</Note></View> : null}
+      {connections.isError ? <View className="p-4"><Note error>Connections could not be loaded.</Note></View> : null}
+      {connections.data && list.length === 0 ? <View className="p-4"><Note>No connected apps.</Note></View> : null}
+      {list.map((connection, index) => (
+        <SettingsRow key={connection.id} first={index === 0}>
+          <RowIcon icon="robot" />
+          <RowText title={connection.client_name} subtitle={`${connection.workspace_name} · ${connection.scope} · ${connection.project_names.join(', ')} · Connected ${connectedAt(connection.created_at)}`} />
+          <Button label="Disconnect" variant="ghost" size="sm" disabled={disconnect.isPending} onPress={() => disconnect.mutate(connection.id)} />
+        </SettingsRow>
+      ))}
+      {disconnect.isError ? <View className="p-4"><Note error>The app could not be disconnected. {errorMessage(disconnect.error)}</Note></View> : null}
+    </SettingsCard>
   )
 }
 

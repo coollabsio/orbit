@@ -1,0 +1,65 @@
+
+--help
+-h
+help
+bogus
+sed
+migrat
+migrate
+migrate --help
+migrate bogus
+migrate run --bogus
+migrate run --sed
+migrate run --yes --bogus
+migrate status extra
+migrate run --yes=1
+migrate run --yes --yes
+root set
+root set --help
+backup verify
+backup verify --bogus
+backup restore --help
+backup restore x y
+--attachment-max-file-bytes x seed
+--attachment-max-file-bytes 99999999999999999999999 seed
+--attachment-max-file-bytes= seed
+serve --listen nope
+serve --help
+help migrate
+help migrate run
+help bogus
+migrate help
+migrate help run
+root show -h
+--version
+openapi
+db-reset --yes=1
+--database
+--database --yes seed
+--database x
+migrate --database x
+--database x migrate
+config
+config check --help
+attachments --help
+attachments compress --help
+attachments forget-bucket --help
+db --help
+seed --help
+recovery-link
+recovery-link --help
+setup-token init --help
+healthcheck --help
+backup list --pre-migration --help
+-x
+seed -x
+version --help
+seed --databse x
+root set --email
+help help
+--database --backups x seed
+help migrate help
+migrate help help
+help --help
+seed --databse x
+help sed

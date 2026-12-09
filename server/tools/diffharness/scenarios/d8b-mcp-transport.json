@@ -1,0 +1,3089 @@
+{
+ "version": 1,
+ "name": "d8b-mcp-transport",
+ "description": "MCP streamable HTTP transport: methods, host and origin, content negotiation, JSON-RPC parsing, initialize, versions, per-request (2026-07-28) flows, headers. Written by d8b-mcp-transport.py.",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "name": "GET is not served",
+   "method": "GET",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "DELETE is not served",
+   "method": "DELETE",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "PUT is not served",
+   "method": "PUT",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "PATCH is not served",
+   "method": "PATCH",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "OPTIONS is not served",
+   "method": "OPTIONS",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "GET without a credential",
+   "method": "GET",
+   "path": "/mcp",
+   "header": {
+    "accept": "application/json, text/event-stream"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "POST without a credential",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "expired token",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_expired",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "unknown token",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_nope",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "GET with an invalid Origin",
+   "method": "GET",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "origin": "garbage"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "GET with Origin null",
+   "method": "GET",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "origin": "null"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "GET with the public origin",
+   "method": "GET",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "origin": "${origin}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "GET with another origin",
+   "method": "GET",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "origin": "http://evil.example"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "GET with another scheme",
+   "method": "GET",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "origin": "https://127.0.0.1"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "GET with an empty Origin",
+   "method": "GET",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "origin": " "
+   }
+  },
+  {
+   "kind": "http",
+   "name": "GET with an origin path",
+   "method": "GET",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "origin": "${origin}/x?y#z"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "POST with the public origin",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "origin": "${origin}"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "POST with another origin",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "origin": "http://evil.example"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "POST with Origin null",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "origin": "null"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "no Accept",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "Accept JSON only",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "Accept event stream only",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "Accept any",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "*/*",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "Accept substrings",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "xapplication/jsonx;text/event-streamy",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "Accept reversed",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "text/event-stream,application/json",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "no Content-Type",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "Content-Type text",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "text/plain"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "Content-Type with charset",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json; charset=utf-8"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "Content-Type prefix",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/jsonseq"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "Content-Type upper case",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "Application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "Accept checked before Content-Type",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "text/html",
+    "content-type": "text/plain"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "empty body",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": ""
+  },
+  {
+   "kind": "http",
+   "name": "whitespace body",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": " \n "
+  },
+  {
+   "kind": "http",
+   "name": "truncated object",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1"
+  },
+  {
+   "kind": "http",
+   "name": "truncated string",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":\"ab"
+  },
+  {
+   "kind": "http",
+   "name": "bad literal",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":tru}"
+  },
+  {
+   "kind": "http",
+   "name": "missing colon",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\" \"2.0\"}"
+  },
+  {
+   "kind": "http",
+   "name": "trailing comma",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,}"
+  },
+  {
+   "kind": "http",
+   "name": "non-string key",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{1:2}"
+  },
+  {
+   "kind": "http",
+   "name": "bad escape",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"a\":\"\\x\"}"
+  },
+  {
+   "kind": "http",
+   "name": "number out of range",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"a\":1e400}"
+  },
+  {
+   "kind": "http",
+   "name": "multi-line error",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \n}"
+  },
+  {
+   "kind": "http",
+   "name": "trailing characters",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"} x"
+  },
+  {
+   "kind": "http",
+   "name": "two messages",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "trailing whitespace",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"} \n"
+  },
+  {
+   "kind": "http",
+   "name": "empty batch",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "[]"
+  },
+  {
+   "kind": "http",
+   "name": "batch",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]"
+  },
+  {
+   "kind": "http",
+   "name": "string",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "\"ping\""
+  },
+  {
+   "kind": "http",
+   "name": "number",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "1"
+  },
+  {
+   "kind": "http",
+   "name": "null",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "null"
+  },
+  {
+   "kind": "http",
+   "name": "empty object",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "name": "missing jsonrpc",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "jsonrpc 1.0",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"1.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "jsonrpc number",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":2,\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "method number",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":5}"
+  },
+  {
+   "kind": "http",
+   "name": "params array",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":[]}"
+  },
+  {
+   "kind": "http",
+   "name": "params string",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":\"x\"}"
+  },
+  {
+   "kind": "http",
+   "name": "_meta array",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{\"_meta\":[]}}"
+  },
+  {
+   "kind": "http",
+   "name": "notification params array",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"method\":\"x\",\"params\":[]}"
+  },
+  {
+   "kind": "http",
+   "name": "duplicate method",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "duplicate _meta",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{\"_meta\":{},\"_meta\":{}}}"
+  },
+  {
+   "kind": "http",
+   "name": "duplicate jsonrpc",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "response as array",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "[\"2.0\",1,{}]"
+  },
+  {
+   "kind": "http",
+   "name": "short array",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "[\"2.0\",1]"
+  },
+  {
+   "kind": "http",
+   "name": "long array",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "[\"2.0\",1,{},4]"
+  },
+  {
+   "kind": "http",
+   "name": "error as array",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "[\"2.0\",null,{\"code\":1,\"message\":\"m\"}]"
+  },
+  {
+   "kind": "http",
+   "name": "error with bad code",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":1.5,\"message\":\"m\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "error with i64 code",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":4294967296,\"message\":\"m\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "null id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "-0 id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":-0,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "float id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1.0,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "exponent id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1e2,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "bool id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":true,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "object id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "i64 max id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":9223372036854775807,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "i64 min id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":-9223372036854775808,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "too big id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":9223372036854775808,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "negative id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":-7,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "string id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":\"a\\\"/\\u00e9\\u2028\\t\",\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "empty string id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":\"\",\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "duplicate id is a notification",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"id\":2,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "escaped method",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"pi\\u006eg\"}"
+  },
+  {
+   "kind": "http",
+   "name": "custom method with control characters",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\\u0001\\u001fb\\u007f\\u2028\"}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize 2024-11-05",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize 2025-03-26",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize 2025-06-18",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize 2025-11-25",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize 2026-07-28",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2026-07-28\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize 1999-01-01",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"1999-01-01\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize 2099-01-01",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2099-01-01\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize garbage",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"garbage\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize empty version",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize 2025-06-18 with a matching header",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2025-06-18"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize 2026-07-28 with a matching header",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2026-07-28\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with a header mismatch",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2025-03-26"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with an unknown header",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "1999-01-01"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize 2026 with Mcp-Method",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "initialize"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2026-07-28\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize 2026 with a wrong Mcp-Method",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2026-07-28\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with _meta version",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2025-06-18\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with _meta 2026",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2026-07-28\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize no params",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize null params",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":null}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize no capabilities",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"clientInfo\":{\"name\":\"a\",\"version\":\"1\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize no clientInfo version",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"a\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize numeric version",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":5,\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize bad roots",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"roots\":{\"listChanged\":1}},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize full capabilities",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"experimental\":{\"x\":{}},\"roots\":{\"listChanged\":true},\"sampling\":{},\"elicitation\":{\"form\":{},\"url\":{}}},\"clientInfo\":{\"name\":\"a\",\"version\":\"1\",\"title\":\"t\",\"websiteUrl\":\"u\",\"icons\":[{\"src\":\"s\",\"sizes\":[\"1x1\"],\"theme\":\"dark\"}]}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize bad icon theme",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"a\",\"version\":\"1\",\"icons\":[{\"src\":\"s\",\"theme\":\"x\"}]}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize experimental not objects",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"experimental\":{\"x\":1}},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize extra fields",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"other\":1},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"},\"extra\":1}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy ping null",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy ping {\"_meta\": {}}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{\"_meta\":{}}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy tools/list null",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy tools/list {\"cursor\": 5}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"cursor\":5}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy resources/list null",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/list\"}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy resources/templates/list {\"cursor\": \"c\"}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/templates/list\",\"params\":{\"cursor\":\"c\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy prompts/list null",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"prompts/list\"}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy completion/complete {\"ref\": {\"type\": \"ref/prompt\", \"name\": \"x\"}, \"argument\": {\"name\": \"a\", \"value\": \"b\"}}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"completion/complete\",\"params\":{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"x\"},\"argument\":{\"name\":\"a\",\"value\":\"b\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy completion/complete {\"ref\": {\"type\": \"ref/resource\", \"uri\": \"u\"}, \"argument\": {\"name\": \"a\", \"value\": \"b\"}, \"context\": {\"arguments\": {\"k\": \"v\"}}}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"completion/complete\",\"params\":{\"ref\":{\"type\":\"ref/resource\",\"uri\":\"u\"},\"argument\":{\"name\":\"a\",\"value\":\"b\"},\"context\":{\"arguments\":{\"k\":\"v\"}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy completion/complete {\"ref\": {\"type\": \"ref/other\"}, \"argument\": {\"name\": \"a\", \"value\": \"b\"}}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"completion/complete\",\"params\":{\"ref\":{\"type\":\"ref/other\"},\"argument\":{\"name\":\"a\",\"value\":\"b\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy completion/complete {\"ref\": {\"type\": \"ref/prompt\", \"name\": \"x\"}}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"completion/complete\",\"params\":{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"x\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy logging/setLevel {\"level\": \"info\"}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"logging/setLevel\",\"params\":{\"level\":\"info\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy prompts/get {\"name\": \"p\"}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"prompts/get\",\"params\":{\"name\":\"p\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy resources/read {\"uri\": \"u\"}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/read\",\"params\":{\"uri\":\"u\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy resources/subscribe {\"uri\": \"u\"}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/subscribe\",\"params\":{\"uri\":\"u\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy resources/unsubscribe {\"uri\": \"u\"}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/unsubscribe\",\"params\":{\"uri\":\"u\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy subscriptions/listen {\"notifications\": {}}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"subscriptions/listen\",\"params\":{\"notifications\":{}}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy tasks/get {\"taskId\": \"t\"}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tasks/get\",\"params\":{\"taskId\":\"t\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy tasks/cancel {\"taskId\": \"t\"}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tasks/cancel\",\"params\":{\"taskId\":\"t\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy server/discover null",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\"}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy server/discover {}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy get_me null",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"get_me\"}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy notifications/initialized null",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"notifications/initialized\"}"
+  },
+  {
+   "kind": "http",
+   "name": "legacy unknown/method {\"a\": 1}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"unknown/method\",\"params\":{\"a\":1}}"
+  },
+  {
+   "kind": "http",
+   "name": "ping with header 2024-11-05",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2024-11-05"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "ping with header 2025-03-26",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2025-03-26"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "ping with header 2025-06-18",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2025-06-18"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "ping with header 2025-11-25",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2025-11-25"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "ping with header 2026-07-28",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "ping with an unsupported header",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "1999-01-01"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "ping with an empty header",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": ""
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/list with header 2025-11-25",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2025-11-25"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/list as read",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_read",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/list 2026 as read",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_read",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/list as docs",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_docs",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/list 2026 as docs",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_docs",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/list as svc",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_svc",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/list 2026 as svc",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_svc",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/list as import",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_import",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/list 2026 as import",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_import",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/list as memberfull",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_memberfull",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/list 2026 as memberfull",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_memberfull",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list {}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list {\"cursor\": \"c\"}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"cursor\":\"c\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 ping {}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "ping"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 resources/list {}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "resources/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 resources/templates/list {}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "resources/templates/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/templates/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 prompts/list {}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "prompts/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"prompts/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 completion/complete {\"ref\": {\"type\": \"ref/prompt\", \"name\": \"x\"}, \"argument\": {\"name\": \"a\", \"value\": \"b\"}}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "completion/complete"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"completion/complete\",\"params\":{\"ref\":{\"type\":\"ref/prompt\",\"name\":\"x\"},\"argument\":{\"name\":\"a\",\"value\":\"b\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 logging/setLevel {\"level\": \"info\"}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "logging/setLevel"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"logging/setLevel\",\"params\":{\"level\":\"info\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 subscriptions/listen {\"notifications\": {}}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "subscriptions/listen"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"subscriptions/listen\",\"params\":{\"notifications\":{},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 resources/subscribe {\"uri\": \"u\"}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "resources/subscribe",
+    "mcp-name": "u"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/subscribe\",\"params\":{\"uri\":\"u\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 unknown/method {}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "unknown/method"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"unknown/method\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 server/discover {}",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "server/discover"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 ping with meta 2025-06-18",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2025-06-18",
+    "mcp-method": "ping"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2025-06-18\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list with meta 2025-06-18 no caps",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2025-06-18"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2025-06-18\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list without caps",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list with bad caps",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{\"roots\":1}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list with numeric version",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":5,\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list without _meta",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list without Mcp-Method",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list with a wrong Mcp-Method",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "ping"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list without the header",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list with a header mismatch",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2025-11-25",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list with an unknown version",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2099-01-01",
+    "mcp-method": "tools/list"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2099-01-01\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/list with an unknown old version",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2020-01-01"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2020-01-01\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "unknown header with meta",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2099-01-01"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "discover",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "server/discover"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "discover legacy meta",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2025-06-18"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2025-06-18\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "discover without _meta",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "discover without caps",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "server/discover"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "discover with caps only",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "discover unsupported version",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2099-01-01",
+    "mcp-method": "server/discover"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2099-01-01\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "discover without the header",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "discover with header 2026 only",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "server/discover"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "discover null params",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":null}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/call without params",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\"}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/call with a numeric name",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":5}}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/call with array arguments",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get_me\",\"arguments\":[]}}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/call unknown tool",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/call unknown tool with arguments",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"arguments\":{\"a\":1}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/call unknown tool",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call",
+    "mcp-name": "nope"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/call without Mcp-Name",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/call with a wrong Mcp-Name",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call",
+    "mcp-name": "other"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/call with a base64 Mcp-Name",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call",
+    "mcp-name": "=?base64?bm9wZQ==?="
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/call with a wrong base64 Mcp-Name",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call",
+    "mcp-name": "=?base64?b3RoZXI=?="
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/call with invalid base64",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call",
+    "mcp-name": "=?base64?###?="
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/call with non-UTF-8 base64",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call",
+    "mcp-name": "=?base64?/w==?="
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/call without params",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 resources/read Mcp-Name",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "resources/read",
+    "mcp-name": "x://y"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/read\",\"params\":{\"uri\":\"x://y\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 resources/read without Mcp-Name",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "resources/read"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"resources/read\",\"params\":{\"uri\":\"x://y\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 prompts/get wrong Mcp-Name",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "prompts/get",
+    "mcp-name": "b"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"prompts/get\",\"params\":{\"name\":\"a\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tasks/get Mcp-Name",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tasks/get",
+    "mcp-name": "t"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tasks/get\",\"params\":{\"taskId\":\"t\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "get_me",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get_me\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "get_me with arguments",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get_me\",\"arguments\":{}}}"
+  },
+  {
+   "kind": "http",
+   "name": "get_me as read",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_read",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get_me\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 get_me",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call",
+    "mcp-name": "get_me"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get_me\",\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "client initialized",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+  },
+  {
+   "kind": "http",
+   "name": "client cancelled",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":1}}"
+  },
+  {
+   "kind": "http",
+   "name": "client progress",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{\"progressToken\":1,\"progress\":1}}"
+  },
+  {
+   "kind": "http",
+   "name": "client custom notification",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"method\":\"x/y\",\"params\":{\"a\":1}}"
+  },
+  {
+   "kind": "http",
+   "name": "client null id notification",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"x\"}"
+  },
+  {
+   "kind": "http",
+   "name": "client response",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "client null result",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}"
+  },
+  {
+   "kind": "http",
+   "name": "client error",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":1,\"message\":\"x\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "client error without id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32600,\"message\":\"x\",\"data\":[1]}}"
+  },
+  {
+   "kind": "http",
+   "name": "notification with header 2026 without Mcp-Method",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+  },
+  {
+   "kind": "http",
+   "name": "notification with header 2026",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "notifications/initialized"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+  },
+  {
+   "kind": "http",
+   "name": "notification with an unknown header",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "1999-01-01"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}"
+  },
+  {
+   "kind": "http",
+   "name": "notification tools/call without Mcp-Name",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"method\":\"tools/call\",\"params\":{\"name\":\"x\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "response with header 2026",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "response with an unknown header",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "1999-01-01"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/call with a numeric requestState",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"requestState\":1}}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/call with array inputResponses",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"inputResponses\":[]}}"
+  },
+  {
+   "kind": "http",
+   "name": "tools/call with null arguments",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"arguments\":null}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with a _meta string",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"},\"_meta\":\"x\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with null capabilities",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":null,\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with null options",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"experimental\":null,\"roots\":null},\"clientInfo\":{\"name\":\"a\",\"version\":\"1\",\"icons\":null}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with array clientInfo",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":[\"n\",null,\"v\",null,null,null]}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with a short array clientInfo",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":[\"n\",null,\"v\"]}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with array capabilities",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":[null,null,null,null,null],\"clientInfo\":{\"name\":\"probe\",\"version\":\"1.0\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with duplicate clientInfo",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"a\",\"version\":\"1\"},\"clientInfo\":{\"name\":\"a\",\"version\":\"1\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "initialize with a duplicate unknown key",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"a\",\"version\":\"1\"},\"x\":1,\"x\":2}}"
+  },
+  {
+   "kind": "http",
+   "name": "error as array with array data",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "[\"2.0\",null,[1,\"m\",null]]"
+  },
+  {
+   "kind": "http",
+   "name": "ping with null _meta",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{\"_meta\":null}}"
+  },
+  {
+   "kind": "http",
+   "name": "request with result",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"result\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "error with a bool id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":true,\"error\":{\"code\":1,\"message\":\"x\"}}"
+  },
+  {
+   "kind": "http",
+   "name": "response with a bool id and a method",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":true,\"method\":\"x\",\"result\":{}}"
+  },
+  {
+   "kind": "http",
+   "name": "surrogate pair id",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":\"\\ud83d\\ude00\",\"method\":\"ping\"}"
+  },
+  {
+   "kind": "http",
+   "name": "escaped slash method",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"a\\/b\"}"
+  },
+  {
+   "kind": "http",
+   "name": "whitespace around",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json"
+   },
+   "text": " \n\t{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\r\n"
+  },
+  {
+   "kind": "http",
+   "name": "2026 notification with _meta",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "x"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"method\":\"x\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 unknown old meta version",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2025-01-01"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2025-01-01\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 discover with bad caps",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "server/discover"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{\"experimental\":{\"x\":1}}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 discover with array caps",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "server/discover"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":[null,null,null,null,null]}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 tools/call with null arguments",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call",
+    "mcp-name": "nope"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"nope\",\"arguments\":null,\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "2026 completion with a bad ref",
+   "method": "POST",
+   "path": "/mcp",
+   "header": {
+    "authorization": "Bearer orb_d8b_full",
+    "accept": "application/json, text/event-stream",
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "completion/complete"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"completion/complete\",\"params\":{\"ref\":{\"type\":\"x\"},\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}"
+  }
+ ]
+}

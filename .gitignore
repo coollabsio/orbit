@@ -18,3 +18,4 @@ node_modules
 # Release videos: keep only video.json and contact-sheet.jpg
 marketing/releases/*/build/
 marketing/releases/*/*.mp4
+/orbit

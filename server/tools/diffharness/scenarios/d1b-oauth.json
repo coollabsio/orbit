@@ -1,0 +1,1452 @@
+{
+ "version": 1,
+ "name": "d1b-oauth",
+ "description": "Hand-written: the OAuth 2 server for MCP clients (oauth.rs), with every rejection and OAuth error. Base: dev seed.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "email": "test@example.com",
+  "password": "password",
+  "member_email": "member@example.com"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/.well-known/oauth-authorization-server"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/.well-known/oauth-protected-resource"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/.well-known/oauth-protected-resource/mcp"
+  },
+  {
+   "kind": "http",
+   "method": "OPTIONS",
+   "path": "/oauth/token"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/token"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/oauth/register"
+  },
+  {
+   "kind": "http",
+   "method": "OPTIONS",
+   "path": "/api/v1/oauth/grants"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register without content type",
+   "text": "{\"redirect_uris\":[]}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": ""
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "x"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "[]"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "\"x\""
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":\"x\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[1]}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[],\"client_name\":5.5}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[],\n\"client_name\":true}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[\"a\"],\"redirect_uris\":[]}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[]} x"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[],}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[] \"a\":1}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[\"\\u00e9\\ud83d\\ude00\"],\"client_name\":-7}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[],\"grant_types\":[null]}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[],\"response_types\":{}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[],\"client_name\":1e3}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register over the limit",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "{\"redirect_uris\":[\"https://a.example/cb\"],\"pad\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "https://a.example/cb",
+     "https://a.example/cb",
+     "https://a.example/cb",
+     "https://a.example/cb",
+     "https://a.example/cb",
+     "https://a.example/cb",
+     "https://a.example/cb",
+     "https://a.example/cb",
+     "https://a.example/cb",
+     "https://a.example/cb",
+     "https://a.example/cb"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "http://a.example/cb"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "https://a.example/cb#x"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "https://a.example/cb#"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "https://user@a.example/cb"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "https://:pw@a.example/cb"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "https://a.example/cb?code=1"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "https://a.example/cb?x=1&state=2"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "not a url"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "myapp:/callback"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "https://a.example/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "http://127.0.0.1:33418/callback"
+    ],
+    "token_endpoint_auth_method": "client_secret_basic"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "http://127.0.0.1:33418/callback"
+    ],
+    "grant_types": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "http://127.0.0.1:33418/callback"
+    ],
+    "grant_types": [
+     "implicit"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "http://127.0.0.1:33418/callback"
+    ],
+    "response_types": [
+     "code",
+     "token"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "http://127.0.0.1:33418/callback"
+    ],
+    "client_name": "  "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "json": {
+    "redirect_uris": [
+     "http://127.0.0.1:33418/callback"
+    ],
+    "client_name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register",
+   "json": {
+    "redirect_uris": [
+     "http://127.0.0.1:33418/callback",
+     "http://localhost/cb",
+     "http://[::1]:9/cb",
+     "https://Client.Example:443?x=1"
+    ],
+    "client_name": "Diff client",
+    "token_endpoint_auth_method": "none",
+    "grant_types": [
+     "authorization_code",
+     "refresh_token"
+    ],
+    "response_types": [
+     "code"
+    ],
+    "extra": {
+     "a": [
+      1,
+      2
+     ]
+    }
+   },
+   "capture": {
+    "client": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/register",
+   "name": "register with defaults",
+   "json": {
+    "redirect_uris": [
+     "https://b.example/cb"
+    ]
+   },
+   "capture": {
+    "client2": "/client_id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize",
+   "name": "authorize without parameters"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&response_type=code"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=x&redirect_uri=y&code_challenge=z"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=token&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=plain"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-c&code_challenge_method=S256"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-c!&code_challenge_method=S256"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&scope=tasks%3Aread+admin"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&scope="
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&resource=https%3A%2F%2Fother.example%2Fmcp"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=orbit-client-unknown&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A1%2Fx&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=st+a%2Fte&scope=tasks%3Aread+tasks%3Awrite+docs%3Aread&resource=${origin}%2Fmcp",
+   "name": "authorize",
+   "capture": {
+    "request": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=deny-me",
+   "name": "authorize to deny",
+   "capture": {
+    "request2": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+   "name": "authorize for a stranger",
+   "capture": {
+    "request3": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${request}",
+   "name": "consent without session"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "name": "approve without session",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "x",
+    "approved": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/grants",
+   "name": "grants without session"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/oauth/grants/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "name": "disconnect without session",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "name": "sign in",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "email": "${email}",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces",
+   "capture": {
+    "ws": "/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/projects",
+   "capture": {
+    "project": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/unknown-request",
+   "name": "consent of an unknown request"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${request}",
+   "name": "consent",
+   "capture": {
+    "csrf": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${request}",
+   "name": "consent again",
+   "capture": {
+    "csrf": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "name": "approve without content type",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"zzz\":1}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"csrf_token\":1}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "[]"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "[\"a\"]"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "[\"a\",true]"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "\"x\""
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"csrf_token\":\"a\",\"approved\":true,\"workspaces\":[{}]}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"csrf_token\":\"a\",\"approved\":true,\"workspaces\":[{\"workspace_id\":\"nope\"}]}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"csrf_token\":\"a\",\"approved\":true,\"workspaces\":[{\"workspace_id\":\"01a23dc1-0000-7000-8000-0000000c0ffe\",\"x\":1}]}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"csrf_token\":\"a\",\"approved\":true,\"workspaces\":[{\"workspace_id\":\"01a23dc1-0000-7000-8000-0000000c0ffe\",\"project_ids\":[\"0190f3a0-0000-4000-8000-000000000000\"]}]}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"csrf_token\":\"a\",\"approved\":true} x"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"csrf_token\":\"a\",\"approved\":null}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"csrf_token\":\"a\",\"approved\":true,\"scopes\":null}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "text": "{\"csrf_token\":\"a\",\"approved\":true,\"workspaces\":{}}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "wrong",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "all_projects": true
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf}",
+    "approved": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "01a23dc1-0000-7000-8000-0000000c0ffe",
+      "all_projects": true
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}"
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "project_ids": [
+       "01a23dc1-0000-7000-8000-0000000c0ffe"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "all_projects": true
+     },
+     {
+      "workspace_id": "${ws}",
+      "all_projects": true
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "all_projects": true
+     }
+    ],
+    "scopes": [
+     "tasks:read",
+     "admin"
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "name": "approve",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf}",
+    "approved": true,
+    "scopes": [
+     "tasks:read",
+     "tasks:write",
+     "docs:read"
+    ],
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "project_ids": [
+       "${project}"
+      ]
+     }
+    ]
+   },
+   "capture": {
+    "code": "/redirect_uri|after:code=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request}",
+   "name": "approve twice",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "all_projects": true
+     }
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${request2}",
+   "capture": {
+    "csrf2": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request2}",
+   "name": "deny",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf2}",
+    "approved": false
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${request2}",
+   "name": "consent after denial"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token without content type",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "header": {
+    "content-type": "application/json"
+   },
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token without fields",
+   "text": "",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=x&grant_type=y&client_id=c",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=password&client_id=${client}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=authorization_code&client_id=${client}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=short",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjX!",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk&resource=https%3A%2F%2Fother.example%2Fmcp",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk&scope=admin",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=authorization_code&client_id=${client2}&code=${code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token with the wrong verifier",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token with a scope not granted",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk&scope=mail%3Aread",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk&scope=tasks%3Awrite&resource=${origin}%2Fmcp",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "access": "/access_token",
+    "refresh": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "refresh without token",
+   "text": "grant_type=refresh_token&client_id=${client}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=refresh_token&client_id=${client}&refresh_token=nope",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=refresh_token&client_id=${client2}&refresh_token=${refresh}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "refresh",
+   "text": "grant_type=refresh_token&client_id=${client}&refresh_token=${refresh}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "access2": "/access_token",
+    "refresh2": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/grants",
+   "name": "grants",
+   "capture": {
+    "grant": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "refresh reuse revokes the connection",
+   "text": "grant_type=refresh_token&client_id=${client}&refresh_token=${refresh}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/grants",
+   "name": "grants after reuse"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "refresh after revocation",
+   "text": "grant_type=refresh_token&client_id=${client}&refresh_token=${refresh2}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "code reuse",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/oauth/authorize?response_type=code&client_id=${client}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256",
+   "capture": {
+    "request4": "header:location|after:request="
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${request4}",
+   "capture": {
+    "csrf4": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/oauth/consent/${request4}",
+   "name": "approve all projects",
+   "header": {
+    "origin": "http://127.0.0.1:8888",
+    "content-type": "application/json"
+   },
+   "json": {
+    "csrf_token": "${csrf4}",
+    "approved": true,
+    "workspaces": [
+     {
+      "workspace_id": "${ws}",
+      "all_projects": true
+     }
+    ]
+   },
+   "capture": {
+    "code4": "/redirect_uri|after:code=|before:&"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "text": "grant_type=authorization_code&client_id=${client}&code=${code4}&redirect_uri=http%3A%2F%2F127.0.0.1%3A33418%2Fcallback&code_verifier=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   },
+   "capture": {
+    "access4": "/access_token",
+    "refresh4": "/refresh_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/grants",
+   "capture": {
+    "grant4": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/oauth/grants/not-an-id",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/oauth/grants/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/oauth/grants/${grant4}",
+   "name": "disconnect",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/oauth/grants/${grant4}",
+   "name": "disconnect again",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/grants"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/token",
+   "name": "refresh after disconnect",
+   "text": "grant_type=refresh_token&client_id=${client}&refresh_token=${refresh4}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/revoke",
+   "name": "revoke without content type",
+   "text": "token=x&client_id=y"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/revoke",
+   "name": "revoke without client",
+   "text": "token=x",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/oauth/revoke",
+   "name": "revoke",
+   "text": "token=${access4}&client_id=${client}",
+   "header": {
+    "content-type": "application/x-www-form-urlencoded"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/logout",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/auth/login",
+   "name": "sign in as another user",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "email": "${member_email}",
+    "password": "${password}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${request}",
+   "name": "consent taken by another user"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/consent/${request3}",
+   "name": "consent of a fresh request",
+   "capture": {
+    "csrf3": "/csrf_token"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/oauth/grants",
+   "name": "grants of another user"
+  }
+ ]
+}

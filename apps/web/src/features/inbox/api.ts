@@ -10,6 +10,7 @@ import {
 import type { NotificationRecord } from '@orbit/api/generated/types.gen'
 import { fetchAllPages } from '@/api/pagination'
 import { taskPath } from '@/lib/taskLinks'
+import type { StatusCategory } from '@/features/tasks/api/models'
 
 function required<T>(data: T | undefined, message: string): T {
   if (data === undefined) throw new Error(message)
@@ -172,6 +173,13 @@ export function notificationTarget(notification: NotificationRecord): string | n
 export function notificationLine(notification: NotificationRecord, body: string, actorName: string | undefined): string {
   if (!actorName || notification.import_id || notification.kind.startsWith('github_')) return body
   return `${actorName} · ${body}`
+}
+
+/** The current status of a task notification's task; `done` when the task is completed, cancelled or a duplicate. */
+export function notificationTaskStatus(notification: NotificationRecord) {
+  const { task_status_name: name, task_status_color: color, task_status_category: category } = notification
+  if (!name || !color || !category) return undefined
+  return { name, color, category: category as StatusCategory, done: category === 'completed' || category === 'cancelled' || category === 'duplicate' }
 }
 
 /** Mentions in task comments and descriptions, page comments, page bodies and chat. */

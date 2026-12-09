@@ -1,0 +1,44 @@
+{
+ "version": 1,
+ "name": "w5-w5c-admin",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/admin/settings/s3",
+   "name": "s3 settings",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "endpoint": "http://127.0.0.1:${s3_port}",
+    "region": null,
+    "bucket": "orbit-files",
+    "prefix": "orbit",
+    "access_key_id": "key",
+    "secret_access_key": "secret",
+    "path_style": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/admin/settings",
+   "name": "settings after",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/admin/settings/s3",
+   "name": "s3 settings delete",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

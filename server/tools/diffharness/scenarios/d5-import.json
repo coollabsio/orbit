@@ -1,0 +1,3299 @@
+{
+ "version": 1,
+ "name": "d5-import",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "capture": {
+    "title": "/properties/0/id",
+    "tags": "/properties/1/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/properties",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Points",
+    "type": "number"
+   },
+   "capture": {
+    "p_number": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/properties",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Owner",
+    "type": "person"
+   },
+   "capture": {
+    "p_person": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/properties",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Due",
+    "type": "date"
+   },
+   "capture": {
+    "p_date": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/properties",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Done",
+    "type": "checkbox"
+   },
+   "capture": {
+    "p_check": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/properties",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Stage",
+    "type": "status"
+   },
+   "capture": {
+    "p_status": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/properties",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Pick",
+    "type": "select",
+    "config": {
+     "options": [
+      {
+       "name": "Low",
+       "color": "red"
+      },
+      {
+       "name": "High",
+       "color": "green"
+      }
+     ]
+    }
+   },
+   "capture": {
+    "p_select": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/properties",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Site",
+    "type": "url"
+   },
+   "capture": {
+    "p_url": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/properties",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Mail",
+    "type": "email"
+   },
+   "capture": {
+    "p_email": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/properties",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Key",
+    "type": "unique_id"
+   },
+   "capture": {
+    "p_unique": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/properties",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "name": "Calc",
+    "type": "formula",
+    "config": {
+     "expression": "prop(\"Points\") * 2"
+    }
+   },
+   "capture": {
+    "p_formula": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "Name",
+      "target": {
+       "property_id": "${title}"
+      }
+     },
+     {
+      "name": "Points",
+      "target": {
+       "property_id": "${p_number}"
+      }
+     },
+     {
+      "name": "Owner",
+      "target": {
+       "property_id": "${p_person}"
+      }
+     },
+     {
+      "name": "Due",
+      "target": {
+       "property_id": "${p_date}"
+      }
+     },
+     {
+      "name": "Done",
+      "target": {
+       "property_id": "${p_check}"
+      }
+     },
+     {
+      "name": "Stage",
+      "target": {
+       "property_id": "${p_status}"
+      }
+     },
+     {
+      "name": "Pick",
+      "target": {
+       "property_id": "${p_select}"
+      }
+     },
+     {
+      "name": "Site",
+      "target": {
+       "property_id": "${p_url}"
+      }
+     },
+     {
+      "name": "Mail",
+      "target": {
+       "property_id": "${p_email}"
+      }
+     },
+     {
+      "name": "Skip me",
+      "target": "skip"
+     },
+     {
+      "name": "Labels",
+      "target": {
+       "property_id": "${tags}"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "Alpha",
+      "1,5",
+      "Owner",
+      "2026-11-20",
+      "yes",
+      "Doing",
+      "low",
+      "example.com",
+      "a@b.c",
+      "x",
+      "red, Blue"
+     ],
+     [
+      "Beta",
+      "abc",
+      "member@orbit.test",
+      "nope",
+      "no",
+      "Done",
+      "MEDIUM",
+      "not a url",
+      "bad",
+      "",
+      ""
+     ],
+     [
+      "  ",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "red"
+     ],
+     [
+      "Gamma",
+      "1e3",
+      "nobody",
+      "2026-11-20 10:30",
+      "true",
+      "",
+      "High",
+      "https://x.test",
+      "",
+      "",
+      " ,x,,y "
+     ],
+     [
+      "Delta"
+     ],
+     [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "-2",
+      "",
+      "11/20/2026",
+      "1",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ]
+    ],
+    "dry_run": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "Name",
+      "target": {
+       "property_id": "${title}"
+      }
+     },
+     {
+      "name": "Points",
+      "target": {
+       "property_id": "${p_number}"
+      }
+     },
+     {
+      "name": "Owner",
+      "target": {
+       "property_id": "${p_person}"
+      }
+     },
+     {
+      "name": "Due",
+      "target": {
+       "property_id": "${p_date}"
+      }
+     },
+     {
+      "name": "Done",
+      "target": {
+       "property_id": "${p_check}"
+      }
+     },
+     {
+      "name": "Stage",
+      "target": {
+       "property_id": "${p_status}"
+      }
+     },
+     {
+      "name": "Pick",
+      "target": {
+       "property_id": "${p_select}"
+      }
+     },
+     {
+      "name": "Site",
+      "target": {
+       "property_id": "${p_url}"
+      }
+     },
+     {
+      "name": "Mail",
+      "target": {
+       "property_id": "${p_email}"
+      }
+     },
+     {
+      "name": "Skip me",
+      "target": "skip"
+     },
+     {
+      "name": "Labels",
+      "target": {
+       "property_id": "${tags}"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "Alpha",
+      "1,5",
+      "Owner",
+      "2026-11-20",
+      "yes",
+      "Doing",
+      "low",
+      "example.com",
+      "a@b.c",
+      "x",
+      "red, Blue"
+     ],
+     [
+      "Beta",
+      "abc",
+      "member@orbit.test",
+      "nope",
+      "no",
+      "Done",
+      "MEDIUM",
+      "not a url",
+      "bad",
+      "",
+      ""
+     ],
+     [
+      "  ",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "red"
+     ],
+     [
+      "Gamma",
+      "1e3",
+      "nobody",
+      "2026-11-20 10:30",
+      "true",
+      "",
+      "High",
+      "https://x.test",
+      "",
+      "",
+      " ,x,,y "
+     ],
+     [
+      "Delta"
+     ],
+     [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "-2",
+      "",
+      "11/20/2026",
+      "1",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "Name",
+      "target": {
+       "property_id": "${title}"
+      }
+     },
+     {
+      "name": "Points",
+      "target": {
+       "property_id": "${p_number}"
+      }
+     },
+     {
+      "name": "Owner",
+      "target": {
+       "property_id": "${p_person}"
+      }
+     },
+     {
+      "name": "Due",
+      "target": {
+       "property_id": "${p_date}"
+      }
+     },
+     {
+      "name": "Done",
+      "target": {
+       "property_id": "${p_check}"
+      }
+     },
+     {
+      "name": "Stage",
+      "target": {
+       "property_id": "${p_status}"
+      }
+     },
+     {
+      "name": "Pick",
+      "target": {
+       "property_id": "${p_select}"
+      }
+     },
+     {
+      "name": "Site",
+      "target": {
+       "property_id": "${p_url}"
+      }
+     },
+     {
+      "name": "Mail",
+      "target": {
+       "property_id": "${p_email}"
+      }
+     },
+     {
+      "name": "Skip me",
+      "target": "skip"
+     },
+     {
+      "name": "Labels",
+      "target": {
+       "property_id": "${tags}"
+      }
+     },
+     {
+      "name": "Fresh",
+      "target": {
+       "new": "number"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "Alpha",
+      "1,5",
+      "Owner",
+      "2026-11-20",
+      "yes",
+      "Doing",
+      "low",
+      "example.com",
+      "a@b.c",
+      "x",
+      "red, Blue"
+     ],
+     [
+      "Beta",
+      "abc",
+      "member@orbit.test",
+      "nope",
+      "no",
+      "Done",
+      "MEDIUM",
+      "not a url",
+      "bad",
+      "",
+      ""
+     ],
+     [
+      "  ",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "red"
+     ],
+     [
+      "Gamma",
+      "1e3",
+      "nobody",
+      "2026-11-20 10:30",
+      "true",
+      "",
+      "High",
+      "https://x.test",
+      "",
+      "",
+      " ,x,,y "
+     ],
+     [
+      "Delta"
+     ],
+     [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "-2",
+      "",
+      "11/20/2026",
+      "1",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "K",
+      "target": {
+       "property_id": "${p_unique}"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "F",
+      "target": {
+       "property_id": "${p_formula}"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "N",
+      "target": {
+       "property_id": "01a23e23-0000-7000-8000-000000000000"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "N",
+      "target": {
+       "property_id": "bad"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "N",
+      "target": {
+       "new": "bogus"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "N",
+      "target": "nope"
+     }
+    ],
+    "rows": [
+     [
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "N",
+      "target": {
+       "new": "text",
+       "x": 1
+      }
+     }
+    ],
+    "rows": [
+     [
+      "1"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "target": "skip"
+     }
+    ],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "N",
+      "target": "skip",
+      "z": 1
+     }
+    ],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "target": "skip"
+     }
+    ],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     }
+    ],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "a",
+      "target": {
+       "property_id": "${title}"
+      }
+     },
+     {
+      "name": "b",
+      "target": {
+       "property_id": "${title}"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "1",
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "1",
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      null
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     null
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      1
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     }
+    ],
+    "rows": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [],
+    "rows": [],
+    "extra": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "a",
+      "target": {
+       "property_id": "${title}"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "m"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "columns": [
+     {
+      "name": "a",
+      "target": {
+       "property_id": "${title}"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "g"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "columns": [],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}/import",
+   "header": {},
+   "json": {
+    "columns": [],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/01a23e23-0000-7000-8000-000000000000/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/bad/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "columns": [],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_private}/import",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "columns": [],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/databases/${db_a}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title": "From CSV",
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Name",
+      "target": "skip"
+     },
+     {
+      "name": "Points",
+      "target": {
+       "new": "number"
+      }
+     },
+     {
+      "name": "Owner",
+      "target": {
+       "new": "person"
+      }
+     },
+     {
+      "name": "Due",
+      "target": {
+       "new": "date"
+      }
+     },
+     {
+      "name": "Done",
+      "target": {
+       "new": "checkbox"
+      }
+     },
+     {
+      "name": "Stage",
+      "target": {
+       "new": "status"
+      }
+     },
+     {
+      "name": "Pick",
+      "target": {
+       "new": "select"
+      }
+     },
+     {
+      "name": "Site",
+      "target": {
+       "new": "url"
+      }
+     },
+     {
+      "name": "Mail",
+      "target": {
+       "new": "email"
+      }
+     },
+     {
+      "name": "Skip me",
+      "target": "skip"
+     },
+     {
+      "name": "Labels",
+      "target": {
+       "new": "multi_select"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "Alpha",
+      "1,5",
+      "Owner",
+      "2026-11-20",
+      "yes",
+      "Doing",
+      "low",
+      "example.com",
+      "a@b.c",
+      "x",
+      "red, Blue"
+     ],
+     [
+      "Beta",
+      "abc",
+      "member@orbit.test",
+      "nope",
+      "no",
+      "Done",
+      "MEDIUM",
+      "not a url",
+      "bad",
+      "",
+      ""
+     ],
+     [
+      "  ",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "red"
+     ],
+     [
+      "Gamma",
+      "1e3",
+      "nobody",
+      "2026-11-20 10:30",
+      "true",
+      "",
+      "High",
+      "https://x.test",
+      "",
+      "",
+      " ,x,,y "
+     ],
+     [
+      "Delta"
+     ],
+     [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "-2",
+      "",
+      "11/20/2026",
+      "1",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ]
+    ],
+    "dry_run": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title": "  From CSV  ",
+    "parent_id": "${host}",
+    "position": 0,
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Name",
+      "target": "skip"
+     },
+     {
+      "name": "Points",
+      "target": {
+       "new": "number"
+      }
+     },
+     {
+      "name": "Owner",
+      "target": {
+       "new": "person"
+      }
+     },
+     {
+      "name": "Due",
+      "target": {
+       "new": "date"
+      }
+     },
+     {
+      "name": "Done",
+      "target": {
+       "new": "checkbox"
+      }
+     },
+     {
+      "name": "Stage",
+      "target": {
+       "new": "status"
+      }
+     },
+     {
+      "name": "Pick",
+      "target": {
+       "new": "select"
+      }
+     },
+     {
+      "name": "Site",
+      "target": {
+       "new": "url"
+      }
+     },
+     {
+      "name": "Mail",
+      "target": {
+       "new": "email"
+      }
+     },
+     {
+      "name": "Skip me",
+      "target": "skip"
+     },
+     {
+      "name": "Labels",
+      "target": {
+       "new": "multi_select"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "Alpha",
+      "1,5",
+      "Owner",
+      "2026-11-20",
+      "yes",
+      "Doing",
+      "low",
+      "example.com",
+      "a@b.c",
+      "x",
+      "red, Blue"
+     ],
+     [
+      "Beta",
+      "abc",
+      "member@orbit.test",
+      "nope",
+      "no",
+      "Done",
+      "MEDIUM",
+      "not a url",
+      "bad",
+      "",
+      ""
+     ],
+     [
+      "  ",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "red"
+     ],
+     [
+      "Gamma",
+      "1e3",
+      "nobody",
+      "2026-11-20 10:30",
+      "true",
+      "",
+      "High",
+      "https://x.test",
+      "",
+      "",
+      " ,x,,y "
+     ],
+     [
+      "Delta"
+     ],
+     [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "-2",
+      "",
+      "11/20/2026",
+      "1",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ]
+    ]
+   },
+   "capture": {
+    "csv_db": "/database/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/databases/${csv_db}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 1,
+    "columns": [
+     {
+      "name": "Name",
+      "target": "skip"
+     },
+     {
+      "name": "Points",
+      "target": {
+       "new": "number"
+      }
+     },
+     {
+      "name": "Owner",
+      "target": {
+       "new": "person"
+      }
+     },
+     {
+      "name": "Due",
+      "target": {
+       "new": "date"
+      }
+     },
+     {
+      "name": "Done",
+      "target": {
+       "new": "checkbox"
+      }
+     },
+     {
+      "name": "Stage",
+      "target": {
+       "new": "status"
+      }
+     },
+     {
+      "name": "Pick",
+      "target": {
+       "new": "select"
+      }
+     },
+     {
+      "name": "Site",
+      "target": {
+       "new": "url"
+      }
+     },
+     {
+      "name": "Mail",
+      "target": {
+       "new": "email"
+      }
+     },
+     {
+      "name": "Skip me",
+      "target": "skip"
+     },
+     {
+      "name": "Labels",
+      "target": {
+       "new": "multi_select"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "Alpha",
+      "1,5",
+      "Owner",
+      "2026-11-20",
+      "yes",
+      "Doing",
+      "low",
+      "example.com",
+      "a@b.c",
+      "x",
+      "red, Blue"
+     ],
+     [
+      "Beta",
+      "abc",
+      "member@orbit.test",
+      "nope",
+      "no",
+      "Done",
+      "MEDIUM",
+      "not a url",
+      "bad",
+      "",
+      ""
+     ],
+     [
+      "  ",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "red"
+     ],
+     [
+      "Gamma",
+      "1e3",
+      "nobody",
+      "2026-11-20 10:30",
+      "true",
+      "",
+      "High",
+      "https://x.test",
+      "",
+      "",
+      " ,x,,y "
+     ],
+     [
+      "Delta"
+     ],
+     [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "-2",
+      "",
+      "11/20/2026",
+      "1",
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+     ]
+    ],
+    "private": true
+   },
+   "capture": {
+    "csv_db2": "/database/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/databases/${csv_db2}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {},
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/bad/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/01a23e23-0000-7000-8000-000000000000/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": []
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 1,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": -1,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 1.5,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": null,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "parent_id": "bad"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "parent_id": "01a23e23-0000-7000-8000-000000000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "parent_id": "${db_a}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "teamspace_id": "bad"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "teamspace_id": "01a23e23-0000-7000-8000-000000000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "parent_id": "${host}",
+    "teamspace_id": "01a23e23-0000-7000-8000-000000000000"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "parent_id": "${host}",
+    "private": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "title": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "position": -1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "position": 99
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "private": false
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "extra": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "a",
+      "target": {
+       "property_id": "${title}"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "a",
+      "target": {
+       "property_id": "bad"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     },
+     {
+      "name": "c",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     },
+     {
+      "name": "b",
+      "target": {
+       "new": "title"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "1",
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     },
+     {
+      "name": "b",
+      "target": {
+       "new": "formula"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     },
+     {
+      "name": "b",
+      "target": {
+       "new": "rollup"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     },
+     {
+      "name": "b",
+      "target": {
+       "new": "relation"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     },
+     {
+      "name": "b",
+      "target": {
+       "new": "unique_id"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     },
+     {
+      "name": "b",
+      "target": {
+       "new": "button"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     },
+     {
+      "name": "b",
+      "target": {
+       "new": "created_time"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     },
+     {
+      "name": "a",
+      "target": {
+       "new": "text"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "a",
+      "target": "skip"
+     },
+     {
+      "name": " ",
+      "target": {
+       "new": "text"
+      }
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "1",
+      "2"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [],
+    "rows": [
+     [
+      "r"
+     ]
+    ]
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/databases/import",
+   "header": {
+    "authorization": "Bearer ${tok_guest}"
+   },
+   "json": {
+    "title_column": 0,
+    "columns": [
+     {
+      "name": "Only",
+      "target": "skip"
+     }
+    ],
+    "rows": [
+     [
+      "r"
+     ]
+    ],
+    "dry_run": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

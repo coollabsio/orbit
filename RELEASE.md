@@ -1,10 +1,10 @@
 # Releases
 
-Every release is tagged `v<version>`, such as `v0.6.0`. `[workspace.package] version` in `Cargo.toml` is the Orbit
-version. Only `main` releases, and only stable versions.
+Every release is tagged `v<version>`, such as `v0.6.0`. `"version"` in `apps/web/package.json` is the Orbit
+version (`scripts/release.sh` also sets it in `bun.lock` and in `server/cmd/orbit/main.go`). Only `main` releases, and only stable versions.
 
 > [!IMPORTANT]
-> A push to `main` that changes the version in `Cargo.toml` releases that version, unless its tag exists already.
+> A push to `main` that changes the version in `apps/web/package.json` releases that version, unless its tag exists already.
 
 ## Create a release
 
@@ -38,7 +38,7 @@ version. Only `main` releases, and only stable versions.
 > ```
 
 When a release run fails, fix the cause and run the `Container image` workflow on `main` by hand
-(`workflow_dispatch`). It releases the version in `Cargo.toml` when its tag does not exist yet.
+(`workflow_dispatch`). It releases the version in `apps/web/package.json` when its tag does not exist yet.
 
 ## Change files
 

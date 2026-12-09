@@ -1,0 +1,23 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "type": "paragraph"
+   },
+   {
+    "content": [
+     {
+      "styles": {},
+      "text": "\n",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ],
+  "op": "trim_comment_blocks"
+ },
+ "rust": {
+  "ok": []
+ }
+}

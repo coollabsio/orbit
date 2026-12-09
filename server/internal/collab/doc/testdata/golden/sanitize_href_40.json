@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "1.2.3.4",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": "https://1.2.3.4"
+ }
+}

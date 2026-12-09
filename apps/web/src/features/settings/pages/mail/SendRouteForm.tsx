@@ -48,7 +48,7 @@ import {
 function kindHelp(kind: SendRouteKind): string | null {
   switch (kind) {
     case 'direct':
-      return 'Orbit delivers to each recipient’s mail server on port 25. This server must be allowed to send on port 25, and the PTR record of its address must name the mail hostname, or receivers mark the mail as spam. The Health button on Admin → Mail checks it.'
+      return 'Orbit delivers to each recipient’s mail server on port 25. This server must be allowed to send on port 25, and the PTR record of its address must name the mail hostname, or receivers mark the mail as spam. The reverse DNS step on Admin → Mail → Server checks it.'
     default: {
       const made = generatedSecrets(kind).map((name) => (SECRET_LABELS[name] ?? name).toLowerCase())
       if (made.length === 0) return null
@@ -190,7 +190,7 @@ export function SendRouteForm({
   const cloud = useBillingEnabled()
   const kindOptions = SEND_ROUTE_KINDS.filter((value) => value !== 'direct' || !cloud || route?.kind === 'direct').map((value) => ({
     value,
-    label: value === 'direct' && !directAvailable ? `${ROUTE_LABELS[value]} (needs ORBIT_MAIL_HOSTNAME)` : ROUTE_LABELS[value],
+    label: value === 'direct' && !directAvailable ? `${ROUTE_LABELS[value]} (needs the mail hostname)` : ROUTE_LABELS[value],
   }))
 
   function chooseKind(next: SendRouteKind) {

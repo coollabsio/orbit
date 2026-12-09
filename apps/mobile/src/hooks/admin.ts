@@ -33,6 +33,21 @@ export function useUpdateStatus(enabled: boolean) {
   return useQuery({ queryKey: admin.adminKeys.update, queryFn: () => admin.updateStatus(client), enabled, staleTime: 60 * 60 * 1000, retry: false })
 }
 
+/** The open instance alerts: the drawer's "N alerts" row and Admin → Alerts. Admins only: pass `enabled` false for other users. */
+export function useAdminAlerts(enabled = true) {
+  const { client } = useOrbit()
+  return useQuery({ queryKey: admin.adminKeys.alerts, queryFn: () => admin.adminAlerts(client), enabled, staleTime: 5 * 60 * 1000, refetchInterval: 5 * 60 * 1000, retry: false })
+}
+
+export function useDismissAdminAlert() {
+  const { client } = useOrbit()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (kind: admin.AlertKind) => admin.dismissAdminAlert(client, kind),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: admin.adminKeys.alerts }),
+  })
+}
+
 export function useAuditEvents() {
   const { client } = useOrbit()
   return useInfiniteQuery({

@@ -8,10 +8,12 @@ import {
   createBackup as createBackupRequest,
   createRecoveryLink,
   deleteBackup as deleteBackupRequest,
+  dismissAdminAlert as dismissAdminAlertRequest,
   getAdminUserSummary,
   getUpdateStatus,
   getInstanceSettings,
   getJobLimits,
+  listAdminAlerts,
   listAdminUsers,
   listBackupItems,
   listBackups,
@@ -37,7 +39,9 @@ import {
   startImageCompression as startImageCompressionRequest,
 } from '@orbit/api/generated/sdk.gen'
 import type {
+  AdminAlert,
   AdminUser,
+  AlertKind,
   AdminUserSummary,
   UpdateStatus,
   AuthOptions,
@@ -74,7 +78,7 @@ import type {
 import { formatBytes } from './account-api'
 import type { OrbitClient } from './orbit'
 
-export type { AdminUser, AdminUserSummary, BackupItem, BackupItemKind, BackupSchedule, BackupSummary, BackupWorkspace, CompressionStatus, EnvironmentView, InstanceSettingsView, JobLimitView, LimitsView, RecoveryLink, RestoredItem, S3View, SignInProviderView, SmtpSecurity, SmtpView, StorageView }
+export type { AdminAlert, AdminUser, AlertKind, AdminUserSummary, BackupItem, BackupItemKind, BackupSchedule, BackupSummary, BackupWorkspace, CompressionStatus, EnvironmentView, InstanceSettingsView, JobLimitView, LimitsView, RecoveryLink, RestoredItem, S3View, SignInProviderView, SmtpSecurity, SmtpView, StorageView }
 export type AuditEvent = PageAuditEvent['items'][number]
 
 export interface Page<T> {
@@ -86,6 +90,7 @@ export const adminKeys = {
   users: (search: string) => ['admin', 'users', search] as const,
   userSummary: ['admin', 'users-summary'] as const,
   update: ['admin', 'update'] as const,
+  alerts: ['admin', 'alerts'] as const,
   audit: ['admin', 'audit'] as const,
   backups: ['admin', 'backups'] as const,
   backupWorkspaces: (backupId: string) => ['admin', 'backups', backupId, 'workspaces'] as const,
@@ -111,6 +116,35 @@ export async function adminUserSummary(client: OrbitClient): Promise<AdminUserSu
 export async function updateStatus(client: OrbitClient): Promise<UpdateStatus> {
   return (await getUpdateStatus({ client, throwOnError: true })).data
 }
+
+/** The open instance alerts (failed certificate renewal, expiring certificate, DNS record left, failed backup), newest first. */
+export async function adminAlerts(client: OrbitClient): Promise<AdminAlert[]> {
+  return (await listAdminAlerts({ client, throwOnError: true })).data
+}
+
+/** Ends an alert now; it opens again if the problem comes back. */
+export async function dismissAdminAlert(client: OrbitClient, kind: AlertKind): Promise<void> {
+  await dismissAdminAlertRequest({ client, path: { kind }, throwOnError: true })
+}
+
+const ALERT_TITLES: Record<AlertKind, string> = {
+  certificate_renewal_failed: 'Mail certificate renewal failed',
+  certificate_expiring: 'Mail certificate expires soon',
+  dns_record_left: 'DNS record left at Cloudflare',
+  backup_failed: 'Backup failed',
+}
+export const alertTitle = (kind: AlertKind) => ALERT_TITLES[kind] ?? kind
+
+/** The web paths an alert links to, as the app's screens. */
+const ALERT_ROUTES: Record<string, '/settings/admin/mail' | '/settings/admin/backups'> = {
+  '/admin/mail/server': '/settings/admin/mail',
+  '/admin/backups': '/settings/admin/backups',
+}
+/** The app's screen for an alert's web `link`, or null when the app has none. */
+export const alertRoute = (link: string) => ALERT_ROUTES[link.split(/[?#]/)[0] ?? ''] ?? null
+
+/** `1 alert`, `3 alerts`: the drawer row. */
+export const alertCountLabel = (count: number) => `${count} ${count === 1 ? 'alert' : 'alerts'}`
 
 export async function auditEvents(client: OrbitClient, cursor?: string): Promise<Page<AuditEvent>> {
   const { data } = await listGlobalAudit({ client, query: { cursor, limit: 50 }, throwOnError: true })

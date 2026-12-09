@@ -1,0 +1,9 @@
+{
+ "request": {
+  "href": "https://example.com/a",
+  "op": "normalize_link_href"
+ },
+ "rust": {
+  "ok": "https://example.com/a"
+ }
+}

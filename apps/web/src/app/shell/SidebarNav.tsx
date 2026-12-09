@@ -22,7 +22,7 @@ import { savedViewsQueryOptions } from '@/features/views/api/views'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
 import { useCustomPages } from '@/features/pages/api'
 import { useIsGuest } from '@/features/workspaces/permissions'
-import { useUpdateStatus } from '@/features/admin/api'
+import { useAdminAlerts, useUpdateStatus } from '@/features/admin/api'
 import { useAuthOptions } from '@/features/auth/api'
 import { isAdminLimitsPath, phonePath, settingsAreaOf, useAdminLimitsItems, useSettingsArea, type SettingsAreaName } from '@/features/settings/settingsNav'
 import { useIsPhone } from '@/features/chat/pages/useChatViewport'
@@ -101,6 +101,28 @@ function UpdateAvailableItem() {
           <span className="relative inline-flex size-full rounded-full bg-primary group-data-[collapsed=true]/sidebar-nav:ring-2 group-data-[collapsed=true]/sidebar-nav:ring-sidebar" />
         </span>
       </a>
+    </Tip>
+  )
+}
+
+/** Installation admins only, self-hosted or Orbit Cloud: open instance problems. Opens Admin → Alerts. */
+function AdminAlertsItem({ onNavigate }: { onNavigate?: () => void }) {
+  const collapsed = useContext(SidebarNavCollapsed)
+  const count = useAdminAlerts(true).data?.length ?? 0
+  if (count === 0) return null
+  const label = count === 1 ? '1 alert' : `${count} alerts`
+  return (
+    <Tip label={collapsed ? label : undefined} side="right">
+      {/* red on a red row, so an admin notices it */}
+      <Link
+        to="/admin/alerts"
+        data-slot="sidebar-nav-item"
+        className={cn(sidebarNavItemClass, 'mt-1 rounded-md bg-destructive/10! pl-1 text-destructive! inset-ring inset-ring-destructive/30 hover:bg-destructive/16! flat:pl-1 group-data-[collapsed=true]/sidebar-nav:bg-transparent! group-data-[collapsed=true]/sidebar-nav:inset-ring-0')}
+        onClick={onNavigate}
+      >
+        <SidebarNavTile tone="neutral"><Danger className="text-destructive" /></SidebarNavTile>
+        <SidebarNavLabel>{label}</SidebarNavLabel>
+      </Link>
     </Tip>
   )
 }
@@ -683,6 +705,7 @@ export function SidebarNav({
                     <>
                       <div className="flex-1" aria-hidden="true" />
                       <SidebarNavItem to="/admin" icon={SecurityUser} tone="neutral" label="Admin" onClick={onNavigate} />
+                      <AdminAlertsItem onNavigate={onNavigate} />
                       <UpdateAvailableItem />
                     </>
                   ) : null}
@@ -712,6 +735,7 @@ export function SidebarNav({
                       {/* the installation, not the workspace: it sits apart at the bottom */}
                       <div className="flex-1" aria-hidden="true" />
                       <SidebarNavItem to="/admin" icon={SecurityUser} tone="neutral" label="Admin" onClick={onNavigate} />
+                      <AdminAlertsItem onNavigate={onNavigate} />
                       <UpdateAvailableItem />
                     </>
                   ) : null}

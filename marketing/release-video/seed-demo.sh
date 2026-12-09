@@ -5,6 +5,8 @@
 # roles, task webhooks, notifications, and a mail inbox (v0.4.0).
 # Usage: marketing/release-video/seed-demo.sh [base URL] [SQLite file]
 #   (defaults: http://127.0.0.1:19080 and the newest /root/orbit-release-*/data/orbit.sqlite).
+# v0.5.0 shots need the SMTP listener: start the server with ORBIT_MAIL_ENABLED=true ORBIT_MAIL_MODE=direct
+#   ORBIT_MAIL_SMTP_BIND=127.0.0.1 ORBIT_MAIL_SMTP_PORT=12525 (the Certificate card shows only then).
 # Run it one time per data folder. Mail needs sqlite3: a demo domain cannot pass the DNS check.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -129,9 +131,21 @@ curl -sf -X POST "$api/tasks" "${mate_auth[@]}" -d "$(jq -nc --arg p "$web" --ar
 # and three mailboxes, and mail arrives at the provider's webhook. The domain is marked verified in
 # the database (its DNS check cannot pass). Mail that fails DMARC lands in spam: it moves to the inbox.
 curl -sf -X PUT "$base/api/v1/admin/mail" "${auth[@]}" -d '{"mail_enabled":true,"workspace_providers_enabled":true}' > /dev/null
+# since v0.5.0 the dev seed adds orbit.test with its own mailboxes: remove them, so the demo shows acme.dev only
+for box in $(curl -sf "$api/mail/mailboxes" "${auth[@]}" | jq -r '.[].id'); do
+    curl -sf -X DELETE "$api/mail/mailboxes/$box" "${auth[@]}" > /dev/null
+done
+for old in $(curl -sf "$api/mail/domains" "${auth[@]}" | jq -r '.[].id'); do
+    curl -sf -X DELETE "$api/mail/domains/$old" "${auth[@]}" > /dev/null
+done
 provider=$(curl -sf -X POST "$api/mail/providers" "${auth[@]}" -d '{"kind":"postmark","name":"Postmark"}')
 domain=$(curl -sf -X POST "$api/mail/domains" "${auth[@]}" -d "$(jq -nc --arg p "$(jq -r .id <<< "$provider")" '{name:"acme.dev",provider_id:$p}')" | jq -r .id)
-sqlite3 "$db_file" "UPDATE mail_domains SET status = 'verified', verified_at = $now, last_verified_at = $now WHERE id = '$domain'"
+sqlite3 -cmd '.timeout 10000' "$db_file" "UPDATE mail_domains SET status = 'verified', verified_at = $now, last_verified_at = $now, checked_at = $now,
+    dns_report = '{\"verify\":{\"status\":\"ok\"},\"mx\":{\"status\":\"ok\"},\"dkim\":{\"status\":\"ok\"},\"spf\":{\"status\":\"ok\"},\"dmarc\":{\"status\":\"ok\"},\"dmarc_policy\":\"quarantine\",\"zone\":\"acme.dev\",\"nameservers\":[\"ada.ns.cloudflare.com\",\"bob.ns.cloudflare.com\"]}'
+    WHERE id = '$domain'; UPDATE mail_dkim_keys SET status = 'active' WHERE domain_id = '$domain' AND status = 'pending'"
+# a send route, so the composer can send from acme.dev (the tokens are placeholders: nothing leaves the server)
+route=$(curl -sf -X POST "$api/mail/send-routes" "${auth[@]}" -d '{"kind":"postmark","name":"Postmark","secrets":{"server_token":"demo-server-token","webhook_user":"orbit","webhook_password":"demo-webhook-password"}}' | jq -r .id)
+curl -sf -X PUT "$api/mail/domains/$domain/send-route" "${auth[@]}" -d "$(jq -nc --arg r "$route" '{route_id:$r}')" > /dev/null
 my_membership=$(jq -r '.items[] | select(.email=="test@example.com") | .id' <<< "$members")
 for box in hello:Hello support:Support; do
     curl -sf -X POST "$api/mail/mailboxes" "${auth[@]}" -d "$(jq -nc --arg d "$domain" --arg l "${box%%:*}" --arg n "${box##*:}" \
@@ -164,25 +178,54 @@ for mail in "${mails[@]}"; do
     | curl -sf --retry 5 --retry-delay 2 -u "$hook_auth" -X POST "$hook_url" -H 'content-type: application/json' -d @- > /dev/null
 done
 for _ in $(seq 30); do
-    [ "$(sqlite3 "$db_file" 'SELECT COUNT(*) FROM mail_threads')" -ge "${#mails[@]}" ] && break
+    [ "$(sqlite3 -cmd '.timeout 10000' "$db_file" 'SELECT COUNT(*) FROM mail_threads')" -ge "${#mails[@]}" ] && break
     sleep 1
 done
-for thread in $(sqlite3 "$db_file" "SELECT id FROM mail_threads WHERE folder = 'spam'"); do
+for thread in $(sqlite3 -cmd '.timeout 10000' "$db_file" "SELECT id FROM mail_threads WHERE folder = 'spam'"); do
     curl -sf -X PATCH "$api/mail/threads/$thread" "${auth[@]}" -d '{"folder":"inbox"}' > /dev/null
 done
 # the list shows when mail arrived: use each message's Date
-sqlite3 "$db_file" "UPDATE mail_messages SET received_at = sent_at WHERE sent_at IS NOT NULL;
+sqlite3 -cmd '.timeout 10000' "$db_file" "UPDATE mail_messages SET received_at = sent_at WHERE sent_at IS NOT NULL;
     UPDATE mail_threads SET last_message_at = (SELECT MAX(m.received_at) FROM mail_thread_messages tm
     JOIN mail_messages m ON m.id = tm.message_id WHERE tm.thread_id = mail_threads.id)"
 customers=$(curl -sf -X POST "$api/mail/labels" "${auth[@]}" -d '{"name":"Customers","color":"#3b82f6"}' | jq -r .id)
 billing=$(curl -sf -X POST "$api/mail/labels" "${auth[@]}" -d '{"name":"Billing","color":"#22c55e"}' | jq -r .id)
-thread() { sqlite3 "$db_file" "SELECT id FROM mail_threads WHERE subject LIKE '$1%'"; }
+thread() { sqlite3 -cmd '.timeout 10000' "$db_file" "SELECT id FROM mail_threads WHERE subject LIKE '$1%'"; }
 mark() { curl -sf -X PATCH "$api/mail/threads/$(thread "$1")" "${auth[@]}" -d "$2" > /dev/null; }
 mark "Can we move" "{\"add_labels\":[\"$customers\"],\"starred\":true}"
 mark "Invite link" "{\"add_labels\":[\"$customers\"]}"
 mark "Question about invoices" "{\"add_labels\":[\"$customers\",\"$billing\"],\"read\":true}"
 mark "Your receipt" "{\"add_labels\":[\"$billing\"],\"read\":true}"
 for subject in "Your export" "Speaking slot" "Feature request"; do mark "$subject" '{"read":true}'; done
+
+
+# --- v0.5.0: the mail host name, a mail provider of the server (workspaces see it as "Shared by server"),
+# two admin alerts, and a done task, so its notification reads muted with its status.
+curl -sf -X PUT "$base/api/v1/admin/mail/hostname" "${auth[@]}" -d '{"hostname":"mx.acme.dev"}' > /dev/null
+curl -sf -X POST "$base/api/v1/admin/mail/providers" "${auth[@]}" -d '{"kind":"postmark","name":"Postmark (server)"}' > /dev/null
+sqlite3 -cmd '.timeout 10000' "$db_file" "INSERT INTO instance_alerts (kind, message, link, created_at, updated_at) VALUES
+    ('certificate_renewal_failed', 'The renewal of the mail certificate for mx.acme.dev failed: Cloudflare refused the API token (it needs Zone → DNS → Edit for acme.dev).', '/admin/mail/server', $(( now - 3 * 3600000 )), $(( now - 3 * 3600000 ))),
+    ('backup_failed', 'The scheduled backup was saved on this server, but the upload to S3 failed: the bucket orbit-backups does not exist.', '/admin/backups', $(( now - 26 * 3600000 )), $(( now - 26 * 3600000 )))"
+open_signups=$(curl -sf "$api/tasks?project_id=$web&limit=100" "${auth[@]}" | jq -r '.items[] | select(.title=="Beta feedback form in Docs") | .id')
+curl -sf -X PATCH "$api/tasks/$open_signups" "${auth[@]}" -d "$(jq -nc --arg s "$done_" '{expected_version:0,status_id:$s}')" > /dev/null || echo "done task: check version"
+# a certificate for mx.acme.dev that Orbit got through Cloudflare. It is self-signed and the token is a placeholder,
+# but both are sealed as Orbit seals them (ChaCha20-Poly1305 under the app key: nonce || ciphertext, with associated data).
+app_key=${ORBIT_APP_KEY:-$(cat "$(dirname "$(dirname "$db_file")")/appkey")}
+seal() { node -e '
+const c = require("node:crypto"), [key, aad, file] = process.argv.slice(1)
+const nonce = c.randomBytes(12), cipher = c.createCipheriv("chacha20-poly1305", Buffer.from(key, "base64"), nonce, { authTagLength: 16 })
+cipher.setAAD(Buffer.from(aad), { plaintextLength: require("node:fs").statSync(file).size })
+const body = Buffer.concat([cipher.update(require("node:fs").readFileSync(file)), cipher.final()])
+console.log(Buffer.concat([nonce, body, cipher.getAuthTag()]).toString("hex"))' "$app_key" "$1" "$2"; }
+cert_dir=$(mktemp -d)
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 90 -subj /CN=mx.acme.dev \
+    -addext subjectAltName=DNS:mx.acme.dev -keyout "$cert_dir/key.pem" -out "$cert_dir/cert.pem" 2> /dev/null
+printf %s 'cf-demo-token-0000000000000000000000' > "$cert_dir/token"
+sqlite3 -cmd '.timeout 10000' "$db_file" "UPDATE mail_certificate SET cert_pem = '$(cat "$cert_dir/cert.pem")', key_sealed = X'$(seal mail-cert "$cert_dir/key.pem")',
+    cert_hostname = 'mx.acme.dev', not_before = $(( now / 1000 - 4 * 86400 )), not_after = $(( now / 1000 + 86 * 86400 )),
+    issued_at = $(( now - 4 * day )), method = 'dns', dns_provider = 'cloudflare', dns_zone_id = '8f3c2a91d04b4e7aa1c6b2d9e5f07a13',
+    dns_zone_name = 'acme.dev', dns_token_sealed = X'$(seal mail-dns-provider "$cert_dir/token")', version = version + 1 WHERE id = 1"
+rm -rf "$cert_dir"
 
 echo "Demo database: $base/docs/$db"
 echo "Project with milestones and cycles: $base/tasks?project=$web"

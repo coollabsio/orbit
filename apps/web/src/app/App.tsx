@@ -13,6 +13,7 @@ import { PullListPage } from '@/features/pulls/pages/PullListPage'
 import { PullRedirect } from '@/features/pulls/PullOverlay'
 import { TasksPage } from '@/features/tasks/pages/TasksPage'
 import { HomePage } from '@/features/home/pages/HomePage'
+import { NotFoundPage } from '@/features/not-found/NotFoundPage'
 import { TaskTrashPage } from '@/features/tasks/pages/TaskTrashPage'
 import { TrashedProjectPage, TrashedTaskPage } from '@/features/tasks/pages/TaskTrashPreviewPage'
 import { AsanaImportPage } from '@/features/tasks/pages/AsanaImportPage'
@@ -21,6 +22,7 @@ import { TrelloImportPage } from '@/features/tasks/pages/TrelloImportPage'
 import { DocsPage } from '@/features/docs/pages/DocsPage'
 import { DrivePage } from '@/features/drive/pages/DrivePage'
 import { AccountLayout, AdminLayout, SettingsLayout } from '@/features/settings/pages/SettingsLayout'
+import { AdminAlertsPage } from '@/features/admin/pages/AdminAlertsPage'
 import { AdminAuditPage } from '@/features/admin/pages/AdminAuditPage'
 import { AdminBackupsPage } from '@/features/admin/pages/AdminBackupsPage'
 import { AdminEmailPage } from '@/features/admin/pages/AdminEmailPage'
@@ -31,7 +33,7 @@ import { AdminStoragePage } from '@/features/admin/pages/AdminStoragePage'
 import { AdminSettingsPage } from '@/features/admin/pages/AdminSettingsPage'
 import { AdminSignInProvidersPage } from '@/features/admin/pages/AdminSignInProvidersPage'
 import { AdminUsersPage } from '@/features/admin/pages/AdminUsersPage'
-import { AdminMailPage } from '@/features/admin/pages/AdminMailPage'
+import { AdminMailPage, AdminMailProvidersPage } from '@/features/admin/pages/AdminMailPage'
 import { GeneralPage } from '@/features/settings/pages/GeneralPage'
 import { GithubPage } from '@/features/settings/pages/GithubPage'
 import { EmojiPage } from '@/features/settings/pages/EmojiPage'
@@ -53,7 +55,7 @@ import { BlockedPeoplePage } from '@/features/settings/pages/BlockedPeoplePage'
 import { ReportsPage } from '@/features/settings/pages/ReportsPage'
 import { StoragePage } from '@/features/settings/pages/StoragePage'
 import { NotificationsPage } from '@/features/settings/pages/NotificationsPage'
-import { ApiTokensPage } from '@/features/settings/pages/ApiTokensPage'
+import { ApiMcpPage } from '@/features/settings/pages/ApiMcpPage'
 import { MailDomainsPage } from '@/features/settings/pages/mail/MailDomainsPage'
 import { MailProvidersPage } from '@/features/settings/pages/mail/MailProvidersPage'
 import { MailMailboxesPage } from '@/features/settings/pages/mail/MailMailboxesPage'
@@ -191,6 +193,7 @@ export default function App() {
                 <Route path="admin" element={<AdminLayout />}>
                   <Route index element={<AdminSettingsPage />} />
                   <Route path="general" element={<AdminSettingsPage />} />
+                  <Route path="alerts" element={<AdminAlertsPage />} />
                   <Route path="users" element={<AdminUsersPage />} />
                   <Route path="email" element={<AdminEmailPage />} />
                   <Route path="sign-in-providers" element={<AdminSignInProvidersPage />} />
@@ -203,7 +206,11 @@ export default function App() {
                   <Route path="storage" element={<AdminStoragePage />} />
                   <Route path="backups" element={<AdminBackupsPage />} />
                   <Route path="jobs" element={<AdminJobsPage />} />
-                  <Route path="mail" element={<AdminMailPage />} />
+                  <Route path="mail">
+                    <Route index element={<Navigate to="server" replace />} />
+                    <Route path="server" element={<AdminMailPage />} />
+                    <Route path="providers" element={<AdminMailProvidersPage />} />
+                  </Route>
                 </Route>
                 <Route path="settings" element={<SettingsLayout />}>
                   <Route index element={<GeneralPage />} />
@@ -214,7 +221,10 @@ export default function App() {
                   <Route path="stickers" element={<StickersPage />} />
                   <Route path="reports" element={<ReportsPage />} />
                   <Route path="github" element={<GithubPage />} />
-                  <Route path="agentic" element={<AgenticPage />} />
+                  <Route path="api" element={<ApiMcpPage />} />
+                  {/* merged into API & MCP; old links and bookmarks still work */}
+                  <Route path="agentic" element={<Navigate to="/settings/api" replace />} />
+                  <Route path="api-tokens" element={<Navigate to="/settings/api" replace />} />
                   <Route path="billing" element={<BillingPage />} />
                   <Route path="import" element={<ImportPage />} />
                   <Route path="import/orbit/:importId?" element={<OrbitImportPage />} />
@@ -229,7 +239,6 @@ export default function App() {
                   <Route path="sessions" element={<MovedTo path="/profile/sessions" />} />
                   <Route path="shortcuts" element={<MovedTo path="/profile/shortcuts" />} />
                   <Route path="notifications" element={<MovedTo path="/profile/notifications" />} />
-                  <Route path="api-tokens" element={<ApiTokensPage />} />
                   <Route element={<MailGate fallback="/settings" />}>
                     <Route path="mail" element={<Navigate to="/settings/mail/domains" replace />} />
                     <Route path="mail/domains" element={<MailDomainsPage />} />
@@ -245,7 +254,7 @@ export default function App() {
                   <Route path="custom-pages" element={<CustomPagesPage />} />
                   <Route path="file-storage" element={<FileStoragePage />} />
                 </Route>
-                <Route path="*" element={<Navigate to="/tasks" replace />} />
+                <Route path="*" element={<NotFoundPage />} />
               </Route>
             </Route>
           </Route>

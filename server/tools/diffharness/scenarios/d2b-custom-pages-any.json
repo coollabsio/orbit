@@ -1,0 +1,3043 @@
+{
+ "version": 1,
+ "name": "d2b-custom-pages-any",
+ "description": "Hand-written: custom pages with the policy any. Base: d2b-prep.sh sqlite any (or pg any); pass the --var flags it prints.",
+ "origin": "https://orbit.test",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "empty list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "origin": "${origin}"
+   },
+   "name": "no session"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/not-an-id/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad workspace id"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-0000000000ff/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "unknown workspace"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "member list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_guest}",
+    "origin": "${origin}"
+   },
+   "name": "guest list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}",
+    "origin": "${origin}"
+   },
+   "name": "outsider list"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "create",
+   "json": {
+    "slug": "deploys",
+    "name": "  Deploys  ",
+    "icon": "🚀",
+    "url": "https://grafana.example.com/d/abc?orgId=1"
+   },
+   "capture": {
+    "deploys": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://GRAFANA.example.com:443/a b'",
+   "json": {
+    "slug": "u0",
+    "name": "U0",
+    "url": "https://GRAFANA.example.com:443/a b"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url '  https://Example.COM  '",
+   "json": {
+    "slug": "u1",
+    "name": "U1",
+    "url": "  https://Example.COM  "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com:8443'",
+   "json": {
+    "slug": "u2",
+    "name": "U2",
+    "url": "https://example.com:8443"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https:example.com/x'",
+   "json": {
+    "slug": "u3",
+    "name": "U3",
+    "url": "https:example.com/x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https:\\\\\\\\example.com\\\\a\\\\b'",
+   "json": {
+    "slug": "u4",
+    "name": "U4",
+    "url": "https:\\\\example.com\\a\\b"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/a/./b/../c'",
+   "json": {
+    "slug": "u5",
+    "name": "U5",
+    "url": "https://example.com/a/./b/../c"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/%2e%2E/x'",
+   "json": {
+    "slug": "u6",
+    "name": "U6",
+    "url": "https://example.com/%2e%2E/x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/a/..'",
+   "json": {
+    "slug": "u7",
+    "name": "U7",
+    "url": "https://example.com/a/.."
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/a/.'",
+   "json": {
+    "slug": "u8",
+    "name": "U8",
+    "url": "https://example.com/a/."
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/..%2e/../x/%2E'",
+   "json": {
+    "slug": "u9",
+    "name": "U9",
+    "url": "https://example.com/..%2e/../x/%2E"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/ünï?q=ä b\\'\"<>#frag ment`<>\"'",
+   "json": {
+    "slug": "u10",
+    "name": "U10",
+    "url": "https://example.com/ünï?q=ä b'\"<>#frag ment`<>\""
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://bücher.example/'",
+   "json": {
+    "slug": "u11",
+    "name": "U11",
+    "url": "https://bücher.example/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://xn--bcher-kva.example/'",
+   "json": {
+    "slug": "u12",
+    "name": "U12",
+    "url": "https://xn--bcher-kva.example/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://[::1]:8080/'",
+   "json": {
+    "slug": "u13",
+    "name": "U13",
+    "url": "https://[::1]:8080/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://[0:0:0:0:0:0:0:1]/'",
+   "json": {
+    "slug": "u14",
+    "name": "U14",
+    "url": "https://[0:0:0:0:0:0:0:1]/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://[::ffff:1.2.3.4]/'",
+   "json": {
+    "slug": "u15",
+    "name": "U15",
+    "url": "https://[::ffff:1.2.3.4]/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://[2001:db8:0:0:1:0:0:1]/'",
+   "json": {
+    "slug": "u16",
+    "name": "U16",
+    "url": "https://[2001:db8:0:0:1:0:0:1]/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://0x7f.1/'",
+   "json": {
+    "slug": "u17",
+    "name": "U17",
+    "url": "https://0x7f.1/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://127.1/'",
+   "json": {
+    "slug": "u18",
+    "name": "U18",
+    "url": "https://127.1/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://3232235777/'",
+   "json": {
+    "slug": "u19",
+    "name": "U19",
+    "url": "https://3232235777/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://@example.com/'",
+   "json": {
+    "slug": "u20",
+    "name": "U20",
+    "url": "https://@example.com/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://:@example.com/'",
+   "json": {
+    "slug": "u21",
+    "name": "U21",
+    "url": "https://:@example.com/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/a\\tb\\nc'",
+   "json": {
+    "slug": "u22",
+    "name": "U22",
+    "url": "https://example.com/a\tb\nc"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com?x'",
+   "json": {
+    "slug": "u23",
+    "name": "U23",
+    "url": "https://example.com?x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com#f'",
+   "json": {
+    "slug": "u24",
+    "name": "U24",
+    "url": "https://example.com#f"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://ex%41mple.com/'",
+   "json": {
+    "slug": "u25",
+    "name": "U25",
+    "url": "https://ex%41mple.com/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/{}|^`'",
+   "json": {
+    "slug": "u26",
+    "name": "U26",
+    "url": "https://example.com/{}|^`"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com:/'",
+   "json": {
+    "slug": "u27",
+    "name": "U27",
+    "url": "https://example.com:/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com:0443/'",
+   "json": {
+    "slug": "u28",
+    "name": "U28",
+    "url": "https://example.com:0443/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://EXAMPLE.com./p'",
+   "json": {
+    "slug": "u29",
+    "name": "U29",
+    "url": "https://EXAMPLE.com./p"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/%zz%41?%zz'",
+   "json": {
+    "slug": "u30",
+    "name": "U30",
+    "url": "https://example.com/%zz%41?%zz"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/a?b?c#d#e'",
+   "json": {
+    "slug": "u31",
+    "name": "U31",
+    "url": "https://example.com/a?b?c#d#e"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://ÉXAMPLE.com/'",
+   "json": {
+    "slug": "u32",
+    "name": "U32",
+    "url": "https://ÉXAMPLE.com/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://a.b.c.d.e/'",
+   "json": {
+    "slug": "u33",
+    "name": "U33",
+    "url": "https://a.b.c.d.e/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://1.2.3.4.5/'",
+   "json": {
+    "slug": "u34",
+    "name": "U34",
+    "url": "https://1.2.3.4.5/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "json": {
+    "slug": "u35",
+    "name": "U35",
+    "url": "https://example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",
+   "json": {
+    "slug": "u36",
+    "name": "U36",
+    "url": "https://example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://foo.0x/'",
+   "json": {
+    "slug": "u37",
+    "name": "U37",
+    "url": "https://foo.0x/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com/%2e/'",
+   "json": {
+    "slug": "u38",
+    "name": "U38",
+    "url": "https://example.com/%2e/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com//a//b'",
+   "json": {
+    "slug": "u39",
+    "name": "U39",
+    "url": "https://example.com//a//b"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'https://example.com\\\\\\\\\\\\a'",
+   "json": {
+    "slug": "u40",
+    "name": "U40",
+    "url": "https://example.com\\\\\\a"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "url 'HTTPS://Example.com/'",
+   "json": {
+    "slug": "u41",
+    "name": "U41",
+    "url": "HTTPS://Example.com/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://user@example.com'",
+   "json": {
+    "slug": "b0",
+    "name": "B",
+    "url": "https://user@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://:pw@example.com'",
+   "json": {
+    "slug": "b1",
+    "name": "B",
+    "url": "https://:pw@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://a:b@example.com'",
+   "json": {
+    "slug": "b2",
+    "name": "B",
+    "url": "https://a:b@example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'http://example.com'",
+   "json": {
+    "slug": "b3",
+    "name": "B",
+    "url": "http://example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'javascript:alert(1)'",
+   "json": {
+    "slug": "b4",
+    "name": "B",
+    "url": "javascript:alert(1)"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url '/relative'",
+   "json": {
+    "slug": "b5",
+    "name": "B",
+    "url": "/relative"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://'",
+   "json": {
+    "slug": "b6",
+    "name": "B",
+    "url": "https://"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https:///'",
+   "json": {
+    "slug": "b7",
+    "name": "B",
+    "url": "https:///"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://exa mple.com'",
+   "json": {
+    "slug": "b8",
+    "name": "B",
+    "url": "https://exa mple.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://example.com:99999'",
+   "json": {
+    "slug": "b9",
+    "name": "B",
+    "url": "https://example.com:99999"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://[::1'",
+   "json": {
+    "slug": "b10",
+    "name": "B",
+    "url": "https://[::1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://256.256.256.256/'",
+   "json": {
+    "slug": "b11",
+    "name": "B",
+    "url": "https://256.256.256.256/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://xn--/'",
+   "json": {
+    "slug": "b12",
+    "name": "B",
+    "url": "https://xn--/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://a<b.com'",
+   "json": {
+    "slug": "b13",
+    "name": "B",
+    "url": "https://a<b.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://example.com:12a/'",
+   "json": {
+    "slug": "b14",
+    "name": "B",
+    "url": "https://example.com:12a/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://[1:2:3:4:5:6:7:8:9]/'",
+   "json": {
+    "slug": "b15",
+    "name": "B",
+    "url": "https://[1:2:3:4:5:6:7:8:9]/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://0x100000000/'",
+   "json": {
+    "slug": "b16",
+    "name": "B",
+    "url": "https://0x100000000/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'ftp://example.com'",
+   "json": {
+    "slug": "b17",
+    "name": "B",
+    "url": "ftp://example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://%zz/'",
+   "json": {
+    "slug": "b18",
+    "name": "B",
+    "url": "https://%zz/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://exa%00mple.com/'",
+   "json": {
+    "slug": "b19",
+    "name": "B",
+    "url": "https://exa%00mple.com/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url ''",
+   "json": {
+    "slug": "b20",
+    "name": "B",
+    "url": ""
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url '   '",
+   "json": {
+    "slug": "b21",
+    "name": "B",
+    "url": "   "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://@/'",
+   "json": {
+    "slug": "b22",
+    "name": "B",
+    "url": "https://@/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxyyyyyyyy'",
+   "json": {
+    "slug": "b23",
+    "name": "B",
+    "url": "https://example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxyyyyyyyy"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://orbit.test/settings'",
+   "json": {
+    "slug": "b24",
+    "name": "B",
+    "url": "https://orbit.test/settings"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad url 'https://ORBIT.test:443/'",
+   "json": {
+    "slug": "b25",
+    "name": "B",
+    "url": "https://ORBIT.test:443/"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad slug ''",
+   "json": {
+    "slug": "",
+    "name": "X",
+    "url": "https://example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad slug 'Deploys'",
+   "json": {
+    "slug": "Deploys",
+    "name": "X",
+    "url": "https://example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad slug 'a--b'",
+   "json": {
+    "slug": "a--b",
+    "name": "X",
+    "url": "https://example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad slug '-a'",
+   "json": {
+    "slug": "-a",
+    "name": "X",
+    "url": "https://example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad slug 'a-'",
+   "json": {
+    "slug": "a-",
+    "name": "X",
+    "url": "https://example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad slug 'a/b'",
+   "json": {
+    "slug": "a/b",
+    "name": "X",
+    "url": "https://example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad slug 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'",
+   "json": {
+    "slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "name": "X",
+    "url": "https://example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad slug 'ü'",
+   "json": {
+    "slug": "ü",
+    "name": "X",
+    "url": "https://example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad slug ' a'",
+   "json": {
+    "slug": " a",
+    "name": "X",
+    "url": "https://example.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "blank name",
+   "json": {
+    "slug": "n1",
+    "name": "   ",
+    "url": "https://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "long name",
+   "json": {
+    "slug": "n2",
+    "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+    "url": "https://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "60 two-byte chars",
+   "json": {
+    "slug": "n3",
+    "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "url": "https://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "61 emoji",
+   "json": {
+    "slug": "n4",
+    "name": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+    "url": "https://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "blank icon",
+   "json": {
+    "slug": "n5",
+    "name": "N",
+    "icon": " ",
+    "url": "https://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "long icon",
+   "json": {
+    "slug": "n6",
+    "name": "N",
+    "icon": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+    "url": "https://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "null icon admins only",
+   "json": {
+    "slug": "n7",
+    "name": "N",
+    "icon": null,
+    "url": "https://e.com",
+    "admins_only": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "slug check before name: fine",
+   "json": {
+    "slug": "n8",
+    "name": "N",
+    "url": "https://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "slug fails first",
+   "json": {
+    "slug": "Bad",
+    "name": " ",
+    "url": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "name fails before url",
+   "json": {
+    "slug": "n9",
+    "name": " ",
+    "url": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "icon fails before url",
+   "json": {
+    "slug": "n10",
+    "name": "N",
+    "icon": " ",
+    "url": "nope"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}",
+    "content-type": "application/json"
+   },
+   "name": "missing url",
+   "text": "{\"slug\":\"x\",\"name\":\"X\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}",
+    "content-type": "application/json"
+   },
+   "name": "unknown field",
+   "text": "{\"slug\":\"x\",\"name\":\"X\",\"url\":\"https://e.com\",\"extra\":1}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}",
+    "content-type": "application/json"
+   },
+   "name": "wrong type",
+   "text": "{\"slug\":\"x\",\"name\":\"X\",\"url\":\"https://e.com\",\"admins_only\":\"yes\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}",
+    "content-type": "application/json"
+   },
+   "name": "null admins_only",
+   "text": "{\"slug\":\"x\",\"name\":\"X\",\"url\":\"https://e.com\",\"admins_only\":null}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}",
+    "content-type": "application/json"
+   },
+   "name": "not json",
+   "text": "not json"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}",
+    "content-type": "application/json"
+   },
+   "name": "empty body",
+   "text": ""
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "origin": "${origin}",
+    "content-type": "application/json"
+   },
+   "name": "bad body before session",
+   "text": "{\"slug\":\"x\"}"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "origin": "${origin}"
+   },
+   "name": "create without session",
+   "json": {
+    "slug": "x",
+    "name": "X",
+    "url": "https://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "slug taken",
+   "json": {
+    "slug": "deploys",
+    "name": "Again",
+    "url": "https://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "member create",
+   "json": {
+    "slug": "mine",
+    "name": "Mine",
+    "url": "https://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_guest}",
+    "origin": "${origin}"
+   },
+   "name": "guest create",
+   "json": {
+    "slug": "mine",
+    "name": "Mine",
+    "url": "https://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "origin": "${origin}"
+   },
+   "name": "admin creates admins-only",
+   "json": {
+    "slug": "oncall",
+    "name": "On-call",
+    "url": "https://oncall.example.com/",
+    "admins_only": true
+   },
+   "capture": {
+    "oncall": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${foreign}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}",
+    "origin": "${origin}"
+   },
+   "name": "outsider in own workspace",
+   "json": {
+    "slug": "deploys",
+    "name": "Foreign",
+    "url": "https://foreign.example.com/"
+   },
+   "capture": {
+    "foreignpage": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "owner list"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "member list after"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "origin": "${origin}"
+   },
+   "name": "admin list"
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "update",
+   "json": {
+    "expected_version": 0,
+    "slug": "ship",
+    "icon": null,
+    "admins_only": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "stale update",
+   "json": {
+    "expected_version": 0,
+    "name": "Stale"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "update slug taken",
+   "json": {
+    "expected_version": 1,
+    "slug": "oncall"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "same slug is fine",
+   "json": {
+    "expected_version": 1,
+    "slug": "ship"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "update bad url",
+   "json": {
+    "expected_version": 2,
+    "url": "http://e.com"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "update own origin",
+   "json": {
+    "expected_version": 2,
+    "url": "https://orbit.test/x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "update blank name",
+   "json": {
+    "expected_version": 2,
+    "name": "  "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "update blank icon",
+   "json": {
+    "expected_version": 2,
+    "icon": " "
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "update bad slug",
+   "json": {
+    "expected_version": 2,
+    "slug": "Bad"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "update all",
+   "json": {
+    "expected_version": 2,
+    "name": " Shipping ",
+    "icon": "⛴",
+    "url": "https://Grafana.example.com:443",
+    "admins_only": false
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "update nothing",
+   "json": {
+    "expected_version": 3
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "missing expected_version",
+   "json": {
+    "name": "X"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "negative version",
+   "json": {
+    "expected_version": -1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "nulls",
+   "json": {
+    "expected_version": 4,
+    "slug": null,
+    "name": null,
+    "url": null,
+    "admins_only": null
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "unknown field",
+   "json": {
+    "expected_version": 5,
+    "bogus": 1
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/not-an-id",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad page id",
+   "json": {
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/01a23dc1-0000-7000-8000-0000000000ff",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "unknown page",
+   "json": {
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/not-an-id/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "bad workspace on patch",
+   "json": {
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "member update",
+   "json": {
+    "expected_version": 5,
+    "name": "Mine"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_guest}",
+    "origin": "${origin}"
+   },
+   "name": "guest update",
+   "json": {
+    "expected_version": 5,
+    "name": "Mine"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${foreign}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}",
+    "origin": "${origin}"
+   },
+   "name": "outsider via own workspace",
+   "json": {
+    "expected_version": 5,
+    "name": "Hijacked"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "origin": "${origin}"
+   },
+   "name": "update without session",
+   "json": {
+    "expected_version": 5,
+    "name": "Anon"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_admin}",
+    "origin": "${origin}"
+   },
+   "name": "admin update",
+   "json": {
+    "expected_version": 5,
+    "name": "By admin"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "member delete no query"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}?expected_version=6",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "member delete"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}?expected_version=6",
+   "header": {
+    "authorization": "Bearer ${tok_guest}",
+    "origin": "${origin}"
+   },
+   "name": "guest delete"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "delete without version"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}?expected_version=abc",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "delete bad version"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}?expected_version=6&expected_version=6",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "delete duplicate query"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}?expected_version=6&x=1",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "delete unknown query"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}?expected_version=0",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "stale delete"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}?expected_version=6",
+   "header": {
+    "origin": "${origin}"
+   },
+   "name": "delete without session"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}?expected_version=6",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "delete"
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}?expected_version=6",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "delete again"
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/custom-pages/${deploys}",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "wrong method",
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "document as owner"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/",
+   "header": {
+    "authorization": "Bearer ${tok_member}",
+    "origin": "${origin}"
+   },
+   "name": "document as member"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/",
+   "header": {
+    "authorization": "Bearer ${tok_guest}",
+    "origin": "${origin}"
+   },
+   "name": "document as guest"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/",
+   "header": {
+    "authorization": "Bearer ${tok_outsider}",
+    "origin": "${origin}"
+   },
+   "name": "document as outsider"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/",
+   "header": {
+    "origin": "${origin}"
+   },
+   "name": "document signed out"
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/pages/oncall",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "deep link as owner"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 0",
+   "json": {
+    "slug": "fill0",
+    "name": "Fill",
+    "url": "https://fill.example.com/0"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 1",
+   "json": {
+    "slug": "fill1",
+    "name": "Fill",
+    "url": "https://fill.example.com/1"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 2",
+   "json": {
+    "slug": "fill2",
+    "name": "Fill",
+    "url": "https://fill.example.com/2"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 3",
+   "json": {
+    "slug": "fill3",
+    "name": "Fill",
+    "url": "https://fill.example.com/3"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 4",
+   "json": {
+    "slug": "fill4",
+    "name": "Fill",
+    "url": "https://fill.example.com/4"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 5",
+   "json": {
+    "slug": "fill5",
+    "name": "Fill",
+    "url": "https://fill.example.com/5"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 6",
+   "json": {
+    "slug": "fill6",
+    "name": "Fill",
+    "url": "https://fill.example.com/6"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 7",
+   "json": {
+    "slug": "fill7",
+    "name": "Fill",
+    "url": "https://fill.example.com/7"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 8",
+   "json": {
+    "slug": "fill8",
+    "name": "Fill",
+    "url": "https://fill.example.com/8"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 9",
+   "json": {
+    "slug": "fill9",
+    "name": "Fill",
+    "url": "https://fill.example.com/9"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 10",
+   "json": {
+    "slug": "fill10",
+    "name": "Fill",
+    "url": "https://fill.example.com/10"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 11",
+   "json": {
+    "slug": "fill11",
+    "name": "Fill",
+    "url": "https://fill.example.com/11"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 12",
+   "json": {
+    "slug": "fill12",
+    "name": "Fill",
+    "url": "https://fill.example.com/12"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 13",
+   "json": {
+    "slug": "fill13",
+    "name": "Fill",
+    "url": "https://fill.example.com/13"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 14",
+   "json": {
+    "slug": "fill14",
+    "name": "Fill",
+    "url": "https://fill.example.com/14"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 15",
+   "json": {
+    "slug": "fill15",
+    "name": "Fill",
+    "url": "https://fill.example.com/15"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 16",
+   "json": {
+    "slug": "fill16",
+    "name": "Fill",
+    "url": "https://fill.example.com/16"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 17",
+   "json": {
+    "slug": "fill17",
+    "name": "Fill",
+    "url": "https://fill.example.com/17"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 18",
+   "json": {
+    "slug": "fill18",
+    "name": "Fill",
+    "url": "https://fill.example.com/18"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 19",
+   "json": {
+    "slug": "fill19",
+    "name": "Fill",
+    "url": "https://fill.example.com/19"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 20",
+   "json": {
+    "slug": "fill20",
+    "name": "Fill",
+    "url": "https://fill.example.com/20"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 21",
+   "json": {
+    "slug": "fill21",
+    "name": "Fill",
+    "url": "https://fill.example.com/21"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 22",
+   "json": {
+    "slug": "fill22",
+    "name": "Fill",
+    "url": "https://fill.example.com/22"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 23",
+   "json": {
+    "slug": "fill23",
+    "name": "Fill",
+    "url": "https://fill.example.com/23"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 24",
+   "json": {
+    "slug": "fill24",
+    "name": "Fill",
+    "url": "https://fill.example.com/24"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 25",
+   "json": {
+    "slug": "fill25",
+    "name": "Fill",
+    "url": "https://fill.example.com/25"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 26",
+   "json": {
+    "slug": "fill26",
+    "name": "Fill",
+    "url": "https://fill.example.com/26"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 27",
+   "json": {
+    "slug": "fill27",
+    "name": "Fill",
+    "url": "https://fill.example.com/27"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 28",
+   "json": {
+    "slug": "fill28",
+    "name": "Fill",
+    "url": "https://fill.example.com/28"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 29",
+   "json": {
+    "slug": "fill29",
+    "name": "Fill",
+    "url": "https://fill.example.com/29"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 30",
+   "json": {
+    "slug": "fill30",
+    "name": "Fill",
+    "url": "https://fill.example.com/30"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 31",
+   "json": {
+    "slug": "fill31",
+    "name": "Fill",
+    "url": "https://fill.example.com/31"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 32",
+   "json": {
+    "slug": "fill32",
+    "name": "Fill",
+    "url": "https://fill.example.com/32"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 33",
+   "json": {
+    "slug": "fill33",
+    "name": "Fill",
+    "url": "https://fill.example.com/33"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 34",
+   "json": {
+    "slug": "fill34",
+    "name": "Fill",
+    "url": "https://fill.example.com/34"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 35",
+   "json": {
+    "slug": "fill35",
+    "name": "Fill",
+    "url": "https://fill.example.com/35"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 36",
+   "json": {
+    "slug": "fill36",
+    "name": "Fill",
+    "url": "https://fill.example.com/36"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 37",
+   "json": {
+    "slug": "fill37",
+    "name": "Fill",
+    "url": "https://fill.example.com/37"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 38",
+   "json": {
+    "slug": "fill38",
+    "name": "Fill",
+    "url": "https://fill.example.com/38"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 39",
+   "json": {
+    "slug": "fill39",
+    "name": "Fill",
+    "url": "https://fill.example.com/39"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 40",
+   "json": {
+    "slug": "fill40",
+    "name": "Fill",
+    "url": "https://fill.example.com/40"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 41",
+   "json": {
+    "slug": "fill41",
+    "name": "Fill",
+    "url": "https://fill.example.com/41"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 42",
+   "json": {
+    "slug": "fill42",
+    "name": "Fill",
+    "url": "https://fill.example.com/42"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 43",
+   "json": {
+    "slug": "fill43",
+    "name": "Fill",
+    "url": "https://fill.example.com/43"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 44",
+   "json": {
+    "slug": "fill44",
+    "name": "Fill",
+    "url": "https://fill.example.com/44"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 45",
+   "json": {
+    "slug": "fill45",
+    "name": "Fill",
+    "url": "https://fill.example.com/45"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 46",
+   "json": {
+    "slug": "fill46",
+    "name": "Fill",
+    "url": "https://fill.example.com/46"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 47",
+   "json": {
+    "slug": "fill47",
+    "name": "Fill",
+    "url": "https://fill.example.com/47"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 48",
+   "json": {
+    "slug": "fill48",
+    "name": "Fill",
+    "url": "https://fill.example.com/48"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 49",
+   "json": {
+    "slug": "fill49",
+    "name": "Fill",
+    "url": "https://fill.example.com/49"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 50",
+   "json": {
+    "slug": "fill50",
+    "name": "Fill",
+    "url": "https://fill.example.com/50"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 51",
+   "json": {
+    "slug": "fill51",
+    "name": "Fill",
+    "url": "https://fill.example.com/51"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 52",
+   "json": {
+    "slug": "fill52",
+    "name": "Fill",
+    "url": "https://fill.example.com/52"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 53",
+   "json": {
+    "slug": "fill53",
+    "name": "Fill",
+    "url": "https://fill.example.com/53"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 54",
+   "json": {
+    "slug": "fill54",
+    "name": "Fill",
+    "url": "https://fill.example.com/54"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 55",
+   "json": {
+    "slug": "fill55",
+    "name": "Fill",
+    "url": "https://fill.example.com/55"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 56",
+   "json": {
+    "slug": "fill56",
+    "name": "Fill",
+    "url": "https://fill.example.com/56"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 57",
+   "json": {
+    "slug": "fill57",
+    "name": "Fill",
+    "url": "https://fill.example.com/57"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 58",
+   "json": {
+    "slug": "fill58",
+    "name": "Fill",
+    "url": "https://fill.example.com/58"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "fill 59",
+   "json": {
+    "slug": "fill59",
+    "name": "Fill",
+    "url": "https://fill.example.com/59"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/custom-pages",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "origin": "${origin}"
+   },
+   "name": "full list"
+  }
+ ]
+}

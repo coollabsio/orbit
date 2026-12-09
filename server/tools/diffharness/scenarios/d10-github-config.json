@@ -1,0 +1,59 @@
+{
+  "headers": [
+    "content-type",
+    "cache-control",
+    "location",
+    "set-cookie",
+    "content-disposition",
+    "www-authenticate",
+    "retry-after",
+    "allow",
+    "vary",
+    "x-content-type-options",
+    "x-frame-options",
+    "content-security-policy",
+    "referrer-policy",
+    "sec-websocket-protocol"
+  ],
+  "presence_headers": [
+    "etag",
+    "x-request-id",
+    "last-modified"
+  ],
+  "volatile_keys": [
+    "authorize_url"
+  ],
+  "ignore_tables": [],
+  "ignore_columns": [
+    "sessions.token_hash",
+    "rate_limit_windows.bucket",
+    "pending_uploads.temporary_path",
+    "workspace_invitations.token_hash",
+    "mail_send_routes.secrets",
+    "mail_providers.secrets",
+    "chat_webhooks.secret_hash",
+    "chat_webhooks.signing_secret",
+    "chat_action_responses.token_hash",
+    "chat_webhook_deliveries.duration_ms",
+    "webhook_subscriptions.signing_secret",
+    "webhook_deliveries.body",
+    "api_idempotency_keys.request_hash",
+    "oauth_requests.code_hash",
+    "oauth_requests.csrf_hash",
+    "oauth_tokens.access_hash",
+    "oauth_tokens.refresh_hash",
+    "github_apps.private_key_encrypted",
+    "github_apps.webhook_secret_encrypted",
+    "github_apps.client_secret_encrypted",
+    "github_user_connections.access_token_encrypted",
+    "github_user_connections.refresh_token_encrypted",
+    "github_user_authorizations.state_hash",
+    "github_user_authorizations.code_verifier_encrypted",
+    "github_user_authorizations.code_encrypted",
+    "github_user_authorizations.finish_hash",
+    "github_app_registrations.state_hash"
+  ],
+  "awareness_volatile_keys": [
+    "color"
+  ]
+}

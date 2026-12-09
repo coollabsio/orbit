@@ -1,0 +1,148 @@
+{
+  "version": "v0.5.0",
+  "notes": "Shots made with marketing/release-video (build-tag.sh v0.5.0, seed-demo.sh, shoot.mjs) on 2026-12-01. The server ran with ORBIT_MAIL_ENABLED=true ORBIT_MAIL_MODE=direct ORBIT_MAIL_SMTP_BIND=127.0.0.1 ORBIT_MAIL_SMTP_PORT=12525, so the Certificate card and Health show. The certificate is self-signed demo data from seed-demo.sh. `shot` is a scene name in release-video/scenes.mjs. `box` is in screenshot CSS px (1440x900).",
+  "slides": [
+    {
+      "type": "title",
+      "subtitle": "Orbit Mail: your team's email, on your own server. Plus automatic certificates and admin alerts."
+    },
+    {
+      "tag": "Mail",
+      "title": "Orbit Mail",
+      "shot": "mail",
+      "box": [
+        262,
+        48,
+        1176,
+        470
+      ],
+      "hideLeft": 262
+    },
+    {
+      "tag": "Mail",
+      "title": "Shared mailboxes and labels",
+      "shot": "mail-label",
+      "box": [
+        10,
+        140,
+        610,
+        620
+      ],
+      "hideLeft": 0
+    },
+    {
+      "tag": "Mail",
+      "title": "Write and reply in Orbit",
+      "shot": "mail-reply",
+      "box": [
+        905,
+        265,
+        518,
+        620
+      ]
+    },
+    {
+      "tag": "Mail setup",
+      "title": "Guided domain setup",
+      "shot": "mail-domain",
+      "box": [
+        264,
+        312,
+        1137,
+        440
+      ],
+      "hideLeft": 224
+    },
+    {
+      "tag": "Mail setup",
+      "title": "Your providers, or the server's",
+      "shot": "mail-providers",
+      "box": [
+        264,
+        76,
+        1137,
+        430
+      ],
+      "hideLeft": 224
+    },
+    {
+      "tag": "Admin → Mail",
+      "title": "Mail server settings in one place",
+      "shot": "admin-mail-server",
+      "box": [
+        264,
+        76,
+        1137,
+        212
+      ],
+      "hideLeft": 224
+    },
+    {
+      "tag": "Admin → Mail",
+      "title": "Automatic certificates with Cloudflare",
+      "shot": "admin-mail-certificate",
+      "box": [
+        264,
+        311,
+        1137,
+        276
+      ],
+      "hideLeft": 224
+    },
+    {
+      "tag": "Admin → Mail",
+      "title": "Mail server health check",
+      "shot": "admin-mail-health",
+      "box": [
+        464,
+        230,
+        512,
+        440
+      ],
+      "hideLeft": 224
+    },
+    {
+      "tag": "Admin",
+      "title": "Alerts for server problems",
+      "shot": "admin-alerts",
+      "box": [
+        264,
+        76,
+        1137,
+        214
+      ],
+      "hideLeft": 224
+    },
+    {
+      "tag": "Activity",
+      "title": "Task status in notifications",
+      "shot": "notifications",
+      "box": [
+        173,
+        46,
+        381,
+        344
+      ],
+      "hideLeft": 0
+    },
+    {
+      "type": "list",
+      "tag": "Also in v0.5.0",
+      "items": [
+        "<b>Mail host name</b> in Admin → Mail: ORBIT_MAIL_HOSTNAME is optional",
+        "<b>No send limits</b> when your domains send through your own relay or API",
+        "<b>Proxy warning</b> when mail clients connect from 127.0.0.1",
+        "<b>Update notices</b> for admins of self-hosted servers",
+        "<b>Page not found</b> for unknown addresses",
+        "<b>IPv6 fixes</b> for ORBIT_BIND=:: and Docker health checks"
+      ]
+    },
+    {
+      "type": "outro",
+      "title": "Update to v0.5.0 today",
+      "lines": [
+        "Read the full changelog in the release notes."
+      ]
+    }
+  ]
+}

@@ -268,6 +268,33 @@ export function useTaskRouteId(workspaceId: string, param: string | undefined): 
   return { taskId: alias.data, error: alias.data ? null : alias.error }
 }
 
+/**
+ * The workspace of a task URL that the active workspace does not have: task URLs do not name their workspace, so a
+ * link opened while another workspace is active finds the task in the user's other workspaces (first match, in the
+ * switcher's order). `null` when no other workspace has it. The found task is cached, so it opens without a request.
+ */
+export function useTaskWorkspace(workspaceId: string, workspaceIds: string[], param: string | undefined, enabled: boolean) {
+  const queryClient = useQueryClient()
+  const others = workspaceIds.filter((id) => id !== workspaceId)
+  return useQuery({
+    queryKey: ['task-workspace', normalizeTaskParam(param ?? ''), others] as const,
+    enabled: enabled && Boolean(param) && others.length > 0,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      const records = await Promise.all(others.map(async (id) => {
+        const { data } = await getTask({ client: apiClient, path: { workspace_id: id, task_id: param ?? '' } })
+        return data ? { workspaceId: id, record: data } : null
+      }))
+      const found = records.find((item) => item !== null)
+      if (!found) return null
+      queryClient.setQueryData(queryKeys.tasks.detail(found.workspaceId, found.record.id), found.record)
+      primeTaskAlias(queryClient, found.workspaceId, param ?? '', found.record.id)
+      return found.workspaceId
+    },
+  })
+}
+
 /** The detail task `queryOptions`, same cache as `useTask` — used to load a task by id without mounting the detail view. */
 export function taskRecordQuery(workspaceId: string, taskId: string) {
   return taskDetailQueries(workspaceId, taskId).task

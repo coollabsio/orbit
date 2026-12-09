@@ -1,0 +1,82 @@
+{
+ "request": {
+  "blocks": [
+   {
+    "props": {
+     "url": "/x.png"
+    },
+    "type": "image"
+   },
+   {
+    "children": [
+     {
+      "type": "paragraph"
+     }
+    ],
+    "content": [
+     {
+      "styles": {},
+      "text": "x",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "children": [
+     {
+      "type": "paragraph"
+     }
+    ],
+    "content": [
+     {
+      "styles": {},
+      "text": "  ",
+      "type": "text"
+     },
+     {
+      "styles": {},
+      "text": "  ",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   }
+  ],
+  "op": "trim_comment_blocks"
+ },
+ "rust": {
+  "ok": [
+   {
+    "props": {
+     "url": "/x.png"
+    },
+    "type": "image"
+   },
+   {
+    "children": [
+     {
+      "type": "paragraph"
+     }
+    ],
+    "content": [
+     {
+      "styles": {},
+      "text": "x",
+      "type": "text"
+     }
+    ],
+    "type": "paragraph"
+   },
+   {
+    "children": [
+     {
+      "type": "paragraph"
+     }
+    ],
+    "content": [],
+    "type": "paragraph"
+   }
+  ]
+ }
+}

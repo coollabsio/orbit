@@ -1,0 +1,598 @@
+{
+ "version": 1,
+ "name": "d8a-content-files",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "capture": {
+    "p1": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/projects/${p1}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "capture": {
+    "st1": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "project_id": "${p1}",
+    "status_id": "${st1}",
+    "title": "With files"
+   },
+   "capture": {
+    "t": "/id",
+    "t_ident": "/identifier",
+    "t_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "body": "Has files"
+   },
+   "capture": {
+    "c1": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "json": {
+    "body": "Member comment"
+   },
+   "capture": {
+    "mc": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "note.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ],
+   "capture": {
+    "f1": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "dot.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    }
+   ],
+   "capture": {
+    "f2": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "other",
+     "filename": "note.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "note.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    },
+    {
+     "name": "file",
+     "filename": "two.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "file": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "note.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "note.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/NOPE-1/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "note.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments?limit=1",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   },
+   "capture": {
+    "fcur": "/next_cursor"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments?limit=1&cursor=${fcur}",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments?cursor=bogus",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments/${f1}/download",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments/${f2}/download",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments/01a23dc1-0000-7000-8000-0000000c0ffe/download",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments/bad/download",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "c.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ],
+   "capture": {
+    "cf": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${mc}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "m.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "m.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/01a23dc1-0000-7000-8000-0000000c0ffe/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "note.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}/attachments/${cf}/download",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}/attachments/${f1}/download",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}/attachments/${cf}",
+   "header": {
+    "authorization": "Bearer ${tok_member}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}/attachments/${cf}",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}/attachments/${cf}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/comments/${c1}/attachments/${cf}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments/${f1}",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments/${f1}",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/tasks/${t}/attachments",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "title": "Doc with files"
+   },
+   "capture": {
+    "doc": "/id",
+    "doc_v": "/version"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/files",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "d.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ],
+   "capture": {
+    "df1": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/files",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "nope",
+     "filename": "note.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/files",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "note.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/files",
+   "header": {
+    "authorization": "Bearer ${tok_bot}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "note.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/01a23dc1-0000-7000-8000-0000000c0ffe/files",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "note.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/files/${df1}",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/files/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_dread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/files/${df1}",
+   "header": {
+    "authorization": "Bearer ${tok_tread}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/lock",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "json": {
+    "locked": true
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/public/v1/workspaces/${ws}/docs/${doc}/files",
+   "header": {
+    "authorization": "Bearer ${tok_full}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "locked.txt",
+     "content_type": "text/plain",
+     "text": "hello file"
+    }
+   ]
+  }
+ ]
+}

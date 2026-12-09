@@ -1,0 +1,186 @@
+{
+ "request": {
+  "links": {
+   "Folder/Note.md": {
+    "page": {
+     "href": "/docs/folder-note"
+    }
+   },
+   "My Note.md": {
+    "page": {
+     "href": "/docs/my-note"
+    }
+   },
+   "Note": {
+    "page": {
+     "href": "/docs/note"
+    }
+   },
+   "Note#Part": {
+    "page": {
+     "href": "/docs/note#part"
+    }
+   },
+   "assets/pic.png": {
+    "image": {
+     "url": "/files/assets-pic"
+    }
+   },
+   "doc.pdf": {
+    "file": {
+     "name": "Doc file.pdf",
+     "url": "/files/doc"
+    }
+   },
+   "pic.png": {
+    "image": {
+     "url": "/files/pic"
+    }
+   },
+   "sheet.csv#ignore": {
+    "file": {
+     "name": "sheet.csv",
+     "url": "/files/sheet"
+    }
+   }
+  },
+  "markdown": "See [[pic.png]] and [[doc.pdf|the doc]] and [rel](Folder/Note.md) [sp](My%20Note.md) [ext](https://x.example) [abs](/a) [frag](#h) [sheet](sheet.csv#ignore) [none](gone.md)\n",
+  "op": "obsidian_to_blocks"
+ },
+ "rust": {
+  "ok": [
+   {
+    "children": [],
+    "content": [
+     {
+      "styles": {},
+      "text": "See pic.png and the doc and ",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {},
+        "text": "rel",
+        "type": "text"
+       }
+      ],
+      "href": "/docs/folder-note",
+      "type": "link"
+     },
+     {
+      "styles": {},
+      "text": " ",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {},
+        "text": "sp",
+        "type": "text"
+       }
+      ],
+      "href": "/docs/my-note",
+      "type": "link"
+     },
+     {
+      "styles": {},
+      "text": " ",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {},
+        "text": "ext",
+        "type": "text"
+       }
+      ],
+      "href": "https://x.example",
+      "type": "link"
+     },
+     {
+      "styles": {},
+      "text": " ",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {},
+        "text": "abs",
+        "type": "text"
+       }
+      ],
+      "href": "/a",
+      "type": "link"
+     },
+     {
+      "styles": {},
+      "text": " ",
+      "type": "text"
+     },
+     {
+      "content": [
+       {
+        "styles": {},
+        "text": "frag",
+        "type": "text"
+       }
+      ],
+      "href": "#h",
+      "type": "link"
+     },
+     {
+      "styles": {},
+      "text": " sheet none",
+      "type": "text"
+     }
+    ],
+    "id": "01a23df3-950f-71c8-918b-048293a94cf9",
+    "props": {
+     "backgroundColor": "default",
+     "textAlignment": "left",
+     "textColor": "default"
+    },
+    "type": "paragraph"
+   },
+   {
+    "children": [],
+    "id": "01a23df3-950f-71c8-918b-047f59b4fc38",
+    "props": {
+     "backgroundColor": "default",
+     "caption": "",
+     "name": "pic.png",
+     "showPreview": true,
+     "textAlignment": "left",
+     "url": "/files/pic"
+    },
+    "type": "image"
+   },
+   {
+    "children": [],
+    "id": "01a23df3-950f-71c8-918b-048068c48de3",
+    "props": {
+     "backgroundColor": "default",
+     "caption": "",
+     "name": "Doc file.pdf",
+     "url": "/files/doc"
+    },
+    "type": "file"
+   },
+   {
+    "children": [],
+    "id": "01a23df3-950f-71c8-918b-0481890f0574",
+    "props": {
+     "backgroundColor": "default",
+     "caption": "",
+     "name": "sheet.csv",
+     "url": "/files/sheet"
+    },
+    "type": "file"
+   }
+  ]
+ }
+}

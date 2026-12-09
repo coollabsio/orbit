@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { mcpClientCommands, mcpUrl } from '@orbit/api/mcp'
 import { SettingsCard } from '@/components/common/SettingsCard'
@@ -6,6 +7,19 @@ import { OAuthConnections } from '@/features/auth/components/OAuthConnections'
 
 /** Account view: connect AI clients to Orbit's scoped MCP server, and see the connected ones. */
 export function AgenticPage() {
+  return (
+    <>
+      <McpServerCards tokens={<>
+        A client that cannot sign in with OAuth can send an API token with selected permissions instead. Create it in{' '}
+        <Link to="/settings/api" className="text-foreground underline underline-offset-2">Settings → API & MCP</Link>.
+      </>} />
+      <OAuthConnections />
+    </>
+  )
+}
+
+/** The MCP address and the setup command of each client. `tokens` says where API tokens are made. */
+export function McpServerCards({ tokens }: { tokens: ReactNode }) {
   const url = mcpUrl(window.location.origin)
   return (
     <>
@@ -22,13 +36,9 @@ export function AgenticPage() {
             </div>
           ))}
           <p className="text-xs text-muted-foreground">For a remote server, run claude mcp login orbit --no-browser or codex mcp login orbit --no-browser. Open the printed link in your browser, select “Client runs on a remote server”, then copy the callback URL into your terminal.</p>
-          <p className="text-xs text-muted-foreground">
-            A client that cannot sign in with OAuth can send an API token with selected permissions instead. A workspace admin creates it in{' '}
-            <Link to="/settings/api-tokens" className="text-foreground underline underline-offset-2">Settings → API tokens</Link>.
-          </p>
+          <p className="text-xs text-muted-foreground">{tokens}</p>
         </div>
       </SettingsCard>
-      <OAuthConnections />
     </>
   )
 }

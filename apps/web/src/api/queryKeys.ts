@@ -26,6 +26,8 @@ export const queryKeys = {
   adminUsers: ['admin', 'users'] as const,
   adminUserSummary: ['admin', 'user-summary'] as const,
   adminUpdate: ['admin', 'update'] as const,
+  /** Open instance problems that need an installation admin (Admin → Alerts). */
+  adminAlerts: ['admin', 'alerts'] as const,
   adminSettings: ['admin', 'settings'] as const,
   adminJobLimits: ['admin', 'job-limits'] as const,
   /** The Admin mail page (switch and health card). Workspace mail keys are `mailKeys` in `features/mail/api/keys`. */

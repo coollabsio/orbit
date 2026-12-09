@@ -11,7 +11,7 @@ scripts.
 
 ## Authentication
 
-1. As a workspace owner or administrator, open **Settings → API tokens**. Other
+1. As a workspace owner or administrator, open **Settings → API & MCP**. Other
    members (not guests) can create only a personal export token there (see
    [Exports](#exports)).
 2. Select the projects, the permissions and an expiry. Then create the token.
@@ -66,11 +66,11 @@ service-account token shows the service account as the actor.
 ## Scopes
 
 API tokens and MCP OAuth connections use the same seven resource scopes. In
-**Settings → API tokens**, set the access for each resource to **No access**,
-**Read** or **Write**. API tokens also have an import scope and two export
-scopes, which MCP does not use.
+**Settings → API & MCP**, set the access for each resource to **No access**,
+**Read** or **Write**. API tokens also have an import scope, two export
+scopes and a webhook scope, which MCP does not use.
 
-| Scope | Access in **Settings → API tokens** | Public API endpoints |
+| Scope | Access in **Settings → API & MCP** | Public API endpoints |
 | --- | --- | --- |
 | `tasks:read` | Tasks: **Read** | `GET` projects, statuses, labels, milestones, cycles, members, tasks, comments, relations, time entries, task activity, the task trash, custom task fields and their values |
 | `tasks:write` | Tasks: **Write** | Create, update and delete tasks, restore them from the trash, add, edit and delete comments, log, edit and delete time, link tasks, create and change projects, create, change and delete statuses, labels, milestones and cycles, add, change and delete custom task fields, set a project's fields and a task's values, `POST /integrations/discord/events` |
@@ -82,6 +82,7 @@ scopes, which MCP does not use.
 | `mail:write` | Mail: **Write** | Change threads (`PATCH /mail/threads/{thread_id}`, `POST /mail/threads/bulk`), create, change, delete and **send** drafts, draft files, cancel a send, change labels, signatures, snippets, settings and vacation replies. See [Mail](#mail). |
 | `workspace:export` | **Workspace export** | `POST /exports` with `mode: "full"`, `GET /exports/{export_id}`, `GET /exports/{export_id}/download` |
 | `workspace:export:personal` | **Personal export** | The same, with `mode: "personal"` |
+| `webhooks:manage` | **Manage webhooks** | The `/webhooks` endpoints. See [Webhooks](#webhooks). |
 
 `tasks:write` includes `tasks:read`, `docs:write` includes `docs:read`, and `mail:write` includes
 `mail:read`.
@@ -92,6 +93,10 @@ service-account token with an export scope, or an export scope together with
 another scope (`422 invalid_api_token`). `workspace:export` needs a workspace
 owner or administrator, when you create the token and on each request.
 `workspace:export:personal` is open to each member except guests.
+
+`webhooks:manage` is for personal tokens only: Orbit refuses a service-account
+token with it (`422 invalid_api_token`). Its creator must manage integrations (a
+workspace owner or administrator) when you create the token and on each request.
 
 `tasks:import` needs `tasks:write` (`422 invalid_api_token` otherwise). Its
 creator must be a workspace owner or administrator on each write: when the
@@ -429,9 +434,13 @@ curl -sS "$ORBIT_WS/tasks" -H "Authorization: Bearer $ORBIT_TOKEN" \
 
 `PATCH /workspaces/{workspace_id}/tasks/{task}`. Scope: `tasks:write`. Response: `200` with the task. Body:
 `expected_version` (required, the `version` that you read), and the optional
-`title`, `description`, `status_id`, `priority`, `assignee_ids`, `label_ids`,
+`project_id`, `title`, `description`, `status_id`, `priority`, `assignee_ids`, `label_ids`,
 `due_start_at`, `due_at`, `milestone_id`, `cycle_id`, `estimate`, `parent_task_id` and
-`duplicate_of_id`. A list replaces the old list. `duplicate_of_id` (a task UUID or identifier in
+`duplicate_of_id`. A list replaces the old list. `project_id` moves the task to another approved
+project, as the web app does: a `status_id` that you send must be a status of that project;
+without one, the task takes the status with the same name and category, else one of the same
+category. Labels and the milestone move to the ones with the same name, and the cycle is
+cleared. A move into a project that the token is not approved for answers `404`. `duplicate_of_id` (a task UUID or identifier in
 an approved project) marks the task as a duplicate of that task and moves it to the Duplicate
 status; `null` unmarks it. A missing field keeps its value, `null` clears a due date, the
 milestone, the cycle or the estimate, and `parent_task_id: null` detaches the task from its
@@ -583,7 +592,7 @@ counts.
 
 `POST /workspaces/{workspace_id}/tasks/bulk`. Scope: `tasks:write`. Body: `{updates: [{task,
 expected_version, …}]}`: 1 to 100 distinct tasks (UUID or identifier), each with the fields of
-`PATCH /tasks/{task}` except `project_id`. All updates are written in one transaction, or none: one
+`PATCH /tasks/{task}`, `project_id` included. All updates are written in one transaction, or none: one
 stale `expected_version` answers 409 for the whole request. Answers 200 with `{items,
 auto_closed}`: the tasks, and the parents that the sub-issue automation closed.
 
@@ -658,10 +667,15 @@ curl -sS "$ORBIT_WS/tasks/ENG-12/comments" -H "Authorization: Bearer $ORBIT_TOKE
 ```
 
 `POST /workspaces/{workspace_id}/tasks/{task}/comments`. Scope: `tasks:write`.
-Body: `{"body": "Markdown", "parent_id"?: "…"}` (1 to 100,000 bytes in UTF-8, not only
-spaces). `parent_id` is a comment of the same task: the new comment is its reply. Response:
-`201` with the comment. The author is the token's creator, or for a service-account token
-the service account.
+Body: `{"body": "Markdown", "parent_id"?: "…", "mentioned_user_ids"?: ["…"]}` (1 to 100,000
+bytes in UTF-8, not only spaces). `parent_id` is a comment of the same task: the new comment is
+its reply. `mentioned_user_ids` notifies these members (user IDs from `GET /members`, no
+duplicates), as an `@` mention in the web app does. A member who cannot see the task is skipped;
+an ID of someone who is not an active member answers `422`. Write `@Display Name` in `body` to
+show the mention: it becomes a mention when exactly one member has that name. Service-account and
+`tasks:import` tokens notify nobody, so they get `400 invalid_request` for `mentioned_user_ids`.
+Response: `201` with the comment. The author is the token's creator, or for a service-account
+token the service account.
 
 ```bash
 curl -sS "$ORBIT_WS/tasks/ENG-12/comments" -H "Authorization: Bearer $ORBIT_TOKEN" \
@@ -669,8 +683,9 @@ curl -sS "$ORBIT_WS/tasks/ENG-12/comments" -H "Authorization: Bearer $ORBIT_TOKE
 ```
 
 `PATCH /workspaces/{workspace_id}/tasks/{task}/comments/{comment_id}`. Scope: `tasks:write`. Body:
-`{expected_version, body}`. Only the comment's author can edit it (400 otherwise). Answers 200 with
-the comment, or 409 after a change.
+`{expected_version, body}`. Only the comment's author can edit it (400 otherwise). Members that
+the edit newly mentions with `@Display Name` are notified, except with a `tasks:import` token.
+Answers 200 with the comment, or 409 after a change.
 
 `DELETE /workspaces/{workspace_id}/tasks/{task}/comments/{comment_id}?expected_version=…`. Scope:
 `tasks:write`. Deletes your own comment, or any comment if you may moderate comments in the
@@ -680,7 +695,7 @@ Comment edits and deletes act as the token's creator, so a service-account token
 
 ### Import from another tool
 
-A token with `tasks:write` and `tasks:import` (**Import mode** in **Settings → API tokens**)
+A token with `tasks:write` and `tasks:import` (**Import mode** in **Settings → API & MCP**)
 copies tasks from another tool, such as Plane, Jira or a tool of your own, as the built-in
 importers do:
 
@@ -1353,6 +1368,40 @@ after it is ready.
 (`Content-Type: application/zip`). It returns `409 export_not_ready` until the
 export is `ready`.
 
+### Webhooks
+
+The workspace's outgoing webhooks, as in **Settings → Webhooks**. Scope: `webhooks:manage`, on a
+personal token whose creator is a workspace owner or administrator when the call runs (`403
+webhook_manager_required` otherwise). These endpoints run the web app's handlers, so their errors
+use its codes: `422 validation_failed` names the invalid field in `detail` (`name`, `url`,
+`event_types`, `project_ids`), and `404 webhook_not_found` covers an unknown webhook or delivery. The
+events, their payloads and how to verify the signature are in [Outgoing webhooks](webhooks.md).
+
+- `GET /workspaces/{workspace_id}/webhooks` lists the subscriptions, oldest first.
+- `POST /workspaces/{workspace_id}/webhooks` creates one. Body: `name` (1 to 100 characters),
+  `url` (a public `https` URL; addresses of private networks are refused), `event_types` (at
+  least one of `task.created`, `task.updated`, `task.deleted`), `project_ids` (1 to 200 live
+  projects of the workspace) and `enabled` (default `true`). Answers `201` with the subscription
+  and its `signing_secret` (`whsec_…`), which Orbit shows only this once.
+- `GET /workspaces/{workspace_id}/webhooks/{webhook_id}` returns one subscription.
+- `PATCH /workspaces/{workspace_id}/webhooks/{webhook_id}` changes it. A missing field keeps its
+  value. Turning it off cancels its pending deliveries.
+- `DELETE /workspaces/{workspace_id}/webhooks/{webhook_id}` deletes it with its deliveries.
+  Answers `204`.
+- `POST /workspaces/{workspace_id}/webhooks/{webhook_id}/rotate-secret` replaces the signing
+  secret and answers `{signing_secret}`. Deliveries sent from now on, retries included, use it.
+- `GET /workspaces/{workspace_id}/webhooks/{webhook_id}/deliveries` lists the newest 50
+  deliveries. Finished ones are kept for 30 days.
+- `POST /workspaces/{workspace_id}/webhooks/{webhook_id}/deliveries/{delivery_id}/retry` sends a
+  failed or cancelled delivery again, with the same body and `webhook-id`. A pending or delivered
+  one answers `409 webhook_delivery_not_retryable`.
+
+```bash
+curl -sS -X POST "$ORBIT_WS/webhooks" -H "Authorization: Bearer $ORBIT_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d "{\"name\":\"CI\",\"url\":\"https://hooks.example.com/orbit\",\"event_types\":[\"task.created\"],\"project_ids\":[\"$PROJECT_ID\"]}"
+```
+
 ### Discord integration
 
 `POST /integrations/discord/events`. Scope: `tasks:write`. A Discord bot sends a
@@ -1444,7 +1493,7 @@ cannot use. Thus a token cannot find out which other resources exist.
 ## Automated checks
 
 ```bash
-cargo test -p orbit-server --test it public_api::
+go test ./server/internal/publicapi/
 ORBIT_TEST_POSTGRES_URL=postgres://orbit:orbit@127.0.0.1:15432/orbit \
-  cargo test -p orbit-server --test it public_api::
+  go test ./server/internal/publicapi/
 ```

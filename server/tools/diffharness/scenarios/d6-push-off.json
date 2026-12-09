@@ -1,0 +1,187 @@
+{
+ "version": 1,
+ "name": "d6-push-off",
+ "description": "Hand-written: APNs and FCM registration on a server without their keys. Base: d6-push-prep.sh; no ORBIT_APNS_* or ORBIT_FCM_* variables.",
+ "origin": "http://127.0.0.1:8888",
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/apns",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "production",
+    "label": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/apns",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "abc",
+    "environment": "production",
+    "label": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/apns",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/apns",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "production",
+    "label": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/apns",
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "production",
+    "label": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/apns",
+   "header": {
+    "authorization": "Bearer d6push-not-a-session"
+   },
+   "json": {
+    "token": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+    "environment": "production",
+    "label": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/push/apns",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/push/apns/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/fcm",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "cX9d6push:APA91bZ-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9",
+    "label": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/fcm",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   },
+   "json": {
+    "token": "short",
+    "label": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/fcm",
+   "header": {
+    "authorization": "Bearer ${tok_owner}",
+    "content-type": "application/json"
+   },
+   "text": "{"
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/fcm",
+   "header": {
+    "origin": "http://127.0.0.1:8888"
+   },
+   "json": {
+    "token": "cX9d6push:APA91bZ-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9",
+    "label": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/fcm",
+   "json": {
+    "token": "cX9d6push:APA91bZ-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9",
+    "label": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/fcm",
+   "header": {
+    "authorization": "Bearer d6push-not-a-session"
+   },
+   "json": {
+    "token": "cX9d6push:APA91bZ-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9Z-_9",
+    "label": "x"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/push/fcm",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "DELETE",
+   "path": "/api/v1/push/fcm/01a23dc1-0000-7000-8000-0000000c0ffe",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/push/test",
+   "header": {
+    "authorization": "Bearer ${tok_owner}"
+   }
+  }
+ ]
+}

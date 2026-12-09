@@ -1,41 +1,27 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
-import { CloseCircle, InfoCircle, TickCircle, Warning } from 'reicon-react'
-import type { MailAdmin, PtrStatus } from '@orbit/api/generated/types.gen'
+import type { MailAdmin } from '@orbit/api/generated/types.gen'
 import { confirmAction } from '@/components/common/confirmAction'
 import { InfoTip } from '@/components/common/InfoTip'
 import { SettingsCard } from '@/components/common/SettingsCard'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { useSetAdminMail } from '@/features/mail/api/mutations'
+import { firstOpenServerStep, serverSteps, type ServerStepKey } from '@/features/admin/mailServerSetup'
+import { useSetAdminMail, useSetMailHostname } from '@/features/mail/api/mutations'
 import { useAdminMail, useMailProviders } from '@/features/mail/api/queries'
 import { SettingsRow } from '@/features/settings/components/SettingsParts'
-import { dateTime, mailProblem } from '@/features/settings/pages/mail/mailSettingsLib'
+import { SetupStepRow, StepNote } from '@/features/settings/pages/mail/MailDomainRecords'
+import { mailProblem } from '@/features/settings/pages/mail/mailSettingsLib'
 import { GetCertificateButton, MailCertificateCard } from '@/features/admin/components/MailCertificateCard'
 import { MailTestCard } from '@/features/admin/components/MailTestCard'
 import { MailConnections } from '@/features/settings/pages/mail/MailProvidersPage'
 
-type HealthState = 'ok' | 'warning' | 'error' | 'info'
-
-interface HealthItem {
-  label: string
-  state: HealthState
-  detail: ReactNode
-  /** What to do about it; shown when the item is not OK. */
-  fix?: ReactNode
-  /** A button that fixes it from the dialog; shown when the item is not OK. */
-  action?: ReactNode
-}
-
-const STATE_ICONS: Record<HealthState, typeof TickCircle> = { ok: TickCircle, warning: Warning, error: CloseCircle, info: InfoCircle }
-const STATE_ICON_COLORS = 'text-muted-foreground group-data-[state=error]:text-destructive group-data-[state=ok]:text-emerald-600 group-data-[state=warning]:text-amber-600 dark:group-data-[state=ok]:text-emerald-400 dark:group-data-[state=warning]:text-amber-400'
-const STATE_WORDS: Record<HealthState, string> = { ok: 'OK', warning: 'Warning', error: 'Problem', info: 'Note' }
-
 /**
- * The instance's mail: the switches with the health button, receiving (providers, a test message) and sending (routes
- * with the default route). The send limits are on the Limits page.
+ * Admin → Mail → Server: the switches, the steps to receive mail on this server, the certificate and a test message. The
+ * providers are on Admin → Mail → Providers, the send limits on the Limits page.
  */
 export function AdminMailPage() {
   const admin = useAdminMail()
@@ -47,18 +33,22 @@ export function AdminMailPage() {
   }
   return (
     <>
-      <DomainsCard
-        admin={admin.data}
-        health={<HealthButton admin={admin.data} hasProviders={hasProviders} refreshing={admin.isFetching} onRefresh={() => void admin.refetch()} />}
-      />
+      <DomainsCard admin={admin.data} />
+      <ReceiveSetupCard admin={admin.data} hasProviders={hasProviders} refreshing={admin.isFetching} onRefresh={() => void admin.refetch()} />
       {admin.data.enabled ? <MailCertificateCard /> : null}
-      <MailConnections scope="instance" hostname={admin.data.hostname} />
       <MailTestCard admin={admin.data} hasProviders={hasProviders} />
     </>
   )
 }
 
-function DomainsCard({ admin, health }: { admin: MailAdmin; health: ReactNode }) {
+/** Admin → Mail → Providers: the server's incoming providers and outgoing routes, which every workspace can use. */
+export function AdminMailProvidersPage() {
+  const admin = useAdminMail()
+  // the host name fills the SPF of a direct route; the list itself does not wait for it
+  return <MailConnections scope="instance" hostname={admin.data?.hostname} />
+}
+
+function DomainsCard({ admin }: { admin: MailAdmin }) {
   const save = useSetAdminMail()
   const enabled = admin.mail_enabled
   const toggle = (
@@ -93,7 +83,7 @@ function DomainsCard({ admin, health }: { admin: MailAdmin; health: ReactNode })
     <SettingsCard
       title="Mail"
       description="Orbit receives and sends mail for the verified domains of each workspace, through its own SMTP listener or through a mail provider. Enabled: every workspace gets the Mail app and its settings. Disabled: Mail is hidden for everyone and the workspace mail API refuses. Mail for domains added before still arrives and shows again when you enable it."
-      actions={<div className="flex items-center gap-2">{health}{toggle}</div>}
+      actions={toggle}
       flush
     >
       <div className="flex flex-col divide-y">
@@ -113,13 +103,6 @@ function DomainsCard({ admin, health }: { admin: MailAdmin; health: ReactNode })
           />
         </SettingsRow>
         <SettingsRow>
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[0.8125rem] font-medium text-foreground">
-            Mail hostname
-            <InfoTip text="From ORBIT_MAIL_HOSTNAME: the SMTP greeting, the MX target, the name the certificate must cover and, for direct sending, the name of the sending address. Without it, Orbit cannot send directly." />
-          </span>
-          <code className="font-mono text-[0.8125rem]">{admin.hostname ?? 'Not set'}</code>
-        </SettingsRow>
-        <SettingsRow>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">
             <span className="font-medium text-foreground">Mode</span>
             <span className="text-xs text-muted-foreground">
@@ -135,117 +118,131 @@ function DomainsCard({ admin, health }: { admin: MailAdmin; health: ReactNode })
   )
 }
 
-function ptrItem(ptr: PtrStatus, hostname: string | null | undefined): HealthItem {
-  const label = 'Reverse DNS (PTR)'
-  const addresses = ptr.addresses.map((address) => `${address.ip} → ${address.names.join(', ') || 'no PTR'}`).join('; ')
-  switch (ptr.status) {
-    case 'ok':
-      return { label, state: 'ok', detail: `Every address of ${hostname} points back to it. ${addresses}` }
-    case 'mismatch':
-      return { label, state: 'warning', detail: addresses, fix: `Ask your hosting provider to set the PTR record of each address to ${hostname}.` }
-    case 'no_address':
-      return { label, state: 'error', detail: `${hostname} has no A or AAAA record.`, fix: `Add an A (and AAAA) record for ${hostname} with this server's public address.` }
-    case 'unknown':
-      return { label, state: 'warning', detail: 'The DNS lookup did not answer in time.', fix: 'Reload the page to look again. Check ORBIT_MAIL_DNS_RESOLVER if it keeps failing.' }
-    case 'no_hostname':
-      return { label, state: 'error', detail: 'No mail hostname.', fix: 'Set ORBIT_MAIL_HOSTNAME.' }
+/**
+ * The steps to receive mail on this server's own MX, in task order. The first open step that is not done opens;
+ * each step says what to do and, where Orbit can do it, has the button.
+ */
+function ReceiveSetupCard({ admin, hasProviders, refreshing, onRefresh }: { admin: MailAdmin; hasProviders: boolean; refreshing: boolean; onRefresh: () => void }) {
+  const steps = serverSteps(admin, hasProviders)
+  const firstOpen = firstOpenServerStep(steps)
+  const [toggled, setToggled] = useState<Partial<Record<ServerStepKey, boolean>>>({})
+  const isOpen = (key: ServerStepKey) => toggled[key] ?? key === firstOpen
+  const done = steps.filter((step) => step.state === 'done').length
+  const extras: Partial<Record<ServerStepKey, ReactNode>> = {
+    mail: <EnableMailButton />,
+    hostname: <HostnameForm admin={admin} />,
+    certificate: admin.hostname ? <div><GetCertificateButton /></div> : null,
+    domain: <div><Button variant="outline" size="sm" render={<Link to="/settings/mail/domains" />}>Open Mail domains</Button></div>,
   }
-}
-
-function healthItems(admin: MailAdmin, hasProviders: boolean): HealthItem[] {
-  // only directly sent mail leaves from this server's address, so only then do receivers check its PTR
-  const ptr = admin.direct_sending ? ptrItem(admin.ptr, admin.hostname) : null
-  if (!admin.enabled && hasProviders) {
-    return [{
-      label: 'Mail on this server',
-      state: 'info',
-      detail: 'Mail arrives through providers. The SMTP listener is off, so port 25 and the certificate do not matter here.',
-    }, ...(ptr ? [ptr] : [])]
-  }
-  if (!admin.enabled) {
-    return [{
-      label: 'Mail on this server',
-      state: 'info',
-      detail: 'The SMTP listener is off.',
-      fix: 'Add an incoming provider in Providers (no port 25 needed), or set ORBIT_MAIL_ENABLED=true and ORBIT_MAIL_HOSTNAME and restart Orbit. See the operations guide.',
-    }, ...(ptr ? [ptr] : [])]
-  }
-  const { listener } = admin
-  const items: HealthItem[] = [
-    listener.running
-      ? { label: 'Listener', state: 'ok', detail: `Accepts connections on ${listener.address ?? 'its port'}.` }
-      : { label: 'Listener', state: 'error', detail: 'Not running.', fix: 'Read the server log. The address may be in use: check ORBIT_MAIL_SMTP_BIND and ORBIT_MAIL_SMTP_PORT.' },
-  ]
-  const cert = listener.cert
-  if (!cert) {
-    items.push(admin.mode === 'direct'
-      ? { label: 'Certificate', state: 'error', detail: 'No certificate is loaded.', fix: 'Get one here or in the Certificate card, or set ORBIT_MAIL_TLS_CERT and ORBIT_MAIL_TLS_KEY to PEM files that UID 65532 can read.', action: <GetCertificateButton /> }
-      : { label: 'Certificate', state: 'info', detail: 'None: Orbit offers no STARTTLS. That is fine when the relay is on a private network.', fix: 'Optional in relay mode: get one here or in the Certificate card, or set ORBIT_MAIL_TLS_CERT and ORBIT_MAIL_TLS_KEY.', action: <GetCertificateButton /> })
-  } else if (!cert.covers_hostname) {
-    items.push({ label: 'Certificate', state: 'error', detail: `Names ${cert.names.join(', ')}, not ${admin.hostname}.`, fix: `Get a certificate for ${admin.hostname} here or in the Certificate card, or with certbot for the files. Orbit loads a new certificate within a minute.`, action: <GetCertificateButton /> })
-  } else if (cert.expires_soon) {
-    items.push({ label: 'Certificate', state: 'warning', detail: `Expires ${dateTime(cert.expires_at)}.`, fix: 'Renew it here or in the Certificate card, or renew the files. Orbit loads the new certificate within a minute, without a restart.', action: <GetCertificateButton /> })
-  } else {
-    items.push({ label: 'Certificate', state: 'ok', detail: `Covers ${admin.hostname}, expires ${dateTime(cert.expires_at)}.` })
-  }
-  if (listener.bridge_peers > 0) {
-    items.push({
-      label: 'Client address',
-      state: 'error',
-      detail: `${listener.bridge_peers} ${listener.bridge_peers === 1 ? 'connection' : 'connections'} came from a Docker bridge address, so the real client address is lost.`,
-      fix: 'IPv6 clients reach a container without an IPv6 address through docker-proxy, which hides their address. Turn on IPv6 on Orbit\'s Docker network (enable_ipv6: true), or run Orbit with network_mode: host. Behind a load balancer, use PROXY protocol v2 and ORBIT_MAIL_PROXY_CIDRS. Connections from this host itself always show the gateway.',
-    })
-  } else if (listener.last_peer_ip) {
-    items.push({ label: 'Client address', state: 'ok', detail: `The last client was ${listener.last_peer_ip}.` })
-  } else {
-    items.push({ label: 'Client address', state: 'info', detail: 'No client has connected since the start.', fix: 'Send a test message below to check it.' })
-  }
-  items.push(ptr ?? { label: 'Reverse DNS (PTR)', state: 'info', detail: 'Not needed: no outgoing provider sends directly from this server.' })
-  return items
-}
-
-const STATE_ORDER: HealthState[] = ['error', 'warning', 'info', 'ok']
-
-/** The header button shows the worst state; the dialog lists every check. */
-function HealthButton({ admin, hasProviders, refreshing, onRefresh }: { admin: MailAdmin; hasProviders: boolean; refreshing: boolean; onRefresh: () => void }) {
-  const items = healthItems(admin, hasProviders)
-  const worst = STATE_ORDER.find((state) => items.some((item) => item.state === state)) ?? 'ok'
-  const WorstIcon = STATE_ICONS[worst]
   return (
-    <Dialog>
-      <DialogTrigger render={<Button type="button" variant="outline" data-state={worst} className="group" />}>
-        <WorstIcon aria-hidden className={STATE_ICON_COLORS} />
-        Health
-        <span className="sr-only">: {STATE_WORDS[worst]}</span>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Health</DialogTitle>
-          <DialogDescription>This server's listener, certificate, client address and reverse DNS. With several servers, each one reports its own.</DialogDescription>
-        </DialogHeader>
-        <ul className="-mx-4 my-0 flex list-none flex-col divide-y border-t p-0">
-          {items.map((item) => {
-            const Icon = STATE_ICONS[item.state]
-            return (
-              <li key={item.label} data-slot="health-item" data-state={item.state} className="group flex items-start gap-3 px-4 py-3">
-                <Icon aria-hidden className={`mt-0.5 size-4.5 shrink-0 ${STATE_ICON_COLORS}`} />
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">
-                  <span className="font-medium text-foreground">
-                    {item.label}
-                    <span className="sr-only">: {STATE_WORDS[item.state]}</span>
-                  </span>
-                  <span className="text-xs break-words text-muted-foreground">{item.detail}</span>
-                  {item.fix && item.state !== 'ok' ? <span className="text-xs text-foreground">{item.fix}</span> : null}
-                  {item.action && item.state !== 'ok' ? <div className="mt-1.5">{item.action}</div> : null}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-        <DialogFooter>
+    <SettingsCard
+      title="Receive mail on this server"
+      description="The steps to make this server the MX of your domains. With an incoming provider (Admin → Mail → Providers) instead, only the domain step matters. With several servers, each one reports its own listener, certificate and client address."
+      actions={(
+        <>
+          <span className="text-xs text-muted-foreground tabular-nums">{done} of {steps.length} done</span>
           <Button type="button" variant="outline" disabled={refreshing} onClick={onRefresh}>{refreshing ? 'Checking…' : 'Check again'}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      )}
+      flush
+    >
+      <ol className="m-0 flex list-none flex-col divide-y p-0">
+        {steps.map((step, index) => (
+          <SetupStepRow
+            key={step.key}
+            step={step}
+            index={index}
+            open={isOpen(step.key)}
+            onToggle={() => setToggled((value) => ({ ...value, [step.key]: !isOpen(step.key) }))}
+            zone=""
+            checked
+            extra={(
+              <>
+                {step.fix ? <StepNote>{step.fix}</StepNote> : null}
+                {step.state === 'done' && step.key !== 'hostname' ? null : extras[step.key]}
+              </>
+            )}
+          />
+        ))}
+      </ol>
+    </SettingsCard>
+  )
+}
+
+function EnableMailButton() {
+  const save = useSetAdminMail()
+  return (
+    <div>
+      <Button
+        type="button"
+        size="sm"
+        disabled={save.isPending}
+        onClick={() => save.mutate({ mail_enabled: true }, {
+          onSuccess: () => toast('Mail is on'),
+          onError: (error) => toast.error(mailProblem(error, 'The setting could not be saved.')),
+        })}
+      >
+        Enable Mail
+      </Button>
+    </div>
+  )
+}
+
+const HOSTNAME_HELP = 'The SMTP greeting, the MX target of every domain, the name the certificate must cover and, for direct sending, the name of the sending address. Without it, Orbit cannot send directly.'
+
+function HostnameForm({ admin }: { admin: MailAdmin }) {
+  const save = useSetMailHostname()
+  const [draft, setDraft] = useState(admin.hostname ?? '')
+  // a name saved elsewhere (another admin, the other app) replaces a draft that was not edited
+  const [savedName, setSavedName] = useState(admin.hostname ?? '')
+  if (savedName !== (admin.hostname ?? '')) {
+    setSavedName(admin.hostname ?? '')
+    if (draft === savedName) setDraft(admin.hostname ?? '')
+  }
+  const fromEnvironment = admin.hostname_source === 'environment'
+  const value = draft.trim().toLowerCase()
+  const changed = value !== (admin.hostname ?? '')
+  const submit = async () => {
+    if (admin.hostname) {
+      const confirmed = await confirmAction({
+        title: value ? `Change the mail hostname to ${value}?` : 'Remove the mail hostname?',
+        description: 'The MX record and the SPF record of every domain must point to the new name, and the certificate must cover it. Get a new certificate after the change. Other servers take the new name within a minute.',
+        confirmLabel: value ? 'Change' : 'Remove',
+        danger: true,
+      })
+      if (!confirmed) return
+    }
+    save.mutate(value || null, {
+      onSuccess: (certificate) => {
+        setDraft(certificate.hostname ?? '')
+        toast(certificate.hostname ? `The mail hostname is ${certificate.hostname}` : 'The mail hostname is removed')
+      },
+      onError: (error) => toast.error(mailProblem(error, 'The mail hostname could not be saved.')),
+    })
+  }
+  return (
+    <div className="flex items-center gap-1.5 text-[0.8125rem]">
+      {fromEnvironment
+        ? <><code className="font-mono">{admin.hostname}</code><InfoTip text={`Set by ORBIT_MAIL_HOSTNAME. ${HOSTNAME_HELP}`} /></>
+        : (
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault()
+                void submit()
+              }}
+            >
+              <Input
+                aria-label="Mail hostname"
+                className="h-8 w-56 font-mono text-[0.8125rem]"
+                placeholder="mx.example.com"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                disabled={save.isPending}
+              />
+              <Button type="submit" size="sm" variant="outline" disabled={!changed || save.isPending}>Save</Button>
+            </form>
+          )}
+    </div>
   )
 }

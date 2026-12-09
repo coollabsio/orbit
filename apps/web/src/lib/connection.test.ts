@@ -103,3 +103,38 @@ test('a load failed with no data, or when the server refused it; a lost connecti
   expect(firstLoadFailed({ ...ok, failureCount: 2 })).toBe(false)
   expect(firstLoadFailed({ ...ok, isError: true, error: problem(409) })).toBe(true)
 })
+
+test('time while the page is hidden does not count toward failed (#190)', async () => {
+  const store = createConnectionStore({ showAfterMs: 20, failAfterMs: 60 })
+  const phases: string[] = []
+  store.subscribe(() => {
+    if (phases.at(-1) !== store.getState().phase) phases.push(store.getState().phase)
+  })
+  store.report('events', true)
+  store.setHidden(true)
+  await sleep(100)
+  expect(store.getState().phase).toBe('connected')
+
+  // Back on screen: a new grace window, and the socket reconnects inside it.
+  store.setHidden(false)
+  await sleep(5)
+  store.report('events', false)
+  await sleep(80)
+  expect(phases).toEqual(['connected'])
+
+  // A drop that starts while hidden and lasts after the page is back still fails, counted from the return.
+  store.setHidden(true)
+  store.report('events', true)
+  await sleep(80)
+  expect(store.getState().phase).toBe('connected')
+  store.setHidden(false)
+  await sleep(40)
+  expect(store.getState().phase).toBe('lost')
+  await sleep(40)
+  expect(store.getState().phase).toBe('failed')
+
+  // An overlay that was already up stays up when the page is hidden and visible again.
+  store.setHidden(true)
+  store.setHidden(false)
+  expect(store.getState().phase).toBe('failed')
+})

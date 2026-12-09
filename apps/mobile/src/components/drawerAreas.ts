@@ -43,7 +43,7 @@ const SECTIONS: Record<SettingsArea, { label: string; hrefs?: readonly string[] 
       label: 'Mail',
       hrefs: ['/settings/mail/domains', '/settings/mail/providers', '/settings/mail/mailboxes', '/settings/mail/labels', '/settings/mail/sending', '/settings/mail/suppressions', '/settings/mail/failed', '/settings/mail/me'],
     },
-    { label: 'Integrations', hrefs: ['/settings/file-storage', '/settings/drives', '/settings/github', '/settings/workspace-agentic', '/settings/api-tokens', '/settings/webhooks'] },
+    { label: 'Integrations', hrefs: ['/settings/file-storage', '/settings/drives', '/settings/github', '/settings/api', '/settings/webhooks'] },
     { label: 'Advanced', hrefs: ['/settings/import', '/settings/export', '/settings/danger-zone'] },
   ],
   account: [
@@ -53,7 +53,7 @@ const SECTIONS: Record<SettingsArea, { label: string; hrefs?: readonly string[] 
   ],
   admin: [
     { label: 'Instance' },
-    { label: 'Apps', hrefs: ['/settings/admin/mail'] },
+    { label: 'Mail', hrefs: ['/settings/admin/mail', '/settings/admin/mail/providers', '/settings/admin/email'] },
     { label: 'Data', hrefs: ['/settings/admin/storage', '/settings/admin/backups'] },
     { label: 'Monitoring', hrefs: ['/settings/admin/audit', '/settings/admin/jobs'] },
   ],

@@ -152,7 +152,7 @@ export function SetupStepRow({
   extra,
   blocked,
 }: {
-  step: SetupStep
+  step: Omit<SetupStep, 'key'>
   index: number
   open: boolean
   onToggle: () => void

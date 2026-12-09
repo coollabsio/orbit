@@ -1,0 +1,9 @@
+{
+ "request": {
+  "blocks": [],
+  "op": "block_count"
+ },
+ "rust": {
+  "ok": 0
+ }
+}

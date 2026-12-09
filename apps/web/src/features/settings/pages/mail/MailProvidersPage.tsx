@@ -27,7 +27,7 @@ export function MailProvidersPage() {
 type Direction = 'incoming' | 'outgoing'
 
 /**
- * One card for the providers of `scope` (Admin → Mail for `instance`): incoming providers receive a domain's mail and
+ * One card for the providers of `scope` (Admin → Mail → Providers for `instance`): incoming providers receive a domain's mail and
  * pass it to Orbit, outgoing routes send it. **Add provider** asks which one. `hostname` fills the SPF of a direct route.
  */
 export function MailConnections({ scope, hostname }: { scope: ProviderScope; hostname?: string | null }) {
@@ -49,7 +49,7 @@ export function MailConnections({ scope, hostname }: { scope: ProviderScope; hos
         title="Providers"
         description={
           scope === 'instance'
-            ? 'Incoming providers receive mail for the domains and pass it to Orbit: use one when this server cannot receive on port 25. Outgoing providers send mail: directly from this server, through an SMTP relay or through a provider. Every workspace can pick these for its domains. Domains without an outgoing provider send through the default one; without a default, they cannot send.'
+            ? 'Shared with all workspaces: every workspace sees these providers and can pick them for its domains, but cannot change them. Incoming providers receive mail for the domains and pass it to Orbit: use one when this server cannot receive on port 25. Outgoing providers send mail: directly from this server, through an SMTP relay or through a provider. Domains without an outgoing provider send through the default one; without a default, they cannot send.'
             : 'Incoming providers receive mail for your domains through your own account, when this server cannot receive on port 25. Outgoing providers send it. Pick them for each domain on its card in Domains; without an outgoing one, a domain uses the server’s default.'
         }
         actions={
@@ -196,7 +196,7 @@ function ProviderRow({
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[0.8125rem] font-medium text-foreground">{provider.name}</span>
             <Badge variant="outline">{PROVIDER_LABELS[provider.kind]}</Badge>
-            {scope === 'workspace' && provider.scope === 'instance' ? <Badge variant="secondary">Server</Badge> : null}
+            {scope === 'workspace' && provider.scope === 'instance' ? <Badge variant="secondary">Shared by server</Badge> : null}
           </div>
           <span className="text-xs text-muted-foreground">
             {count(provider.domain_count, 'domain', 'domains')}

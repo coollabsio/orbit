@@ -16,7 +16,9 @@ export function ThemedBlockNoteView<B extends BlockSchema, I extends InlineConte
   return (
     <BlockNoteView<B, I, S>
       className={cn(
-        '[--bn-border-radius:calc(var(--radius)*0.8)]! [--bn-font-family:inherit]!',
+        '[--bn-border-radius:calc(var(--radius)*0.8)]!',
+        // Account settings → Appearance → Font. BlockNote also sets Inter on the editor itself (`.bn-default-styles`).
+        '[--bn-font-family:var(--font-ui)]! [&_.bn-default-styles]:[font-family:var(--bn-font-family)]!',
         '[--bn-colors-editor-background:transparent]! [--bn-colors-editor-text:var(--foreground)]!',
         '[--bn-colors-menu-background:var(--popover)]! [--bn-colors-menu-text:var(--popover-foreground)]!',
         '[--bn-colors-tooltip-background:var(--popover)]! [--bn-colors-tooltip-text:var(--popover-foreground)]!',

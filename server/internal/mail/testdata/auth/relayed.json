@@ -1,0 +1,477 @@
+{
+ "kind": "check",
+ "cases": [
+  {
+   "name": "relayed_pass_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "pass",
+    "domain": "example.com"
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_pass_empty_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "pass",
+    "domain": ""
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_fail_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "fail",
+    "domain": "example.com"
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_fail_empty_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "fail",
+    "domain": ""
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_softfail_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "softfail",
+    "domain": "example.com"
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_softfail_empty_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "softfail",
+    "domain": ""
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_neutral_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "neutral",
+    "domain": "example.com"
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_neutral_empty_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "neutral",
+    "domain": ""
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_none_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "none",
+    "domain": "example.com"
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_none_empty_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "none",
+    "domain": ""
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_temperror_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "temperror",
+    "domain": "example.com"
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_temperror_empty_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "temperror",
+    "domain": ""
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_permerror_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "permerror",
+    "domain": "example.com"
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_permerror_empty_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "permerror",
+    "domain": ""
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_none",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": null,
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_upper_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "pass",
+    "domain": "EXAMPLE.COM"
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_other_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "pass",
+    "domain": "bounce.other.example"
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_sub_domain",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "pass",
+    "domain": "bounce.example.com"
+   },
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_empty_domain_no_mail_from",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": null,
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "pass",
+    "domain": ""
+   },
+   "helo": "example.com.",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_empty_domain_mail_from_no_at",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "nobody",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "pass",
+    "domain": ""
+   },
+   "helo": "example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_none_no_mail_from",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": null,
+   "relayed": true,
+   "provider_spf": null,
+   "helo": "mail.example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_empty_mail_from",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "pass",
+    "domain": ""
+   },
+   "helo": "example.com",
+   "raw": "From: Ann <ann@example.com>\r\nTo: support@orbit.test\r\nSubject: Hello\r\nDate: Thu, 22 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\n\r\nhi\r\n"
+  },
+  {
+   "name": "relayed_dkim_pass",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ],
+    [
+     "txt",
+     "s1._domainkey.example.com",
+     "v=DKIM1; k=rsa; p={rsa}"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": null,
+   "helo": "mail.example.com",
+   "eml": "signed/rsa_basic.eml"
+  },
+  {
+   "name": "relayed_dkim_temp",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ],
+    [
+     "temp",
+     "s1._domainkey.example.com"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": null,
+   "helo": "mail.example.com",
+   "eml": "signed/rsa_basic.eml"
+  },
+  {
+   "name": "relayed_no_headers",
+   "dns": [
+    [
+     "txt",
+     "_dmarc.example.com",
+     "v=DMARC1; p=reject"
+    ]
+   ],
+   "ip": "192.0.2.10",
+   "mail_from": "ann@example.com",
+   "relayed": true,
+   "provider_spf": {
+    "verdict": "pass",
+    "domain": "example.com"
+   },
+   "helo": "mail.example.com",
+   "raw": ""
+  }
+ ]
+}

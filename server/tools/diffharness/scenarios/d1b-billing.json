@@ -1,0 +1,817 @@
+{
+ "version": 1,
+ "name": "d1b-billing",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {},
+ "steps": [
+  {
+   "kind": "http",
+   "name": "trial without session",
+   "method": "GET",
+   "path": "/api/v1/billing/trial"
+  },
+  {
+   "kind": "http",
+   "name": "trial of an account with one",
+   "method": "GET",
+   "path": "/api/v1/billing/trial",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "trial of its mailbox (used_trials)",
+   "method": "GET",
+   "path": "/api/v1/billing/trial",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "no trial yet",
+   "method": "GET",
+   "path": "/api/v1/billing/trial",
+   "header": {
+    "authorization": "Bearer ${tok_bout}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wt by owner",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wt}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wt by member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wt}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wt by guest",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wt}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bgst}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wt by outsider",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wt}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bout}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wr by owner",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wr}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wr by member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wr}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wr by guest",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wr}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bgst}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wr by outsider",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wr}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bout}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wp by owner",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wp}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wp by member",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wp}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wp by guest",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wp}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bgst}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of wp by outsider",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wp}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bout}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of the exempt dev workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${dev_ws}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_dev}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing without session",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wt}/billing"
+  },
+  {
+   "kind": "http",
+   "name": "billing of a bad id",
+   "method": "GET",
+   "path": "/api/v1/workspaces/not-a-workspace/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of an unknown workspace",
+   "method": "GET",
+   "path": "/api/v1/workspaces/01a23dc1-0000-7000-8000-000000d1bfff/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing of an encoded id",
+   "method": "GET",
+   "path": "/api/v1/workspaces/%30${wt}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "billing by POST",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/billing",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "checkout with a bad body and no session",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/billing/checkout",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "plan": "team",
+    "extra": 1
+   }
+  },
+  {
+   "kind": "http",
+   "name": "checkout without a body",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/billing/checkout",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "checkout without session",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/billing/checkout",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "plan": "team"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "checkout by a member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/billing/checkout",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   },
+   "json": {
+    "plan": "team"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "checkout by a guest",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/billing/checkout",
+   "header": {
+    "authorization": "Bearer ${tok_bgst}"
+   },
+   "json": {
+    "plan": "team"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "checkout by an outsider",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/billing/checkout",
+   "header": {
+    "authorization": "Bearer ${tok_bout}"
+   },
+   "json": {
+    "plan": "team"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "checkout of an unknown plan",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/billing/checkout",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {
+    "plan": "gold"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "checkout of a paid workspace",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wp}/billing/checkout",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {
+    "plan": "team"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "checkout of the exempt workspace",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${dev_ws}/billing/checkout",
+   "header": {
+    "authorization": "Bearer ${tok_dev}"
+   },
+   "json": {
+    "plan": "team"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "checkout without a customer (Stripe down)",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/billing/checkout",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {
+    "plan": "team"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "checkout with a customer (Stripe down)",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/billing/checkout",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {
+    "plan": "team-yearly"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "checkout of a bad id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/nope/billing/checkout",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {
+    "plan": "team"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "portal without session",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/billing/portal",
+   "header": {
+    "origin": "${origin}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "portal by a member",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/billing/portal",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "portal by an outsider",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/billing/portal",
+   "header": {
+    "authorization": "Bearer ${tok_bout}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "portal without a customer",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/billing/portal",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "portal of a read-only workspace (Stripe down)",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/billing/portal",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "portal of a paid workspace (Stripe down)",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wp}/billing/portal",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "read-only: member creates a project",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   },
+   "json": {
+    "name": "Blocked",
+    "key": "BLK",
+    "color": "#123ABC",
+    "private": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "read-only: owner renames",
+   "method": "PATCH",
+   "path": "/api/v1/workspaces/${wr}",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {
+    "name": "Renamed",
+    "expected_version": 0
+   }
+  },
+  {
+   "kind": "http",
+   "name": "read-only: guest writes in chat",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/chat/conversations",
+   "header": {
+    "authorization": "Bearer ${tok_bgst}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "read-only: owner invites",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/invitations",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {
+    "email": "guest1b@example.com",
+    "role": "guest",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "read-only: unknown write path",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/nothing/here",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "read-only: outsider writes (handler answers)",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_bout}"
+   },
+   "json": {
+    "name": "X",
+    "key": "XX",
+    "color": "#123ABC",
+    "private": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "read-only: anonymous writes (handler answers)",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/projects",
+   "header": {
+    "origin": "${origin}"
+   },
+   "json": {
+    "name": "X",
+    "key": "XX",
+    "color": "#123ABC",
+    "private": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "read-only: reads pass",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wr}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "read-only: tasks query passes",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/tasks/query",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "read-only: revoking an invitation passes",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${wr}/invitations/01a23dc1-0000-7000-8000-000000d1beee",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "read-only: view preferences pass",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${wr}/view-preferences/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "read-only: trailing slash",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wr}/projects/",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "read-only: encoded workspace id",
+   "method": "POST",
+   "path": "/api/v1/workspaces/%30${wr}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   },
+   "json": {}
+  },
+  {
+   "kind": "http",
+   "name": "trial: member invitation at the limit",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/invitations",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {
+    "email": "seat1b@example.com",
+    "role": "member",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "trial: guest invitation passes the limit",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/invitations",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {
+    "email": "guest1b@example.com",
+    "role": "guest",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "trial: unreadable invitation body",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/invitations",
+   "header": {
+    "content-type": "application/json",
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "text": "{not json"
+  },
+  {
+   "kind": "http",
+   "name": "trial: outsider invitation (handler answers)",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/invitations",
+   "header": {
+    "authorization": "Bearer ${tok_bout}"
+   },
+   "json": {
+    "email": "seat1b@example.com",
+    "role": "member",
+    "delivery": "manual"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "trial: project create passes",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {
+    "name": "Trial project",
+    "key": "TRI",
+    "color": "#123ABC",
+    "private": false
+   },
+   "capture": {
+    "tp": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "trial: statuses of the project",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${wt}/projects/${tp}/statuses",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "capture": {
+    "ts": "/items/0/id"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "trial: task over the limit",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wt}/tasks",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   },
+   "json": {
+    "project_id": "${tp}",
+    "status_id": "${ts}",
+    "title": "One too many"
+   }
+  },
+  {
+   "kind": "http",
+   "name": "paid: member creates a project",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${wp}/projects",
+   "header": {
+    "authorization": "Bearer ${tok_bmem}"
+   },
+   "json": {
+    "name": "Paid project",
+    "key": "PAI",
+    "color": "#123ABC",
+    "private": false
+   }
+  },
+  {
+   "kind": "http",
+   "name": "webhook without signature",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": ""
+   },
+   "text": "{\"id\":\"evt_d1b_updated\",\"type\":\"customer.subscription.updated\",\"data\":{\"object\":{\"id\":\"sub_d1b_ro\",\"metadata\":{\"workspace_id\":\"01a23dc1-0000-7000-8000-000000d1b0f2\"}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "webhook signed with another secret",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "t=1800000000,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56ff536d0ce8e108d8bd"
+   },
+   "text": "{\"id\":\"evt_d1b_updated\",\"type\":\"customer.subscription.updated\",\"data\":{\"object\":{\"id\":\"sub_d1b_ro\",\"metadata\":{\"workspace_id\":\"01a23dc1-0000-7000-8000-000000d1b0f2\"}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "webhook with a stale signature",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "${stale_updated}"
+   },
+   "text": "{\"id\":\"evt_d1b_updated\",\"type\":\"customer.subscription.updated\",\"data\":{\"object\":{\"id\":\"sub_d1b_ro\",\"metadata\":{\"workspace_id\":\"01a23dc1-0000-7000-8000-000000d1b0f2\"}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "webhook with a malformed signature",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "t=soon,v1=00"
+   },
+   "text": "{\"id\":\"evt_d1b_updated\",\"type\":\"customer.subscription.updated\",\"data\":{\"object\":{\"id\":\"sub_d1b_ro\",\"metadata\":{\"workspace_id\":\"01a23dc1-0000-7000-8000-000000d1b0f2\"}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "webhook of an ignored event",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "${sig_ignored}"
+   },
+   "text": "{\"id\":\"evt_d1b_ignored\",\"type\":\"invoice.paid\",\"data\":{\"object\":{\"id\":\"in_1\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "webhook of a payment checkout",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "${sig_payment}"
+   },
+   "text": "{\"id\":\"evt_d1b_payment\",\"type\":\"checkout.session.completed\",\"data\":{\"object\":{\"id\":\"cs_1\",\"subscription\":null}}}"
+  },
+  {
+   "kind": "http",
+   "name": "webhook that is not JSON",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "${sig_notjson}"
+   },
+   "text": "not json"
+  },
+  {
+   "kind": "http",
+   "name": "webhook without a type",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "${sig_untyped}"
+   },
+   "text": "{\"id\":\"evt_d1b_untyped\"}"
+  },
+  {
+   "kind": "http",
+   "name": "webhook that is an array",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "${sig_array}"
+   },
+   "text": "[1,2]"
+  },
+  {
+   "kind": "http",
+   "name": "webhook of a subscription update",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "${sig_updated}"
+   },
+   "text": "{\"id\":\"evt_d1b_updated\",\"type\":\"customer.subscription.updated\",\"data\":{\"object\":{\"id\":\"sub_d1b_ro\",\"metadata\":{\"workspace_id\":\"01a23dc1-0000-7000-8000-000000d1b0f2\"}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "webhook redelivered",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "${sig_updated}"
+   },
+   "text": "{\"id\":\"evt_d1b_updated\",\"type\":\"customer.subscription.updated\",\"data\":{\"object\":{\"id\":\"sub_d1b_ro\",\"metadata\":{\"workspace_id\":\"01a23dc1-0000-7000-8000-000000d1b0f2\"}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "webhook of a completed checkout",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "${sig_checkout}"
+   },
+   "text": "{\"id\":\"evt_d1b_checkout\",\"type\":\"checkout.session.completed\",\"data\":{\"object\":{\"subscription\":\"sub_d1b_new\",\"client_reference_id\":\"01a23dc1-0000-7000-8000-000000d1b0f1\"}}}"
+  },
+  {
+   "kind": "http",
+   "name": "webhook naming no workspace",
+   "method": "POST",
+   "path": "/api/v1/billing/stripe/webhook",
+   "header": {
+    "content-type": "application/json",
+    "stripe-signature": "${sig_deleted}"
+   },
+   "text": "{\"id\":\"evt_d1b_deleted\",\"type\":\"customer.subscription.deleted\",\"data\":{\"object\":{\"id\":\"sub_d1b_x\",\"metadata\":{\"workspace_id\":\"nope\"}}}}"
+  },
+  {
+   "kind": "http",
+   "name": "webhook by GET",
+   "method": "GET",
+   "path": "/api/v1/billing/stripe/webhook"
+  },
+  {
+   "kind": "http",
+   "name": "delete the paid workspace",
+   "method": "DELETE",
+   "path": "/api/v1/workspaces/${wp}?expected_version=0",
+   "header": {
+    "authorization": "Bearer ${tok_bown}"
+   }
+  }
+ ]
+}

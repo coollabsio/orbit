@@ -1,0 +1,405 @@
+{
+ "request": {
+  "markdown": "![Alt](https://x.example/a.png)\n\n*A caption*\n\n![b](b.png)\n*same paragraph*\n\n![c](c.png)\n\n***bold italic***\n\n![d](d.png)\n\n*   *\n\ntext ![e](e.png) after\n\n*not a caption*\n\n> ![q](q.png)\n>\n> *quoted caption*\n",
+  "members": [
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996001",
+    "Ada Lovelace"
+   ],
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996002",
+    "Ada"
+   ],
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996003",
+    "Bob"
+   ],
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996004",
+    "Cy"
+   ],
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996005",
+    "Cy"
+   ],
+   [
+    "01a0d778-64cb-7422-a4df-c7eae7996006",
+    "Zoë Ünal"
+   ]
+  ],
+  "op": "markdown_to_blocks"
+ },
+ "rust": {
+  "ok": {
+   "blocks": [
+    {
+     "children": [],
+     "id": "01a23df3-94ba-7060-aa77-5c017a6b5b1a",
+     "props": {
+      "backgroundColor": "default",
+      "caption": "A caption",
+      "name": "Alt",
+      "showPreview": true,
+      "textAlignment": "left",
+      "url": "https://x.example/a.png"
+     },
+     "type": "image"
+    },
+    {
+     "children": [],
+     "id": "01a23df3-94ba-7060-aa77-5c0377e3c61f",
+     "props": {
+      "backgroundColor": "default",
+      "caption": "",
+      "name": "b",
+      "showPreview": true,
+      "textAlignment": "left",
+      "url": "b.png"
+     },
+     "type": "image"
+    },
+    {
+     "children": [],
+     "content": [
+      {
+       "styles": {},
+       "text": "\n",
+       "type": "text"
+      },
+      {
+       "styles": {
+        "italic": true
+       },
+       "text": "same paragraph",
+       "type": "text"
+      }
+     ],
+     "id": "01a23df3-94ba-7060-aa77-5c0487384305",
+     "props": {
+      "backgroundColor": "default",
+      "textAlignment": "left",
+      "textColor": "default"
+     },
+     "type": "paragraph"
+    },
+    {
+     "children": [],
+     "id": "01a23df3-94ba-7060-aa77-5c05c4c9b0bb",
+     "props": {
+      "backgroundColor": "default",
+      "caption": "",
+      "name": "c",
+      "showPreview": true,
+      "textAlignment": "left",
+      "url": "c.png"
+     },
+     "type": "image"
+    },
+    {
+     "children": [],
+     "content": [
+      {
+       "styles": {
+        "bold": true,
+        "italic": true
+       },
+       "text": "bold italic",
+       "type": "text"
+      }
+     ],
+     "id": "01a23df3-94ba-7060-aa77-5c060ddb70c5",
+     "props": {
+      "backgroundColor": "default",
+      "textAlignment": "left",
+      "textColor": "default"
+     },
+     "type": "paragraph"
+    },
+    {
+     "children": [],
+     "id": "01a23df3-94ba-7060-aa77-5c07abd5b325",
+     "props": {
+      "backgroundColor": "default",
+      "caption": "",
+      "name": "d",
+      "showPreview": true,
+      "textAlignment": "left",
+      "url": "d.png"
+     },
+     "type": "image"
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "content": [],
+       "id": "01a23df3-94ba-7060-aa77-5c08dcac8867",
+       "props": {
+        "backgroundColor": "default",
+        "textAlignment": "left",
+        "textColor": "default"
+       },
+       "type": "bulletListItem"
+      }
+     ],
+     "content": [],
+     "id": "01a23df3-94ba-7060-aa77-5c09812a51ae",
+     "props": {
+      "backgroundColor": "default",
+      "textAlignment": "left",
+      "textColor": "default"
+     },
+     "type": "bulletListItem"
+    },
+    {
+     "children": [],
+     "content": [
+      {
+       "styles": {},
+       "text": "text ",
+       "type": "text"
+      }
+     ],
+     "id": "01a23df3-94ba-7060-aa77-5c0bcd7c1c56",
+     "props": {
+      "backgroundColor": "default",
+      "textAlignment": "left",
+      "textColor": "default"
+     },
+     "type": "paragraph"
+    },
+    {
+     "children": [],
+     "id": "01a23df3-94ba-7060-aa77-5c0ac0f4d915",
+     "props": {
+      "backgroundColor": "default",
+      "caption": "",
+      "name": "e",
+      "showPreview": true,
+      "textAlignment": "left",
+      "url": "e.png"
+     },
+     "type": "image"
+    },
+    {
+     "children": [],
+     "content": [
+      {
+       "styles": {},
+       "text": " after",
+       "type": "text"
+      }
+     ],
+     "id": "01a23df3-94ba-7060-aa77-5c0c48952a6f",
+     "props": {
+      "backgroundColor": "default",
+      "textAlignment": "left",
+      "textColor": "default"
+     },
+     "type": "paragraph"
+    },
+    {
+     "children": [],
+     "content": [
+      {
+       "styles": {
+        "italic": true
+       },
+       "text": "not a caption",
+       "type": "text"
+      }
+     ],
+     "id": "01a23df3-94ba-7060-aa77-5c0d75f89f97",
+     "props": {
+      "backgroundColor": "default",
+      "textAlignment": "left",
+      "textColor": "default"
+     },
+     "type": "paragraph"
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "id": "01a23df3-94ba-7060-aa77-5c0eb9ebd3e5",
+       "props": {
+        "backgroundColor": "default",
+        "caption": "quoted caption",
+        "name": "q",
+        "showPreview": true,
+        "textAlignment": "left",
+        "url": "q.png"
+       },
+       "type": "image"
+      }
+     ],
+     "content": [],
+     "id": "01a23df3-94ba-7060-aa77-5c108de9ca29",
+     "props": {
+      "backgroundColor": "default",
+      "textColor": "default"
+     },
+     "type": "quote"
+    }
+   ],
+   "spans": [
+    {
+     "children": [],
+     "full": [
+      0,
+      3
+     ],
+     "head": [
+      0,
+      3
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      4,
+      6
+     ],
+     "head": [
+      4,
+      6
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      4,
+      6
+     ],
+     "head": [
+      4,
+      6
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      7,
+      8
+     ],
+     "head": [
+      7,
+      8
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      9,
+      10
+     ],
+     "head": [
+      9,
+      10
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      11,
+      12
+     ],
+     "head": [
+      11,
+      12
+     ]
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "full": [
+        13,
+        14
+       ],
+       "head": [
+        13,
+        14
+       ]
+      }
+     ],
+     "full": [
+      13,
+      14
+     ],
+     "head": [
+      13,
+      14
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      15,
+      16
+     ],
+     "head": [
+      15,
+      16
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      15,
+      16
+     ],
+     "head": [
+      15,
+      16
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      15,
+      16
+     ],
+     "head": [
+      15,
+      16
+     ]
+    },
+    {
+     "children": [],
+     "full": [
+      17,
+      18
+     ],
+     "head": [
+      17,
+      18
+     ]
+    },
+    {
+     "children": [
+      {
+       "children": [],
+       "full": [
+        19,
+        22
+       ],
+       "head": [
+        19,
+        22
+       ]
+      }
+     ],
+     "full": [
+      19,
+      22
+     ],
+     "head": [
+      19,
+      22
+     ]
+    }
+   ]
+  }
+ }
+}

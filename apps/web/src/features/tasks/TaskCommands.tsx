@@ -27,6 +27,7 @@ import { taskPath } from '@/lib/taskLinks'
 import { focusTaskRow, focusedTaskId, useTaskTarget } from '@/shortcuts/taskTarget'
 import { useCommand } from '@/shortcuts/useCommand'
 import { writeClipboard } from '@/lib/clipboard'
+import { switchWorkspaceHref } from '@/features/workspaces/navigation'
 
 type TaskField = 'status' | 'priority' | 'assignee' | 'labels' | 'dueDate' | 'project' | 'milestone' | 'cycle' | 'estimate'
 
@@ -97,7 +98,7 @@ export function TaskCommands({ tasks, users, labels, statuses, groupContext, cur
   useCommand('task.moveToProject', open('project'), { available: () => available() && projects.length > 1 })
   useCommand('task.assignMe', () => mutate(assignUpdates(targets(), currentUserId)), { available })
   useCommand('task.copyId', () => copy(targets()[0].identifier, 'Copied task ID'), { available: single })
-  useCommand('task.copyLink', () => copy(`${window.location.origin}${taskPath(targets()[0])}`, 'Copied task link'), { available: single })
+  useCommand('task.copyLink', () => copy(`${window.location.origin}${switchWorkspaceHref(taskPath(targets()[0]), '', workspace.id)}`, 'Copied task link'), { available: single })
   // the open task has its own trash action, which also closes the page
   useCommand('task.trash', openTaskId ? null : async () => {
     if (await trashTasks(targets())) setSelected([])

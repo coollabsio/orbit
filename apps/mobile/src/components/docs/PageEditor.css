@@ -13,7 +13,8 @@ body {
   flex: 1;
   min-width: 0;
   color: var(--orbit-foreground);
-  font-family: 'Noto Sans', -apple-system, system-ui, sans-serif;
+  --orbit-font: 'Noto Sans', -apple-system, system-ui, sans-serif;
+  font-family: var(--orbit-font);
   /* 16px text: iOS zooms into smaller text when it gets focus */
   font-size: 16px;
   -webkit-tap-highlight-color: transparent;
@@ -24,12 +25,17 @@ body {
 }
 
 .orbit-page-editor .bn-container {
-  --bn-font-family: inherit;
+  --bn-font-family: var(--orbit-font);
   --bn-border-radius: 6px;
   --bn-colors-editor-background: transparent;
   --bn-colors-editor-text: var(--orbit-foreground);
   --bn-colors-border: var(--orbit-border);
   --bn-colors-side-menu: var(--orbit-muted-foreground);
+}
+
+/* BlockNote sets Inter on the editor itself; two classes beat its one-class rule. */
+.orbit-page-editor .bn-default-styles {
+  font-family: var(--bn-font-family);
 }
 
 /* No side menu on phones: blocks use the full width. */

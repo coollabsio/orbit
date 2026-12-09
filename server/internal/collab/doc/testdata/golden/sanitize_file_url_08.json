@@ -1,0 +1,9 @@
+{
+ "request": {
+  "op": "is_safe_file_url",
+  "url": "/api/v1/workspaces/0199A0B0-0000-7000-8000-00000000AAAA/tasks/0199a0b0-0000-7000-8000-00000000cccc/attachments/0199a0b0-0000-7000-8000-0000000000a1/download"
+ },
+ "rust": {
+  "ok": false
+ }
+}

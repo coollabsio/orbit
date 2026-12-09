@@ -1,0 +1,10 @@
+{
+ "request": {
+  "lowercase_only": false,
+  "op": "is_uuid",
+  "value": "0199a0b0-0000-7000-8000-0000000000ä"
+ },
+ "rust": {
+  "ok": false
+ }
+}

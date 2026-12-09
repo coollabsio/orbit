@@ -1,0 +1,187 @@
+package encoding
+
+import (
+	"encoding/json"
+	"math"
+	"unicode/utf8"
+
+	"github.com/Deln0r/ygo/internal/anyval"
+	"github.com/Deln0r/ygo/internal/block"
+)
+
+// Format values and embeds are "JSON" content, and the two wire formats carry
+// them differently. yjs UpdateEncoderV1.writeJSON writes JSON.stringify(v) as a
+// varstring; UpdateEncoderV2.writeJSON writes the value as a lib0 Any in the
+// rest stream (yjs/src/utils/UpdateEncoder.js:116 and :286, and the matching
+// readJSON at UpdateDecoder.js:114 and :265).
+//
+// ygo's V2 path used the V1 layout in both directions, so it round-tripped with
+// itself and with no one else. Measured against yjs 13.6.32, a bold insert, a
+// format of an existing range and an embed each made Y.applyUpdateV2 throw, and
+// the same content encoded by yjs failed to decode here. Not every legacy byte
+// sequence fails loudly, though: a JSON length prefix can happen to be a valid
+// Any tag, so some old updates decode into a different value instead. Nothing
+// caught any of it because no cross-language fixture, V1 or V2, carried a single
+// attribute.
+
+// jsonValueForAny turns a format value or embed into what lib0 writeAny would
+// be handed for the same payload.
+//
+// Two kinds of input arrive here and they need different treatment.
+//
+// A value that is already an Any tree - nil, bool, string, []byte, the Go
+// integer and float types, []any, map[string]any - is encoded as it stands,
+// with only its numbers reclassified. That is the path for everything decoded
+// from a peer, and it must not go near encoding/json: JSON has no NaN, no
+// Infinity and no binary, so a yjs embed like {n: Infinity, keep: 1} relayed
+// through ygo came out as null, whole, and a Uint8Array came out as a base64
+// string. Measured both before this split.
+//
+// The tree test goes as deep as a decoded value can nest (IsDecodedTree), so
+// a value from a peer nested past the walk over a caller's value
+// (MaxTreeDepth) still goes out as it stands, with the key order it was read
+// in. A caller's value is a tree within MaxTreeDepth or JSON text by then
+// (anyval.ValidJSON).
+//
+// Anything else is JSON text: a json.RawMessage anyval.ValidJSON stored at the
+// call (already in JSON.stringify form), or a value that is not a tree,
+// marshaled here. It is read with anyval.ParseJSON, which keeps its key order,
+// so V2 receivers get the keys in the order V1 receivers get them. Text it
+// cannot read, nested past 10000 levels, degrades to null.
+func jsonValueForAny(v block.Any) block.Any {
+	if anyval.IsDecodedTree(v) {
+		return classifyNumbers(v)
+	}
+	raw, ok := v.(json.RawMessage)
+	if !ok {
+		var err error
+		if raw, err = json.Marshal(v); err != nil {
+			return nil
+		}
+	}
+	out, err := anyval.ParseJSON(raw)
+	if err != nil {
+		return nil
+	}
+	return classifyNumbers(out)
+}
+
+// classifyNumbers returns a copy of v with every number classified the way lib0
+// writeAny classifies a JS number, in the same order (lib0/encoding.js,
+// `case 'number'`): an integer whose absolute value is at most 0x7FFFFFFF is a
+// varint, a value exactly representable as a float32 is a float32, anything
+// else is a float64. Every Go numeric type is first taken as a float64, which is
+// what a JS number is, so an int64 beyond 2^31 is classified exactly as lib0
+// would classify the same number rather than by the Any encoder's integer rule.
+//
+// It builds new containers instead of rewriting in place: the input is the
+// document's own stored content, and encoding a document must not change the
+// Go types a later reader of that document sees.
+//
+// Negative zero stays a float64: as an int64 it would lose its sign. The Any
+// encoder writes a float64 negative zero as 7d40, the varint with the sign flag
+// that lib0 writes for -0. yjs's own V1 path does not preserve it (JSON has no
+// -0).
+func classifyNumbers(v any) any {
+	switch x := v.(type) {
+	case int:
+		return classifyNumber(float64(x))
+	case int32:
+		return classifyNumber(float64(x))
+	case int64:
+		return classifyNumber(float64(x))
+	case float32:
+		return classifyNumber(float64(x))
+	case float64:
+		return classifyNumber(x)
+	case []any:
+		if x == nil {
+			return nil
+		}
+		out := make([]any, len(x))
+		for i, el := range x {
+			out[i] = classifyNumbers(el)
+		}
+		return out
+	case map[string]any:
+		if x == nil {
+			return nil
+		}
+		out := make(map[string]any, len(x))
+		for k, el := range x {
+			out[k] = classifyNumbers(el)
+		}
+		return out
+	case string:
+		// A string from parsed JSON text can hold a lone surrogate, which
+		// lib0 writes as U+FFFD. Any other string goes back as it came, not
+		// boxed again.
+		if !utf8.ValidString(x) {
+			return anyval.SanitizeJSString(x)
+		}
+		return v
+	case *anyval.Object:
+		out := &anyval.Object{Keys: x.Keys, Vals: make(map[string]any, len(x.Vals))}
+		for k, el := range x.Vals {
+			out.Vals[k] = classifyNumbers(el)
+		}
+		return out
+	case []byte:
+		// A nil container is JSON null, which is what V1 has always sent
+		// for it - and null in a format attribute means "remove". An empty
+		// container would instead SET the attribute to an empty value, so
+		// the same operation would give V1 and V2 receivers different
+		// documents. Measured before this case existed.
+		if x == nil {
+			return nil
+		}
+		return x
+	default:
+		return v
+	}
+}
+
+func classifyNumber(f float64) any {
+	if f == 0 && math.Signbit(f) {
+		return f
+	}
+	if f == math.Trunc(f) && math.Abs(f) <= 0x7FFFFFFF {
+		return int64(f)
+	}
+	if f32 := float32(f); float64(f32) == f {
+		return f32
+	}
+	return f
+}
+
+// jsonValueFromAny maps a lib0 Any read back from V2 onto the Go types the V1
+// path produces for the same content, so a caller reading a format attribute
+// gets the same type whichever wire format carried it. V1 decodes JSON, where
+// every number is a float64; DecodeAny returns an int64 for a varint.
+//
+// Values JSON cannot represent keep their Any types - []byte stays []byte, and a
+// NaN or Infinity stays a float - because there is no V1 equivalent to match.
+// The value is fresh from the decoder and shared with nothing, so it is
+// rewritten in place.
+func jsonValueFromAny(v block.Any) block.Any {
+	switch x := v.(type) {
+	case int64:
+		return float64(x)
+	case int:
+		return float64(x)
+	case int32:
+		return float64(x)
+	case []any:
+		for i := range x {
+			x[i] = jsonValueFromAny(x[i])
+		}
+		return x
+	case map[string]any:
+		for k := range x {
+			x[k] = jsonValueFromAny(x[k])
+		}
+		return x
+	default:
+		return v
+	}
+}

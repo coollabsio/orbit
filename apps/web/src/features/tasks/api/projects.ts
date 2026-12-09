@@ -150,7 +150,12 @@ export function useCreateProject(workspaceId: string) {
       const { data } = await createProject({ client: apiClient, path: { workspace_id: workspaceId }, body, throwOnError: true })
       return required(data, 'Create project response was empty.')
     },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.projects(workspaceId) }),
+    // The creator gets `projects.manage` in the new project: refetch the workspace too, so its
+    // `project_permissions` unlock the project's settings before the caller opens the project.
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.projects(workspaceId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.workspaces }),
+    ]),
   })
 }
 

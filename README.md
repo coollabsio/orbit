@@ -25,7 +25,7 @@ workspace without your data leaving your server.
 
 ## How it works
 
-One binary. A Rust server serves the API and the embedded React app. Data is in
+One binary. A Go server serves the API and the embedded React app. Data is in
 SQLite (default) or Postgres, files on local disk or S3. Put a reverse proxy in
 front for HTTPS. Docker image: `ghcr.io/coollabsio/orbit:latest`.
 
@@ -61,7 +61,7 @@ Other setups: [Docker and Postgres](docs/self-hosting-postgres.md) and
 
 ## Development
 
-Needs Rust 1.97.1, Bun 1.4.4+, and [Just](https://just.systems/).
+Needs Go 1.27, Bun 1.4.4+, and [Just](https://just.systems/).
 
 ```bash
 just setup

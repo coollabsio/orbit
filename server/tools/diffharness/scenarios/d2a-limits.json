@@ -1,0 +1,166 @@
+{
+ "version": 1,
+ "name": "d2a-limits",
+ "description": "Hand-written (D2a): upload size limits and the storage quota. Base: d2a-base.sh BASE 2000 (2000 bytes under the quota). Run with ORBIT_UPLOAD_MAX_FILE_BYTES=2048 ORBIT_UPLOAD_MAX_REQUEST_BYTES=4096.",
+ "origin": "http://127.0.0.1:8888",
+ "vars": {
+  "owner": "d2a-owner-token",
+  "admin": "d2a-admin-token",
+  "member": "d2a-member-token",
+  "guest": "d2a-guest-token",
+  "outsider": "d2a-outsider-token"
+ },
+ "steps": [
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "file over the file limit",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "x",
+     "repeat": 3000
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "request over the request limit",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "x",
+     "repeat": 1500
+    },
+    {
+     "name": "note",
+     "text": "y",
+     "repeat": 3000
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "fits",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "a",
+     "repeat": 1500
+    }
+   ],
+   "capture": {
+    "fits": "/id"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "same bytes again: no new storage",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "b.txt",
+     "content_type": "text/plain",
+     "text": "a",
+     "repeat": 1500
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "over the quota",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "b",
+     "repeat": 1500
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "POST",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/comments/attachments",
+   "name": "attachment comment over the quota",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "hello.txt",
+     "content_type": "text/plain",
+     "text": "c",
+     "repeat": 1500
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "PUT",
+   "path": "/api/v1/workspaces/${ws}/projects/${project}/icon",
+   "name": "icon over the quota",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   },
+   "multipart": [
+    {
+     "name": "file",
+     "filename": "i.png",
+     "content_type": "image/png",
+     "binary": "iVBORw0KGgppaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWk="
+    }
+   ]
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/storage",
+   "name": "storage at the quota",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  },
+  {
+   "kind": "http",
+   "method": "GET",
+   "path": "/api/v1/workspaces/${ws}/tasks/${task}/attachments",
+   "name": "list",
+   "header": {
+    "authorization": "Bearer ${owner}"
+   }
+  }
+ ]
+}

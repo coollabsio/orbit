@@ -15,6 +15,12 @@ test('the summary of a sent message', () => {
 test('why a recipient did not get it', () => {
   expect(recipientProblem({ status: 'bounced', delayed: false, bounce_kind: 'rejected', last_response: ' Over quota ' })).toBe('Over quota')
   expect(recipientProblem({ status: 'bounced', delayed: false, bounce_kind: 'gave_up' })).toBe('Gave up after 5 days')
+  expect(recipientProblem({ status: 'bounced', delayed: false, bounce_kind: 'hard', last_response: '550 5.1.1 no such user' })).toBe(
+    'The address does not exist or refused the message',
+  )
+  expect(
+    recipientProblem({ status: 'bounced', delayed: false, bounce_kind: 'hard', last_response: '552 5.6.0 message data must use CRLF' }),
+  ).toBe('The receiving server refused the message')
   expect(recipientProblem({ status: 'delivered', delayed: false })).toBe(null)
 })
 

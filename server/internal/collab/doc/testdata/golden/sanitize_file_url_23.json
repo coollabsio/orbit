@@ -1,0 +1,9 @@
+{
+ "request": {
+  "op": "is_safe_file_url",
+  "url": "data:image/png;base64,AA"
+ },
+ "rust": {
+  "ok": false
+ }
+}

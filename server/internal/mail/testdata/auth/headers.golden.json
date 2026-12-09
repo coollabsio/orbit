@@ -1,0 +1,633 @@
+{
+  "provider_ar_below_received": null,
+  "provider_ar_helo_domain": {
+    "domain": "h.example",
+    "verdict": "softfail"
+  },
+  "provider_ar_no_received": null,
+  "provider_ar_no_spf": {
+    "domain": "",
+    "verdict": "none"
+  },
+  "provider_ar_quoted_id": {
+    "domain": "q.example",
+    "verdict": "pass"
+  },
+  "provider_ar_rust_other_id": null,
+  "provider_ar_rust_provider_ar": {
+    "domain": "example.com",
+    "verdict": "pass"
+  },
+  "provider_received_empty": null,
+  "provider_received_envelope_empty": {
+    "domain": "h.example",
+    "verdict": "none"
+  },
+  "provider_received_envelope_no_at": {
+    "domain": "h.example",
+    "verdict": "pass"
+  },
+  "provider_received_equals_in_value": {
+    "domain": "",
+    "verdict": "pass"
+  },
+  "provider_received_folded": {
+    "domain": "f.example",
+    "verdict": "pass"
+  },
+  "provider_received_hardfail": {
+    "domain": "g.example",
+    "verdict": "fail"
+  },
+  "provider_received_helo_only": {
+    "domain": "mail.example.com",
+    "verdict": "softfail"
+  },
+  "provider_received_key_after_comment": {
+    "domain": "d.example",
+    "verdict": "pass"
+  },
+  "provider_received_name_case": {
+    "domain": "h.example",
+    "verdict": "pass"
+  },
+  "provider_received_no_pairs": {
+    "domain": "",
+    "verdict": "neutral"
+  },
+  "provider_received_quoted_with_spaces": {
+    "domain": "k.example ",
+    "verdict": "pass"
+  },
+  "provider_received_received_first": null,
+  "provider_received_rust_below_received": null,
+  "provider_received_rust_no_received": null,
+  "provider_received_rust_topmost": {
+    "domain": "example.com",
+    "verdict": "pass"
+  },
+  "provider_received_two_above": {
+    "domain": "i.example",
+    "verdict": "temperror"
+  },
+  "provider_received_unknown_result": {
+    "domain": "g.example",
+    "verdict": "none"
+  },
+  "provider_received_uppercase_keys": {
+    "domain": "b.example",
+    "verdict": "pass"
+  },
+  "strip_arc_lookalike": {
+    "stripped_b64": "QVJDLUF1dGhlbnRpY2F0aW9uLVJlc3VsdHM6IGk9MTsgb3JiaXQudGVzdDsgc3BmPXBhc3MNCg0KYg0K"
+  },
+  "strip_body_only": {
+    "stripped_b64": "DQpBdXRoZW50aWNhdGlvbi1SZXN1bHRzOiBvcmJpdC50ZXN0OyBzcGY9cGFzcw0K"
+  },
+  "strip_case_name": {
+    "stripped_b64": "DQpiDQo="
+  },
+  "strip_colonless": {
+    "stripped_b64": "Z2FyYmFnZSBsaW5lDQoNCmINCg=="
+  },
+  "strip_continuation_first": {
+    "stripped_b64": "IGZvbGRlZCBmaXJzdA0KDQpiDQo="
+  },
+  "strip_cr_only": {
+    "stripped_b64": "DQpiDQo="
+  },
+  "strip_empty": {
+    "stripped_b64": ""
+  },
+  "strip_empty_value": {
+    "stripped_b64": "QXV0aGVudGljYXRpb24tUmVzdWx0czoNClN1YmplY3Q6IHgNCg0KYg0K"
+  },
+  "strip_folded": {
+    "stripped_b64": "U3ViamVjdDogeA0KDQpiDQo="
+  },
+  "strip_id_only": {
+    "stripped_b64": "DQpiDQo="
+  },
+  "strip_id_then_comment": {
+    "stripped_b64": "DQpiDQo="
+  },
+  "strip_id_version": {
+    "stripped_b64": "DQpiDQo="
+  },
+  "strip_last_header_no_body": {
+    "stripped_b64": "U3ViamVjdDogeA0K"
+  },
+  "strip_lf_folded": {
+    "stripped_b64": "U3ViamVjdDogeAoKYgo="
+  },
+  "strip_multiple": {
+    "stripped_b64": "WDogMQ0KQXV0aGVudGljYXRpb24tUmVzdWx0czogb3RoZXI7IGMNCg0KYg0K"
+  },
+  "strip_name_space": {
+    "stripped_b64": "U3ViamVjdDogeA0KDQpiDQo="
+  },
+  "strip_name_tab": {
+    "stripped_b64": "DQpiDQo="
+  },
+  "strip_nested_comment": {
+    "stripped_b64": "DQpiDQo="
+  },
+  "strip_no_final_newline": {
+    "stripped_b64": "U3ViamVjdDogeA0K"
+  },
+  "strip_no_space_value": {
+    "stripped_b64": "DQpiDQo="
+  },
+  "strip_prefix_id": {
+    "stripped_b64": "QXV0aGVudGljYXRpb24tUmVzdWx0czogb3JiaXQudGVzdGluZzsgc3BmPXBhc3MNCg0KYg0K"
+  },
+  "strip_quoted_escape": {
+    "stripped_b64": "DQpiDQo="
+  },
+  "strip_quoted_unclosed": {
+    "stripped_b64": "QXV0aGVudGljYXRpb24tUmVzdWx0czogIm9yYml0LnRlc3QNCg0KYg0K"
+  },
+  "strip_rust_bare_lf": {
+    "stripped_b64": "U3ViamVjdDogaGkKCmJvZHkK"
+  },
+  "strip_rust_forged_and_quoted": {
+    "stripped_b64": "QXV0aGVudGljYXRpb24tUmVzdWx0czogbXgub3RoZXIuZXhhbXBsZTsgc3BmPWZhaWwNCkZyb206IEFubiA8YW5uQGV4YW1wbGUuY29tPg0KQXV0aGVudGljYXRpb24tUmVzdWx0czogb3JiaXQuZXhhbXBsZS5ldmlsOyBkbWFyYz1wYXNzDQoNCkF1dGhlbnRpY2F0aW9uLVJlc3VsdHM6IG9yYml0LmV4YW1wbGU7IGJvZHkgdGV4dA0K"
+  },
+  "strip_utf8": {
+    "stripped_b64": "U3ViamVjdDogaMOpbGxvDQoNCmLDtmR5DQo="
+  },
+  "trusted_arc_ignored": null,
+  "trusted_comment_bad_policy": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "none",
+        "result": "fail"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=none; dmarc=fail policy.dmarc=none"
+  },
+  "trusted_comment_id": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "pass",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass; dkim=none; dmarc=none"
+  },
+  "trusted_dkim_header_i": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "pass",
+      "dkim_domain": "sub.example.com",
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=pass header.d=sub.example.com; dmarc=none"
+  },
+  "trusted_dkim_multi_rank": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "pass",
+      "dkim_domain": "c.example",
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=pass header.d=c.example; dmarc=none"
+  },
+  "trusted_dkim_multi_tie": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "a.example",
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=fail header.d=a.example; dmarc=none"
+  },
+  "trusted_dkim_softfail": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "softfail",
+      "dkim_domain": "a.example",
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=fail header.d=a.example; dmarc=none"
+  },
+  "trusted_dmarc_bestguesspass": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": "a.example",
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=none; dmarc=none header.from=a.example"
+  },
+  "trusted_dmarc_fail_no_policy": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "none",
+        "result": "fail"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=none; dmarc=fail policy.dmarc=none"
+  },
+  "trusted_dmarc_two_entries": {
+    "outcome": {
+      "aligned_domain": "a.example",
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "a.example",
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=none; dmarc=pass header.from=a.example"
+  },
+  "trusted_escaped_comment": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "a.example",
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=none; dmarc=fail policy.dmarc=reject header.from=a.example"
+  },
+  "trusted_folded_lf": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "pass",
+      "spf_domain": "a.example",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass smtp.mailfrom=a.example; dkim=none; dmarc=none"
+  },
+  "trusted_gmail_fail_comment": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "quarantine",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=none; dmarc=fail policy.dmarc=quarantine header.from=example.com"
+  },
+  "trusted_gmail_fail_comment_lower": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": "x.example",
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=none; dmarc=fail policy.dmarc=reject header.from=x.example"
+  },
+  "trusted_long_domain": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=none; dmarc=pass"
+  },
+  "trusted_method_version": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "pass",
+      "dkim_domain": "a.example",
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=pass header.d=a.example; dmarc=none"
+  },
+  "trusted_no_results": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=none; dmarc=none"
+  },
+  "trusted_policy_bad_then_comment": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "policy": "reject",
+        "result": "fail"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=none; dmarc=fail policy.dmarc=reject"
+  },
+  "trusted_quoted_id": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "pass",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass; dkim=none; dmarc=none"
+  },
+  "trusted_rust_gmail_topmost": {
+    "outcome": {
+      "aligned_domain": "example.com",
+      "dkim": "pass",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "result": "pass"
+      },
+      "from_domain": "example.com",
+      "spf": "pass",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass smtp.mailfrom=example.com; dkim=pass header.d=example.com; dmarc=pass header.from=example.com"
+  },
+  "trusted_rust_missing": null,
+  "trusted_rust_none": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none; dkim=none; dmarc=none"
+  },
+  "trusted_rust_own_results": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "fail",
+      "dkim_domain": "example.com",
+      "dmarc": {
+        "policy": "quarantine",
+        "result": "fail"
+      },
+      "from_domain": "example.com",
+      "spf": "pass",
+      "spf_domain": "example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass smtp.mailfrom=example.com; dkim=fail header.d=example.com; dmarc=fail policy.dmarc=quarantine header.from=example.com"
+  },
+  "trusted_rust_temp": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "temperror"
+      },
+      "from_domain": null,
+      "spf": "temperror",
+      "spf_domain": null,
+      "temp_error": true
+    },
+    "results": "orbit.test; spf=temperror; dkim=none; dmarc=temperror"
+  },
+  "trusted_spf_hardfail": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "fail",
+      "spf_domain": "a.example",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=fail smtp.mailfrom=a.example; dkim=none; dmarc=none"
+  },
+  "trusted_spf_helo": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "pass",
+      "spf_domain": "mail.example.com",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass smtp.mailfrom=mail.example.com; dkim=none; dmarc=none"
+  },
+  "trusted_spf_prefers_mailfrom": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "fail",
+      "spf_domain": "m.example",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=fail smtp.mailfrom=m.example; dkim=none; dmarc=none"
+  },
+  "trusted_spf_quoted_semicolon": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "pass",
+      "spf_domain": "c.example",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass smtp.mailfrom=c.example; dkim=none; dmarc=none"
+  },
+  "trusted_spf_unknown": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "none",
+      "spf_domain": "a.example",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=none smtp.mailfrom=a.example; dkim=none; dmarc=none"
+  },
+  "trusted_spf_unsafe_domain": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "pass",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass; dkim=none; dmarc=none"
+  },
+  "trusted_spf_upper": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "pass",
+      "spf_domain": "b.example",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass smtp.mailfrom=b.example; dkim=none; dmarc=none"
+  },
+  "trusted_unterminated_comment": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "pass",
+      "spf_domain": null,
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass; dkim=none; dmarc=none"
+  },
+  "trusted_utf8_comment": {
+    "outcome": {
+      "aligned_domain": null,
+      "dkim": "none",
+      "dkim_domain": null,
+      "dmarc": {
+        "result": "none"
+      },
+      "from_domain": null,
+      "spf": "pass",
+      "spf_domain": "a.example",
+      "temp_error": false
+    },
+    "results": "orbit.test; spf=pass smtp.mailfrom=a.example; dkim=none; dmarc=none"
+  }
+}

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { createEditorSchemas } from './schema'
 import { schemaTable } from './schemaTable'
 
-const SERVER_SCHEMA = join(import.meta.dir, '../../../apps/server/src/collab/blocknote-schema.json')
+const SERVER_SCHEMA = join(import.meta.dir, '../../../server/internal/collab/doc/blocknote-schema.json')
 
 describe('createEditorSchemas', () => {
   test('any views give the schema the server converts with', () => {
