@@ -48,6 +48,7 @@ type benchDB struct {
 // creates) and 10,000 target rows, two links per row.
 func seedBench(t *testing.T, database *db.Database, rows int) benchDB {
 	f := newFixture(t, database)
+	f.bench = true
 	c := f.http(t, f.owner)
 	target, _, _, _ := f.databasePage(t, "Target")
 	prop := func(db id.ID, name, kind, config string) string {
@@ -233,9 +234,10 @@ func scaleBench(t *testing.T, database *db.Database, rows int) {
 }
 
 // TestQueryEngineBench times the view queries of the scale bench on the engine that the planner picks, once the
-// keys are filled (spec 9.18): first page (2 sorts + 3 filters), next page, footer sum and board counts, p95 of 20
-// runs. Each query then runs once on the memory engine, with one title key missing. The gate of a 50,000 row cap
-// (spec 4.6) is a p95 of 300 ms. Run it under the same resource limit as TestScaleBench.
+// keys are filled and the job stored the formula and rollup values (spec 9.18, 9.19): first page (2 sorts + 3
+// filters), next page, footer sum, board counts and a formula sort with a rollup filter, p95 of 20 runs. Each
+// query then runs once on the memory engine, with one title key missing. The gate of a 50,000 row cap (spec 4.6)
+// is a p95 of 300 ms. Run it under the same resource limit as TestScaleBench.
 func TestQueryEngineBench(t *testing.T) {
 	rows, _ := strconv.Atoi(os.Getenv("BENCH_QUERY_ROWS"))
 	if rows == 0 {
@@ -255,6 +257,13 @@ func TestQueryEngineBench(t *testing.T) {
 			}
 		}
 		fmt.Printf("keys filled in %.1f s\n", time.Since(started).Seconds())
+		started = time.Now()
+		run, err := f.store.RunComputedValuesJob(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Printf("computed values stored in %.1f s: %d values in %d transactions, slowest %d ms, RSS %.0f MB\n",
+			time.Since(started).Seconds(), run.Values, run.Transactions, run.Slowest.Milliseconds(), benchRSSMB())
 
 		var config ViewConfig
 		if err := json.Unmarshal([]byte(`{"sorts":[{"property_id":"`+b.status+`","direction":"asc"},`+
@@ -266,6 +275,25 @@ func TestQueryEngineBench(t *testing.T) {
 		}
 		footer := config
 		footer.Calculations = map[id.ID]Calculation{id.MustParse(b.points): "sum"}
+		properties, err := f.store.Properties(ctx, f.workspace, f.database, f.owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		named := func(name string) string {
+			for _, property := range properties {
+				if property.Name == name {
+					return property.ID.String()
+				}
+			}
+			t.Fatalf("no %s", name)
+			return ""
+		}
+		var computed ViewConfig
+		if err := json.Unmarshal([]byte(`{"sorts":[{"property_id":"`+named("F1")+`","direction":"desc"}],`+
+			`"filter":{"op":"and","children":[{"property_id":"`+named("R sum")+`","operator":">","value":100}]},`+
+			`"calculations":{"`+named("F0")+`":"sum"}}`), &computed); err != nil {
+			t.Fatal(err)
+		}
 		board := id.MustParse(benchIDOf(t, b.c.must(201, "POST", "databases/"+f.database.String()+"/views",
 			`{"name":"Board","type":"board","config":{"group_by":"`+b.status+`"}}`), "view"))
 		limit := 100
@@ -289,6 +317,7 @@ func TestQueryEngineBench(t *testing.T) {
 			{"next page (keyset cursor)", ViewQuery{Config: &config, Limit: &limit, Cursor: first.NextCursor}},
 			{"first page with footer sum", ViewQuery{Config: &footer, Limit: &limit}},
 			{"board first page with group counts", ViewQuery{ViewID: &board}},
+			{"formula sort, rollup filter, formula sum", ViewQuery{Config: &computed, Limit: &limit}},
 		}
 		fmt.Printf("%s, %d rows, %d match the filter\n", database.Backend(), b.seeded, first.Total)
 		for _, q := range queries {

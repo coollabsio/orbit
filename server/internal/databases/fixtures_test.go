@@ -19,8 +19,10 @@ import (
 // fixture is a workspace with an owner, a member and a database page with the starter schema of POST /pages
 // (a "Name" title property, a "Tags" multi-select and one table view), written with SQL as the server writes them.
 type fixture struct {
-	db        *db.Database
-	store     *Store
+	db    *db.Database
+	store *Store
+	// A bench's fixture skips the stored values check, which computes every row in three zones.
+	bench     bool
 	workspace id.ID
 	teamspace id.ID
 	owner     id.ID
@@ -48,6 +50,9 @@ func newFixture(t *testing.T, database *db.Database) *fixture {
 	t.Cleanup(func() {
 		if mismatches := ckMismatches(t, database, f.workspace, false); len(mismatches) > 0 {
 			t.Errorf("stale cell keys:\n%s", strings.Join(mismatches, "\n"))
+		}
+		if f.bench {
+			return
 		}
 		if _, err := f.store.RunComputedValuesJob(context.Background(), nil); err != nil {
 			t.Errorf("computed values job: %v", err)
