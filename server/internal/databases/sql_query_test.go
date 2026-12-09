@@ -116,7 +116,86 @@ func seedCases(t *testing.T, database *db.Database, name string) *casesDB {
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
+	c.storeComputed()
 	return c
+}
+
+// storeComputed stores the fixture's formula and rollup values, so both engines read them. The targets of the
+// relations become teamspace databases with the rolled-up properties, and the job's sync writes the entries. The
+// values are the fixture's, written by the job's writer: they are results that no set of related rows gives (a
+// related page rolls up to "gamma" for one row and to nothing for another).
+func (c *casesDB) storeComputed() {
+	c.t.Helper()
+	ctx := context.Background()
+	now := timestamp.Now()
+	page := "INSERT INTO pages (id, workspace_id, parent_id, title, title_key, content_json, content_text, position, " +
+		"creator_id, updated_by, version, created_at, updated_at, teamspace_id, full_width, kind, property_text) " +
+		"VALUES ($1, $2, NULL, 'Target', $3, '[]', '', 0, $4, $5, 0, $6, $7, $8, 0, 'database', '') " +
+		"ON CONFLICT (id) DO NOTHING"
+	for _, property := range c.f.properties {
+		if property.Kind.Type == TypeRelation {
+			c.exec(page, property.Kind.Relation.DatabaseID, c.workspace, TextKey("Target"), c.f.ctx.UserID,
+				c.f.ctx.UserID, now, now, c.teamspace)
+		}
+	}
+	tx, err := c.db.WorkspaceTransaction(ctx, c.workspace.String())
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer tx.Rollback()
+	for _, property := range c.f.properties {
+		relation := rollupRelation(c.f.properties, property)
+		if relation == nil {
+			continue
+		}
+		kind := map[rollupClass]PropertyType{rollupNumberClass: TypeNumber, rollupDateClass: TypeDate,
+			rollupCheckboxClass: TypeCheckbox}[property.Kind.Rollup.Function.resultClass()]
+		if rollupResult(property.Kind.Rollup.Function) == rollupList {
+			kind = TypeText
+		}
+		if err := insertProperty(ctx, tx, c.workspace, relation.Kind.Relation.DatabaseID, Property{
+			ID: property.Kind.Rollup.TargetPropertyID, Name: "Rolled " + property.Name, Kind: DefaultKind(kind),
+			Position: property.Position}, now); err != nil {
+			c.t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		c.t.Fatal(err)
+	}
+	if err := c.store.syncComputed(ctx, c.database, &ComputedValuesRun{}); err != nil {
+		c.t.Fatal(err)
+	}
+	tx, err = c.db.WorkspaceTransaction(ctx, c.workspace.String())
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer tx.Rollback()
+	entries, err := computedEntries(ctx, tx, c.database)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	for propertyID, entry := range entries {
+		property := *findProperty(c.f.properties, propertyID)
+		var values []pageValue
+		for _, row := range c.f.rows {
+			raw, present := row.Values[propertyID.String()]
+			value, err := storedValueOf(property, jsonValue(raw), present)
+			if err != nil {
+				c.t.Fatal(err)
+			}
+			values = append(values, pageValue{page: row.ID.String(), value: value})
+		}
+		if err := writeComputedValues(ctx, tx, propertyID, entry.epoch, values); err != nil {
+			c.t.Fatal(err)
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE page_computed_properties SET ready = 1 WHERE property_id = $1",
+			propertyID); err != nil {
+			c.t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		c.t.Fatal(err)
+	}
 }
 
 // storedKind: values of a property of type t are rows of page_property_values.
@@ -214,7 +293,7 @@ func (c *casesDB) check(name string, input ViewQuery, expected []string) RowPage
 	input.Limit = &limit
 	planned := c.query(input)
 	if planned.engine != engineSQL {
-		// The seeded database holds no computed values, so only the memory tests of the fixture check these.
+		// The seeded database holds no relation links, so only the memory tests of the fixture check these.
 		c.memory = append(c.memory, fmt.Sprintf("%s: %s", name, planned.blocker))
 		return planned
 	}
@@ -281,7 +360,7 @@ func TestSQLEngineFilterCases(t *testing.T) {
 			}
 			c.check(caseName(cs["name"]), ViewQuery{Config: &ViewConfig{Filter: filter}}, caseIDs(t, cs["expected_ids"]))
 		}
-		c.report("filter", 12)
+		c.report("filter", 4)
 	})
 }
 
@@ -295,7 +374,7 @@ func TestSQLEngineSortCases(t *testing.T) {
 			}
 			c.check(caseName(cs["name"]), ViewQuery{Config: &ViewConfig{Sorts: sorts}}, caseIDs(t, cs["expected_ids"]))
 		}
-		c.report("sort", 4)
+		c.report("sort", 0)
 	})
 }
 
@@ -324,18 +403,20 @@ func TestSQLEngineSearchCases(t *testing.T) {
 	})
 }
 
-// The search cases with the columns that keep a search in memory (relation, files, formula, rollup) hidden: the
-// engines must agree, and the cases whose terms are no word prefixes are listed (spec 9.18).
+// The search cases with the columns that keep a search in memory (relation, files, a formula whose values are never
+// stored) hidden: the engines must agree, and the cases whose terms are no word prefixes are listed (spec 9.18).
+// Stored formulas and rollups stay shown (9.19).
 func TestSQLEngineSearchCasesWithoutComputedColumns(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		c := seedCases(t, database, "search")
 		c.store.searchMemoryRows = 0
 		blocked := func(property Property) bool {
 			switch property.Kind.Type {
-			case TypeRelation, TypeFiles, TypeFormula, TypeRollup:
+			case TypeRelation, TypeFiles:
 				return true
 			}
-			return false
+			_, stored := formOf(property.Kind)
+			return IsComputed(property.Kind) && !stored
 		}
 		var differ []string
 		for _, cs := range c.f.cases {
@@ -516,8 +597,10 @@ func TestSQLEngineCalculateCases(t *testing.T) {
 			for _, row := range c.f.rows {
 				c.exec("UPDATE pages SET deleted_at = NULL, position = $1 WHERE id = $2", row.Position, row.ID)
 			}
+			// A restore sends the database back to the job's full pass; the rows kept their stored values.
+			c.exec("UPDATE page_computed_properties SET ready = 1 WHERE database_id = $1", c.database)
 		}
-		c.report("calculate", 5)
+		c.report("calculate", 3)
 	})
 }
 

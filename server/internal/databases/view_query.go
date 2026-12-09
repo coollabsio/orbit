@@ -333,10 +333,14 @@ func (s *Store) QueryView(ctx context.Context, scope ComputeScope, databaseID id
 	if err := galleryFill(ctx, tx, []DatabaseView{{Type: viewType, Config: config}}, result.rows); err != nil {
 		return RowPage{}, err
 	}
+	if err := tx.Rollback(); err != nil {
+		return RowPage{}, err
+	}
+	s.queueStale(ctx, result.stale)
 	return RowPage{Rows: result.rows, NextCursor: result.next, Total: uint64(result.total), Groups: result.groups,
 		Lanes: result.lanes, Calculations: result.calculations, Bounds: result.bounds,
 		RelatedPages: linkedPages(result.rows, n.properties, result.related), engine: result.engine,
-		blocker: result.blocker}, tx.Rollback()
+		blocker: result.blocker}, nil
 }
 
 // Engines of a query.
@@ -379,6 +383,8 @@ type rowResult struct {
 	bounds       *TimelineBounds
 	// The pages that relation values of rows link to.
 	related map[string]RelatedPage
+	// The job to queue after the read: some stored formula or rollup values are not current.
+	stale *computedPayload
 }
 
 // runQuery answers q on the SQL engine when plan finds an exact SQL form for it, else on the memory engine.
@@ -399,6 +405,7 @@ func (s *Store) runQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 		}
 		small = live <= s.searchMemoryRows
 	}
+	var stale *computedPayload
 	if !small {
 		ready, err := keysReady(ctx, tx, input.backend, databaseID)
 		if err != nil {
@@ -406,19 +413,27 @@ func (s *Store) runQuery(ctx context.Context, tx *sql.Tx, scope ComputeScope, da
 		}
 		input.keysReady = ready
 		if ready {
-			if input.facts, err = readFacts(ctx, tx, n.properties, q.sorts, q.calcs, q.place, location); err != nil {
+			state, err := computedStateOf(ctx, tx, databaseID, n.properties)
+			if err != nil {
+				return rowResult{}, err
+			}
+			input.stored, input.unstored, stale = state.usable, state.unstored, state.stale
+			if input.facts, err = readFacts(ctx, tx, standIns(n.properties, input.stored), input.stored, q.sorts,
+				q.calcs, q.place, location); err != nil {
 				return rowResult{}, err
 			}
 		}
 		sqlPlan, blocker = plan(input)
 	}
 	if sqlPlan != nil {
-		return s.sqlQuery(ctx, tx, scope, databaseID, n, qctx, q, sqlPlan)
+		result, err := s.sqlQuery(ctx, tx, scope, databaseID, n, qctx, q, sqlPlan)
+		result.stale = stale
+		return result, err
 	}
 	slog.DebugContext(ctx, "database query runs on the memory engine", "database_id", databaseID,
 		"blocker", blocker.String())
 	result, err := s.memoryQuery(ctx, tx, scope, databaseID, n, location, q)
-	result.blocker = blocker
+	result.blocker, result.stale = blocker, stale
 	return result, err
 }
 

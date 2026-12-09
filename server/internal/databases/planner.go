@@ -65,8 +65,7 @@ func (b Blocker) String() string {
 }
 
 const (
-	reasonFormula   = "formulas are not stored"
-	reasonRollup    = "rollups are not stored"
+	reasonNotReady  = "its stored values are not ready"
 	reasonRelation  = "relation titles depend on the reader"
 	reasonShifts    = "too many offset changes in the span of the dates"
 	reasonStepsBack = "the local date steps back across the day"
@@ -88,9 +87,13 @@ type planInput struct {
 	ctx        *QueryContext
 	keysReady  bool
 	facts      planFacts
-	filter     FilterGroup
-	sorts      []ViewSort
-	search     *Search
+	// The formulas and rollups whose stored values are current, by how they read; why each other one is never
+	// stored.
+	stored   map[id.ID]storedForm
+	unstored map[id.ID]string
+	filter   FilterGroup
+	sorts    []ViewSort
+	search   *Search
 	// A board's column property, and its lane property (nil without lanes).
 	columns, lanes *Property
 	// One column (and lane) of the board, checked against columns and lanes.
@@ -183,10 +186,11 @@ var (
 	sqlFalse = sqlText("1 = 0")
 )
 
-// sqlPlan is a view query as SQL. Value joins v0, v1, … follow joins (LEFT JOIN page_property_values); the
-// count reads only the first filterJoins of them.
+// sqlPlan is a view query as SQL. Value joins v0, v1, … follow joins (LEFT JOIN page_property_values, or
+// page_computed_values for a stored formula or rollup); the count reads only the first filterJoins of them.
 type sqlPlan struct {
 	joins       []id.ID
+	stored      map[id.ID]storedForm
 	filterJoins int
 	// The view's filter and the search: the rows whose timeline bounds the first page returns.
 	base sqlFrag
@@ -260,7 +264,7 @@ const (
 	calcRows calcKind = iota
 	// calcCount: the rows that also pass cond.
 	calcCount
-	// calcItems: the items of the values of property.
+	// calcItems: the items of the values of property (page_computed_items with computed).
 	calcItems
 	// calcDistinctItems: the different items of property.
 	calcDistinctItems
@@ -281,6 +285,7 @@ type sqlCalc struct {
 	kind       calcKind
 	cond, expr sqlFrag
 	property   id.ID
+	computed   bool
 	at         int
 	// calcDates: the local ms, the stored key and its date_day of the start and of the end.
 	start, end dateExpr
@@ -298,6 +303,7 @@ func plan(input planInput) (*sqlPlan, *Blocker) {
 	if !input.keysReady {
 		return nil, &Blocker{Kind: blockKeys}
 	}
+	input.properties = standIns(input.properties, input.stored)
 	c := &compiler{planInput: input}
 	base, blocker := c.group(input.filter)
 	if blocker != nil {
@@ -355,7 +361,7 @@ func plan(input planInput) (*sqlPlan, *Blocker) {
 		}
 	}
 	for _, calc := range input.calcs {
-		term, blocker := c.calculation(calc.property, calc.function)
+		term, blocker := c.calculation(byID[calc.property.ID], calc.function)
 		if blocker != nil {
 			return nil, blocker
 		}
@@ -368,8 +374,34 @@ func plan(input planInput) (*sqlPlan, *Blocker) {
 		}
 		out.bounds = bounds
 	}
-	out.joins = c.joins
+	out.joins, out.stored = c.joins, input.stored
 	return out, nil
+}
+
+// standIns is properties with each stored formula and rollup as the plain kind its stored values read as, so the
+// compiler renders it against page_computed_values.
+func standIns(properties []Property, stored map[id.ID]storedForm) []Property {
+	if len(stored) == 0 {
+		return properties
+	}
+	out := slices.Clone(properties)
+	for i := range out {
+		form, ok := stored[out[i].ID]
+		if !ok {
+			continue
+		}
+		switch form {
+		case formNumber:
+			out[i].Kind = DefaultKind(TypeNumber)
+		case formCheckbox:
+			out[i].Kind = PropertyKind{Type: TypeCheckbox}
+		case formDate:
+			out[i].Kind = PropertyKind{Type: TypeDate, Date: defaultDateConfig()}
+		default:
+			out[i].Kind = PropertyKind{Type: TypeText}
+		}
+	}
+	return out
 }
 
 type compiler struct {
@@ -386,14 +418,15 @@ func (c *compiler) at(property id.ID) int {
 	return len(c.joins) - 1
 }
 
-// computedReason is why a property's values have no SQL form yet (P3 stores formulas and rollups); "" for a
-// stored kind.
-func computedReason(kind PropertyKind) string {
-	switch kind.Type {
-	case TypeFormula:
-		return reasonFormula
-	case TypeRollup:
-		return reasonRollup
+// computedReason is why a property's values have no SQL form; "" for a stored kind. A stored formula or rollup
+// reaches the compiler as its stand-in, so one that is still a formula or rollup is not usable.
+func (c *compiler) computedReason(property *Property) string {
+	switch property.Kind.Type {
+	case TypeFormula, TypeRollup:
+		if reason, ok := c.unstored[property.ID]; ok {
+			return reason
+		}
+		return reasonNotReady
 	case TypeRelation:
 		return reasonRelation
 	}
@@ -447,7 +480,7 @@ func (c *compiler) rule(rule FilterRule) (sqlFrag, *Blocker) {
 	blocked := func(reason string) (sqlFrag, *Blocker) {
 		return sqlFrag{}, &Blocker{Kind: blockFilter, Property: property.ID, Reason: reason}
 	}
-	if reason := computedReason(property.Kind); reason != "" {
+	if reason := c.computedReason(property); reason != "" {
 		return blocked(reason)
 	}
 	switch rule.Operator {
@@ -642,10 +675,14 @@ func (c *compiler) textOf(property *Property) string {
 	return fmt.Sprintf("(CASE WHEN v%d.text_key IS NULL THEN '' ELSE %s END)", at, fold(c.storedText(at)))
 }
 
-// storedText is the text of a stored text value: the JSON string of value_json. A NUL, which Postgres cannot
-// hold in a text, reads as U+FFFD.
+// storedText is the text of a stored text value: the JSON string of value_json, or text_json (the display text)
+// of a stored formula or rollup. A NUL, which Postgres cannot hold in a text, reads as U+FFFD.
 func (c *compiler) storedText(at int) string {
-	safe := fmt.Sprintf(`replace(replace(v%d.value_json, '\\', '\'), '\u0000', '�')`, at)
+	column := "value_json"
+	if _, ok := c.stored[c.joins[at]]; ok {
+		column = "text_json"
+	}
+	safe := fmt.Sprintf(`replace(replace(v%d.%s, '\\', '\'), '\u0000', '�')`, at, column)
 	if c.backend == db.Postgres {
 		return "(" + safe + "::jsonb #>> '{}')"
 	}
@@ -812,6 +849,14 @@ func (c *compiler) searchCond(search *Search) (sqlFrag, *Blocker) {
 		blocked := func(reason string) (sqlFrag, *Blocker) {
 			return sqlFrag{}, &Blocker{Kind: blockSearch, Property: property.ID, Reason: reason}
 		}
+		if _, ok := c.stored[property.ID]; ok {
+			// The display text is stored whole: a substring match, as the memory engine's.
+			if !isASCII(term) || strings.ContainsRune(term, 0) {
+				return blocked("a non-ASCII term on a computed value")
+			}
+			anyOf = append(anyOf, c.textRule(c.displayText(property), OpContains, term))
+			continue
+		}
 		switch property.Kind.Type {
 		case TypeTitle, TypeButton:
 		case TypeText, TypeURL, TypeEmail, TypePhone:
@@ -839,7 +884,7 @@ func (c *compiler) searchCond(search *Search) (sqlFrag, *Blocker) {
 		case TypeFiles:
 			return blocked("file names are not indexed")
 		case TypeFormula, TypeRollup:
-			return blocked("computed values are not indexed")
+			return blocked(c.computedReason(property))
 		default:
 			return blocked("times are not indexed")
 		}
@@ -848,6 +893,11 @@ func (c *compiler) searchCond(search *Search) (sqlFrag, *Blocker) {
 		anyOf = append(anyOf, joined([]sqlFrag{c.words("props", term), joined(shown, " OR ")}, " AND "))
 	}
 	return joined(anyOf, " OR "), nil
+}
+
+// displayText is the lower-case display text of a stored formula or rollup, empty for none, folded as textOf.
+func (c *compiler) displayText(property *Property) string {
+	return "COALESCE(lower(replace(replace(" + c.storedText(c.at(property.ID)) + ", 'K', 'k'), 'İ', 'i')), '')"
 }
 
 // words is the rows whose page_search text of column (title, props) has the words of term: each a whole word,
@@ -1085,10 +1135,8 @@ func (c *compiler) sortKey(property *Property) (sqlSort, *Blocker) {
 		return sqlSort{}, &Blocker{Kind: blockSort, Property: property.ID, Reason: reason}
 	}
 	switch property.Kind.Type {
-	case TypeFormula:
-		return blocked(reasonFormula)
-	case TypeRollup:
-		return blocked(reasonRollup)
+	case TypeFormula, TypeRollup:
+		return blocked(c.computedReason(property))
 	case TypeRelation, TypeButton:
 		return sqlSort{key: sqlText("CAST(NULL AS BIGINT)"), keyType: keyNone}, nil
 	case TypeTitle:
@@ -1205,8 +1253,19 @@ func (c *compiler) aggregate(property id.ID, separator string, item func(*sqlFra
 // calculation is the SQL form of function over property, as calculationResult reads it.
 func (c *compiler) calculation(property *Property, function Calculation) (sqlCalc, *Blocker) {
 	out := sqlCalc{propertyID: property.ID, function: function}
-	if reason := computedReason(property.Kind); reason != "" {
+	if reason := c.computedReason(property); reason != "" {
 		return out, &Blocker{Kind: blockCalculation, Property: property.ID, Reason: reason}
+	}
+	if c.stored[property.ID] == formTextList && property.Kind.Type == TypeText {
+		// A rollup list counts its items.
+		switch function {
+		case "count_values":
+			out.kind, out.property, out.computed = calcItems, property.ID, true
+			return out, nil
+		case "count_unique":
+			out.kind, out.property, out.computed = calcDistinctItems, property.ID, true
+			return out, nil
+		}
 	}
 	many := property.Kind.Type == TypeMultiSelect || property.Kind.Type == TypePerson
 	switch function {

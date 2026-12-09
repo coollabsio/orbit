@@ -17,8 +17,8 @@ import (
 
 // readFacts reads what plan needs to know about the stored values of the properties the query sorts, counts and
 // places: the span of the dates (only in a zone that is not UTC) and the most people of one person value.
-func readFacts(ctx context.Context, q db.Querier, properties []Property, sorts []ViewSort, calcs []footerCalc,
-	place *placement, location *time.Location) (planFacts, error) {
+func readFacts(ctx context.Context, q db.Querier, properties []Property, stored map[id.ID]storedForm,
+	sorts []ViewSort, calcs []footerCalc, place *placement, location *time.Location) (planFacts, error) {
 	facts := planFacts{dateSpans: map[id.ID][2]int64{}, mostPeople: map[id.ID]int{}}
 	var dates, people []*Property
 	for _, sort := range sorts {
@@ -28,7 +28,7 @@ func readFacts(ctx context.Context, q db.Querier, properties []Property, sorts [
 		}
 	}
 	for _, calc := range calcs {
-		dates = append(dates, calc.property)
+		dates = append(dates, findProperty(properties, calc.property.ID))
 	}
 	if place != nil {
 		dates = append(dates, place.start, place.end)
@@ -41,9 +41,13 @@ func readFacts(ctx context.Context, q db.Querier, properties []Property, sorts [
 			if _, ok := facts.dateSpans[property.ID]; ok {
 				continue
 			}
+			table := "page_property_values"
+			if _, ok := stored[property.ID]; ok {
+				table = "page_computed_values"
+			}
 			var low, high sql.NullInt64
 			if err := q.QueryRowContext(ctx, "SELECT MIN(date_key), MAX(COALESCE(date_end_key, date_key)) "+
-				"FROM page_property_values WHERE property_id = $1", property.ID).Scan(&low, &high); err != nil {
+				"FROM "+table+" WHERE property_id = $1", property.ID).Scan(&low, &high); err != nil {
 				return planFacts{}, err
 			}
 			if low.Valid && high.Valid {
@@ -78,8 +82,12 @@ type sqlRun struct {
 func (r sqlRun) from(b *db.SqlBuilder, joins int, items []id.ID, cond sqlFrag) {
 	b.Push("FROM pages")
 	for at, property := range r.plan.joins[:joins] {
-		b.Push(fmt.Sprintf(" LEFT JOIN page_property_values v%d ON v%d.page_id = pages.id AND v%d.property_id = ",
-			at, at, at)).PushBind(property.String())
+		table := "page_property_values"
+		if _, ok := r.plan.stored[property]; ok {
+			table = "page_computed_values"
+		}
+		b.Push(fmt.Sprintf(" LEFT JOIN %s v%d ON v%d.page_id = pages.id AND v%d.property_id = ",
+			table, at, at, at)).PushBind(property.String())
 	}
 	for at, property := range items {
 		b.Push(fmt.Sprintf(" LEFT JOIN page_property_items g%d ON g%d.page_id = pages.id AND g%d.property_id = ",
@@ -259,7 +267,11 @@ func (r sqlRun) countBy(ctx context.Context, q db.Querier, keys []*groupExpr, ad
 // calculation is the footer result of calc over total filtered rows.
 func (r sqlRun) calculation(ctx context.Context, q db.Querier, calc sqlCalc, total int) (CalculationResult, error) {
 	itemsOf := func(distinct string) (int, error) {
-		b := db.NewSqlBuilder("SELECT CAST(COUNT(" + distinct + "i.item) AS BIGINT) FROM page_property_items i " +
+		table := "page_property_items"
+		if calc.computed {
+			table = "page_computed_items"
+		}
+		b := db.NewSqlBuilder("SELECT CAST(COUNT(" + distinct + "i.item) AS BIGINT) FROM " + table + " i " +
 			"WHERE i.property_id = ").PushBind(calc.property.String()).Push(" AND i.page_id IN (SELECT pages.id ")
 		r.filtered(b)
 		b.Push(")")

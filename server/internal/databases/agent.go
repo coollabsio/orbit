@@ -832,7 +832,11 @@ func (s *Store) AgentQuery(ctx context.Context, workspaceID, databaseID, actorID
 	for i, row := range result.rows {
 		items[i] = n.row(row, result.related, origin, workspaceID)
 	}
-	return AgentRowPage{Items: items, Total: uint64(result.total), NextCursor: result.next}, tx.Rollback()
+	if err := tx.Rollback(); err != nil {
+		return AgentRowPage{}, err
+	}
+	s.queueStale(ctx, result.stale)
+	return AgentRowPage{Items: items, Total: uint64(result.total), NextCursor: result.next}, nil
 }
 
 // AgentRow is a live row of the database, with its computed values.
