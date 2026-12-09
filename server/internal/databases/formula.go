@@ -576,12 +576,9 @@ func (s *Store) PreviewFormula(ctx context.Context, scope ComputeScope, database
 	if propertyID != nil && findProperty(properties, *propertyID) == nil {
 		return FormulaPreview{}, ErrPropertyNotFound
 	}
-	rows, err := rowsInTx(ctx, tx, databaseID, nil)
+	rows, err := rowsAfter(ctx, tx, scope.WorkspaceID, databaseID, nil, PreviewRows)
 	if err != nil {
 		return FormulaPreview{}, err
-	}
-	if len(rows) > PreviewRows {
-		rows = rows[:PreviewRows]
 	}
 	computed, err := computedFill(ctx, tx, scope, databaseID, properties, rows)
 	if err != nil {

@@ -4,9 +4,11 @@ package databases
 // read rows and write their values.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/collab"
 	"github.com/coollabsio/orbit/server/internal/hooks"
@@ -457,6 +459,55 @@ func rowsAmong(ctx context.Context, tx *sql.Tx, databaseID id.ID, ids []string) 
 		}
 		rows = append(rows, batch...)
 	}
+	return rows, nil
+}
+
+// rowPlace is where a walk over a database's rows in manual order stands: the last row it read.
+type rowPlace struct {
+	position int64
+	id       id.ID
+}
+
+// rowPlacesAfter is the next limit live rows of databaseID (of workspaceID) after after (nil: from the first), in
+// manual order. One read of the pages_workspace_parent_position index.
+func rowPlacesAfter(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, after *rowPlace,
+	limit int) ([]rowPlace, error) {
+	query := db.NewSqlBuilder("SELECT position, id FROM pages WHERE workspace_id = ").PushBind(workspaceID).
+		Push(" AND parent_id = ").PushBind(databaseID).Push(" AND deleted_at IS NULL AND " + notTemplate)
+	if after != nil {
+		query.Push(" AND (position, id) > (").PushBind(after.position).Push(", ").PushBind(after.id).Push(")")
+	}
+	query.Push(" ORDER BY position, id LIMIT ").PushBind(int64(limit))
+	var places []rowPlace
+	err := each(ctx, tx, query.SQL(), query.Args(), func(r *sql.Rows) error {
+		var place rowPlace
+		if err := r.Scan(&place.position, &place.id); err != nil {
+			return err
+		}
+		places = append(places, place)
+		return nil
+	})
+	return places, err
+}
+
+// rowsAfter is rowPlacesAfter with the rows and their stored values, in manual order.
+func rowsAfter(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, after *rowPlace,
+	limit int) ([]DatabaseRow, error) {
+	places, err := rowPlacesAfter(ctx, tx, workspaceID, databaseID, after, limit)
+	if err != nil || len(places) == 0 {
+		return nil, err
+	}
+	ids := make([]string, len(places))
+	for i, place := range places {
+		ids[i] = place.id.String()
+	}
+	rows, err := rowsAmong(ctx, tx, databaseID, ids)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(rows, func(a, b DatabaseRow) int {
+		return cmp.Or(cmp.Compare(a.Position, b.Position), strings.Compare(a.ID.String(), b.ID.String()))
+	})
 	return rows, nil
 }
 
