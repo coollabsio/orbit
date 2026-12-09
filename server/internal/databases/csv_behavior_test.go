@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -251,7 +252,7 @@ func TestCsvCreatesADatabaseInOneStep(t *testing.T) {
 		msSame(t, result.CreatedOptions, 4)
 		msSame(t, result.Cleared, 1)
 
-		// The page store creates the database page and writes the schema in one transaction.
+		// The page store creates the database page and writes the schema in one transaction, then the rows.
 		contacts := id.New()
 		now := timestamp.Now()
 		msWrite(t, f, func(tx *sql.Tx) error {
@@ -263,6 +264,9 @@ func TestCsvCreatesADatabaseInOneStep(t *testing.T) {
 			}
 			return InsertSchemaOf(ctx, tx, f.workspace, contacts, &f.teamspace, f.owner, schema, now)
 		})
+		if err := InsertSchemaRows(ctx, database, f.workspace, contacts, &f.teamspace, f.owner, schema, now); err != nil {
+			t.Fatal(err)
+		}
 		detail := msDetail(t, f, contacts)
 		msSame(t, msPropertyNames(detail), []string{"Name", "Site", "Status", "Tags"})
 		msSame(t, msPropertyNamed(t, detail, "Name")["type"], "title")
@@ -283,5 +287,62 @@ func TestCsvCreatesADatabaseInOneStep(t *testing.T) {
 		if len(views) != 1 || len(msItems(views[0].(map[string]any)["config"].(map[string]any)["columns"])) != 4 {
 			t.Fatalf("views %v", views)
 		}
+	})
+}
+
+// An import writes RowsPerTransaction rows per transaction (spec 9.13): more than one batch, into an existing
+// database and into a new one, gives every row once, in order, with its values.
+func TestAnImportLargerThanAWriteBatchWritesEveryRowInOrder(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		ctx := context.Background()
+		f := msCsvFixture(t, database)
+		count := 2*RowsPerTransaction + 50
+		rows := make([][]string, count)
+		for index := range rows {
+			rows[index] = []string{fmt.Sprintf("Row %d", index), fmt.Sprint(index)}
+		}
+		check := func(databaseID id.ID, number string) {
+			t.Helper()
+			got := msItems(msDetail(t, f, databaseID)["rows"])
+			if len(got) != count {
+				t.Fatalf("%d rows, want %d", len(got), count)
+			}
+			for index, row := range got {
+				row := row.(map[string]any)
+				value, _ := strconv.ParseFloat(fmt.Sprint(row["values"].(map[string]any)[number]), 64)
+				if row["title"] != fmt.Sprintf("Row %d", index) || value != float64(index) {
+					t.Fatalf("row %d: %v", index, row)
+				}
+			}
+		}
+
+		score := msPropertyNamed(t, msDetail(t, f, f.database), "Score")["id"].(string)
+		result, err := msImport(f, CsvImport{Columns: []ImportColumn{{Name: "Name", Target: msInto(f.title.String())},
+			{Name: "Score", Target: msInto(score)}}, Rows: rows}, false)
+		if err != nil || result.CreatedRows != uint64(count) {
+			t.Fatalf("import: %v %v", result.CreatedRows, err)
+		}
+		check(f.database, score)
+
+		schema, _, err := f.store.CSVSchema(ctx, f.workspace, f.owner, CsvImport{Columns: []ImportColumn{
+			{Name: "Name", Target: ImportTarget{NewType: TypeTitle}}, {Name: "N", Target: ImportTarget{NewType: TypeNumber}}},
+			Rows: rows})
+		if err != nil {
+			t.Fatal(err)
+		}
+		created, now := id.New(), timestamp.Now()
+		msWrite(t, f, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, title, content_json, "+
+				"content_text, position, creator_id, updated_by, version, created_at, updated_at, teamspace_id, kind) "+
+				"VALUES ($1, $2, NULL, 'Imported', '[]', '', 1, $3, $4, 0, $5, $6, $7, 'database')",
+				created, f.workspace, f.owner, f.owner, now, now, f.teamspace); err != nil {
+				return err
+			}
+			return InsertSchemaOf(ctx, tx, f.workspace, created, &f.teamspace, f.owner, schema, now)
+		})
+		if err := InsertSchemaRows(ctx, database, f.workspace, created, &f.teamspace, f.owner, schema, now); err != nil {
+			t.Fatal(err)
+		}
+		check(created, msPropertyNamed(t, msDetail(t, f, created), "N")["id"].(string))
 	})
 }

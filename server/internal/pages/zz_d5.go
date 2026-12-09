@@ -54,7 +54,8 @@ func prepareCSVDatabasePage(page hooks.CSVDatabasePage) (any, error) {
 }
 
 // createCSVDatabasePage is Store.insert of a database with a given schema (create_database_with_id): the trial
-// counts the page and its imported rows, and the schema's properties, view and rows are written with the page.
+// counts the page and its imported rows, the schema's properties and view are written with the page, and its rows
+// after that commit, 200 per transaction.
 func createCSVDatabasePage(ctx context.Context, database *db.Database, workspaceID, actorID id.ID, prepared any,
 	schema any, requestID string, now timestamp.Millis) (any, error) {
 	record, err := insertCSVDatabase(ctx, database, id.New(), workspaceID, actorID, prepared.(CreatePage),
@@ -129,6 +130,11 @@ func insertCSVDatabase(ctx context.Context, database *db.Database, pageID, works
 		return Record{}, err
 	}
 	if err := tx.Commit(); err != nil {
+		return Record{}, err
+	}
+	// The rows go in after the commit that made the database, 200 per transaction.
+	if err := databases.InsertSchemaRows(ctx, database, workspaceID, pageID, space.teamspaceColumn(), actorID, schema,
+		now); err != nil {
 		return Record{}, err
 	}
 	return Record{ID: pageID, WorkspaceID: workspaceID, ParentID: input.ParentID, TeamspaceID: space.TeamspaceID(),
