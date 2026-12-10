@@ -87,6 +87,8 @@ export interface HttpChatClientOptions {
   onNotify?: (notice: Notice) => void
   /** An event of the `mail` topic (a thread of a mailbox the user reads changed); the mail feature applies it. */
   onMailEvent?: (event: unknown) => void
+  /** A call event: `call.updated` and `call.ended` of the `chat` topic, and every frame of the `call` topic. */
+  onCallEvent?: (event: { type: string }) => void
   /** Opens the live socket; tests put their own in. */
   openSocket?: (options: LiveSocketOptions) => LiveSocket
   /** How long a send that could not reach the server waits for the connection to come back. Default 60000. */
@@ -198,12 +200,17 @@ export function createHttpChatClient(options: HttpChatClientOptions): ChatClient
           options.onNotify?.(event as Notice)
         } else if (topic === 'mail') {
           options.onMailEvent?.(event)
+        } else if (topic === 'call') {
+          options.onCallEvent?.(event as { type: string })
         } else if (topic === 'chat') {
           const wire = event as WireEvent | WireTyping
-          if (wire.type === 'typing') {
+          if (wire.type === 'call.updated' || wire.type === 'call.ended') {
+            options.onCallEvent?.(wire)
+          } else if (wire.type === 'typing') {
             emit({ type: 'typing', conversationId: wire.conversation_id, threadRootId: wire.thread_root_id, userId: wire.user_id })
           } else {
-            emit(toEvent(wire, me))
+            const chat = toEvent(wire, me)
+            if (chat) emit(chat)
           }
         }
       },
@@ -228,7 +235,13 @@ export function createHttpChatClient(options: HttpChatClientOptions): ChatClient
    */
   async function write<T extends { events: WireEvent[]; seq: number }>(request: Promise<{ data: T | undefined }>): Promise<T> {
     const data = await call(request)
-    if (!socket?.seen(data.seq)) for (const event of data.events) emit(toEvent(event, me))
+    if (!socket?.seen(data.seq)) {
+      for (const event of data.events) {
+        const chat = toEvent(event, me)
+        if (chat) emit(chat)
+        else options.onCallEvent?.(event)
+      }
+    }
     return data
   }
 

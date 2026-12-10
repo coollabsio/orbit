@@ -388,22 +388,35 @@ func (s *Store) JoinChannel(ctx context.Context, workspaceID, actorID, conversat
 	if err := a.requireOpen(); err != nil {
 		return nil, err
 	}
-	if err := s.addMembers(ctx, tx, conversationID, []id.ID{actorID}, NotifyMentions, now); err != nil {
+	e := &events{}
+	if err := s.joinPublic(ctx, tx, workspaceID, actorID, conversationID, now, e); err != nil {
 		return nil, err
 	}
-	row, err := s.addSystemRow(ctx, tx, conversationID, KindJoin, actorID, now)
+	record, err := currentConversationRecord(ctx, tx, workspaceID, conversationID)
 	if err != nil {
-		return nil, err
-	}
-	e, record, err := changed(ctx, tx, workspaceID, conversationID)
-	if err != nil {
-		return nil, err
-	}
-	e.conversation(conversationID, MessageCreated{Message: *row})
-	if _, err := emitState(ctx, tx, workspaceID, conversationID, actorID, e); err != nil {
 		return nil, err
 	}
 	return finish(ctx, tx, e, record)
+}
+
+// joinPublic: the caller joins a public channel it can read and is not in (the caller checked both), with its
+// join row. A call join uses it too.
+func (s *Store) joinPublic(ctx context.Context, q db.Querier, workspaceID, actorID, conversationID id.ID, now timestamp.Millis, e *events) error {
+	if err := s.addMembers(ctx, q, conversationID, []id.ID{actorID}, NotifyMentions, now); err != nil {
+		return err
+	}
+	row, err := s.addSystemRow(ctx, q, conversationID, KindJoin, actorID, now)
+	if err != nil {
+		return err
+	}
+	changes, _, err := changed(ctx, q, workspaceID, conversationID)
+	if err != nil {
+		return err
+	}
+	e.list = append(e.list, changes.list...)
+	e.conversation(conversationID, MessageCreated{Message: *row})
+	_, err = emitState(ctx, q, workspaceID, conversationID, actorID, e)
+	return err
 }
 
 // LeaveChannel: nobody leaves a public channel (every workspace member is in it) or a DM.
@@ -1228,6 +1241,9 @@ func (s *Store) removeFrom(ctx context.Context, q db.Querier, a *accessInfo, use
 	}
 	e, _, err := changed(ctx, q, c.WorkspaceID, c.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.dropMember(ctx, q, c.ID, userID, timestamp.Now(), e); err != nil {
 		return nil, err
 	}
 	e.conversation(c.ID, MessageCreated{Message: *row})

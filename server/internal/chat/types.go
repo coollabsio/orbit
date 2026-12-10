@@ -317,6 +317,9 @@ type MessageRecord struct {
 	Bot          *BotRecord          `json:"bot"`
 	// Layout blocks that show as a card in place of body; body is then their plain text.
 	Blocks *[]MessageBlock `json:"blocks"`
+	// Set on the chat row of a call: it shows as a call row ("started a call", "Missed call"), and nobody can
+	// edit it.
+	Call *CallSummary `json:"call"`
 
 	lastReplyID *id.ID
 }
@@ -418,6 +421,16 @@ type StickersChanged struct{}
 // MessageEphemeral is message.ephemeral: an integration's reply that only this member sees; not stored.
 type MessageEphemeral struct{ Message MessageRecord }
 
+// CallUpdated is call.updated: a call started, or someone joined, left, muted, or turned a camera or screen share
+// on or off.
+type CallUpdated struct{ Call CallRecord }
+
+// CallEnded is call.ended.
+type CallEnded struct {
+	CallID         id.ID
+	ConversationID id.ID
+}
+
 func (MessageCreated) chatEvent() string      { return "message.created" }
 func (MessageUpdated) chatEvent() string      { return "message.updated" }
 func (MessageDeleted) chatEvent() string      { return "message.deleted" }
@@ -429,6 +442,8 @@ func (ThreadChanged) chatEvent() string       { return "thread.changed" }
 func (EmojiChanged) chatEvent() string        { return "emoji.changed" }
 func (StickersChanged) chatEvent() string     { return "stickers.changed" }
 func (MessageEphemeral) chatEvent() string    { return "message.ephemeral" }
+func (CallUpdated) chatEvent() string         { return "call.updated" }
+func (CallEnded) chatEvent() string           { return "call.ended" }
 
 type typed struct {
 	Type string `json:"type"`
@@ -504,6 +519,21 @@ func (e MessageEphemeral) MarshalJSON() ([]byte, error) {
 		typed
 		Message MessageRecord `json:"message"`
 	}{typed{e.chatEvent()}, e.Message})
+}
+
+func (e CallUpdated) MarshalJSON() ([]byte, error) {
+	return jsonx.Marshal(struct {
+		typed
+		Call CallRecord `json:"call"`
+	}{typed{e.chatEvent()}, e.Call})
+}
+
+func (e CallEnded) MarshalJSON() ([]byte, error) {
+	return jsonx.Marshal(struct {
+		typed
+		CallID         id.ID `json:"call_id"`
+		ConversationID id.ID `json:"conversation_id"`
+	}{typed{e.chatEvent()}, e.CallID, e.ConversationID})
 }
 
 // audienceKind is who an event is for, as the write that made it sees it.

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { toast } from 'sonner'
 import { apiClient, createApiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
+import { runBeforeSignOut } from '@/lib/signOut'
 import { disablePushForSignOut } from '@/features/realtime/push'
 import { clearViewSessionEdits } from '@/features/views/useViewState'
 import { clearLocalCache, withinTime } from '@/lib/localCache'
@@ -251,7 +252,7 @@ export function useLogout() {
   return useMutation({
     mutationFn: async () => {
       // While the session still lets the server forget this browser.
-      await disablePushForSignOut()
+      await Promise.all([runBeforeSignOut(), disablePushForSignOut()])
       await logout({ client: apiClient, throwOnError: true })
     },
     onSuccess: () => forgetSignedOutUser(queryClient),
@@ -275,6 +276,7 @@ export function useDeleteAccount() {
   return useMutation({
     mutationFn: async (body: DeleteAccountBody) => {
       await deleteAccount({ client: apiClient, body, throwOnError: true })
+      await runBeforeSignOut()
     },
     onSuccess: async () => {
       // The server has ended every session; this browser only stops listening for push messages.

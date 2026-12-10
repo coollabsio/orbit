@@ -8,6 +8,10 @@ import { useCommand } from '@/shortcuts/useCommand'
 import { useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { useWorkspaceEvents } from '@/features/realtime/useWorkspaceEvents'
 import { ChatProvider } from '@/features/chat/api/ChatProvider'
+import { CallProvider } from '@/features/calls/CallProvider'
+import { onCallEvent } from '@/features/calls/store'
+import { useLiveCallLabel } from '@/features/calls/useLiveCallLabel'
+import { CallPanel } from '@/features/calls/components/CallPanel'
 import { emitMailEvent, resyncMail } from '@/features/mail/api/events'
 import { useMailInboxUnread } from '@/features/mail/api/queries'
 import { useMailEnabled } from '@/features/mail/enabled'
@@ -65,7 +69,7 @@ function WorkspaceShell() {
   return (
     <ShortcutProvider overrides={overrides}>
       {/* mail shares the live socket: app/ wires its handlers, so chat does not import mail */}
-      <ChatProvider enabled={chatEnabled} onMailEvent={emitMailEvent} onResync={resyncMail}>
+      <ChatProvider enabled={chatEnabled} onMailEvent={emitMailEvent} onResync={resyncMail} onCallEvent={onCallEvent}>
         <Shell />
       </ChatProvider>
     </ShortcutProvider>
@@ -77,6 +81,7 @@ function Shell() {
   const guest = useIsGuest()
   const live = useWorkspaceEvents(workspace.id)
   const { total: chatBadge, unread: chatUnread } = useChatBadges()
+  const chatLive = useLiveCallLabel()
   const mailEnabled = useMailEnabled()
   const mailBadge = useMailInboxUnread()
   // The tab icon gets a dot while chat, mail or the Inbox has something unread. A guest has only chat.
@@ -191,7 +196,12 @@ function Shell() {
             {/* a guest has no Activity page */}
             {guest ? null : <ActivityBell unread={inboxUnread} />}
           </div>
-          <SidebarNav collapsed={sidebarCollapsed} chatBadge={chatBadge} chatUnread={chatUnread} mailBadge={mailBadge} mailEnabled={mailEnabled} isRoot={isRoot} pageListRef={hostsList ? setPageListSlot : undefined} />
+          <SidebarNav collapsed={sidebarCollapsed} chatBadge={chatBadge} chatUnread={chatUnread} chatLive={chatLive} mailBadge={mailBadge} mailEnabled={mailEnabled} isRoot={isRoot} pageListRef={hostsList ? setPageListSlot : undefined} />
+          {chatEnabled ? (
+            <div className="shrink-0 pt-2">
+              <CallPanel collapsed={sidebarCollapsed} />
+            </div>
+          ) : null}
           <div
             className={cn(
               'flex shrink-0 items-center justify-between gap-1 py-2',
@@ -223,7 +233,13 @@ function Shell() {
             <Outlet />
           </ErrorBoundary>
         </div>
-        <MobileDock chatBadge={chatBadge} chatUnread={chatUnread} mailBadge={mailBadge} mailEnabled={mailEnabled} />
+        {/* on a phone the sidebar is closed: the call stays above the dock */}
+        {chatEnabled && !desktop ? (
+          <div className="shrink-0 px-2 pb-2">
+            <CallPanel />
+          </div>
+        ) : null}
+        <MobileDock chatBadge={chatBadge} chatUnread={chatUnread} chatLive={chatLive} mailBadge={mailBadge} mailEnabled={mailEnabled} />
         {!guest && <DonationReminder />}
       </div>
 
@@ -235,7 +251,7 @@ function Shell() {
           style={sidebarTheme.style}
         >
           <MenuSurfaceContext value={menuSurface}>
-            <SidebarNav backShowsMenu onNavigate={() => setDrawerOpen(false)} pageListRef={drawerHostsList ? setDrawerListSlot : undefined} chatBadge={chatBadge} chatUnread={chatUnread} mailBadge={mailBadge} mailEnabled={mailEnabled} isRoot={isRoot} />
+            <SidebarNav backShowsMenu onNavigate={() => setDrawerOpen(false)} pageListRef={drawerHostsList ? setDrawerListSlot : undefined} chatBadge={chatBadge} chatUnread={chatUnread} chatLive={chatLive} mailBadge={mailBadge} mailEnabled={mailEnabled} isRoot={isRoot} />
           </MenuSurfaceContext>
         </SideSheetContent>
       </SideSheet>
@@ -247,6 +263,7 @@ function Shell() {
       {/* a pull request opens over any page (`?pr=owner/repo/n`) */}
       {!guest ? <PullOverlay /> : null}
       <SequenceHint />
+      {chatEnabled ? <CallProvider workspaceId={workspace.id} /> : null}
       {/* the floating mail composers stay open on every page (Mail on; a guest has no mailbox) */}
       {mailEnabled && !guest ? (
         <ErrorBoundary resetKey={workspace.id} fallback={<ComposerDockError />}>

@@ -45,10 +45,11 @@ const (
 )
 
 var (
-	instanceSecrets = []string{smtpPassword, s3SecretAccessKey, googleSecret, githubSecret, oidcClientSecret}
-	smtpKeys        = []string{smtpHost, smtpPort, smtpSecurity, smtpUsername, smtpPassword, smtpFrom, smtpFromName}
-	s3Keys          = []string{s3Endpoint, s3Region, s3Bucket, s3Prefix, s3AccessKeyID, s3SecretAccessKey, s3PathStyle}
-	otherKeys       = []string{openRegistration, automaticBackups, s3Attachments, s3Backups, s3KeepDeletedDays,
+	instanceSecrets = []string{smtpPassword, s3SecretAccessKey, googleSecret, githubSecret, oidcClientSecret,
+		callsTurnSecret}
+	smtpKeys  = []string{smtpHost, smtpPort, smtpSecurity, smtpUsername, smtpPassword, smtpFrom, smtpFromName}
+	s3Keys    = []string{s3Endpoint, s3Region, s3Bucket, s3Prefix, s3AccessKeyID, s3SecretAccessKey, s3PathStyle}
+	otherKeys = []string{openRegistration, automaticBackups, s3Attachments, s3Backups, s3KeepDeletedDays,
 		imageProxyFetches, googleClientID, googleSecret, githubClientID, githubSecret, oidcIssuer, oidcClientID,
 		oidcClientSecret, oidcDisplayName, oidcProvision, frameOrigins}
 )
@@ -67,7 +68,7 @@ func isInstanceKey(key string) bool {
 	if base, ok := strings.CutSuffix(key, "_FILE"); ok && contains(instanceSecrets, base) {
 		key = base
 	}
-	return contains(smtpKeys, key) || contains(s3Keys, key) || contains(otherKeys, key)
+	return contains(smtpKeys, key) || contains(s3Keys, key) || contains(otherKeys, key) || contains(callsKeys, key)
 }
 
 type SMTPSecurity string
@@ -158,6 +159,7 @@ type InstanceConfig struct {
 	OIDC              *OIDCConfig
 	OIDCProvision     *bool
 	FramePolicy       *FramePolicy
+	Calls             CallsConfig
 }
 
 func instanceFromEnvironment(env map[string]string) (InstanceConfig, error) {
@@ -220,6 +222,9 @@ func instanceFromEnvironment(env map[string]string) (InstanceConfig, error) {
 		return config, err
 	}
 	if config.OIDCProvision, err = values.flag(oidcProvision); err != nil {
+		return config, err
+	}
+	if config.Calls, err = callsFromEnvironment(values); err != nil {
 		return config, err
 	}
 	if value, ok := values.text(frameOrigins); ok {

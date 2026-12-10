@@ -138,7 +138,7 @@ function estimateSize(item: ListItem): number {
       return 96
     case 'message':
       return (
-        (item.message.kind !== 'message' ? 24 : item.groupStart ? 56 : 26) +
+        (item.message.call ? 48 : item.message.kind !== 'message' ? 24 : item.groupStart ? 56 : 26) +
         (item.message.replyToId ? 20 : 0) +
         (item.message.forwarded ? 40 : 0) +
         // a sticker is a 160px square in place of the line of text, or under it
@@ -246,8 +246,10 @@ export function MessageList({
   const newIndex = items.findIndex((item) => item.type === 'message' && item.isNew)
   const indexOfMessage = (messageId: string | null | undefined) =>
     messageId ? items.findIndex((item) => (item.type === 'message' ? item.message.id === messageId : item.type === 'root' && root?.id === messageId)) : -1
-  const latest = allMessages[allMessages.length - 1]
-  const activeRowId = activeId !== null && allMessages.some((message) => message.id === activeId) ? activeId : latest?.id
+  // Pins, joins, leaves and call rows are not message rows: the arrow keys and Tab skip them.
+  const isRow = (message: Message) => message === root || (message.kind === 'message' && !message.call)
+  const latest = allMessages.findLast(isRow)
+  const activeRowId = activeId !== null && allMessages.some((message) => message.id === activeId && isRow(message)) ? activeId : latest?.id
   // Rows that must stay in the DOM out of view: the one that Tab goes to, an open edit, the anchor of the menu.
   const kept = [indexOfMessage(activeRowId), indexOfMessage(editingId), indexOfMessage(overlay?.messageId)].filter((index) => index !== -1)
 
@@ -504,10 +506,8 @@ export function MessageList({
     return () => observer.disconnect()
   }, [virtualizer])
 
-  /** The message rows that the arrow keys go through, in order (system rows are not among them). */
-  const rowIds = items.flatMap((item) =>
-    item.type === 'root' && root ? [root.id] : item.type === 'message' && item.message.kind === 'message' ? [item.message.id] : [],
-  )
+  /** The message rows that the arrow keys go through, in order (system and call rows are not among them). */
+  const rowIds = items.flatMap((item) => (item.type === 'root' && root ? [root.id] : item.type === 'message' && isRow(item.message) ? [item.message.id] : []))
 
   useImperativeHandle(ref, () => ({
     editLastOwn: () => {
@@ -534,7 +534,7 @@ export function MessageList({
     if (!row.matches('[data-message-row]') || event.altKey || event.ctrlKey || event.metaKey) return
     const index = rowIds.indexOf(row.dataset.messageId ?? '')
     const message = allMessages.find((candidate) => candidate.id === row.dataset.messageId)
-    const editable = message && !message.sendState && !message.deleted && message.kind === 'message'
+    const editable = message && !message.sendState && !message.deleted && message.kind === 'message' && !message.call
 
     if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
       event.preventDefault()
@@ -666,7 +666,7 @@ export function MessageList({
                       <>
                         {item.day === undefined ? null : <DayChip at={item.day} />}
                         {item.isNew ? <NewLine /> : null}
-                        {item.message.kind !== 'message' ? (
+                        {item.message.kind !== 'message' || item.message.call ? (
                           <SystemRow message={item.message} />
                         ) : hidden(item.message) ? (
                           <BlockedMessageRow message={item.message} active={activeRowId === item.message.id} onShow={() => show(item.message)} />

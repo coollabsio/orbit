@@ -1,8 +1,8 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
-import { changeUserEmail, dismissAdminAlert, getAdminUserSummary, listAdminAlerts, getUpdateStatus, createBackup, createRecoveryLink, deleteBackup, getInstanceSettings, getJobLimits, saveJobLimits, listAdminUsers, listBackupItems, listBackups, listBackupWorkspaces, restoreBackupItem, listGlobalAudit, removeS3, removeSignInProvider, removeSmtp, resetTwoFactor, saveLimits, saveS3, saveSignInProvider, saveStorageOptions, setInstanceAdmin, startImageCompression, saveSmtp, sendTestEmail, setAccountSuspension, setOidcProvision, setCustomPagePolicy, setRegistration } from '@orbit/api/generated/sdk.gen'
-import type { AlertKind, BackupItemKind, CustomPagePolicyBody, InstanceSettingsView, JobLimitsBody, LimitsBody, Provider, S3Body, SignInProviderBody, SmtpBody, StorageOptionsBody } from '@orbit/api/generated/types.gen'
+import { callIceTest, getCallSettings, saveCallSettings, changeUserEmail, dismissAdminAlert, getAdminUserSummary, listAdminAlerts, getUpdateStatus, createBackup, createRecoveryLink, deleteBackup, getInstanceSettings, getJobLimits, saveJobLimits, listAdminUsers, listBackupItems, listBackups, listBackupWorkspaces, restoreBackupItem, listGlobalAudit, removeS3, removeSignInProvider, removeSmtp, resetTwoFactor, saveLimits, saveS3, saveSignInProvider, saveStorageOptions, setInstanceAdmin, startImageCompression, saveSmtp, sendTestEmail, setAccountSuspension, setOidcProvision, setCustomPagePolicy, setRegistration } from '@orbit/api/generated/sdk.gen'
+import type { AlertKind, CallSettingsBody, BackupItemKind, CustomPagePolicyBody, InstanceSettingsView, JobLimitsBody, LimitsBody, Provider, S3Body, SignInProviderBody, SmtpBody, StorageOptionsBody } from '@orbit/api/generated/types.gen'
 
 /** How many results the user search shows; more matches ask for a longer search. */
 export const ADMIN_USER_RESULTS = 20
@@ -356,4 +356,26 @@ export function useSaveJobLimits() {
     onSuccess: (limits) => queryClient.setQueryData(queryKeys.adminJobLimits, limits),
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.adminAudit }),
   })
+}
+
+/** Admin → Calls: the call settings, the TURN address and ports, and the open calls. */
+export function useCallSettings() {
+  return useQuery({
+    queryKey: [...queryKeys.adminSettings, 'calls'],
+    queryFn: async () => (await getCallSettings({ client: apiClient, throwOnError: true })).data,
+    refetchInterval: 15_000,
+  })
+}
+
+export function useSaveCallSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: CallSettingsBody) => (await saveCallSettings({ client: apiClient, throwOnError: true, body })).data,
+    onSuccess: (view) => queryClient.setQueryData([...queryKeys.adminSettings, 'calls'], view),
+  })
+}
+
+/** The STUN and TURN servers a device of the root user gets now, for the TURN test. */
+export async function fetchIceTestServers() {
+  return (await callIceTest({ client: apiClient, throwOnError: true })).data
 }

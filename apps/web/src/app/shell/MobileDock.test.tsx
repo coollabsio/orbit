@@ -83,3 +83,12 @@ test('the Chat dock link shows a dot when chat is unread without a count', () =>
   const counted = render(<MemoryRouter initialEntries={['/tasks']}><MobileDock chatEnabled chatBadge={2} chatUnread /></MemoryRouter>)
   expect(counted.container.querySelectorAll('[data-slot="mobile-dock-dot"]')).toHaveLength(0)
 })
+
+test('the Chat dock link shows a wave while a call is live', () => {
+  const view = render(<MemoryRouter initialEntries={['/tasks']}><MobileDock chatEnabled chatBadge={2} chatLive="Live call: #general" /></MemoryRouter>)
+  expect(within(view.getByRole('navigation')).getByRole('link', { name: 'Chat, 2 unread, Live call: #general' })).toBeTruthy()
+  expect(view.container.querySelectorAll('[data-slot="mobile-dock-live"]')).toHaveLength(1)
+  view.unmount()
+  const none = render(<MemoryRouter initialEntries={['/tasks']}><MobileDock chatEnabled={false} chatLive="Live call: #general" /></MemoryRouter>)
+  expect(none.container.querySelectorAll('[data-slot="mobile-dock-live"]')).toHaveLength(0)
+})

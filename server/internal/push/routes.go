@@ -29,6 +29,8 @@ func Register(r *httpx.Router, auth *session.Authenticator, service *Service) {
 	r.Handle("GET /api/v1/push/fcm", h.listFcmDevices)
 	r.Handle("POST /api/v1/push/fcm", h.createFcmDevice)
 	r.Handle("DELETE /api/v1/push/fcm/{id}", h.deleteFcmDevice)
+	r.Handle("POST /api/v1/push/voip", h.createVoipDevice)
+	r.Handle("DELETE /api/v1/push/voip/{id}", h.deleteVoipDevice)
 	r.Handle("POST /api/v1/push/test", h.sendTestPush)
 	r.Handle("GET /api/v1/notification-preferences", h.getNotificationPreferences)
 	r.Handle("PUT /api/v1/notification-preferences", h.putNotificationPreferences)
@@ -224,6 +226,8 @@ type fcmDeviceBody struct {
 	Token string `json:"token"`
 	// What the list of devices shows, e.g. "Pixel 9 · Android 16".
 	Label string `json:"label"`
+	// The app rings for calls with the system call screen. Absent: as stored (a new phone: no).
+	Rings *bool `json:"rings"`
 }
 
 func (h *routes) createFcmDevice(c *httpx.Ctx) error {
@@ -242,7 +246,8 @@ func (h *routes) createFcmDevice(c *httpx.Ctx) error {
 	if !ok {
 		return invalidToken("The device token is not an FCM registration token.")
 	}
-	record, err := h.service.RegisterFcm(c.Context(), s.User.ID, s.ID, token, label(body.Label), timestamp.Now())
+	record, err := h.service.RegisterFcm(c.Context(), s.User.ID, s.ID, token, label(body.Label), body.Rings,
+		timestamp.Now())
 	if err != nil {
 		return internal(err, "")
 	}
@@ -256,6 +261,44 @@ func (h *routes) deleteFcmDevice(c *httpx.Ctx) error {
 		return err
 	}
 	if err := h.service.UnregisterFcm(c.Context(), s.User.ID, c.Path("id")); err != nil {
+		return internal(err, instance)
+	}
+	return c.NoContent()
+}
+
+// createVoipDevice registers this iPhone's VoIP token: calls ring it through CallKit. It needs no notification
+// permission.
+func (h *routes) createVoipDevice(c *httpx.Ctx) error {
+	var body apnsDeviceBody
+	if err := c.DecodeJSON(&body); err != nil {
+		return err
+	}
+	s, err := h.session(c, "")
+	if err != nil {
+		return err
+	}
+	if !h.service.ApnsEnabled() {
+		return notConfigured("This server has no APNs key, so calls cannot ring iPhones.")
+	}
+	token, ok := ParseApnsToken(body.Token)
+	if !ok {
+		return invalidToken("The device token is not an APNs token.")
+	}
+	record, err := h.service.RegisterVoip(c.Context(), s.User.ID, s.ID, token, body.Environment, label(body.Label),
+		timestamp.Now())
+	if err != nil {
+		return internal(err, "")
+	}
+	return c.OK(record)
+}
+
+func (h *routes) deleteVoipDevice(c *httpx.Ctx) error {
+	const instance = "/api/v1/push/voip/{id}"
+	s, err := h.session(c, instance)
+	if err != nil {
+		return err
+	}
+	if err := h.service.UnregisterVoip(c.Context(), s.User.ID, c.Path("id")); err != nil {
 		return internal(err, instance)
 	}
 	return c.NoContent()
@@ -298,7 +341,7 @@ func (h *routes) getNotificationPreferences(c *httpx.Ctx) error {
 }
 
 func (h *routes) putNotificationPreferences(c *httpx.Ctx) error {
-	body := NotificationPrefs{Github: true}
+	var body NotificationPrefsInput
 	if err := c.DecodeJSON(&body); err != nil {
 		return err
 	}
@@ -306,8 +349,13 @@ func (h *routes) putNotificationPreferences(c *httpx.Ctx) error {
 	if err != nil {
 		return err
 	}
-	if err := h.service.SetPrefs(c.Context(), s.User.ID, body, timestamp.Now()); err != nil {
+	stored, err := h.service.Prefs(c.Context(), s.User.ID)
+	if err != nil {
 		return internal(err, "")
 	}
-	return c.OK(body)
+	prefs := body.AppliedTo(stored)
+	if err := h.service.SetPrefs(c.Context(), s.User.ID, prefs, timestamp.Now()); err != nil {
+		return internal(err, "")
+	}
+	return c.OK(prefs)
 }

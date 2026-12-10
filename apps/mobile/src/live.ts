@@ -5,7 +5,8 @@ import { AppState, Platform } from 'react-native'
 
 import { keys, mailKeys } from './data/keys'
 import { mailEventKeys } from './data/mail'
-import { chatResyncKeys, githubPullKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './data/live'
+import { callWire, chatResyncKeys, githubPullKeys, LiveCursor, parseLiveFrame, parseWorkspaceEvent, socketUrl, workspaceEventKeys } from './data/live'
+import { callStore } from './calls/store'
 import { reconnectingSocket, type SocketLike } from './data/socket'
 import { applyChatEvents } from './chat-cache'
 import { readPresenceFrame, resetPresence } from './data/chat-presence'
@@ -64,6 +65,11 @@ export function useLiveUpdates() {
         const frame = parseLiveFrame(raw)
         if (!frame) return
         cursor.read(frame)
+        // A new connection: the open calls are read again, and a call reads the signals it missed.
+        if (frame.type === 'hello') {
+          void callStore.refresh()
+          callStore.handleReconnect()
+        }
         if (frame.type === 'resync') {
           invalidate(chatResyncKeys(workspaceId))
           void queryClient.invalidateQueries({ queryKey: mailKeys.all(workspaceId) })
@@ -72,7 +78,9 @@ export function useLiveUpdates() {
         if (frame.type === 'event' && frame.topic === 'mail') {
           for (const queryKey of mailEventKeys(frame.event, workspaceId)) void queryClient.invalidateQueries({ queryKey })
         }
-        if (frame.type === 'event' && frame.topic === 'chat' && isChatEvent(frame.event)) {
+        const call = callWire(frame)
+        if (call) callStore.handleWire(workspaceId, call)
+        else if (frame.type === 'event' && frame.topic === 'chat' && isChatEvent(frame.event)) {
           applyChatEvents(queryClient, workspaceId, [frame.event])
         }
       },
@@ -84,7 +92,8 @@ export function useLiveUpdates() {
         live.reconnect()
       } else if (next === 'background') {
         events.close()
-        live.close()
+        // In a call the app keeps running (background audio): its signals still need the live socket.
+        if (!callStore.get().active) live.close()
       }
     })
     return () => {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"testing"
@@ -72,5 +73,40 @@ func TestCursorsCompareByTheirDecodedIDs(t *testing.T) {
 	}
 	if got := na.String("", "deadbeef", false); got != "deadbeef" {
 		t.Fatalf("plain hex changed: %s", got)
+	}
+}
+
+func TestSessionDescriptionsCompareByTypeAndMids(t *testing.T) {
+	answer := func(ufrag string, port int, mids ...string) string {
+		sdp := fmt.Sprintf("v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\na=ice-ufrag:%s\r\na=group:BUNDLE", ufrag)
+		for _, mid := range mids {
+			sdp += " " + mid
+		}
+		sdp += "\r\n"
+		for _, mid := range mids {
+			sdp += fmt.Sprintf("m=audio %d UDP/TLS/RTP/SAVPF 111\r\na=mid:%s\r\n", port, mid)
+		}
+		text, _ := json.Marshal(map[string]string{"type": "answer", "sdp": sdp})
+		return string(text)
+	}
+	na, nb := newNormalizer(time.Now(), &Config{}), newNormalizer(time.Now(), &Config{})
+	a, b := na.String("payload", answer("str0m", 24301, "0", "1"), false),
+		nb.String("payload", answer("pion", 24302, "0", "1"), false)
+	if a != b || a != "<sdp:answer mids=0,1>" {
+		t.Fatalf("A %s, B %s", a, b)
+	}
+	if other := nb.String("payload", answer("pion", 24302, "0"), false); other == a {
+		t.Fatalf("other mids compare equal: %s", other)
+	}
+	withConnection := func(connection string) string {
+		text, _ := json.Marshal(map[string]any{"type": "offer", "sdp": "v=0\r\na=mid:0\r\n", "connection": connection})
+		return string(text)
+	}
+	if got := na.String("payload", withConnection("c1"), false); got != `<sdp:offer mids=0 {"connection":"c1"}>` {
+		t.Fatalf("the other keys of a description are not kept: %s", got)
+	}
+	candidate := `{"candidate":"candidate:1 1 udp 1 127.0.0.1 24301 typ host","sdpMid":"0"}`
+	if got := na.String("payload", candidate, false); got != candidate {
+		t.Fatalf("a candidate changed: %s", got)
 	}
 }

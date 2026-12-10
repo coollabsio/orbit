@@ -192,6 +192,8 @@ type chatEvents struct {
 type call struct {
 	workspaceID id.ID
 	actorID     id.ID
+	// The caller's session (a call decline does not ring back the phone it came from).
+	sessionID id.ID
 }
 
 // enter authenticates (401) and parses the workspace id (404).
@@ -204,7 +206,7 @@ func (h *routes) enter(c *httpx.Ctx) (call, error) {
 	if err != nil {
 		return call{}, problem(ErrNotFound)
 	}
-	return call{workspaceID: workspaceID, actorID: s.User.ID}, nil
+	return call{workspaceID: workspaceID, actorID: s.User.ID, sessionID: s.ID}, nil
 }
 
 // pathID is an id from the path. One that does not parse names nothing.
