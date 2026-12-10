@@ -73,6 +73,9 @@ const ACTION_LOOK: Record<MessageAction, { label: string; icon: IconName; destru
   delete: { label: 'Delete', icon: 'trash', destructive: true },
 }
 
+// iOS drops a focus that happens while the action sheet's Modal is still on screen.
+const AFTER_SHEET = Platform.OS === 'web' ? 0 : 350
+
 /**
  * The long-press sheet of a message and the reaction picker: quick reactions first, then the web's actions. Reactions
  * show at once and roll back when the server refuses them.
@@ -126,7 +129,7 @@ export function useMessageSheet({ inThread, composer, loaded, onMarkedUnread }: 
   const runAction = (action: MessageAction, message: MessageRecord) => {
     switch (action) {
       case 'reply':
-        return composer?.reply(message)
+        return composer?.reply(message, AFTER_SHEET)
       case 'thread':
         return router.push(`/chat/thread/${message.thread_root_id ?? message.id}`)
       case 'copy':
@@ -143,7 +146,7 @@ export function useMessageSheet({ inThread, composer, loaded, onMarkedUnread }: 
       case 'unblock':
         return void setBlocked({ id: message.author_id, name: words.nameOf(message.author_id) }, action === 'block')
       case 'edit':
-        return composer?.edit(message)
+        return composer?.edit(message, AFTER_SHEET)
       case 'delete':
         return void remove(message)
     }
@@ -188,6 +191,7 @@ export function useMessageSheet({ inThread, composer, loaded, onMarkedUnread }: 
       if (message.kind === 'message') setSelected(message)
     },
     onReact: react,
+    onSwipeReply: composer ? (message) => composer.reply(message) : undefined,
     onAddReaction: setPicking,
     threadUnread: (rootId) => followed.data?.some((thread) => thread.root.id === rootId && thread.state.following && thread.state.unread_replies > 0) ?? false,
     onOpenThread: inThread ? undefined : (message) => router.push(`/chat/thread/${message.id}`),
