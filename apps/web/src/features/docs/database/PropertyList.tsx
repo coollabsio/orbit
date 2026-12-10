@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Add } from 'reicon-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { apiValue, cellOf, readsEmpty } from '@orbit/database/values'
+import { apiValue, cellOf, parseRow, readsEmpty } from '@orbit/database/values'
 import { repairConfig } from '@orbit/database/view'
 import type { CellValue, Property, Row, SelectOption } from '@orbit/database/types'
-import { useCreateProperty, useDatabase, useUpdateProperty, useUpdateValues } from './api'
+import { useCreateProperty, useDatabase, useDatabaseRow, useUpdateProperty, useUpdateValues } from './api'
 import { CellEditor } from './cells/CellEditor'
 import { CellView } from './cells/CellView'
 import { NewPropertyForm } from './ColumnHeaderMenu'
@@ -34,11 +34,14 @@ export function PropertyList({ workspaceId, databaseId, rowId, viewId }: Propert
   const database = query.data
   // A template's page is edited like a row (spec P2 7.4).
   const template = database ? templatesOf(database).find((candidate) => candidate.id === rowId) : undefined
-  const row = database?.rows.find((candidate) => candidate.id === rowId) ?? template
+  const { data: fetched } = useDatabaseRow(workspaceId, databaseId, rowId, database !== undefined && template === undefined)
+  const schema = database?.properties
+  const parsed = useMemo(() => (fetched && schema ? parseRow(fetched.row, schema) : undefined), [fetched, schema])
+  const row = template ?? parsed
   if (!database || !row) return null
   const base = template ? templateEnv(rowEnv) : rowEnv
   // Relation cells show the related pages' titles.
-  const env = { ...base, ctx: withRelatedPages(base.ctx, database) }
+  const env = { ...base, ctx: withRelatedPages(base.ctx, template ? database : fetched) }
 
   const views = [...database.views].sort((a, b) => a.position - b.position)
   const view = views.find((candidate) => candidate.id === viewId) ?? views[0]

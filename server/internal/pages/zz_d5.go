@@ -113,7 +113,7 @@ func insertCSVDatabase(ctx context.Context, database *db.Database, pageID, works
 	if _, err := databases.CarryRowValues(ctx, tx, workspaceID, pageID, nil, nil, actorID, requestID, now); err != nil {
 		return Record{}, err
 	}
-	if err := Renumber(ctx, tx, siblings); err != nil {
+	if err := Renumber(ctx, tx, siblings, pageID); err != nil {
 		return Record{}, err
 	}
 	epoch, err := collabGeneration(ctx, tx)

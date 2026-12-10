@@ -21,6 +21,9 @@ func databaseProblem(err error) *httpx.Error {
 		return validation(invalid.Field, databases.InvalidDetail(invalid.Field))
 	case errors.As(err, &formula):
 		return validation("config.expression", formula.Problem.Message)
+	case errors.Is(err, databases.ErrInvalidCursor):
+		return newProblem(http.StatusBadRequest, "invalid_cursor", "Invalid cursor",
+			"The cursor does not match this database query.")
 	case errors.Is(err, databases.ErrRowLimit):
 		return newProblem(http.StatusConflict, "database_row_limit", "Database row limit",
 			"A database holds at most 5,000 rows.")

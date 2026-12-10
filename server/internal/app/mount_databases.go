@@ -11,17 +11,12 @@ func init() {
 	register(func(m *Mount) error {
 		store := databases.NewStore(m.DB)
 		databases.Register(m.Router, m.Auth, store)
-		// docs.search_text fills the search text of database rows that have none, a batch per transaction.
-		return m.Job(maintenanceKind(searchTextFill), func(ctx context.Context, _ jobs.JobContext) error {
-			for {
-				filled, err := store.FillSearchText(ctx)
-				if err != nil {
-					return jobs.Retryable("filling search text failed: " + err.Error())
-				}
-				if filled == 0 {
-					return nil
-				}
+		// docs.search_text computes the search text of database rows, a batch per transaction.
+		return m.Job(databases.SearchTextKind(), func(ctx context.Context, job jobs.JobContext) error {
+			if err := store.RunSearchTextJob(ctx, job.Job.Payload); err != nil {
+				return jobs.Retryable("computing search text failed: " + err.Error())
 			}
+			return nil
 		})
 	})
 }

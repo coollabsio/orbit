@@ -4,19 +4,19 @@ import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
-import type { DatabaseDetail } from '@orbit/api/generated/types.gen'
 import type { DatabaseFormConfig } from '@orbit/database/form'
 import { parseDatabase } from '@orbit/database/values'
 import { render } from '@/test/render'
 import { DatabaseEnvContext, type DatabaseEnv } from './context'
 import { FormFill } from './DatabaseForm'
+import type { TestDatabase } from '@/test/databaseServer'
 
 const originalFetch = globalThis.fetch
 afterEach(() => {
   globalThis.fetch = originalFetch
 })
 
-const detail: DatabaseDetail = {
+const detail: TestDatabase = {
   database: { id: 'db', title: 'Bugs', icon: null, locked: false, row_count: 0 },
   properties: [
     { id: 'p-title', name: 'Name', type: 'title', config: {}, position: 0 },

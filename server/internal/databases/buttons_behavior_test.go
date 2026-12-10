@@ -18,7 +18,7 @@ func tbPress(f *fixture, actor, db, row, button id.ID, today *string, now timest
 }
 
 // tbRowIn is the row id of detail.
-func tbRowIn(t *testing.T, detail DatabaseDetail, row id.ID) DatabaseRow {
+func tbRowIn(t *testing.T, detail detailRows, row id.ID) DatabaseRow {
 	t.Helper()
 	for _, r := range detail.Rows {
 		if r.ID == row {

@@ -68,9 +68,9 @@ func tbSetValues(f *fixture, db, row id.ID, values []RawValue) (DatabaseRow, err
 	return f.store.UpdateValues(tbCtx, f.workspace, db, row, f.owner, values, "req", timestamp.Now())
 }
 
-func tbGet(t *testing.T, f *fixture, db id.ID) DatabaseDetail {
+func tbGet(t *testing.T, f *fixture, db id.ID) detailRows {
 	t.Helper()
-	detail, err := f.store.Get(tbCtx, f.workspace, db, f.owner, nil)
+	detail, err := getWithRows(tbCtx, f.store, f.workspace, db, f.owner, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -38,7 +38,7 @@ const DEFAULT_DATE_CONFIG: DateConfig = { date_format: 'short', time_format: '24
 
 export function parseDatabase(detail: DatabaseDetail): Database {
   const properties = detail.properties.map(parseProperty).sort((a, b) => a.position - b.position)
-  return { ...detail, properties, rows: detail.rows.map((row) => parseRow(row, properties)) }
+  return { ...detail, properties }
 }
 
 /** Reads a property's config; a missing or malformed field gets the server's default. */

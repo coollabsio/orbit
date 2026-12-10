@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/coollabsio/orbit/server/internal/databases"
 	"github.com/coollabsio/orbit/server/internal/platform/integrity"
 	"github.com/coollabsio/orbit/server/internal/platform/jobs"
 	"github.com/coollabsio/orbit/server/internal/platform/objectstorage"
@@ -24,7 +25,7 @@ const (
 	ImportCleanup   = "notion.cleanup"
 	integrityWeekly = "integrity.weekly"
 	scheduledBackup = "backup.scheduled"
-	searchTextFill  = "docs.search_text"
+	searchTextFill  = databases.SearchTextJob
 )
 
 // schedules are the instance-wide schedules that every server ensures at startup, in this order. The

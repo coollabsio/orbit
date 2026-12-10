@@ -1,26 +1,34 @@
 /**
  * A calendar view at phone size (spec P3 13.2): a month grid with a dot per row on each day, and the rows of the
- * tapped day under it. Dates change in a row's property list; dragging is web only.
+ * tapped day under it. Dates change in a row's property list; dragging is web only. The grid asks for the rows of its
+ * weeks (`range`, every page), and "No date" for the rows with no date, a page at a time.
  */
 import { barsOn, calendarWeeks, datable, dayDate, localeWeekStart, monthTitle, placeRows, rowSpan, startTime, undatedRows, weekdayName } from '@orbit/database/calendar'
 import { addMonths, localDay } from '@orbit/database/dates'
 import type { Database, DateProperty, Property, Row, ViewConfig, ViewContext } from '@orbit/database/types'
 import { apiValue, filledProperties } from '@orbit/database/values'
 import { router } from 'expo-router'
-import { type ReactElement, useState } from 'react'
+import { type ReactElement, useEffect, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 
+import { withPageRelations, type ViewRequest } from '../../data/database-rows'
+import { loadNext, useRowPages } from '../../hooks/database'
 import { Button, IconButton, Text } from '../../ui'
-import { CellValue, RowTitle } from './cells'
+import { CellValue, PageLoader, RowTitle } from './cells'
 
 /** Dots a day shows at most; more rows still show in the day list. */
 const MAX_DOTS = 3
+/** Rows a month window loads per request; it loads every page of its weeks. */
+const WINDOW_PAGE = 200
+const UNDATED_PAGE = 50
 
-export function Calendar({ database, config, rows, ctx, header, refresh, canAdd, onAdd }: {
+export function Calendar({ databaseId, database, config, request, created, ctx: viewCtx, header, refresh, canAdd, onAdd }: {
+  databaseId: string
   database: Database
   config: ViewConfig
-  /** The view's rows (filtered, searched and sorted). */
-  rows: Row[]
+  request: ViewRequest
+  /** Rows added here: they show on their day (or under "No date") before the next fetch brings them. */
+  created: readonly Row[]
   ctx: ViewContext
   header: ReactElement
   refresh: ReactElement
@@ -28,11 +36,24 @@ export function Calendar({ database, config, rows, ctx, header, refresh, canAdd,
   /** A new row with `values` (the tapped day's date). */
   onAdd: (values: Record<string, unknown>) => void
 }) {
-  const today = localDay(ctx.now, ctx.timeZone)
+  const today = localDay(viewCtx.now, viewCtx.timeZone)
   const [anchor, setAnchor] = useState(today)
   const [selected, setSelected] = useState(today)
   const [showUndated, setShowUndated] = useState(false)
   const candidate = database.properties.find((property) => property.id === config.date_property_id)
+  const weeks = calendarWeeks(anchor, localeWeekStart(viewCtx.locale))
+  const placed = datable(candidate)
+  const windowPages = useRowPages(
+    databaseId,
+    placed ? { ...request, range: { from: weeks[0]![0]!, to: weeks.at(-1)!.at(-1)! }, limit: WINDOW_PAGE } : null,
+    database.properties,
+    { keepPrevious: true },
+  )
+  const undatedPages = useRowPages(databaseId, placed ? { ...request, undated: true, limit: UNDATED_PAGE } : null, database.properties)
+  const windowQuery = windowPages.query
+  // A day's dots count every row of it: the window loads all its pages.
+  useEffect(() => loadNext(windowQuery), [windowQuery, windowQuery.hasNextPage, windowQuery.isFetching])
+  const ctx = withPageRelations(withPageRelations(viewCtx, windowPages.data), undatedPages.data)
 
   if (!datable(candidate)) {
     return (
@@ -46,13 +67,17 @@ export function Calendar({ database, config, rows, ctx, header, refresh, canAdd,
     )
   }
   const property = candidate
-  const weeks = calendarWeeks(anchor, localeWeekStart(ctx.locale))
+  const loaded = new Set([...windowPages.rows, ...undatedPages.rows].map((row) => row.id))
+  const fresh = created.filter((row) => !loaded.has(row.id))
+  const rows = [...windowPages.rows, ...fresh]
+  const freshUndated = undatedRows(fresh, property, ctx.timeZone)
+  const undated = [...undatedPages.rows, ...freshUndated]
+  const undatedCount = (undatedPages.data?.pages[0]?.total ?? 0) + freshUndated.length
   const month = anchor.slice(0, 7)
   const dayRows = rows.filter((row) => {
     const span = rowSpan(row, property, ctx.timeZone)
     return span !== null && span.start <= selected && span.end >= selected
   })
-  const undated = undatedRows(rows, property, ctx.timeZone)
   const cardProperties = config.card_properties.flatMap((id) => database.properties.find((other) => other.id === id) ?? [])
   const step = (months: number) => setAnchor((day) => addMonths(day, months))
 
@@ -120,14 +145,18 @@ export function Calendar({ database, config, rows, ctx, header, refresh, canAdd,
           <IconButton icon="plus" label={`New row on ${selected}`} onPress={() => onAdd({ [property.id]: apiValue({ kind: 'date', date: dayDate(selected) }) })} />
         ) : null}
       </View>
-      {dayRows.length === 0 ? <Text className="mx-3 py-4 px-1.5 text-[13px] text-muted-foreground">No rows on this day</Text> : null}
+      {windowPages.query.isPending ? <PageLoader /> : null}
+      {dayRows.length === 0 && !windowPages.query.isPending ? <Text className="mx-3 py-4 px-1.5 text-[13px] text-muted-foreground">No rows on this day</Text> : null}
       {dayRows.map((row) => (
         <DayRow key={row.id} row={row} property={property} properties={filledProperties(row, cardProperties)} ctx={ctx} />
       ))}
-      {undated.length > 0 ? (
+      {undatedCount > 0 ? (
         <View className="mx-3 mt-3">
-          <Button label={`No date (${undated.length})`} variant="ghost" size="sm" muted onPress={() => setShowUndated((shown) => !shown)} />
+          <Button label={`No date (${undatedCount})`} variant="ghost" size="sm" muted onPress={() => setShowUndated((shown) => !shown)} />
           {showUndated ? undated.map((row) => <DayRow key={row.id} row={row} property={property} properties={filledProperties(row, cardProperties)} ctx={ctx} />) : null}
+          {showUndated && undatedPages.query.hasNextPage ? (
+            <Button label="Show more" variant="ghost" size="sm" muted loading={undatedPages.query.isFetchingNextPage} onPress={() => loadNext(undatedPages.query)} />
+          ) : null}
         </View>
       ) : null}
     </ScrollView>

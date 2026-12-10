@@ -314,10 +314,12 @@ func (s *Store) Duplicate(ctx context.Context, workspaceID, pageID, actorID id.I
 		index = at + 1
 	}
 	siblings = insertAt(siblings, index, root.ID)
-	if err := Renumber(ctx, tx, siblings); err != nil {
+	if err := Renumber(ctx, tx, siblings, root.ID); err != nil {
 		return Record{}, err
 	}
-	root.Position = int64(index)
+	if root.Position, err = positionOf(ctx, tx, root.ID); err != nil {
+		return Record{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Record{}, err
 	}

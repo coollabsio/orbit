@@ -6,10 +6,13 @@ import { rollupBase } from './relations'
 
 type SortKey = number | string | number[] | null
 
+/** How many characters of a text a sort compares, as on the server (its cursors hold the cut keys). */
+const SORT_TEXT_CHARS = 64
+
 /**
  * Rows ordered by `sorts` (spec 6): empty values last in both directions, options by their order
- * in the config, people by display name, unticked checkboxes before ticked ones, dates by their
- * start. Ties fall back to the manual order (`position`, then `id`). Sorts on unknown properties
+ * in the config, people by display name, texts by their first 64 characters, unticked checkboxes
+ * before ticked ones, dates by their start. Ties fall back to the manual order (`position`, then `id`). Sorts on unknown properties
  * are skipped. Each row's keys are computed once, so a sort costs O(n log n) key comparisons.
  */
 export function sortRows(
@@ -55,7 +58,8 @@ function sortKey(row: Row, property: Property, ctx: ViewContext): SortKey {
     case 'created_by':
     case 'last_edited_by': {
       const text = displayText(property, cell, ctx)
-      return text === '' ? null : text
+      if (text === '') return null
+      return text.length > SORT_TEXT_CHARS ? Array.from(text).slice(0, SORT_TEXT_CHARS).join('') : text
     }
     case 'number':
       return cell?.kind === 'number' ? cell.number : null

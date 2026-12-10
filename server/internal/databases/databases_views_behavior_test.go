@@ -64,7 +64,7 @@ type vwObj = map[string]any
 // vwDetail is the database as the owner reads it (through link when set), as JSON.
 func vwDetail(t *testing.T, f *fixture, database id.ID, link *id.ID) vwObj {
 	t.Helper()
-	detail, err := f.store.Get(vwCtx, f.workspace, database, f.owner, link)
+	detail, err := getWithRows(vwCtx, f.store, f.workspace, database, f.owner, link)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,9 +393,6 @@ func TestMovingACardSetsItsGroupAndItsPlaceInOneRequest(t *testing.T) {
 			t.Fatal(err)
 		}
 		vwEq(t, moved.Values, vwObj{p: low}, "moved values")
-		if moved.Position != 2 {
-			t.Fatalf("position %d", moved.Position)
-		}
 		vwWantNames(t, vwDetail(t, f, f.database, nil)["rows"], "A", "C", "B")
 
 		_, err = f.store.MoveRow(vwCtx, f.workspace, f.database, a, f.owner, &b,
@@ -922,6 +919,9 @@ func TestSearchFindsRowsByTheirPropertyValues(t *testing.T) {
 		}
 		vwWantText(t, f, row, "Finished\nZEBRA-7", "value write")
 		vwDeleteProperty(t, f, f.database, ticket)
+		if ran := f.runSearchTextJobs(t); ran != 1 {
+			t.Fatalf("property delete queued %d search text jobs", ran)
+		}
 		vwWantText(t, f, row, "Finished", "property delete")
 
 		// A copy of the database copies the searchable values of its rows (the database half of the duplicate).
@@ -945,6 +945,31 @@ func TestSearchFindsRowsByTheirPropertyValues(t *testing.T) {
 		if err := integrity.NewService(database).Full(vwCtx); err != nil {
 			t.Fatal(err)
 		}
+	})
+}
+
+// The search text job that a property delete queues may die after its retries: the hourly fill alone then drops
+// the deleted values from the search text.
+func TestTheHourlyFillDropsTheValuesOfADeletedProperty(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		stage := vwPropertyOf(t, f, f.database, "Stage", TypeSelect, `{"options": [{"name": "Reading"}]}`)
+		reading := vwOption(t, f, f.database, stage, "Reading")
+		ticket := vwPropertyOf(t, f, f.database, "Ticket", TypeText, "")
+		row := vwRow(t, f, f.database, "Paper", vwJSON(t, vwObj{stage.String(): reading, ticket.String(): "ACME-12"}))
+		vwWantText(t, f, row, "Reading\nACME-12", "before the delete")
+		vwDeleteProperty(t, f, f.database, ticket)
+		f.exec(t, "DELETE FROM jobs WHERE kind = $1", SearchTextJob)
+		for {
+			filled, err := f.store.FillSearchText(vwCtx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if filled == 0 {
+				break
+			}
+		}
+		vwWantText(t, f, row, "Reading", "the hourly fill after a property delete")
 	})
 }
 

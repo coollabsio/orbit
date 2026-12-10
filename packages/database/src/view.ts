@@ -137,7 +137,7 @@ function fitsGroup(property: Property, id: string | null): boolean {
  * display text of a visible column (a board: a card property) contains `search` (ignoring case),
  * in the view's sort order.
  */
-export function applyView(database: Database, view: DatabaseView, search: string, ctx: ViewContext): Row[] {
+export function applyView(database: Database & { rows: Row[] }, view: DatabaseView, search: string, ctx: ViewContext): Row[] {
   const config = repairConfig(view, database.properties)
   const byId = new Map(database.properties.map((property) => [property.id, property]))
   let rows = database.rows.filter((row) => matchesFilter(row, config.filter, byId, ctx))

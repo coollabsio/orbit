@@ -361,8 +361,8 @@ func TestAgentQueryCursorsPageOneQueryAndBadInputsNameTheirField(t *testing.T) {
 			t.Fatal("the last page has no next_cursor")
 		}
 		old := s.query(t, AgentQuery{Sorts: sorts(), Limit: limit(2)}).NextCursor
-		if old == nil || !strings.HasPrefix(*old, "2.") || len(*old) != 2+16 {
-			t.Fatalf("cursor %v", old)
+		if old == nil {
+			t.Fatal("the first page has a next_cursor")
 		}
 		tz, view := "Europe/Budapest", s.view
 		for i, changed := range []AgentQuery{
@@ -373,7 +373,7 @@ func TestAgentQueryCursorsPageOneQueryAndBadInputsNameTheirField(t *testing.T) {
 		} {
 			changed.Limit, changed.Cursor = limit(2), old
 			_, err := s.store.AgentQuery(ctx, s.workspace, s.database, s.owner, changed, agentOrigin)
-			if invalidField(err) != "cursor" {
+			if !errors.Is(err, ErrInvalidCursor) {
 				t.Fatalf("changed query %d: %v", i, err)
 			}
 		}
@@ -381,7 +381,14 @@ func TestAgentQueryCursorsPageOneQueryAndBadInputsNameTheirField(t *testing.T) {
 		wantTitles(t, titles(s.query(t, AgentQuery{Sorts: sorts(), Limit: limit(100), Cursor: old})),
 			"Delta", "Epsilon", "Gamma")
 
-		mars, bad := "Mars/Olympus", "50.nope"
+		mars := "Mars/Olympus"
+		for _, bad := range []string{"50.nope", "", strings.Repeat("a", 8_193), "eyJ2IjoiIn0"} {
+			_, err := s.store.AgentQuery(ctx, s.workspace, s.database, s.owner,
+				AgentQuery{Sorts: sorts(), Cursor: &bad}, agentOrigin)
+			if !errors.Is(err, ErrInvalidCursor) {
+				t.Fatalf("cursor %q: %v", bad, err)
+			}
+		}
 		for _, c := range []struct {
 			input AgentQuery
 			field string
@@ -389,7 +396,6 @@ func TestAgentQueryCursorsPageOneQueryAndBadInputsNameTheirField(t *testing.T) {
 			{AgentQuery{Limit: limit(0)}, "limit"},
 			{AgentQuery{Limit: limit(101)}, "limit"},
 			{AgentQuery{TZ: &mars}, "tz"},
-			{AgentQuery{Cursor: &bad}, "cursor"},
 			{AgentQuery{Filter: decodeJSON(t, `{"property_id": "Size", "operator": "is_empty"}`)}, "filter.property_id"},
 			{AgentQuery{Filter: decodeJSON(t, `{"op": "and", "children": [{"property_id": "Points", "operator": "contains", "value": "1"}]}`)},
 				"filter.children[0].operator"},
@@ -771,18 +777,12 @@ func TestAgentHelpers(t *testing.T) {
 			t.Fatalf("%s is no number", text)
 		}
 	}
-	for cursor, want := range map[string]bool{"5.abc": true, "+5.abc": true, "-5.abc": false, "5.abd": false,
-		"5": false, ".abc": false, "++5.abc": false} {
-		_, err := cursorOffset(&cursor, "abc")
-		if (err == nil) != want {
-			t.Fatalf("%s: %v", cursor, err)
-		}
-	}
 	// The hash is of the JSON text with sorted keys: the same query always gives the same hash.
 	propertyID := id.MustParse("01900000-0000-7000-8000-000000000001")
 	filter := AllRules([]FilterRule{{PropertyID: propertyID, Operator: OpIsEmpty}})
-	sum := queryHash(filter, nil, nil, "UTC")
-	if len(sum) != 16 || sum != queryHash(filter, []ViewSort{}, nil, "UTC") || sum == queryHash(filter, nil, nil, "Europe/Budapest") {
+	sum := queryHash(filter, nil, nil, nil, nil, "UTC", nil)
+	if len(sum) != 16 || sum != queryHash(filter, []ViewSort{}, nil, nil, nil, "UTC", nil) ||
+		sum == queryHash(filter, nil, nil, nil, nil, "Europe/Budapest", nil) {
 		t.Fatalf("hash %s", sum)
 	}
 	text, _ := jsonx.Marshal(toValue(map[string]any{"filter": filter, "sorts": []ViewSort{}, "view_id": nil, "tz": "UTC"}))
