@@ -4,9 +4,11 @@ package databases
 // read rows and write their values.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/collab"
 	"github.com/coollabsio/orbit/server/internal/hooks"
@@ -117,9 +119,9 @@ func insertRowInTx(ctx context.Context, tx *sql.Tx, rowID, workspaceID, database
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, "+
 		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, "+
-		"property_text) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, '[]', '', $13)",
+		"property_text, title_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, '[]', '', $13, $14)",
 		rowID, workspaceID, databaseID, space.teamspace, space.owner, input.Title, input.Icon, position, actorID,
-		actorID, now, now, searchText(properties, searchValues)); err != nil {
+		actorID, now, now, searchText(properties, searchValues), TextKey(input.Title)); err != nil {
 		return DatabaseRow{}, err
 	}
 	if filled != nil {
@@ -162,6 +164,9 @@ func insertRowInTx(ctx context.Context, tx *sql.Tx, rowID, workspaceID, database
 	}
 	if err := recordWith(ctx, tx, workspaceID, actorID, "database.row_created", databaseID,
 		map[string]any{"row_id": row}, requestID, now); err != nil {
+		return DatabaseRow{}, err
+	}
+	if err := storeRowValues(ctx, tx, workspaceID, databaseID, []id.ID{rowID}, now); err != nil {
 		return DatabaseRow{}, err
 	}
 	return singleRow(ctx, tx, UTCScope(workspaceID, actorID), databaseID, rowID)
@@ -222,6 +227,10 @@ func (s *Store) UpdateValues(ctx context.Context, workspaceID, databaseID, rowID
 		map[string]any{"row_id": rowID.String(), "property_ids": propertyIDs}, requestID, now); err != nil {
 		return DatabaseRow{}, err
 	}
+	// A template is no live row: this only queues a drain for the rows that link to it.
+	if err := storeRowValues(ctx, tx, workspaceID, databaseID, []id.ID{rowID}, now); err != nil {
+		return DatabaseRow{}, err
+	}
 	scope := UTCScope(workspaceID, actorID)
 	var row DatabaseRow
 	if *children == childRows {
@@ -280,6 +289,9 @@ func (s *Store) TrashRows(ctx context.Context, workspaceID, databaseID, actorID 
 		map[string]any{"pages": trashed}, requestID, now); err != nil {
 		return err
 	}
+	if err := queueComputedIfNeeded(ctx, tx, now); err != nil {
+		return err
+	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
@@ -316,6 +328,9 @@ func (s *Store) MoveRow(ctx context.Context, workspaceID, databaseID, rowID, act
 			return DatabaseRow{}, err
 		}
 		if err := refreshSearchText(ctx, tx, workspaceID, databaseID, properties, searchOne(rowID)); err != nil {
+			return DatabaseRow{}, err
+		}
+		if err := storeRowValues(ctx, tx, workspaceID, databaseID, []id.ID{rowID}, now); err != nil {
 			return DatabaseRow{}, err
 		}
 	}
@@ -429,28 +444,6 @@ func writeValues(ctx context.Context, tx *sql.Tx, workspaceID, rowID id.ID, valu
 	return err
 }
 
-func upsertValue(ctx context.Context, tx *sql.Tx, workspaceID id.ID, row string, propertyID id.ID, value CellValue,
-	actorID id.ID, now timestamp.Millis) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, "+
-		"updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (page_id, property_id) DO UPDATE "+
-		"SET value_json = excluded.value_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
-		row, propertyID, workspaceID, value.StoredJSON(), actorID, now)
-	return err
-}
-
-// updateValue replaces a stored value without touching who changed it last (conversions, option removal).
-func updateValue(ctx context.Context, tx *sql.Tx, row string, propertyID id.ID, value CellValue) error {
-	_, err := tx.ExecContext(ctx, "UPDATE page_property_values SET value_json = $1 WHERE page_id = $2 "+
-		"AND property_id = $3", value.StoredJSON(), row, propertyID)
-	return err
-}
-
-func deleteValue(ctx context.Context, tx *sql.Tx, row string, propertyID id.ID) error {
-	_, err := tx.ExecContext(ctx, "DELETE FROM page_property_values WHERE page_id = $1 AND property_id = $2", row,
-		propertyID)
-	return err
-}
-
 // rowsInTx is the live rows in manual order (only those with an id in among, unless among is nil), with their
 // stored values.
 func rowsInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, among []string) ([]DatabaseRow, error) {
@@ -470,6 +463,55 @@ func rowsAmong(ctx context.Context, tx *sql.Tx, databaseID id.ID, ids []string) 
 		}
 		rows = append(rows, batch...)
 	}
+	return rows, nil
+}
+
+// RowPlace is where a walk over a database's rows in manual order stands: the last row it read.
+type RowPlace struct {
+	Position int64
+	ID       id.ID
+}
+
+// RowPlacesAfter is the next limit live rows of databaseID (of workspaceID) after after (nil: from the first), in
+// manual order. One read of the pages_workspace_parent_position index.
+func RowPlacesAfter(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, after *RowPlace,
+	limit int) ([]RowPlace, error) {
+	query := db.NewSqlBuilder("SELECT position, id FROM pages WHERE workspace_id = ").PushBind(workspaceID).
+		Push(" AND parent_id = ").PushBind(databaseID).Push(" AND deleted_at IS NULL AND " + notTemplate)
+	if after != nil {
+		query.Push(" AND (position, id) > (").PushBind(after.Position).Push(", ").PushBind(after.ID).Push(")")
+	}
+	query.Push(" ORDER BY position, id LIMIT ").PushBind(int64(limit))
+	var places []RowPlace
+	err := each(ctx, tx, query.SQL(), query.Args(), func(r *sql.Rows) error {
+		var place RowPlace
+		if err := r.Scan(&place.Position, &place.ID); err != nil {
+			return err
+		}
+		places = append(places, place)
+		return nil
+	})
+	return places, err
+}
+
+// rowsAfter is RowPlacesAfter with the rows and their stored values, in manual order.
+func rowsAfter(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, after *RowPlace,
+	limit int) ([]DatabaseRow, error) {
+	places, err := RowPlacesAfter(ctx, tx, workspaceID, databaseID, after, limit)
+	if err != nil || len(places) == 0 {
+		return nil, err
+	}
+	ids := make([]string, len(places))
+	for i, place := range places {
+		ids[i] = place.ID.String()
+	}
+	rows, err := rowsAmong(ctx, tx, databaseID, ids)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(rows, func(a, b DatabaseRow) int {
+		return cmp.Or(cmp.Compare(a.Position, b.Position), strings.Compare(a.ID.String(), b.ID.String()))
+	})
 	return rows, nil
 }
 

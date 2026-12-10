@@ -543,6 +543,15 @@ func TestADatabaseRestoresWithItsPropertiesViewsRowsAndValues(t *testing.T) {
 		expect(t, "rows", rows, []any{[]any{"First", map[string]any{newPriority: high, newDone: true}},
 			[]any{"Second", map[string]any{}}})
 		expect(t, "row_count", database["database"].(map[string]any)["row_count"], 2)
+		// Restored values and titles get their sort keys at once (spec 5.3a).
+		var stale int64
+		if err := f.database.Pool().QueryRowContext(context.Background(), "SELECT "+
+			"(SELECT COUNT(*) FROM page_property_values v JOIN pages p ON p.id = v.page_id WHERE p.parent_id = $1 "+
+			"AND (v.keys_version IS NULL OR (v.property_id = $2 AND v.text_key IS DISTINCT FROM $3))) + "+
+			"(SELECT COUNT(*) FROM pages WHERE parent_id = $4 AND title_key IS DISTINCT FROM lower(title))",
+			copied, newPriority, high, copied).Scan(&stale); err != nil || stale != 0 {
+			t.Fatalf("%d restored values or titles without current keys: %v", stale, err)
+		}
 	})
 }
 
@@ -587,20 +596,25 @@ func TestARowRestoresIntoItsLiveDatabaseWithTheValuesThatStillFit(t *testing.T) 
 	})
 }
 
-func TestARowDoesNotRestoreIntoADatabaseThatHolds5000Rows(t *testing.T) {
+func TestARowDoesNotRestoreIntoAFullDatabase(t *testing.T) {
 	each(t, func(t *testing.T, f *fixture) {
 		db, _, _, _ := f.createDatabase("Tasks")
 		first := f.rows(db)[0].(map[string]any)["id"].(string)
 		backupID := f.backup()
 		teamspace := f.page(db)["teamspace_id"]
-		// Two rows exist; SQL fills the database to the cap.
+		// Two rows exist; SQL fills the database to its lowered cap.
 		now := timestamp.Now()
 		ctx := context.Background()
 		tx, err := f.database.Pool().BeginTx(ctx, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for position := 2; position < 5000; position++ {
+		databaseID, err := id.Parse(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		databases.LowerRowCap(databaseID, 20)
+		for position := 2; position < 20; position++ {
 			if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, "+
 				"position, creator_id, updated_by, created_at, updated_at) VALUES ($1, $2, $3, $4, 'Row', $5, $6, $7, "+
 				"$8, $9)", id.New(), f.ws, db, teamspace, position, f.ownerID, f.ownerID, now, now); err != nil {
@@ -613,7 +627,7 @@ func TestARowDoesNotRestoreIntoADatabaseThatHolds5000Rows(t *testing.T) {
 		code, body := f.restore(backupID, map[string]any{"kind": "page", "id": first})
 		expect(t, "refused", []any{code, body["code"]}, []any{409, "database_row_limit"})
 		expect(t, "rows", f.scalar("SELECT CAST(COUNT(*) AS TEXT) FROM pages WHERE parent_id = $1 "+
-			"AND deleted_at IS NULL", db), "5000")
+			"AND deleted_at IS NULL", db), "20")
 	})
 }
 
@@ -741,5 +755,77 @@ func TestATaskWhoseProjectIsGoneIsRefused(t *testing.T) {
 		code, problem := f.restore(backupID, map[string]any{"kind": "task", "id": taskID.String()})
 		expect(t, "refused", []any{code, problem["code"]}, []any{409, "project_missing"})
 		expect(t, "tasks", f.scalar("SELECT CAST(COUNT(*) AS TEXT) FROM tasks"), "1")
+	})
+}
+
+// A restore commits every 200 pages or values (spec 9.13): a database of more than two batches restores every
+// row once, in order, with its values and its sub-pages.
+func TestALargeDatabaseRestoresEveryRowInOrder(t *testing.T) {
+	each(t, func(t *testing.T, f *fixture) {
+		db, priorityID, _, high := f.createDatabase("Tasks")
+		teamspace := f.page(db)["teamspace_id"]
+		now := timestamp.Now()
+		ctx := context.Background()
+		tx, err := f.database.Pool().BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		const seeded = 450
+		var rows []id.ID
+		for i := range seeded {
+			row := id.New()
+			rows = append(rows, row)
+			if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, "+
+				"position, creator_id, updated_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, "+
+				"$9, $10)", row, f.ws, db, teamspace, fmt.Sprintf("Row %03d", i), 1_000_000+i, f.ownerID, f.ownerID,
+				now, now); err != nil {
+				t.Fatal(err)
+			}
+			if i%2 == 0 {
+				if _, err := tx.ExecContext(ctx, "INSERT INTO page_property_values (page_id, property_id, "+
+					"workspace_id, value_json, updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, $6)", row,
+					priorityID, f.ws, `"`+high+`"`, f.ownerID, now); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		lastRow := rows[seeded-1].String()
+		f.createPage("Notes of the last row", &lastRow)
+		backupID := f.backup()
+		f.purge(db)
+
+		code, restored := f.restore(backupID, map[string]any{"kind": "page", "id": db})
+		expect(t, "status", code, 201)
+		copied := restored["id"].(string)
+		var newPriority string
+		for _, property := range f.ok("GET", f.databaseURI(copied), nil, 200)["properties"].([]any) {
+			if property.(map[string]any)["name"] == "Priority" {
+				newPriority = property.(map[string]any)["id"].(string)
+			}
+		}
+		var got []string
+		body := map[string]any{"limit": 200}
+		for {
+			page := f.ok("POST", f.databaseURI(copied+"/query"), body, 200)
+			for _, row := range page["rows"].([]any) {
+				row := row.(map[string]any)
+				got = append(got, fmt.Sprint(row["title"], " ", row["values"].(map[string]any)[newPriority] == high))
+			}
+			next, _ := page["next_cursor"].(string)
+			if next == "" {
+				break
+			}
+			body["cursor"] = next
+		}
+		want := []string{"First true", "Second false"}
+		for i := range seeded {
+			want = append(want, fmt.Sprintf("Row %03d %v", i, i%2 == 0))
+		}
+		expect(t, "rows", got, want)
+		expect(t, "sub-page", f.scalar("SELECT CAST(COUNT(*) AS TEXT) FROM pages WHERE title = 'Notes of the last row' "+
+			"AND deleted_at IS NULL"), "1")
 	})
 }

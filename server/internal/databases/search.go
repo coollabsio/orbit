@@ -73,14 +73,15 @@ func inSearchText(t PropertyType) bool {
 	return false
 }
 
-// searchText is pages.property_text of a row: its search lines' text, one per line.
+// searchText is pages.property_text of a row: its search lines' text, one per line. NUL becomes U+FFFD, as in
+// TextKey: Postgres cannot store it in a text.
 func searchText(properties []Property, values map[id.ID]CellValue) string {
 	lines := searchLines(properties, values)
 	texts := make([]string, len(lines))
 	for i, line := range lines {
 		texts[i] = line.Text
 	}
-	return strings.Join(texts, "\n")
+	return strings.ReplaceAll(strings.Join(texts, "\n"), "\x00", "\uFFFD")
 }
 
 // searchRows is which rows of a database to recompute: all (a schema change, trashed rows too), one row, the

@@ -757,7 +757,7 @@ func (s *Store) AgentDatabase(ctx context.Context, workspaceID, databaseID, acto
 		RowCount: detail.Database.RowCount, Properties: properties, Views: views, Templates: templates}, nil
 }
 
-// AgentQuery is one page of the rows that match a query, filtered and sorted in memory.
+// AgentQuery is one page of the rows that match a query, on the engine runQuery picks.
 func (s *Store) AgentQuery(ctx context.Context, workspaceID, databaseID, actorID id.ID, input AgentQuery,
 	origin string) (AgentRowPage, error) {
 	limit := defaultQueryRows
@@ -791,16 +791,21 @@ func (s *Store) AgentQuery(ctx context.Context, workspaceID, databaseID, actorID
 			return AgentRowPage{}, err
 		}
 	}
-	loaded, err := s.loadRows(ctx, scope, databaseID, nil)
+	tx, err := s.db.Transaction(ctx)
+	if err != nil {
+		return AgentRowPage{}, err
+	}
+	defer tx.Rollback()
+	_, views, err := openQuery(ctx, tx, scope, databaseID, nil)
 	if err != nil {
 		return AgentRowPage{}, err
 	}
 	if input.ViewID != nil {
-		index := slices.IndexFunc(loaded.views, func(view DatabaseView) bool { return view.ID == *input.ViewID })
+		index := slices.IndexFunc(views, func(view DatabaseView) bool { return view.ID == *input.ViewID })
 		if index < 0 {
 			return AgentRowPage{}, ErrViewNotFound
 		}
-		view := loaded.views[index]
+		view := views[index]
 		if len(filter.Children) == 0 {
 			filter = view.Config.Filter
 		} else {
@@ -812,30 +817,26 @@ func (s *Store) AgentQuery(ctx context.Context, workspaceID, databaseID, actorID
 			sorts = slices.Clone(view.Config.Sorts)
 		}
 	}
-	hash := queryHash(filter, sorts, n.properties, input.ViewID, nil, scope.TZ, nil)
-	after, err := decodeCursor(input.Cursor, hash)
+	result, err := s.runQuery(ctx, tx, scope, databaseID, n, location, rowQuery{filter: filter, sorts: sorts,
+		cursor: input.Cursor, limit: limit, hash: func(engine string) string {
+			var extra any
+			if engine != engineMemory {
+				extra = map[string]string{"engine": engine}
+			}
+			return queryHash(filter, sorts, n.properties, input.ViewID, nil, scope.TZ, extra)
+		}})
 	if err != nil {
 		return AgentRowPage{}, err
 	}
-	qctx := queryContext(n, location, loaded.related)
-	rows := filterRows(loaded.rows, n.properties, filter, qctx)
-	page, err := sortPage(rows, n.properties, sorts, qctx, after, limit)
-	if err != nil {
+	items := make([]AgentRow, len(result.rows))
+	for i, row := range result.rows {
+		items[i] = n.row(row, result.related, origin, workspaceID)
+	}
+	if err := tx.Rollback(); err != nil {
 		return AgentRowPage{}, err
 	}
-	items := make([]AgentRow, len(page.rows))
-	for i, row := range page.rows {
-		items[i] = n.row(row, loaded.related, origin, workspaceID)
-	}
-	out := AgentRowPage{Items: items, Total: uint64(page.total)}
-	if page.next != nil {
-		next, err := encodeCursor(hash, *page.next)
-		if err != nil {
-			return AgentRowPage{}, err
-		}
-		out.NextCursor = &next
-	}
-	return out, nil
+	s.queueStale(ctx, result.stale)
+	return AgentRowPage{Items: items, Total: uint64(result.total), NextCursor: result.next}, nil
 }
 
 // AgentRow is a live row of the database, with its computed values.

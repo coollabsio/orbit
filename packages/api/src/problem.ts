@@ -9,11 +9,14 @@ export interface FieldError {
 
 export class ApiProblem extends Error {
   readonly problem: ProblemDocument
+  /** The response's `Retry-After` in seconds, when it sent one. */
+  readonly retryAfter: number | null
 
-  constructor(problem: ProblemDocument) {
+  constructor(problem: ProblemDocument, retryAfter: number | null = null) {
     super(problem.detail)
     this.name = 'ApiProblem'
     this.problem = problem
+    this.retryAfter = retryAfter
   }
 
   get status() {
@@ -50,7 +53,7 @@ export async function parseProblem(response: Response): Promise<ApiProblem> {
   if (contentType.includes('json')) {
     try {
       const value: unknown = await response.clone().json()
-      if (isProblem(value)) return new ApiProblem(value)
+      if (isProblem(value)) return new ApiProblem(value, retryAfterSeconds(response.headers.get('retry-after')))
     } catch {
       // Fall through to a safe generic error.
     }
@@ -65,6 +68,12 @@ export async function parseProblem(response: Response): Promise<ApiProblem> {
     instance: new URL(response.url || 'http://localhost/').pathname,
     request_id: response.headers.get('x-request-id') ?? 'unknown',
   })
+}
+
+/** A `Retry-After` of seconds; an HTTP date or anything else is null. */
+function retryAfterSeconds(header: string | null): number | null {
+  if (header === null || !/^\d+$/.test(header.trim())) return null
+  return Number(header.trim())
 }
 
 function isProblem(value: unknown): value is ProblemDocument {

@@ -14,8 +14,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
@@ -93,27 +95,35 @@ type relationLink struct {
 }
 
 // links is the links of one relation property's cells in cell order. Trashed pages and templates are left out;
-// only narrows to one row.
+// among narrows to the cells of those rows, rowIDBatch per query (nil: every cell of the property).
 func links(ctx context.Context, tx *sql.Tx, actorID id.ID, config RelationConfig, side relationSide,
-	only *string) ([]relationLink, error) {
+	among []string) ([]relationLink, error) {
 	order := "page_relations.created_at, pages.id"
 	if config.Primary {
 		order = "page_relations.position, page_relations.created_at, pages.id"
 	}
-	args := []any{side.key, actorID, config.DatabaseID}
-	narrow := ""
-	if only != nil {
-		// The query binds ($4 IS NULL OR … = $5); Postgres cannot type a NULL parameter for pgx.
-		narrow = " AND page_relations." + side.mine + " = $4"
-		args = append(args, *only)
+	batches := [][]string{nil}
+	if among != nil {
+		batches = slices.Collect(slices.Chunk(among, rowIDBatch))
 	}
 	var out []relationLink
-	err := each(ctx, tx, "SELECT page_relations."+side.mine+" AS row_id, pages.id AS page_id, pages.title AS title, "+
-		"pages.icon AS icon, CASE WHEN "+readable(2)+" THEN 1 ELSE 0 END AS readable "+
-		"FROM page_relations JOIN pages ON pages.id = page_relations."+side.other+" "+
-		"WHERE page_relations.property_id = $1 AND pages.parent_id = $3 "+
-		"AND pages.deleted_at IS NULL AND "+notTemplate+narrow+" ORDER BY "+order, args,
-		func(rows *sql.Rows) error {
+	for _, batch := range batches {
+		query := db.NewSqlBuilder("SELECT page_relations." + side.mine + " AS row_id, pages.id AS page_id, " +
+			"pages.title AS title, pages.icon AS icon, CASE WHEN (pages.teamspace_id IS NOT NULL OR " +
+			"pages.owner_id = ").PushBind(actorID).Push(") THEN 1 ELSE 0 END AS readable FROM page_relations " +
+			"JOIN pages ON pages.id = page_relations." + side.other + " WHERE page_relations.property_id = ").
+			PushBind(side.key).Push(" AND pages.parent_id = ").PushBind(config.DatabaseID).
+			Push(" AND pages.deleted_at IS NULL AND " + notTemplate)
+		if batch != nil {
+			query.Push(" AND page_relations." + side.mine + " IN (")
+			list := query.Separated(", ")
+			for _, rowID := range batch {
+				list.PushBind(rowID)
+			}
+			query.Push(")")
+		}
+		query.Push(" ORDER BY " + order)
+		if err := each(ctx, tx, query.SQL(), query.Args(), func(rows *sql.Rows) error {
 			var link relationLink
 			var flag int64
 			if err := rows.Scan(&link.rowID, &link.pageID, &link.title, &link.icon, &flag); err != nil {
@@ -122,15 +132,18 @@ func links(ctx context.Context, tx *sql.Tx, actorID id.ID, config RelationConfig
 			link.readable = flag == 1
 			out = append(out, link)
 			return nil
-		})
-	return out, err
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // templateValues is the relation values a row made from templateID starts with: the template's links to pages
 // actorID can read, as PATCH …/values takes them.
 func templateValues(ctx context.Context, tx *sql.Tx, actorID id.ID, properties []Property,
 	templateID id.ID) ([]RawValue, error) {
-	template := templateID.String()
+	template := []string{templateID.String()}
 	var values []RawValue
 	for _, property := range properties {
 		if property.Kind.Type != TypeRelation {
@@ -140,7 +153,7 @@ func templateValues(ctx context.Context, tx *sql.Tx, actorID id.ID, properties [
 		if !ok {
 			continue
 		}
-		list, err := links(ctx, tx, actorID, property.Kind.Relation, side, &template)
+		list, err := links(ctx, tx, actorID, property.Kind.Relation, side, template)
 		if err != nil {
 			return nil, err
 		}
@@ -188,10 +201,13 @@ func copyPageLinks(ctx context.Context, tx *sql.Tx, properties []Property, from,
 func relationsFill(ctx context.Context, tx *sql.Tx, scope ComputeScope, properties []Property,
 	rows []DatabaseRow) (Computed, error) {
 	computed := Computed{RelatedPages: map[string]RelatedPage{}}
-	var only *string
-	if len(rows) == 1 {
-		text := rows[0].ID.String()
-		only = &text
+	// Up to linkedLoad rows read only their own cells; more (a whole database) read every cell at once.
+	var only []string
+	if len(rows) <= linkedLoad {
+		only = make([]string, len(rows))
+		for at, row := range rows {
+			only[at] = row.ID.String()
+		}
 	}
 	index := make(map[string]int, len(rows))
 	for at, row := range rows {
@@ -653,6 +669,11 @@ func copiedKind(kind PropertyKind, ids map[id.ID]id.ID) PropertyKind {
 // (pages: old page id → new). Each copy stores its links itself (one-way).
 func copyLinks(ctx context.Context, tx *sql.Tx, workspaceID id.ID, properties []Property, ids map[id.ID]id.ID,
 	pages map[id.ID]id.ID, now timestamp.Millis) error {
+	originals := make([]string, 0, len(pages))
+	for original := range pages {
+		originals = append(originals, original.String())
+	}
+	slices.Sort(originals)
 	for _, property := range properties {
 		if property.Kind.Type != TypeRelation {
 			continue
@@ -666,17 +687,26 @@ func copyLinks(ctx context.Context, tx *sql.Tx, workspaceID id.ID, properties []
 			row, page string
 			position  int64
 		}
+		// Only the links of the copied pages: a batch of a large copy reads its own.
 		var list []link
-		if err := each(ctx, tx, "SELECT "+side.mine+" AS row_id, "+side.other+" AS page_id, position FROM "+
-			"page_relations WHERE property_id = $1", []any{side.key}, func(rows *sql.Rows) error {
-			var item link
-			if err := rows.Scan(&item.row, &item.page, &item.position); err != nil {
+		for chunk := range slices.Chunk(originals, rowIDBatch) {
+			query := db.NewSqlBuilder("SELECT " + side.mine + " AS row_id, " + side.other + " AS page_id, position " +
+				"FROM page_relations WHERE property_id = ").PushBind(side.key).Push(" AND " + side.mine + " IN (")
+			ids := query.Separated(", ")
+			for _, original := range chunk {
+				ids.PushBind(original)
+			}
+			query.Push(")")
+			if err := each(ctx, tx, query.SQL(), query.Args(), func(rows *sql.Rows) error {
+				var item link
+				if err := rows.Scan(&item.row, &item.page, &item.position); err != nil {
+					return err
+				}
+				list = append(list, item)
+				return nil
+			}); err != nil {
 				return err
 			}
-			list = append(list, item)
-			return nil
-		}); err != nil {
-			return err
 		}
 		for _, item := range list {
 			rowID, err := parseID(item.row)

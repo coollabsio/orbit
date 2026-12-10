@@ -183,6 +183,9 @@ func (s *Store) CreateProperty(ctx context.Context, workspaceID, databaseID, act
 	if err := record(ctx, tx, workspaceID, actorID, "database.property_created", databaseID, requestID, now); err != nil {
 		return DatabaseProperty{}, err
 	}
+	if err := queueComputedIn(ctx, tx, computedPayload{DatabaseID: &databaseID}, now); err != nil {
+		return DatabaseProperty{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return DatabaseProperty{}, err
 	}
@@ -356,6 +359,9 @@ func (s *Store) UpdateProperty(ctx context.Context, workspaceID, databaseID, pro
 	if err := record(ctx, tx, workspaceID, actorID, "database.property_updated", databaseID, requestID, now); err != nil {
 		return PropertyUpdate{}, err
 	}
+	if err := queueComputedIn(ctx, tx, computedPayload{DatabaseID: &databaseID}, now); err != nil {
+		return PropertyUpdate{}, err
+	}
 	return update, tx.Commit()
 }
 
@@ -432,6 +438,9 @@ func (s *Store) DeleteProperty(ctx context.Context, workspaceID, databaseID, pro
 	if err := record(ctx, tx, workspaceID, actorID, "database.property_deleted", databaseID, requestID, now); err != nil {
 		return err
 	}
+	if err := queueComputedIn(ctx, tx, computedPayload{DatabaseID: &databaseID}, now); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -466,6 +475,13 @@ func (s *Store) deletePropertyValues(ctx context.Context, workspaceID id.ID, pro
 	if relation := property.Kind.Relation; property.Kind.Type == TypeRelation &&
 		!(relation.Primary && relation.SyncedPropertyID != nil) {
 		tables = append(tables, "page_relations")
+	}
+	if property.Kind.Type == TypeFormula || property.Kind.Type == TypeRollup {
+		// Without its entry no read uses the values while they go.
+		if err := s.dropComputedEntry(ctx, workspaceID, property.ID); err != nil {
+			return err
+		}
+		tables = append(tables, "page_computed_values")
 	}
 	for _, table := range tables {
 		// The search text of a row that loses a value is cleared, so the hourly fill rewrites it even when the

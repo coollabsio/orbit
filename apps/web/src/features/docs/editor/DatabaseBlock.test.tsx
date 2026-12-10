@@ -21,8 +21,11 @@ beforeAll(() => {
 })
 
 const originalFetch = globalThis.fetch
+/** The problem that the rows queries of the next render answer, as a database over 5,000 rows does. */
+let refusal: { status: number; code: string; detail: string } | null = null
 afterEach(() => {
   globalThis.fetch = originalFetch
+  refusal = null
 })
 
 const row = (id: string, position: number, title: string, values: DatabaseRow['values'] = {}): DatabaseRow => ({
@@ -56,6 +59,9 @@ const content = (databaseBlock: unknown) => [
 function notFoundServer(code = 'page_not_found', cached?: TestDatabase) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const request = input as Request
+    if (refusal && isQuery({ method: request.method, path: new URL(request.url).pathname })) {
+      return Response.json({ type: 'about:blank', title: 'Refused', instance: '/', request_id: 'r', ...refusal }, { status: refusal.status, headers: { 'content-type': 'application/problem+json' } })
+    }
     if (cached && isQuery({ method: request.method, path: new URL(request.url).pathname })) return Response.json(answerQuery(cached, await request.json()))
     return Response.json({ type: 'about:blank', title: 'Not found', status: 404, detail: 'Not found.', code, instance: '/', request_id: 'r' }, { status: 404, headers: { 'content-type': 'application/problem+json' } })
   }) as unknown as typeof fetch
@@ -103,6 +109,12 @@ function selectBlock(tiptap: Editor) {
 }
 
 describe('database block', () => {
+  test('shows why the server refuses the view query of a large database', async () => {
+    refusal = { status: 422, code: 'database_query_unsupported', detail: 'Sort by "Due" (it reads the time) is not supported in a database this large.' }
+    const { root } = await renderBlock(block({ databaseId: 'db-1' }), detail(2))
+    await waitFor(() => expect(root().querySelector('[role="status"]')?.textContent).toBe(refusal!.detail))
+  })
+
   test('shows the title, the views and the first 25 rows, then 25 more with "Load more"', async () => {
     const { view, root, rowsShown } = await renderBlock(block({ databaseId: 'db-1' }), detail(30))
     await rowsShown()

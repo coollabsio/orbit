@@ -430,6 +430,13 @@ func (s *Store) PressButton(ctx context.Context, workspaceID, databaseID, rowID,
 		"created_row_ids": createdIDs}, requestID, now); err != nil {
 		return ButtonPress{}, err
 	}
+	stored := queueComputedIfNeeded(ctx, tx, now)
+	if len(changed) > 0 {
+		stored = storeRowValues(ctx, tx, workspaceID, databaseID, []id.ID{rowID}, now)
+	}
+	if stored != nil {
+		return ButtonPress{}, stored
+	}
 	row, err := singleRow(ctx, tx, UTCScope(workspaceID, actorID), databaseID, rowID)
 	if err != nil {
 		return ButtonPress{}, err

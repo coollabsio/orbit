@@ -717,8 +717,9 @@ func (s *Store) CreateTemplate(ctx context.Context, workspaceID, databaseID, act
 	space := page.space(actorID)
 	if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, "+
 		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, "+
-		"property_text) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, 0, $10, $11, '[]', '', '')", templateID,
-		workspaceID, databaseID, space.teamspace, space.owner, title, icon, actorID, actorID, now, now); err != nil {
+		"property_text, title_key) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, 0, $10, $11, '[]', '', '', $12)",
+		templateID, workspaceID, databaseID, space.teamspace, space.owner, title, icon, actorID, actorID, now, now,
+		TextKey(title)); err != nil {
 		return DatabaseTemplate{}, err
 	}
 	placeholdersJSON := "{}"
@@ -735,9 +736,7 @@ func (s *Store) CreateTemplate(ctx context.Context, workspaceID, databaseID, act
 	}
 	if input.From != nil {
 		from := *input.From
-		if _, err := tx.ExecContext(ctx, "INSERT INTO page_property_values (page_id, property_id, workspace_id, "+
-			"value_json, updated_by, updated_at) SELECT $1, property_id, workspace_id, value_json, $2, $3 "+
-			"FROM page_property_values WHERE page_id = $4", templateID, actorID, now, from); err != nil {
+		if err := copyPageValues(ctx, tx, from, templateID, actorID, now); err != nil {
 			return DatabaseTemplate{}, err
 		}
 		copies, err := copyBody(ctx, tx, workspaceID, from, content, map[id.ID]id.ID{from: templateID}, actorID, now)

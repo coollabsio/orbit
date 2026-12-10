@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/coollabsio/orbit/server/internal/access"
+	"github.com/coollabsio/orbit/server/internal/databases"
 	"github.com/coollabsio/orbit/server/internal/hooks"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/pages"
@@ -210,7 +211,7 @@ func pageProblem(err error) *httpx.Error {
 			"A database cannot be a row.")
 	case errors.Is(err, pages.ErrRowLimit):
 		return newProblem(http.StatusConflict, "database_row_limit", "Database row limit",
-			"A database holds at most 5,000 rows.")
+			databases.RowLimitDetail)
 	case errors.Is(err, pages.ErrLocked):
 		return newProblem(http.StatusLocked, "page_locked", "Doc locked",
 			"The doc is locked. Unlock it in Orbit to change its title, icon or content.")

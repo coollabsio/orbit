@@ -61007,7 +61007,7 @@
         "tags": [
           "crate::database_routes"
         ],
-        "summary": "Adds a row (a sub-page of the database). At most 5,000 live rows (409 `database_row_limit`).",
+        "summary": "Adds a row (a sub-page of the database). At most 50,000 live rows (409 `database_row_limit`).",
         "operationId": "create_database_row",
         "parameters": [
           {
@@ -115530,7 +115530,7 @@
                 "type": "string"
               }
             },
-            "description": "Cell text per row (at most 5,000 rows); a row may be shorter than `columns`."
+            "description": "Cell text per row (at most 50,000 rows); a row may be shorter than `columns`."
           }
         },
         "additionalProperties": false
@@ -123734,7 +123734,7 @@
           "rows_truncated": {
             "type": "integer",
             "format": "int32",
-            "description": "Database rows not imported because their database holds the most rows allowed (5,000).",
+            "description": "Database rows not imported because their database holds the most rows allowed (50,000).",
             "minimum": 0
           },
           "skipped": {

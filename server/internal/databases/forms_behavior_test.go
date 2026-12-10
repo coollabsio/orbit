@@ -176,7 +176,8 @@ func TestAMemberSubmitsAtMost30FormsAnHour(t *testing.T) {
 func TestASubmissionToAFullDatabaseIsRefused(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := tbNewForm(t, database)
-		tbSeedRows(t, f.fixture, f.database, MaxRows)
+		LowerRowCap(f.database, 20)
+		tbSeedRows(t, f.fixture, f.database, 20)
 		_, err := f.submit(t, f.owner, f.database, f.view, f.jam())
 		tbWantErr(t, err, ErrRowLimit)
 		if count := tbCount(t, f.fixture, "SELECT CAST(COUNT(*) AS BIGINT) FROM audit_events WHERE action = "+

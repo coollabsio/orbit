@@ -202,7 +202,8 @@ func TestAFullDatabaseRefusesAPageMovingIn(t *testing.T) {
 		ctx := context.Background()
 		f := newFixture(t, database)
 		full := msDatabase(t, f, "Full")
-		msSeedRows(t, f, full, MaxRows)
+		LowerRowCap(full, 20)
+		msSeedRows(t, f, full, 20)
 
 		capacity := func(adding int64) error {
 			tx, err := f.db.Transaction(ctx)
@@ -518,6 +519,47 @@ func TestRowsWithoutGapsKeepTheOrderOnCreateAndMove(t *testing.T) {
 		want = append(want[1:], "R000")
 		if got := msOrder(c); !slices.Equal(got, want) {
 			t.Fatalf("order %v, want %v", got, want)
+		}
+	})
+}
+
+// Rows that share a position (older data) keep their order, as (position, id) gives it, and get positions of
+// their own on the first create among them.
+func TestRowsThatSharePositionKeepTheOrder(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		rows := map[string]string{}
+		now := timestamp.Now()
+		ids := make([]id.ID, 20)
+		for i := range ids {
+			ids[i] = id.New()
+		}
+		slices.SortFunc(ids, func(a, b id.ID) int { return strings.Compare(a.String(), b.String()) })
+		var want []string
+		for i, row := range ids {
+			title := fmt.Sprintf("R%02d", i)
+			f.exec(t, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, position, creator_id, "+
+				"updated_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+				row, f.workspace, f.database, f.teamspace, title, int64(i/5), f.owner, f.owner, now, now)
+			rows[title] = row.String()
+			want = append(want, title)
+		}
+		msAddRow(c, rows, "New", "R07")
+		want = slices.Insert(want, 8, "New")
+		msMoveRow(c, rows, "R02", "R13")
+		want = slices.DeleteFunc(want, func(s string) bool { return s == "R02" })
+		want = slices.Insert(want, slices.Index(want, "R13")+1, "R02")
+		if got := msOrder(c); !slices.Equal(got, want) {
+			t.Fatalf("order %v, want %v", got, want)
+		}
+		positions := msPositions(c)
+		seen := map[float64]string{}
+		for title, position := range positions {
+			if other, ok := seen[position]; ok {
+				t.Fatalf("%s and %s share position %v", title, other, position)
+			}
+			seen[position] = title
 		}
 	})
 }

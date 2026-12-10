@@ -23,8 +23,9 @@ import (
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
 
-// formulaReadBudget: all formulas of one database read share this much time; later cells show an error.
-const formulaReadBudget = 2 * time.Second
+// formulaReadBudget: all formulas of one database read share this much time; later cells show an error. A variable
+// so a test can run out of it.
+var formulaReadBudget = 2 * time.Second
 
 // compiledFormula is one compiled formula of a database: its index in the properties, and its program or error.
 type compiledFormula struct {
@@ -325,14 +326,25 @@ type fillScope struct {
 // formulaFill writes every formula value of rows into Values: the result in its type's JSON shape, nothing for
 // no value, {"error": message} for a failed cell. It never fails the read.
 func formulaFill(properties []Property, rows []DatabaseRow, scope fillScope) {
+	formulaFillExcept(properties, rows, scope, nil)
+}
+
+// formulaFillExcept is formulaFill that keeps the served values (stored values the read put in rows). A served
+// formula is still evaluated when an evaluated formula reads it, so that one reads what it reads in formulaFill.
+func formulaFillExcept(properties []Property, rows []DatabaseRow, scope fillScope, served map[servedKey]bool) {
 	compiled := compileAll(properties)
 	if len(compiled) == 0 {
 		return
 	}
 	used := make([]bool, len(properties))
-	for _, formula := range compiled {
+	reads := make([][]bool, len(compiled))
+	for i, formula := range compiled {
+		reads[i] = make([]bool, len(properties))
 		if formula.err == nil {
-			markUsed(formula.ir, used)
+			markUsed(formula.ir, reads[i])
+		}
+		for at, read := range reads[i] {
+			used[at] = used[at] || read
 		}
 	}
 	names := make([]string, len(properties))
@@ -341,10 +353,34 @@ func formulaFill(properties []Property, rows []DatabaseRow, scope fillScope) {
 	}
 	ctx := &evalContext{tz: formulaZone(scope.tz), now: time.Now(), people: scope.people,
 		deadline: time.Now().Add(formulaReadBudget), names: names}
+	evaluate := make([]bool, len(compiled))
 	for r := range rows {
 		row := &rows[r]
 		if row.Values == nil {
 			row.Values = map[string]any{}
+		}
+		some := false
+		for i, formula := range compiled {
+			evaluate[i] = !served[servedKey{row.ID, properties[formula.index].ID}]
+			some = some || evaluate[i]
+		}
+		if !some {
+			continue
+		}
+		// Until no change: a formula in a cycle can come before one that reads it.
+		for changed := true; changed; {
+			changed = false
+			for i, formula := range compiled {
+				if evaluate[i] {
+					continue
+				}
+				for by := range compiled {
+					if evaluate[by] && reads[by][formula.index] {
+						evaluate[i], changed = true, true
+						break
+					}
+				}
+			}
 		}
 		inputs := make([]formulaInput, len(properties))
 		for at, property := range properties {
@@ -353,7 +389,10 @@ func formulaFill(properties []Property, rows []DatabaseRow, scope fillScope) {
 				inputs[at] = formulaInput{val: formulaRead(property.Kind, row, raw, present, scope.pages)}
 			}
 		}
-		for _, formula := range compiled {
+		for i, formula := range compiled {
+			if !evaluate[i] {
+				continue
+			}
 			key := properties[formula.index].ID.String()
 			var value fval
 			var message string
@@ -492,7 +531,7 @@ func formulaMembers(ctx context.Context, tx *sql.Tx, workspaceID id.ID) (map[id.
 // formulaFillRows is the formula pass of the computed-value layer: every formula value of rows, after the
 // relation and rollup passes.
 func formulaFillRows(ctx context.Context, tx *sql.Tx, scope ComputeScope, properties []Property, rows []DatabaseRow,
-	related map[string]RelatedPage) error {
+	related map[string]RelatedPage, served map[servedKey]bool) error {
 	if len(rows) == 0 || !hasFormulas(properties) {
 		return nil
 	}
@@ -500,7 +539,7 @@ func formulaFillRows(ctx context.Context, tx *sql.Tx, scope ComputeScope, proper
 	if err != nil {
 		return err
 	}
-	formulaFill(properties, rows, fillScope{tz: scope.TZ, people: people, pages: related})
+	formulaFillExcept(properties, rows, fillScope{tz: scope.TZ, people: people, pages: related}, served)
 	return nil
 }
 
@@ -537,12 +576,9 @@ func (s *Store) PreviewFormula(ctx context.Context, scope ComputeScope, database
 	if propertyID != nil && findProperty(properties, *propertyID) == nil {
 		return FormulaPreview{}, ErrPropertyNotFound
 	}
-	rows, err := rowsInTx(ctx, tx, databaseID, nil)
+	rows, err := rowsAfter(ctx, tx, scope.WorkspaceID, databaseID, nil, PreviewRows)
 	if err != nil {
 		return FormulaPreview{}, err
-	}
-	if len(rows) > PreviewRows {
-		rows = rows[:PreviewRows]
 	}
 	computed, err := computedFill(ctx, tx, scope, databaseID, properties, rows)
 	if err != nil {

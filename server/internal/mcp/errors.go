@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/billing"
 	"github.com/coollabsio/orbit/server/internal/databases"
@@ -145,9 +146,14 @@ func pageText(err error) string {
 func databaseDetail(err error) string {
 	var field *databases.InvalidError
 	var formula *databases.FormulaInvalidError
+	var unsupported *databases.QueryUnsupportedError
 	switch {
 	case errors.As(err, &field):
 		return "Invalid database input " + field.Field + ". " + databases.InvalidDetail(field.Field)
+	case errors.As(err, &unsupported):
+		return unsupported.Reason + " Send the query without that term."
+	case errors.Is(err, databases.ErrIndexing):
+		return databases.IndexingDetail
 	case errors.Is(err, databases.ErrViewNotFound):
 		return "Database view is not available"
 	case errors.Is(err, databases.ErrInvalidCursor):
@@ -155,7 +161,7 @@ func databaseDetail(err error) string {
 	case errors.Is(err, databases.ErrTemplateNotFound):
 		return "Database template is not available"
 	case errors.Is(err, databases.ErrRowLimit):
-		return "A database holds at most 5,000 rows"
+		return strings.TrimSuffix(databases.RowLimitDetail, ".")
 	case errors.Is(err, databases.ErrLocked):
 		return "Database is locked"
 	case errors.Is(err, databases.ErrPropertyNotFound):

@@ -5,6 +5,7 @@ import filterCases from '../cases/filter.json'
 import rangeCases from '../cases/range.json'
 import searchCases from '../cases/search.json'
 import sortCases from '../cases/sort.json'
+import textEscapeCases from '../cases/text_escapes.json'
 import { groupRows, laneRows, type BoardGroup } from './board'
 import { calculate, calculationResult, type CalculationResult } from './calculate'
 import { rowSpan, undatedRows, type DaySpan } from './calendar'
@@ -165,5 +166,37 @@ describe('range cases shared with the server (cases/range.json)', () => {
         })
       : undated()
     expect(kept.map((row) => row.id)).toEqual(item.expected_ids)
+  })
+})
+
+type TextEscapeCase = {
+  name: string
+  filter?: DatabaseFilterGroup
+  search?: string
+  view?: { type: string; config: Partial<ViewConfig> }
+  expected_ids?: string[]
+  property_id?: string
+  calculation?: DatabaseCalculation
+  expected?: CalculationResult
+  expected_text?: string
+}
+
+describe('text escape cases shared with the server (cases/text_escapes.json)', () => {
+  const { properties, rows, ctx } = load(textEscapeCases as Fixture)
+  const byId = new Map(properties.map((property) => [property.id, property]))
+  const database = { properties, rows } as unknown as Database & { rows: Row[] }
+  const cases = textEscapeCases.cases as TextEscapeCase[]
+  test.each(cases.map((item) => [item.name, item] as const))('%s', (_, item) => {
+    if (item.filter) {
+      const filter = item.filter
+      expect(rows.filter((row) => matchesFilter(row, filter, byId, ctx)).map((row) => row.id)).toEqual(item.expected_ids!)
+    } else if (item.search !== undefined) {
+      const view = { type: item.view!.type, config: item.view!.config } as unknown as DatabaseView
+      expect(applyView(database, view, item.search, ctx).map((row) => row.id)).toEqual(item.expected_ids!)
+    } else {
+      const property = byId.get(item.property_id!)!
+      expect(calculationResult(rows, property, item.calculation!, ctx)).toEqual(item.expected!)
+      expect(calculate(rows, property, item.calculation!, ctx).value).toBe(item.expected_text!)
+    }
   })
 })

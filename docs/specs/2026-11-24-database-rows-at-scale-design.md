@@ -324,11 +324,11 @@ Benchmark at 1,000,000 rows, 20 properties, on SQLite and on Postgres:
 | 3 | Snapshot cache, query endpoint, keyset cursor, memory engine, guards (3, 4.1). `query_database` uses it. | Tests + shared cases in Rust |
 | 4 | Web: paged table, board, calendar, timeline, gallery, list, pickers (4.4). | Dev env in a browser at 50,000 seeded rows |
 | 5 | Mobile port of step 4. | `bunx tsc --noEmit -p .`, `bun test src`, iOS bundle on Metro |
-| 6 | Remove `rows` from `GET`. Benchmark gate 4.6. Cap to 50,000. **`rows` removed (9.11); the cap stays 5,000, gate 4.6 not run.** | Benchmark numbers in this file |
+| 6 | Remove `rows` from `GET`. Benchmark gate 4.6. Cap to 50,000. **`rows` removed (9.11). Go port: the cap is 50,000; gate 4.6 at 50,000 in 9.20 and 9.21.** | Benchmark numbers in this file |
 | 7 | Key columns, items table, backfill job, `sql_ready` (5.1). | Migration on a copy of a large dev database |
 | 8 | Stored formulas and rollups (5.2). | Tests: change a related row, wait for the job, query |
 | 9 | SQL compiler and planner (5.3); shared cases on 3 engines. | Tests on both backends |
-| 10 | Benchmark gate 5.5. Cap to 1,000,000 (5.4). **Gate failed at 100,000 rows; the cap is 50,000 (9.14).** | Benchmark numbers in this file |
+| 10 | Benchmark gate 5.5. Cap to 1,000,000 (5.4). **Gate failed at 100,000 rows; the cap is 50,000 (9.14). Go port: the cap is 50,000, a memory-only query above 5,000 rows is refused, and the heavy paths work in batches (9.21).** | Benchmark numbers in this file |
 
 Steps 1–6 are Phase 1. Steps 7–10 are Phase 2.
 
@@ -706,7 +706,7 @@ only writer of the new tables (checked by `cells::tests::only_cells_writes_value
 | Row created, value set or cleared, title changed, row moved, button pressed | The row's own formulas are written in the same transaction |
 | Row becomes a template, or a template becomes a row | The row is marked |
 | Row trashed | The rows that link to it are marked |
-| Row restored | The rows that link to it are marked, and its database goes back to the full pass |
+| Row restored | The row and the rows that link to it are marked (9.23) |
 | Link added, removed or reordered | The row on the property's side is marked |
 | Value, title, trash, restore of a related row, or a new related row | The rows that link to it are marked |
 | A change on the other side of a two-way relation | The rows on the synced side are marked |
@@ -1022,3 +1022,530 @@ full load (9.15), whose 50,000 rows link the 10,000 targets, so it still reads e
 **After.** Not measured yet: on 2026-12-08 the load average of the shared machine stayed between 7 and 27 for more
 than 20 minutes, above the bench limit of 6. Rerun `TestScaleBench` at 5,000 and 50,000 rows; it now also times
 the search text job after the delete.
+
+### 9.17 Go port: step 7 and title keys (2026-12-09)
+
+Built as 5.3a and the title half of 9.12, with one change to the text key rule (below). Migration
+`20261209072041_cell_keys` adds the key columns, `page_property_items` and `pages.title_key` with the partial
+indexes `page_property_values_keys_missing` and `pages_title_key_missing`. No query reads the keys yet: the SQL
+engine is the next step.
+
+- **One writer.** `server/internal/databases/cells.go` holds every statement that inserts or updates value and
+  item rows: `upsertValue`, `updateValue`, `insertCells` (CSV import, multi-row), `insertStoredValues` (database
+  and row duplicate, backup restore: the keys come from the property kinds in the transaction), `copyPageValues`
+  (template from a row) and `writeKeys` (the job, file remaps). Deletes stay where they are: items go with their
+  value row (`ON DELETE CASCADE`). `TestOnlyCellsWritesValueRows` reads the server source and fails on value SQL
+  elsewhere; `TestTitleWritersWriteTheKey` fails on SQL that writes `pages.title` without `title_key` (9 writers in
+  `databases`, `pages` and `backupitems`).
+- **Text key.** The memory engine compares the first 64 characters of a text (`sortTextRunes`, 492bfdc6), so
+  `TextKey` is made from that same part (`sortText`): lower case, NUL as U+FFFD, each digit run without its
+  leading zeros padded to 64 digits, not 20. A run of 64 characters has at most 64 digits, so the byte order of
+  two keys is the `compareText` order of the two texts for every text, and the Rust limits go away: no cut at 200
+  characters, no wrong order for runs over 20 digits, no `pages_title_key_lossy` index. A cursor must keep the
+  cut text, as now, not the key: a key can reach 2,176 bytes, and 10 of them pass the 8,192-character cursor
+  limit. Cost: a key with
+  digits is longer ("Item 2" is 69 bytes, not 25); the longest index entry stays under the 2,704-byte btree limit
+  of Postgres. The one remaining difference: a text with NUL sorts as if it held U+FFFD.
+- **Job.** `docs.cell_keys` (startup, then hourly, one at a time on the cluster) writes 200 value rows of one
+  database per workspace transaction, then 200 page titles of one workspace. `keysReady(databaseID)` is two
+  `EXISTS` probes of the partial indexes; SQLite names them with `INDEXED BY` (Rust d307d0ad).
+- **Tests.** `cells_test.go` on both backends: key rules (20,000 random pairs against `compareText`), keys of
+  each kind, every write path through the API, the job on a database seeded without keys (twice), readiness and
+  title keys. The fixture of every `databases` test fails on a stored key that differs from its value.
+
+Backfill (`TestCellKeysBackfillBench`, 50,000 rows of 12 values and a title, `systemd-run` 4 cores and 6 GB,
+load average 2.5 to 5.4, one run per backend):
+
+| Backend | Time | Values/s | Transactions | Slowest |
+|---|---|---|---|---|
+| SQLite | 34.6 s | 17,329 | 3,251 | 262 ms |
+| Postgres | 111.9 s | 5,360 | 3,251 | 304 ms |
+
+Each value is two statements (`UPDATE`, item `DELETE`) and a multi-value cell a third (item `INSERT`), so
+Postgres pays about 1.25 million round trips (inferred limit, not profiled); no transaction comes near the 2 s
+warning.
+
+### 9.18 Go port: step 9, the SQL engine, and search in SQL (2026-12-09)
+
+Built as 5.3, 9.9 and the search half of 9.12. `QueryView` and `AgentQuery` share `runQuery`
+(`server/internal/databases/view_query.go`). It runs a query on the SQL engine when the keys of the database
+are ready (9.17) and `plan` (`planner.go`, pure) finds an SQL form for every term of the query. Otherwise it
+runs the query on the memory engine, which is the code as it was before. `plan` returns the first term that
+keeps a query in memory as a typed `Blocker`, and a debug log names it. `sql_query.go` runs the plan:
+
+- `total`
+- the ids of the page (keyset, `limit + 1`)
+- on the first page: the board columns and lanes, the footers and the timeline bounds
+- `rowsAmong` and `computedFill` for the ids of the page only
+
+The next cursor is `sortKeyOf` of the last row, so a cursor has the memory format. The engine is part of the
+cursor hash (`"engine":"sql"`), so each engine refuses a cursor of the other with `ErrInvalidCursor`. The memory
+hash is unchanged.
+
+- **What runs in SQL.**
+  - Filter groups: `and` and `or`, nested.
+  - Every operator of the memory engine on stored kinds:
+    - Text operators read `value_json` and the title, because keys are cut. Case is folded with `lower` plus
+      U+0130 and U+212A.
+    - Numbers.
+    - Dates, absolute and relative, in the request time zone. A local day is the span of instants from its
+      first instant to the next day's (`dayStart`, also across a skipped midnight).
+    - Checkbox.
+    - Select and status by option id. A status without a value reads as its default option.
+    - Multi-select, person and files through `page_property_items`.
+    - Empty and not empty.
+    - Created and edited time and by.
+  - Sorts:
+    - Select and status: option position.
+    - Multi-select: option positions in item order.
+    - Person and created/edited by: member names, bound as a `CASE`.
+    - Title: `title_key`.
+    - Dates: local midnight ms. The offset changes in the span of the dates are bound, at most 64.
+    - Files: their count.
+    - Relation and button: a constant key, as in memory.
+    - Ties: position, then id.
+  - Board group counts and lanes, and one picked column or lane.
+  - Footers on stored kinds. The sum reads every number in position order, so the floating-point sum is the
+    memory sum (9.9).
+  - Calendar and timeline windows, undated rows and timeline bounds.
+- **Blockers** (`Blocker{Kind, Property, Reason}`). The query runs on the memory engine:
+  - `keys`: the keys are not ready.
+  - `small search`: a search on a database of at most 5,000 live rows (below).
+  - `filter on`:
+    - a formula or rollup (not stored yet: P3)
+    - a relation (its titles depend on the reader)
+    - a text rule with a non-ASCII value
+    - a relative date rule on a day where the local date steps back
+  - `sort by`:
+    - a formula or rollup
+    - more than 64 offset changes in the span of the dates
+    - more than 500 named members
+    - a person value whose joined names can pass the 64 compared characters
+  - `search in`: a shown relation, files, formula, rollup, or created/edited time column.
+  - `calculation of`:
+    - a formula, rollup or relation
+    - unique files
+    - dates with too many offset changes
+  - `dates of`: a calendar or timeline date that is not stored, or a span whose local date steps back.
+- **Search.** A database with more than 5,000 live rows (`Store.searchMemoryRows`) searches in SQL. Each term
+  matches when one of these holds:
+  - The title matches the words of the term in `page_search` (`fts.Query`, FTS5 on SQLite; `fts.TSQuery`,
+    weight A, on Postgres).
+  - The row's indexed property text (`props`, weight C) matches the words, and a shown text, URL, email, phone,
+    number, unique id or date value contains the term.
+  - A shown select, status or multi-select value holds an option whose name contains the term. A shown person
+    value, or the creator or editor, is a member whose name contains the term. Names resolve to ids in Go first.
+  - A shown checkbox is checked and the term is part of "true".
+
+  `server/internal/platform/fts` now builds the query strings for page search and database search. A database of
+  5,000 rows or fewer keeps the memory search, which matches substrings, as Rust does. Semantic differences of the
+  SQL search on a larger database:
+  - Words match by prefix, not as substrings: "cme" does not find "Acme".
+  - A number matches its JSON text.
+  - SQLite folds ASCII case only in the check of the shown value.
+  - A person term can match across the ", " that joins the names.
+
+  Nobody sees these differences before P4, because the cap is still 5,000.
+- **Shared cases** (`sql_query_test.go`, both backends). Every case of `packages/database/cases` runs on the
+  planned engine and again on the memory engine (title keys removed). Both must give the expected ids, in pages
+  of two and in one page, and the same totals. Board cases also check each column and each lane cell with a pick.
+
+  | File | Cases | SQL | Memory (blocker) |
+  |---|---|---|---|
+  | filter | 61 | 49 | 12 (relation 4, rollup 6, formula 2) |
+  | sort | 24 | 20 | 4 (rollup 3, formula 1) |
+  | search | 22 | 5 | 17 (a relation column is shown) |
+  | search, computed columns hidden | 22 | 22 | 0 |
+  | board | 9 | 9 | 0 |
+  | calculate | 55 | 50 | 5 |
+  | range | 12 | 12 | 0 |
+
+  The 38 cases that run on the memory engine are listed with their blockers but not asserted, because the
+  seeded database stores no computed values. `sql_engine_behavior_test.go` covers the rest:
+  - more than two pages of equal keys around the Budapest offset change, against memory and a single page
+  - each engine refuses the other's cursor
+  - `AgentQuery` uses the same engines
+  - the memory engine runs until the keys are filled
+  - search above and below 5,000 rows
+  - blocker names
+  - local day bounds
+- **Benchmark** (`TestQueryEngineBench`, scale bench schema: 21 properties, 5 formulas, 2 rollups over 10,000
+  target rows; keys filled, no `ANALYZE`; `systemd-run` 4 cores and 6 GB, load average about 2). The bench seeds
+  above the 5,000 cap with SQL. Times are p95 of 20 runs (median in brackets), limit 100. Memory is one run with
+  one title key missing.
+
+  | Query | 5,000 SQLite | 5,000 Postgres | 50,000 SQLite | 50,000 Postgres |
+  |---|---|---|---|---|
+  | First page, 2 sorts + 3 filters (805 / 9,490 match) | sql 76 (69) ms | sql 68 (65) ms | sql 786 (771) ms | sql 386 (370) ms |
+  | Next page (keyset) | sql 73 (69) ms | sql 62 (60) ms | sql 804 (778) ms | sql 503 (395) ms |
+  | First page with sum footer | sql 86 (85) ms | sql 88 (78) ms | sql 961 (936) ms | sql 603 (561) ms |
+  | Board counts (3 columns) | sql 62 (61) ms | sql 45 (41) ms | sql 663 (636) ms | sql 325 (297) ms |
+  | First page on memory | 188 ms | 181 ms | 1,569 ms | 1,461 ms |
+
+  **Gate 4.6 (p95 ≤ 300 ms at 50,000) fails on both backends.** Rust failed it at the same step too (9.9: 911 and
+  460 ms). Timing probes on the SQLite first page at 5,000 rows, 20 runs, show where the time goes:
+  - total: 27 ms (16 ms after `ANALYZE`)
+  - page ids: 17 ms
+  - `computedFill` of the 100 rows: 20 ms
+  - everything else: under 3 ms
+
+  The count and the page query grow with the rows (×10 from 5,000 to 50,000). Each one reads three joined
+  values of every row and the JSON text of the note. `computedFill` does not grow, because the rollup target
+  stays at 10,000 rows. So the limit at 50,000 is the two scans of the matching rows. Rust passed the gate
+  (9.14) after step 8 removed `computedFill` from the page, and with `ANALYZE`.
+- **Next.**
+  - P3 stores formula and rollup values. That lifts their filter, sort, search and calculation blockers and
+    removes `computedFill` from the page.
+  - P4:
+    - Run `PRAGMA optimize` (SQLite).
+    - Cut the second scan, for example a `COUNT(*) OVER ()` in the page query.
+    - Run this bench again to pass gate 4.6.
+    - Then raise `MaxRows` to 50,000 and refuse memory-only queries above 5,000 rows, as Rust does with a 422.
+    - Add a `.changes` file for the search semantics.
+
+### 9.19 Go port: P3, stored formula and rollup values (2026-12-09)
+
+Built as 5.2, on the tables and triggers of the Rust migration (`20261209081759_computed_values`, SQLite and
+Postgres). `computed_deps.go` decides what is stored. `computed_store.go` is the job, the only writer of stored
+values, and `readStored`.
+
+- **Tables.** `page_computed_properties` holds one entry per stored property: fingerprint, epoch and ready.
+  `page_computed_sources` lists the relations that feed it. `page_computed_values` holds the value with the keys of
+  9.17 and `text_json`, the display text that text rules and search read. `page_computed_items` holds the items of
+  a text list. `page_computed_dirty` holds the marks, each with a generation.
+- **Stored.** A formula or rollup is stored only when its value is the same for every reader at every time:
+  - A rollup of numbers, checkboxes or text over a relation whose target every reader of the database can read.
+  - A formula whose result reads as a number, checkbox, text or text list. It reads only such properties and
+    stored rollups.
+- **Never stored** (`storageOf` gives the reason, and the planner names it):
+  - `now()`, `today()` or any date function, a date result, or a formula that reads a date: the time zone.
+  - Person or page results, formulas that read people, and rollups of member names: names can change.
+  - Rollups of a computed value, of titles one level further, or of the last edited time.
+  - A relation whose target some reader cannot read, such as a private database.
+- **Fingerprint.** It is the sha256 of the JSON of `computeVersion`, the property's id, type and config, each
+  property it reads, and the relation and rolled-up property of a rollup. A changed fingerprint gives a new epoch
+  and clears ready, so the old values are never read.
+- **Marks.** The triggers mark a row in the transaction of every write that can change one of its stored values:
+  - its own values and its title
+  - an insert, a trash or a restore of the row (a restore marks the row itself too, 9.23)
+  - a template being added or removed
+  - a link added, moved or removed
+  - a write to a linked row, which marks the rows that link to it through `page_computed_sources`
+
+  Each mark bumps a generation. A property config change, a property delete and a CSV import queue a sync. A
+  property delete drops the entry first, then deletes its values in batches.
+- **Job `docs.computed_values`.** One job runs at a time on the cluster (`ComputedValuesKind`, concurrency 1). A
+  schedule runs it at startup and hourly, like `docs.cell_keys`. Writes that leave a mark queue a drain. A read
+  that finds stale values queues one after its transaction. A new job is not queued when the same one waits. Each
+  round computes in a read, then writes at most 200 rows in one workspace transaction:
+  - sync: entries and sources from the current config
+  - fill: rows that lack a value of the current epoch, then ready
+  - drain: marked rows; a mark is cleared, and its value kept, only when its generation is the one the round read
+
+  A second run writes nothing. A formula that runs out of time is stored as its error and logged once per
+  property, so it never keeps its property from being ready.
+- **Reads.** A stored value is current when its property's fingerprint is the one the current config gives, the
+  property is ready, the value has its epoch, and its row has no mark. `readStored` checks this in one statement.
+  `computedFill` reads current values for every caller (query pages, `GET` one row, `AgentQuery`) and computes
+  only the rest. A formula that an evaluated formula reads is evaluated too. Values go through
+  `jsonx.FormatFloat`, so a stored number reads back with the same bytes (20,000 random floats in a test).
+- **Planner.** A usable stored property reads as a plain kind (number, checkbox, text, date), and its join reads
+  `page_computed_values`. `count_values` and `count_unique` of a text list read `page_computed_items`. Blockers:
+  - `not ready`: the property is stored but some value is not current.
+  - The `storageOf` reason when the property is never stored.
+  - A search term that is not ASCII, on a stored text: it matches as a substring there.
+- **Differences from Rust.**
+  - The write transaction stores no value of its own row. The row is marked, and the job stores it. A read
+    computes a marked value until then. P4 may need this store to keep the SQL engine on a busy database.
+  - Values of a property that stops being stored are never deleted. They stay unread.
+  - Grouping by a formula stays in memory, because `boardFits` does not allow it.
+  - On Postgres (READ COMMITTED) the state check and the queries of one read can see different commits.
+- **Relations per page.** `relationsFill` read every link of the database (about 37 ms at 5,000 rows). It now
+  reads the links of the rows it fills when there are at most 2,000 rows, as in Rust d96ee366. The fill of 100 rows
+  takes 8.8 ms.
+- **Shared cases.** 14 of the 38 memory cases now run on SQL: filter 8, sort 4, calculate 2. The other 24 stay
+  in memory for relations and files: filter 4, search 17 (a relation column is shown), calculate 3. All cases give
+  the same ids and order on both engines when the values are stored. A fixture's cleanup runs the job and compares
+  every stored value with a read's value.
+
+  | File | Cases on memory before | After |
+  |---|---|---|
+  | filter | 12 | 4 |
+  | sort | 4 | 0 |
+  | search | 17 | 17 |
+  | calculate | 5 | 3 |
+
+- **Benchmark** (`TestQueryEngineBench`, as 9.18, plus a query that sorts by a formula, filters by a rollup and
+  sums a formula). Times are p95 of 20 runs, limit 100. Gate 4.6 is a p95 of 300 ms at 50,000. The bench now runs
+  `ANALYZE` on Postgres before it times the queries. Without statistics, Postgres nests loops over the matching
+  rows: the first run at 5,000 had a p95 of 719 ms for the first page and 995 ms with the footer, and `ANALYZE`
+  brought them to 48 and 61 ms. Autovacuum gives a server the statistics. SQLite has no `ANALYZE` yet (P4).
+
+  | | 5,000 SQLite | 5,000 Postgres | 50,000 SQLite | 50,000 Postgres |
+  |---|---|---|---|---|
+  | Job fill | 1.6 s | 1.4 s | 75.2 s | 32.9 s |
+  | Values (transactions) | 34,979 (27) | 34,979 (27) | 350,000 (252) | 350,000 (252) |
+  | Slowest job transaction | 275 ms | 52 ms | 507 ms | 296 ms |
+  | First page, 2 sorts + 3 filters | 69 ms | 48 ms | 586 ms (fail) | 159 ms |
+  | Next page (keyset) | 67 ms | 43 ms | 567 ms (fail) | 166 ms |
+  | First page with sum footer | 78 ms | 61 ms | 859 ms (fail) | 242 ms |
+  | Board counts | 39 ms | 21 ms | 301 ms (fail) | 63 ms |
+  | Formula sort, rollup filter, formula sum | 34 ms | 34 ms | 382 ms (fail) | 99 ms |
+  | First page on memory (one run) | 266 ms | 213 ms | 2,640 ms | 1,767 ms |
+
+  Postgres passes gate 4.6 at 50,000. SQLite fails it: the count and the page query still scan the matching rows
+  twice without statistics (9.18). The 5,000 Postgres column is the run with `ANALYZE`.
+- **Next (P4).**
+  - Run `PRAGMA optimize` on SQLite, cut the second scan of the matching rows, and run this bench again for gate
+    4.6.
+  - Raise `MaxRows` to 50,000 and refuse memory-only queries above 5,000 rows.
+  - Decide whether a write stores its own row's values in its transaction, so a busy database stays on SQL.
+  - Find why the SQLite job fill takes 75 s at 50,000 rows (Postgres takes 33 s).
+  - Add a `.changes` file for the search semantics.
+
+### 9.20 Go port: P4a, gate 4.6 on SQLite (2026-12-09)
+
+Only performance. The cap stays at 5,000 and nothing refuses a memory query (P4b).
+
+- **Method.** One seeded 50,000 row SQLite database, saved after the job stored its values. Timing probes on each
+  step of `sqlQuery` and of a fill round, `EXPLAIN QUERY PLAN` through the Go driver, and SQL variants on copies of
+  that file. The probes are not in the code.
+- **Noise.** The machine has 6 cores with 2 threads each, and other work kept the load at 4 to 7. The same query
+  on the same connection took either about t or about 2t (count: 169 or 335 ms), depending on whether the core's
+  other thread was busy. So the probe numbers below are the fastest of 5 runs, and the gate numbers are p95.
+- **Causes.**
+  - The fill rounds of `docs.computed_values` read pages in id order from the first row, without the workspace.
+    SQLite scanned the primary key past every stored row (`SCAN pages USING INDEX sqlite_autoindex_pages_1`). The
+    reads took 88 of the 107 s, from 4 ms in the first round to 790 ms in the last (O(n²)). Rust kept a cursor
+    (`after`) that the port lost.
+  - The ready check ran for seven properties in one transaction. Without the workspace it scanned the whole pages
+    index: 1.9 s.
+  - A sorted page read the matching rows three times: the count (168 ms), the page (190 ms), and on the first page
+    every number of a footer sum (about 165 ms).
+  - There were no planner statistics on SQLite. Without them the plan read the rows from the index of the first
+    filter. With `ANALYZE` it reads them from pages and looks up each value: count 168 to 145 ms, page 190 to
+    171 ms.
+  - Each value lookup searched the primary key index `(page_id, property_id)`, then the table for the keys. A
+    covering index of the keys: count 145 to 130 ms, page 171 to 142 ms, board count by column 92 to 58 ms.
+  - A board counted every row twice on the first page: the total (10 ms), then the rows per column.
+- **Fixes.**
+  - The fill goes on after the last row of the round before, through the workspace's page index, and looks once
+    more from the start before a property is ready. A row restored during the pass can lack a value behind the
+    cursor (`TestTheFullPassStoresARowRestoredBehindItsCursor`). Each property's ready check has its own
+    transaction.
+  - Job `database.statistics`, hourly and at startup, as Rust 93a95c1e. It runs a full `ANALYZE` of each table
+    whose statistics are missing (also those of one index: the planner does not pick an index without them) or
+    whose row count moved 25%, one write transaction per table. SQLite connections already live 30 minutes. It does
+    nothing on Postgres. At 50,000 rows the first run analyzes 33 tables in 1.4 to 1.9 s.
+  - A sorted page carries `COUNT(*) OVER ()` and the footer aggregates as window aggregates of its own scan
+    (197 ms for the page and the count, against 168 + 190 ms). Without sorts the page reads rows in position order
+    up to its limit, and one aggregate query gives the total and the footers. Folded footers: count, min, max and
+    range. A sum or an average folds when every number is an integer and the count times the largest magnitude is
+    at most 2^53, so that every order of addition gives the memory engine's sum. Otherwise, and for the median, the
+    footer reads every number as before. The total is on every page, because the client reads `pages[0].total`,
+    and `maxPages` can drop the first page (`TestTheSQLEngineGivesTheTotalOnEveryPage`).
+  - A board whose rows are each in one column takes its total from the column counts.
+  - Migration `20261209094524_value_keys_covering_index`: `page_property_values (page_id, property_id, num_key,
+    text_key, date_key, date_end_key, date_day)` on both backends.
+- **Not done.**
+  - `PRAGMA optimize` and `analysis_limit`, for the reasons of 93a95c1e.
+  - Counting only on the first page: see the client above.
+  - The modernc driver runs the same plans about 1.35 times as slowly as the sqlite3 shell 3.46, without
+    statistics: count 168 against 124 ms, page 190 against 142 ms. A cgo driver is not part of this step.
+- **Benchmark** (`TestQueryEngineBench`, as 9.19; SQLite now runs `RefreshStatistics` and opens new connections
+  before it times the queries). p95 of 20 runs, limit 100. Load average 5.3 at the start of the 50,000 run, 3.0 at
+  the 5,000 run.
+
+  | | 50,000 SQLite before | after | 50,000 Postgres before | after |
+  |---|---|---|---|---|
+  | First page, 2 sorts + 3 filters | 586 ms | 181 ms | 159 ms | 105 ms |
+  | Next page (keyset) | 567 ms | 186 ms | 166 ms | 108 ms |
+  | First page with sum footer | 859 ms | 183 ms | 242 ms | 115 ms |
+  | Board counts | 301 ms | 167 ms | 63 ms | 62 ms |
+  | Formula sort, rollup filter, formula sum | 382 ms | 124 ms | 99 ms | 59 ms |
+  | Job fill | 75.2 s | 12.8 s | 32.9 s | 14.8 s |
+  | Slowest job transaction | 507 ms | 402 ms | 296 ms | 291 ms |
+
+  | | 5,000 SQLite before | after | 5,000 Postgres before | after |
+  |---|---|---|---|---|
+  | First page | 69 ms | 31 ms | 48 ms | 32 ms |
+  | Next page | 67 ms | 28 ms | 43 ms | 43 ms |
+  | First page with sum footer | 78 ms | 28 ms | 61 ms | 38 ms |
+  | Board counts | 39 ms | 25 ms | 21 ms | 21 ms |
+  | Formula sort, rollup filter, formula sum | 34 ms | 24 ms | 34 ms | 26 ms |
+  | Job fill (slowest transaction) | 1.6 s (275 ms) | 0.9 s (26 ms) | 1.4 s (52 ms) | 1.4 s (46 ms) |
+
+  **Gate 4.6 passes on both backends at 50,000.** Before the board total and the covering index, the board failed
+  on SQLite (p95 306 ms) and the next page was at 297 ms. The slowest job transaction at 50,000 is a ready check of
+  one property, which reads every row of the database. The keys fill (`docs.cell_keys`, P1) took 30.3 s against
+  27.8 s on SQLite and 111 s against 101 s on Postgres, one run each: the new index is one more index to write.
+- **Next (P4b).** Raise `MaxRows` to 50,000, refuse memory-only queries above 5,000 rows, and add the `.changes`
+  files.
+
+### 9.21 Go port: P4b, the guard, batches and the cap of 50,000 (2026-12-09)
+
+- **Guard.** `runQuery` counts the live rows once (`liveRowCount`, the index of a page's live children). Above
+  `MemoryEngineRows` (5,000), a query that `plan` keeps on the memory engine is refused. A search of 5,000 rows or
+  fewer stays on the memory engine, as before (9.18). The same refusal reaches the web query route, REST
+  `query_database` and MCP `query_database`.
+  - Keys not filled (`blockKeys`), or a stored formula or rollup whose values are not ready: 503
+    `database_indexing`, "This database is being indexed. Try again shortly.", with `Retry-After: 30`.
+  - Any other blocker: 422 `database_query_unsupported`. The detail names the term, for example
+    `Sort by "Today" (<reason>) is not supported in a database this large.` MCP adds "Send the query without that
+    term."
+  - Web and mobile show the server's sentence where the rows of the view would be (Rust ed07a79b). React Query
+    does not retry a 422. On a 503 it refetches every 30 s until the query answers.
+  - The memory engine (`memoryQuery`) is the only Go path that loads every row for a request. `GET` of a database
+    reads `row_count` only (9.11), and a formula preview reads the first rows (`rowsAfter`).
+  - Test hooks `LowerRowCap` and `LowerMemoryEngineRows` lower the limits of one database, so a test reaches them
+    with 20 rows. `TestALargeDatabaseRefusesQueriesOnlyTheMemoryEngineRuns` uses the real 5,001 rows.
+- **Batches** (the Go form of 9.13).
+
+  | Path | Now |
+  |---|---|
+  | Export (`exportOne`) | 2,000 rows at a time by `(position, id)` (`rowsAfter`), computed per batch, in one read transaction (`REPEATABLE READ READ ONLY` on Postgres) |
+  | CSV import (`ImportCSV`, `InsertSchemaRows`) | `WriteBatches`: 200 rows per `WorkspaceTransaction`. A new database gets its rows after the commit that made it. The search text goes to the `docs.search_text` job |
+  | Backup page restore (`writePages`) | `WriteBatches`: 200 pages, the values of 200 pages, or 200 files per transaction |
+  | Duplicate (`Duplicate`) | A database with more than 200 rows: the request copies its page, properties, views and templates, and queues `docs.copy_rows`. The job copies 200 rows with their sub-pages per `WorkspaceTransaction`, with derived UUIDv7 ids, so a run after a stop skips the copied rows |
+  | Notion import | Already one row per transaction (`CreateRowWithID`); only its message changed |
+
+  `copyLinks` reads the links of the copied rows only, so a batch does not read the links of the whole database.
+  Left as in Rust: `numberRows` numbers all new import rows in the last transaction, and the copy job does not
+  check `MaxRows` again.
+- **Cap.** `MaxRows` is 50,000. Every 409 `database_row_limit` says "A database holds at most 50,000 rows."
+  (`RowLimitDetail`). The CSV limit of the clients, the Notion import text and `openapi.json` say 50,000.
+- **Benchmark** (`TestScaleBench`, `BENCH_ROWS=50000`, one run per backend under the limits of 9.14). The bench now
+  fills the keys, runs `docs.computed_values` and reads the planner statistics before it queries, because a query
+  without them gets 503. Queries are p95 of 20 runs through the HTTP route, limit 100. Load average 2.3 at the
+  start, 2.9 between the backends.
+
+  | Measure | SQLite | Postgres | Limit |
+  |---|---|---|---|
+  | First page, 2 sorts + 3 filters | 191 ms | 154 ms | 300 ms pass |
+  | Next page (keyset) | 195 ms | 308 ms | 300 ms: Postgres over |
+  | First page with sum footer | 220 ms | 133 ms | 300 ms pass |
+  | Board first page with group counts | 125 ms | 86 ms | 300 ms pass |
+  | Board column page | 87 ms | 107 ms | 300 ms pass |
+  | Formula sort, rollup filter, formula sum | 265 ms | 89 ms | 300 ms pass |
+  | `query_database`, 50 rows (median of 3) | 199 ms | 123 ms | |
+  | Process RSS after the queries | 61 MB | 53 MB | 400 MB pass |
+  | `docs.computed_values` fill, slowest transaction | 11.9 s, 311 ms | 15.0 s, 271 ms | 500 ms pass |
+  | `docs.cell_keys` fill | 35.8 s | 104.9 s | |
+  | Statistics (`RefreshStatistics`) | 1.6 s, 33 tables | `ANALYZE` | |
+  | `GET` database, median of 5 | 25 ms | 19 ms | |
+  | `GET` one row, median of 5 | 1 ms | 3 ms | |
+  | Create a row at the top, median of 3 | 125 ms | 74 ms | 50 ms: over |
+  | Edit a number, median of 3 | 4 ms | 6 ms | 50 ms pass |
+  | Move a row, median of 3 | 54 ms | 59 ms | 50 ms: over |
+  | First move (spreads the seeded 0..n positions) | 920 ms | 1,334 ms | |
+  | Delete a text property (request) | 2.9 s | 5.2 s | |
+  | Search text job after the delete | 5.1 s | 8.9 s | |
+
+  - The Postgres next page has a median of 140 ms. Two of its 20 runs took 2.2 and 2.7 times the median, the
+    pattern of a busy sibling core that 9.20 recorded. The brief allowed one run, so this is not settled.
+  - A row create or move reads the `(id, position)` of every live row (`rowSlots` in `placeRow`) before it finds
+    its gap: about 50 ms at 50,000 rows. A create at the top took 125 ms on SQLite. Reading only the neighbours of
+    the gap is the next step.
+
+
+### 9.22 Go port: bounded placement and own-row values in the write (2026-12-09)
+
+The two items that 9.21 left.
+
+- **Placement.** `placeRow` reads the anchor row (`after_row_id`) and the rows next to the place with keyset
+  `LIMIT` reads of `pages_workspace_parent_position (workspace_id, parent_id, position, id)`. The index already
+  existed, so this step adds no migration.
+  - While the gap has room, a create or move reads at most 2 rows on each side of the place and writes one row.
+  - When the gap has no room, it reads the window that `sparsePositions` grows (1, 3, 7, … rows on each side), plus
+    one row past each end, and spreads it with the same `spread`. A list numbered 0..n still grows to one end on its
+    first write, as before.
+  - When two of the rows that it read share a position (older data), it places the row in the whole list
+    (`placeAmongAll`, the old path). That path gives those rows positions of their own.
+  - `TestPlaceBetweenGivesThePositionsOfTheWholeList` compares the result with `sparsePositions` over the whole
+    list on 3,000 random lists (0..n, crowded, sparse). `PlaceRows` (page moves, restore), CSV import append and
+    template order are not changed.
+- **Own-row values in the write.** `storeRowValues` is the Go form of Rust `store_rows`. The writes that call it are
+  row create, value update, move with values, a button press that writes values, a page title change, and
+  `ReplaceContent`. In the write's transaction, it computes the row's stored formulas and rollups, writes them, and
+  clears the row's marks. Then it queues a drain for the marks that are left, for example the rows that link to the
+  edited row. A title change did not queue a drain before, so its marks waited for the hourly schedule.
+  - It stores only properties that are `ready`. When a property is ready, no fill round of the job runs for it, so
+    no fill round can write an older value over the stored one.
+  - **Race fixed.** A new mark has generation 0. Suppose that a drain round reads mark 0 of a row. A write then
+    clears that mark, and an edit of a linked row marks the row again with generation 0. The drain's
+    `DELETE … generation = 0` succeeds and leaves its older value with no mark. Rust has the same gap. Now each
+    write that calls `storeRowValues` changes the row's `version` or `updated_at`. In its write transaction, the drain
+    skips each row whose `(version, updated_at)` changed after its read (`pageStamps`). The next round computes the
+    row again. A button press that writes no value only queues a drain.
+- **Retry-After.** `ErrIndexing` is now an `IndexingError` that has the seconds to wait. The wait is 3 s
+  (`IndexingMarksRetrySeconds`) when every stored property has its current fingerprint and is ready, and only
+  marked rows wait for the drain that the write queued. The wait stays 30 s for missing keys or a full pass (a new
+  fingerprint, or values that are not ready). The web route and the REST API send this value. `ApiProblem` keeps
+  the `Retry-After` header (seconds only). `refetchWhileIndexing` in `@orbit/database/errors` asks again after that
+  time, which web and mobile both use. Without the header, it waits 30 s.
+- **Benchmark** (`TestScaleBench`, `BENCH_ROWS=50000`, one run of both backends in one process under the limits of
+  9.14). The load average was 2.0 at the start and 10.3 during the SQLite run. Many Postgres numbers are slower
+  than in 9.21, including paths that this step did not change: property delete 10.3 s against 5.2 s, and the
+  search text job 21.0 s against 8.9 s. So the Postgres run had noise. One run is not enough to compare the two
+  sections closely.
+
+  | Measure | SQLite 9.21 | SQLite now | Postgres 9.21 | Postgres now | Limit |
+  |---|---|---|---|---|---|
+  | Create a row at the top, median of 3 | 125 ms | 34 ms (20..96) | 74 ms | 61 ms (48..71) | 50 ms: Postgres over |
+  | Move a row, median of 3 | 54 ms | 11 ms | 59 ms | 6 ms | 50 ms pass |
+  | Edit a number (now also stores 7 own values), median of 3 | 4 ms | 5 ms | 6 ms | 20 ms | 50 ms pass |
+  | Edit a number, then the formula sort (200, no 503) | | 161 ms | | 236 ms | |
+  | First move (spreads the seeded 0..n positions) | 920 ms | 976 ms | 1,334 ms | 2,625 ms | |
+  | First page, 2 sorts + 3 filters (p95) | 191 ms | 182 ms | 154 ms | 301 ms | 300 ms: Postgres at the limit |
+  | Next page (p95) | 195 ms | 190 ms | 308 ms | 267 ms | 300 ms pass |
+  | First page with sum footer (p95) | 220 ms | 231 ms | 133 ms | 263 ms | 300 ms pass |
+  | Board first page (p95) | 125 ms | 200 ms | 86 ms | 154 ms | 300 ms pass |
+  | Board column page (p95) | 87 ms | 76 ms | 107 ms | 198 ms | 300 ms pass |
+  | Formula sort, rollup filter, formula sum (p95) | 265 ms | 160 ms | 89 ms | 218 ms | 300 ms pass |
+  | `GET` database (live row count), median of 5 | 25 ms | 26 ms | 19 ms | 34 ms | |
+
+  The first Postgres page had one run of 982 ms out of 20, so its p95 is that outlier's neighbour (301 ms). Its
+  median was 230 ms.
+- **Left.**
+  - A create still counts the live rows for the row cap (`ensureRowCapacity`). This count is a scan of the same
+    form as the live row count of `GET` database (26 ms SQLite, 34 ms Postgres at 50,000), so most of the create
+    time is probably this count (inferred, not profiled). A count that is kept up to date, or a check that stops at
+    the cap, would remove it.
+  - Run the Postgres numbers again on a quiet machine before you compare them with 9.21.
+
+### 9.23 Go port: review fixes of the SQL engine branch (2026-12-09)
+
+- **Escaped backslashes in stored texts.** `storedText` (`planner.go`) replaced `\\` with `\` in `value_json` and
+  `text_json` before it parsed them, to keep a NUL escape apart from a backslash followed by `u0000`. The SQL
+  literal `'\\'` is two backslashes, so every escaped backslash became a lone one. A text that ended in `\` made
+  `json_extract` and `::jsonb` fail, and the whole view query answered 500. `C:\new` read as `C:`, a newline and
+  `ew`. Text rules, the search of shown texts and stored formula or rollup texts, and `count_unique` all read
+  through `storedText`. Now each `\\` becomes `\u005c`, the same character. `replace` scans from left to right,
+  and in a JSON string a backslash pair starts where an escape starts, so the only `\u0000` left is a NUL. That
+  NUL then reads as U+FFFD. The shared cases `packages/database/cases/text_escapes.json` (`a\`, `C:\new`, a literal
+  `\u0000`, a NUL) run every text operator, search and `count_unique` on both engines and both backends, and in
+  TypeScript.
+- **NUL in the search text.** `searchText` wrote a NUL into `pages.property_text`, which Postgres refuses, so
+  creating a row whose text held NUL answered 500 on Postgres. This also happens on main. It now writes U+FFFD,
+  as `TextKey` does.
+- **Cap and trial in every import batch.** A batched import (9.21) checked the cap and the trial only in its first
+  transaction. A write that landed between two batches could then take the database past 50,000 rows. Each
+  batch now checks its own rows in its transaction and stops with 409 `database_row_limit`. The batches that
+  committed stay, as before. A database created from a CSV (`InsertSchemaRows`) does not check the trial for its
+  rows, which is also true on main.
+- **Unique IDs per batch.** The import numbered its rows with `numberRows` in its last transaction: up to 50,000
+  upserts in one write transaction. Each batch now numbers its own rows in CSV order, from the larger of the
+  property's `next` and the highest stored number + 1, read in that batch's transaction. The numbers go into the
+  batch's multi-row value insert, and `next` is stored with the batch. A row created between two batches takes the
+  next number, and the numbers have no gap.
+- **The fill skips changed rows.** `fillComputed` wrote every row that it had computed. A row purged between the
+  read and the write failed the job run with a foreign-key error. A row edited in between got an older value. The
+  write transaction now compares page stamps (`pageStamps`), as the drain does (9.22).
+- **A restore marks the row.** The trigger `pages_computed_trash` cleared `ready` for every stored property of the
+  database on any restore. Every large view on a stored formula then answered 503 for at least 30 s. Migration
+  `20261209112351_computed_restore_marks_row` replaces the trigger: a restore marks the row itself and the rows
+  that link to it, so a view waits for the drain (`Retry-After: 3`). The drain brings back the values that the
+  job dropped while the row was in the trash. A restore of many rows writes one mark per row and stored property,
+  where it wrote one `ready` update per property before.
+- **Message.** The 503 `database_indexing` detail is now "This database is being indexed. Try again shortly.",
+  because the wait can be 3 s.

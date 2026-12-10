@@ -6,6 +6,7 @@
 import { queryDatabase } from '@orbit/api/generated/sdk.gen'
 import type { DatabaseDetail, DatabaseRelatedPage, DatabaseRow, DatabaseRowDetail, DatabaseRowPage, DatabaseViewConfig } from '@orbit/api/generated/types.gen'
 import { ApiProblem } from '@orbit/api/problem'
+import { refetchWhileIndexing, retryRows } from '@orbit/database/errors'
 import { FIRST_PAGE, loadedRows, nextPageParam, patchRow, placeRow, previousPageParam, queryConfig, relatedPagesOf, type PageParam, type RowModel, type RowPages, type RowsRequest } from '@orbit/database/pages'
 import type { DatabaseView, Property, ViewConfig, ViewContext } from '@orbit/database/types'
 import { parseProperty } from '@orbit/database/values'
@@ -74,7 +75,8 @@ export function rowPagesOptions(client: OrbitClient, workspaceId: string, databa
     queryFn: ({ pageParam, signal }) => fetchPage(client, workspaceId, databaseId, request!, (pageParam as PageParam).cursor, signal),
     getNextPageParam: nextPageParam,
     getPreviousPageParam: previousPageParam,
-    retry: (count, error) => !isInvalidCursor(error) && count < 2,
+    retry: retryRows,
+    refetchInterval: refetchWhileIndexing,
   })
 }
 

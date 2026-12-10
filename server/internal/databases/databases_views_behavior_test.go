@@ -729,7 +729,7 @@ func TestDuplicatingAPageCopiesItsInlineDatabaseAndItsLinkedViews(t *testing.T) 
 			t.Fatal(err)
 		}
 		now := timestamp.Now()
-		propertyIDs, err := CopyDatabaseData(vwCtx, tx, f.workspace, []id.ID{inline}, pages, nil, f.owner, now)
+		propertyIDs, err := CopyDatabaseData(vwCtx, tx, f.workspace, []id.ID{inline}, pages, nil, nil, f.owner, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -935,7 +935,7 @@ func TestSearchFindsRowsByTheirPropertyValues(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := CopyDatabaseData(vwCtx, tx, f.workspace, []id.ID{f.database},
-			map[id.ID]id.ID{f.database: dbCopy, row: rowCopy}, nil, f.owner, timestamp.Now()); err != nil {
+			map[id.ID]id.ID{f.database: dbCopy, row: rowCopy}, nil, nil, f.owner, timestamp.Now()); err != nil {
 			t.Fatal(err)
 		}
 		if err := tx.Commit(); err != nil {

@@ -105,7 +105,14 @@ func problem(err error) *httpx.Error {
 	var invalid *InvalidError
 	var trial *hooks.TrialLimitReached
 	var formula *FormulaInvalidError
+	var unsupported *QueryUnsupportedError
 	switch {
+	case errors.As(err, &unsupported):
+		return httpx.NewError(http.StatusUnprocessableEntity, "database_query_unsupported",
+			"Database query unsupported", unsupported.Reason)
+	case errors.Is(err, ErrIndexing):
+		return httpx.NewError(http.StatusServiceUnavailable, "database_indexing", "Database indexing",
+			IndexingDetail).WithRetryAfter(IndexingRetryAfter(err))
 	case errors.As(err, &invalid):
 		return httpx.Validation("field").WithDetail(invalid.Field)
 	case errors.As(err, &trial):
@@ -145,7 +152,7 @@ var problems = []struct {
 	{ErrLocked, http.StatusLocked, "page_locked", "Page locked",
 		"The database is locked. Unlock it to change its properties and views."},
 	{ErrRowLimit, http.StatusConflict, "database_row_limit", "Database row limit",
-		"A database holds at most 5,000 rows."},
+		RowLimitDetail},
 	{ErrPropertyLimit, http.StatusConflict, "database_property_limit", "Database property limit",
 		"A database holds at most 100 properties."},
 	{ErrViewLimit, http.StatusConflict, "database_view_limit", "Database view limit",

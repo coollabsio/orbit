@@ -66,11 +66,43 @@ func boardFits(property *Property, key *string) bool {
 	return groupFits(property.Kind, key) && !(key == nil && property.Kind.Type == TypeStatus)
 }
 
-// groupsOf is the groups of property in order (groupsOf of board.ts): order first, then the rest. A select or
-// multi-select follows its option order, with "No <property>" first; a status has no such group. A person lists
-// the people the rows name by name (members; unknown users last), then "No <property>". A checkbox is unchecked,
-// then checked.
+// groupsOf is the groups of property in order (groupsOf of board.ts), each with the indexes of its rows in rows.
+// hideEmpty leaves out the groups with no rows.
 func groupsOf(rows []DatabaseRow, property *Property, order, hidden []*string, hideEmpty bool,
+	members map[id.ID]string) []boardGroup {
+	var named []string
+	seen := map[string]bool{}
+	for i := range rows {
+		for _, group := range groupIDs(&rows[i], property) {
+			if group != nil && !seen[*group] {
+				seen[*group] = true
+				named = append(named, *group)
+			}
+		}
+	}
+	groups := boardOrder(property, named, order, hidden, members)
+	at := map[string]int{}
+	for i, group := range groups {
+		at[groupKey(group.key)] = i
+	}
+	for index := range rows {
+		for _, group := range groupIDs(&rows[index], property) {
+			if at, ok := at[groupKey(group)]; ok {
+				groups[at].rows = append(groups[at].rows, index)
+			}
+		}
+	}
+	if hideEmpty {
+		groups = slices.DeleteFunc(groups, func(group boardGroup) bool { return len(group.rows) == 0 })
+	}
+	return groups
+}
+
+// boardOrder is the groups of property in board order, without rows: order first, then the rest. A select or
+// multi-select follows its option order, with "No <property>" first; a status has no such group. A person lists
+// the people that named holds (the people the rows name) by name (members; unknown users last), then
+// "No <property>". A checkbox is unchecked, then checked.
+func boardOrder(property *Property, named []string, order, hidden []*string,
 	members map[id.ID]string) []boardGroup {
 	var rest []*string
 	switch property.Kind.Type {
@@ -78,16 +110,7 @@ func groupsOf(rows []DatabaseRow, property *Property, order, hidden []*string, h
 		unchecked, checked := "false", "true"
 		rest = []*string{&unchecked, &checked}
 	case TypePerson:
-		seen := map[string]bool{}
-		var people []string
-		for i := range rows {
-			for _, group := range groupIDs(&rows[i], property) {
-				if group != nil && !seen[*group] {
-					seen[*group] = true
-					people = append(people, *group)
-				}
-			}
-		}
+		people := slices.Clone(named)
 		name := func(text string) (string, bool) {
 			parsed, err := id.Parse(text)
 			if err != nil {
@@ -133,7 +156,6 @@ func groupsOf(rows []DatabaseRow, property *Property, order, hidden []*string, h
 		isHidden[groupKey(group)] = true
 	}
 	seen := map[string]bool{}
-	at := map[string]int{}
 	var groups []boardGroup
 	add := func(group *string) {
 		key := groupKey(group)
@@ -141,7 +163,6 @@ func groupsOf(rows []DatabaseRow, property *Property, order, hidden []*string, h
 			return
 		}
 		seen[key] = true
-		at[key] = len(groups)
 		groups = append(groups, boardGroup{key: group, hidden: isHidden[key]})
 	}
 	for _, group := range order {
@@ -151,16 +172,6 @@ func groupsOf(rows []DatabaseRow, property *Property, order, hidden []*string, h
 	}
 	for _, group := range rest {
 		add(group)
-	}
-	for index := range rows {
-		for _, group := range groupIDs(&rows[index], property) {
-			if at, ok := at[groupKey(group)]; ok {
-				groups[at].rows = append(groups[at].rows, index)
-			}
-		}
-	}
-	if hideEmpty {
-		groups = slices.DeleteFunc(groups, func(group boardGroup) bool { return len(group.rows) == 0 })
 	}
 	return groups
 }

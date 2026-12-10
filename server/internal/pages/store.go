@@ -28,7 +28,7 @@ func (s *Store) Pages(ctx context.Context, workspaceID, actorID id.ID) (List, er
 	if _, err := access.Require(ctx, s.db.Pool(), workspaceID, actorID); err != nil {
 		return List{}, err
 	}
-	// A database can hold 5,000 rows; the tree would be slow and full.
+	// A database can hold 50,000 rows; the tree would be slow and full.
 	return querySummaries(ctx, s.db.Pool(), "WITH RECURSIVE in_database(id) AS ( "+
 		"SELECT row_page.id FROM pages AS row_page JOIN pages AS db ON db.id = row_page.parent_id "+
 		"WHERE db.workspace_id = $1 AND db.kind = 'database' "+
@@ -161,11 +161,11 @@ func (s *Store) insert(ctx context.Context, pageID, workspaceID, actorID id.ID, 
 	index := insertIndex(input.Position, len(siblings))
 	siblings = insertAt(siblings, index, pageID)
 	if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, "+
-		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, kind) "+
-		"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, $15)",
+		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, kind, "+
+		"title_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, $15, $16)",
 		pageID, workspaceID, input.ParentID, space.teamspaceColumn(), space.ownerColumn(), input.Title, input.Icon,
 		int64(index), actorID, actorID, now, now, marshalBlocks(content), ContentText(content),
-		string(input.Kind)); err != nil {
+		string(input.Kind), databases.TextKey(input.Title)); err != nil {
 		return Record{}, err
 	}
 	if input.Kind == KindDatabase {
@@ -416,11 +416,17 @@ func (s *Store) write(ctx context.Context, workspaceID, pageID, actorID id.ID, e
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE pages SET title = $1, icon = $2, cover_url = $3, cover_position = $4, "+
 		"content_json = COALESCE($5, content_json), content_text = COALESCE($6, content_text), "+
-		"full_width = $7, updated_by = $8, updated_at = $9, version = version + 1 "+
+		"full_width = $7, updated_by = $8, updated_at = $9, version = version + 1, title_key = $13 "+
 		"WHERE id = $10 AND workspace_id = $11 AND deleted_at IS NULL AND version = $12",
 		title, icon, coverURL, coverPosition, contentJSON, text, boolInt(fullWidth), updatedBy, updatedAt, pageID,
-		workspaceID, int64(current.Version)); err != nil {
+		workspaceID, int64(current.Version), databases.TextKey(title)); err != nil {
 		return Record{}, err
+	}
+	// A row's title feeds its own formulas: they are stored now, so a view of a large database keeps them current.
+	if title != current.Title {
+		if err := databases.StoreRowValues(ctx, tx, pageID, now); err != nil {
+			return Record{}, err
+		}
 	}
 	if write != nil && contentChanged && !reconciled {
 		if err := write.Replace(ctx, tx, changes.Content, actorID, now); err != nil {
