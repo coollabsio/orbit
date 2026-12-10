@@ -398,6 +398,7 @@ Service-account tokens support tasks only; docs, chat and mail require a persona
 | Task read | `list_projects`, `list_tasks`, `get_task`, `list_task_statuses`, `list_labels`, `list_milestones`, `list_cycles`, `list_members`, `list_comments`, `list_task_relations`, `list_time_entries`, `list_task_activity`, `list_task_trash`, `get_trashed_task`, `list_task_github_links`, `list_project_trash`, `get_trashed_project`, `list_project_members`, `list_task_fields`, `get_task_field_values` |
 | Task write | `create_task`, `update_task`, `delete_task`, `restore_task`, `create_comment`, `update_comment`, `delete_comment`, `create_project`, `update_project`, `create_task_status`, `update_task_status`, `delete_task_status`, `create_label`, `update_label`, `delete_label`, `create_milestone`, `update_milestone`, `delete_milestone`, `create_cycle`, `update_cycle`, `delete_cycle`, `create_task_relation`, `delete_task_relation`, `log_time`, `update_time_entry`, `delete_time_entry`, `bulk_update_tasks`, `reorder_tasks`, `empty_task_trash`, `delete_project`, `restore_project`, `purge_project`, `add_project_member`, `remove_project_member`, `reorder_task_statuses`, `reorder_milestones`, `move_unfinished_cycle_tasks`, `set_task_field_value`, `create_task_field`, `update_task_field`, `delete_task_field`, `set_project_task_fields` |
 | None | `get_me` |
+| Any of task, docs, chat or mail read | `search` |
 | Docs read | `list_docs`, `get_doc`, `list_doc_versions`, `get_doc_version`, `list_doc_trash`, `list_doc_comments`, `list_teamspaces`, `get_database`, `query_database`, `list_database_views`, `get_database_view`, `search_docs`, `list_recent_docs`, `list_favorite_docs`, `list_doc_descendants`, `preview_database_formula` |
 | Docs write | `create_doc`, `update_doc`, `delete_doc`, `move_doc`, `restore_doc`, `create_doc_comment`, `create_database_row`, `update_database_row`, `trash_database_rows`, `create_database_property`, `update_database_property`, `delete_database_property`, `create_database`, `create_database_view`, `update_database_view`, `delete_database_view`, `create_database_link`, `delete_database_link`, `add_favorite_doc`, `remove_favorite_doc`, `move_favorite_doc`, `duplicate_doc`, `set_doc_lock`, `restore_doc_version`, `purge_doc`, `empty_doc_trash`, `create_teamspace`, `update_teamspace`, `move_teamspace`, `delete_teamspace`, `update_doc_comment`, `delete_doc_comment`, `resolve_doc_thread`, `reopen_doc_thread`, `delete_doc_thread`, `move_database_row`, `create_database_template`, `update_database_template`, `delete_database_template` |
 | Chat read | `list_conversations`, `list_messages`, `get_thread`, `search_messages` |
@@ -600,6 +601,12 @@ Chat message and thread tools accept `before` and `limit` (1–100) for paginati
 prefix) and optional `conversation_id`, `author_id`, `has_file` and `cursor` filters. It returns
 20 hits per page, newest first, from conversations the user can read. Copy `cursor` from the
 result into the next request to get older hits. An empty query needs at least one filter.
+
+`search` searches everything the connection may read at once, best match first: tasks and
+people (task read), docs, chat and mail (each with its read permission). It takes `query` (up to
+200 characters, with the filter words of the [public API search](public-api.md#search), such as
+`from:me` or `in:#general`), an optional `section` (`tasks`, `docs`, `chat`, `mail` or `people`:
+up to 30 results of that kind) and `utc_offset` (minutes ahead of UTC, for date filters).
 
 Tool annotations describe operations; server-side grants enforce access.
 See the [MCP tools specification](https://modelcontextprotocol.io/specification/2025-06-18/server/tools).

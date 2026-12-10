@@ -323,7 +323,7 @@ func (s *Store) Ingest(ctx context.Context, receiptID id.ID, now timestamp.Milli
 		return IngestOutcome{}, err
 	}
 	for _, mailboxID := range mailboxes {
-		filed, err := threadsFile(ctx, tx, workspaceID, mailboxID, &message, domains, now)
+		filed, err := threadsFile(ctx, tx, s.database.Backend(), workspaceID, mailboxID, &message, domains, now)
 		if err != nil {
 			return IngestOutcome{}, err
 		}

@@ -281,6 +281,7 @@ export function createHttpChatClient(options: HttpChatClientOptions): ChatClient
         author_id: input.authorId,
         has_file: input.hasFile,
         cursor: input.cursor,
+        relevant: input.relevant,
       }
       const page = await call(listChatSearch({ ...at({}), query }))
       return {

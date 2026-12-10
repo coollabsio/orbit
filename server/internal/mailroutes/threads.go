@@ -67,6 +67,8 @@ type mailSearchQuery struct {
 	Q      string  `json:"q" default:""`
 	Cursor *string `json:"cursor"`
 	Limit  *uint64 `json:"limit"`
+	// Most relevant first (one page, no cursor) instead of newest first.
+	Relevant bool `json:"relevant" default:""`
 }
 
 // updateMailThreadBody is UpdateMailThreadBody: a change to a thread; absent fields keep their value.
@@ -277,8 +279,14 @@ func (h *handlers) searchMail(c *httpx.Ctx) error {
 	if err != nil {
 		return err
 	}
-	page, err := h.Mail.SearchThreads(c.Context(), call.WorkspaceID, call.ActorID, mailstore.ParseQuery(query.Q),
-		query.Cursor, limitQuery(query.Limit))
+	var page mailstore.MailThreadPage
+	if query.Relevant {
+		page, err = h.Mail.SearchThreadsRelevant(c.Context(), call.WorkspaceID, call.ActorID,
+			mailstore.ParseQuery(query.Q), limitQuery(query.Limit))
+	} else {
+		page, err = h.Mail.SearchThreads(c.Context(), call.WorkspaceID, call.ActorID, mailstore.ParseQuery(query.Q),
+			query.Cursor, limitQuery(query.Limit))
+	}
 	if err != nil {
 		return problem(err)
 	}

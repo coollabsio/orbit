@@ -233,3 +233,49 @@ export function groupThreads(threads: MailThreadSummary[], options: { sentView?:
   }
   return entries
 }
+
+/** The search operators an empty search box offers (the web's list), with what each finds. */
+export const SEARCH_OPERATORS: readonly (readonly [string, string])[] = [
+  ['from:', 'Sent by a person or address'],
+  ['to:', 'Sent to a person or address'],
+  ['subject:', 'Words in the subject'],
+  ['has:attachment', 'With a file attached'],
+  ['is:unread', 'Not read yet'],
+  ['is:starred', 'Starred'],
+  ['label:', 'With a label'],
+  ['in:', 'In a folder, such as in:archive'],
+  ['after:', 'After a day, as 2026-11-30'],
+  ['before:', 'Before a day, as 2026-11-30'],
+]
+
+/**
+ * The words of a search that the text itself must hold, for marking them in the results: plain words and quoted
+ * phrases, without the operators (`from:sam`, `is:unread`) and `-` exclusions. The web's `searchTerms`.
+ */
+export function searchTerms(query: string): string[] {
+  const terms: string[] = []
+  for (const match of query.matchAll(/(-?)(?:([a-z]+):)?(?:"([^"]*)"|(\S+))/gi)) {
+    const [, minus, operator, phrase, word] = match
+    if (minus || (operator && operator.toLowerCase() !== 'subject')) continue
+    const term = (phrase ?? word ?? '').trim()
+    if (term.length >= 2) terms.push(term)
+  }
+  return terms
+}
+
+/** `text` cut into the parts that start with a search term (to the word's end) and the rest. The web's `markTerms`. */
+export function markTerms(text: string, terms: readonly string[]): { text: string; match: boolean }[] {
+  if (terms.length === 0 || !text) return [{ text, match: false }]
+  const escaped = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length)
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join('|')})[\\p{L}\\p{N}]*`, 'giu')
+  const parts: { text: string; match: boolean }[] = []
+  let last = 0
+  for (const found of text.matchAll(pattern)) {
+    const at = found.index ?? 0
+    if (at > last) parts.push({ text: text.slice(last, at), match: false })
+    parts.push({ text: found[0], match: true })
+    last = at + found[0].length
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), match: false })
+  return parts
+}

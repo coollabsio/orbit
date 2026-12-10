@@ -61,7 +61,11 @@ export function usePageVisit(workspaceId: string, pageId: string, enabled = true
     if (!enabled) return
     const timer = setTimeout(() => {
       recordPageVisit({ client: apiClient, path: { workspace_id: workspaceId, page_id: pageId }, throwOnError: true })
-        .then(() => queryClient.invalidateQueries({ queryKey: queryKeys.pages.recent(workspaceId) }))
+        .then(() => Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.pages.recent(workspaceId) }),
+          // ⌘K's recent items
+          queryClient.invalidateQueries({ queryKey: ['workspace', workspaceId, 'search', 'recent'] }),
+        ]))
         .catch(() => {})
     }, VISIT_AFTER_MS)
     return () => clearTimeout(timer)

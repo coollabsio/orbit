@@ -31,6 +31,7 @@ import {
   type ViewState,
 } from '../../../data/tasks-filter'
 import { useTaskFieldGallery } from '../../../hooks/task-fields'
+import { useMatchingTaskIds } from '../../../hooks/search'
 import { useOrbit } from '../../../orbit-context'
 import { useCycles, useLabels, useMilestones, usePeople, useProjects, useStatuses } from '../../../queries'
 import { useTheme } from '../../../theme'
@@ -85,6 +86,7 @@ export default function TasksScreen() {
   const grouping: Grouping = state.display.group_by === 'none' ? 'none' : 'status'
   const [adding, setAdding] = useState(false)
   const [search, setSearch] = useState('')
+  const matchingIds = useMatchingTaskIds(search)
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [sheet, setSheet] = useState<Sheet | null>(null)
   const [creating, setCreating] = useState<NewTaskDefaults | null>(null)
@@ -106,12 +108,15 @@ export default function TasksScreen() {
   const sections = useMemo(() => {
     if (!tasks.data || !statuses.data) return []
     const needle = search.trim().toLowerCase()
-    const visible = needle ? tasks.data.filter((task) => task.title.toLowerCase().includes(needle)) : tasks.data
+    // the server matches words in any order, word forms and comments; until it answers, the title filter stands in
+    const visible = matchingIds
+      ? tasks.data.filter((task) => matchingIds.has(task.id))
+      : needle ? tasks.data.filter((task) => task.title.toLowerCase().includes(needle)) : tasks.data
     // a chosen ordering is the server's; manual keeps the app's priority order inside each status
     const keepOrder = state.display.order_by !== 'manual'
     const groups: StatusGroup[] = grouping === 'status' ? groupTasksByStatus(visible, statuses.data, { keepOrder }) : [{ key: 'all', name: 'All', status: undefined, tasks: visible }]
     return groups.filter((group) => group.tasks.length > 0).map((group) => ({ ...group, data: collapsed.has(group.key) ? [] : group.tasks }))
-  }, [collapsed, grouping, search, state.display.order_by, statuses.data, tasks.data])
+  }, [collapsed, grouping, search, matchingIds, state.display.order_by, statuses.data, tasks.data])
 
   const refresh = () => Promise.all([preference.refetch(), tasks.refetch(), statuses.refetch(), projects.refetch()])
   const toggle = (key: string) =>

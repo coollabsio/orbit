@@ -6,6 +6,8 @@ import type { MailFolder, MailThreadSummary } from '@orbit/api/generated/types.g
 import { Tip } from '@/components/common/Tip'
 import { PaneHeader } from '@/components/common/Pane'
 import { Button } from '@/components/ui/button'
+import { useItemVisit } from '@/features/search/api'
+import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { useBulkUpdateThreads, useUpdateThread, type ThreadChange } from '@/features/mail/api/mutations'
 import { useDrafts, useMailCounts, useMailMe, useMailSearch, useOutbound, useThread, useThreads } from '@/features/mail/api/queries'
 import { FolderRail } from '@/features/mail/components/FolderRail'
@@ -28,6 +30,7 @@ import {
   mailViewPath,
   parseMailPath,
   problemText,
+  searchTerms,
   threadFilterOf,
   withKept,
   type MailView,
@@ -67,6 +70,8 @@ function MailApp({ view, threadId }: { view: MailView; threadId: string | null }
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const query = view.kind === 'search' ? (searchParams.get('q') ?? '') : ''
+  // a search lists the newest first unless `order=relevant`
+  const relevant = view.kind === 'search' && searchParams.get('order') === 'relevant'
   const me = useMailMe()
   const counts = useMailCounts()
   const filter = threadFilterOf(view)
@@ -74,7 +79,9 @@ function MailApp({ view, threadId }: { view: MailView; threadId: string | null }
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [kept, setKept] = useState<ReadonlyMap<string, MailThreadSummary>>(() => new Map())
   const list = useThreads(filter && unreadOnly ? { ...filter, unread: true } : (filter ?? {}), filter !== null)
-  const search = useMailSearch(query)
+  const search = useMailSearch(query, relevant)
+  // the words the results hold, marked in each row
+  const terms = searchTerms(query)
   // Drafts, Scheduled and Outbox read the drafts and the outbound queue; every list marks the threads with a draft
   const sendView = view.kind === 'folder' && (view.folder === 'drafts' || view.folder === 'scheduled' || view.folder === 'outbox') ? view.folder : null
   const source = view.kind === 'search' ? search : list
@@ -82,6 +89,8 @@ function MailApp({ view, threadId }: { view: MailView; threadId: string | null }
   const loaded = sendView ? [] : (source.data ?? [])
   const threads = unreadOnly ? withKept(loaded, kept, view.kind === 'folder' && view.folder === 'sent') : loaded
   const detail = useThread(threadId)
+  // ⌘K's recent items: a thread that opened (not one that failed to load)
+  useItemVisit(useWorkspace().workspace.id, 'mail', detail.data ? threadId : null)
   // with a mailbox open, the send folders are that mailbox's
   const scope = view.kind === 'folder' ? view.mailboxId : undefined
   const drafts = useDrafts()
@@ -114,7 +123,7 @@ function MailApp({ view, threadId }: { view: MailView; threadId: string | null }
 
   const pathOf = (id: string | null) => {
     const path = id ? mailThreadPath(view, id) : mailViewPath(view)
-    return view.kind === 'search' && query ? `${path}?q=${encodeURIComponent(query)}` : path
+    return view.kind === 'search' && query ? `${path}?q=${encodeURIComponent(query)}${relevant ? '&order=relevant' : ''}` : path
   }
   const open = (id: string) => {
     setFocusedId(id)
@@ -302,7 +311,7 @@ function MailApp({ view, threadId }: { view: MailView; threadId: string | null }
           ? { title: 'No starred conversations', description: 'Press S to star a conversation.' }
           : query
             ? { title: 'No results', description: 'Try other words, or fewer operators.' }
-            : { title: 'Search your mail', description: 'Use from:, to:, subject:, label:, in:, is:unread, has:attachment, before: and after:.' }
+            : { title: 'Search your mail', description: 'Type words, or click the search box to see the filters, such as from: and has:attachment.' }
 
   // no mailbox to read: an admin sets mail up, a member asks for a mailbox
   if (me.data && mailboxes.length === 0) {
@@ -400,6 +409,7 @@ function MailApp({ view, threadId }: { view: MailView; threadId: string | null }
         threads={threads}
         labels={labelsById}
         status={view.kind === 'search' && !query ? 'success' : (sendSource ?? source).status}
+        order={view.kind === 'search' && query ? { relevant, onChange: (next) => navigate(`/mail/search?q=${encodeURIComponent(query)}${next ? '&order=relevant' : ''}`, { replace: true }) } : undefined}
         onRetry={() => void (sendSource ?? source).refetch()}
         hasMore={!sendView && source.hasNextPage}
         loadingMore={source.isFetchingNextPage}
@@ -433,6 +443,7 @@ function MailApp({ view, threadId }: { view: MailView; threadId: string | null }
         unreadOnly={!sendView && view.kind !== 'search' ? { value: unreadOnly, onChange: (next) => { setUnreadOnly(next); setKept(new Map()) } } : undefined}
         onMarkAllRead={!sendView ? () => apply(loaded.filter((thread) => thread.unread), { read: true }, false) : undefined}
         mailboxName={mixed ? (thread) => mailboxName(thread.mailbox_id) : undefined}
+        terms={terms}
         onOpen={open}
         onSelect={toggleSelect}
         onStar={(thread) => star([thread])}

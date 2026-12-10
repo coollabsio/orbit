@@ -17,7 +17,9 @@ import (
 
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
+	"github.com/coollabsio/orbit/server/internal/platform/searchtext"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
+	"github.com/coollabsio/orbit/server/internal/searchindex"
 )
 
 // Senders shown for each thread of a list.
@@ -240,17 +242,37 @@ type selection struct {
 	query     MailQuery
 	// The full-text expression for the backend (from query.Text).
 	expression *string
+	// expression is for the unified index search_mail (with the workspace inside the index on SQLite) rather
+	// than mail_search.
+	unified bool
+}
+
+// unifiedSearch is the unified index and mode a search matches in (Rust: Option<(Id, Mode)>).
+type unifiedSearch struct {
+	workspaceID id.ID
+	mode        searchtext.Mode
 }
 
 func newSelection(f folders) selection { return selection{folders: f} }
 
 // searchSelection is the selection of a search box query; nil when it names nothing to search
-// for.
-func searchSelection(query MailQuery, postgres bool) *selection {
+// for. With unified, the words match in search_mail (word forms too) in its mode.
+func searchSelection(query MailQuery, postgres bool, unified *unifiedSearch) *selection {
 	var expression *string
-	if postgres {
+	switch {
+	case unified != nil:
+		words := searchtext.Parse(query.Text, nil)
+		if postgres {
+			if value, ok := searchtext.TSQuery(words, unified.mode); ok {
+				expression = &value
+			}
+		} else if value, ok := searchtext.FTS5(words, unified.mode, searchindex.Mail.Columns); ok {
+			value = searchtext.FTS5InWorkspace(unified.workspaceID.String(), value)
+			expression = &value
+		}
+	case postgres:
 		expression = pgTsquery(query.Text)
-	} else {
+	default:
 		expression = ftsQuery(query.Text)
 	}
 	if expression == nil && !query.hasFilter() {
@@ -262,6 +284,7 @@ func searchSelection(query MailQuery, postgres bool) *selection {
 	}
 	sel := newSelection(f)
 	sel.expression = expression
+	sel.unified = unified != nil
 	sel.query = query
 	return &sel
 }
@@ -398,7 +421,19 @@ func selectThreads(ctx context.Context, tx *sql.Tx, postgres bool, workspaceID, 
 	if q.After != nil {
 		query.Push(" AND t.last_message_at >= ").PushBind(*q.After)
 	}
-	if sel.expression != nil {
+	if sel.expression != nil && sel.unified {
+		if postgres {
+			query.Push(" AND EXISTS (SELECT 1 FROM search_mail ms WHERE ms.rowid = t.row_id " +
+				"AND ms.workspace_id = t.workspace_id " +
+				"AND ms.search_vector @@ to_tsquery('orbit_search', ").
+				PushBind(*sel.expression).
+				Push("))")
+		} else {
+			query.Push(" AND t.row_id IN (SELECT rowid FROM search_mail WHERE search_mail MATCH ").
+				PushBind(*sel.expression).
+				Push(")")
+		}
+	} else if sel.expression != nil {
 		if postgres {
 			query.Push(" AND EXISTS (SELECT 1 FROM mail_search ms WHERE ms.rowid = t.row_id " +
 				"AND ms.search_vector @@ to_tsquery('orbit_search', ").

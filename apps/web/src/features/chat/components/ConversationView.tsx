@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { useItemVisit } from '@/features/search/api'
 import { useChatContext } from '../api/chatContext'
 import { chatKeys } from '../api/keys'
 import { useJoinChannel, useMarkRead } from '../api/mutations'
@@ -47,6 +48,7 @@ interface ColumnProps {
 /** Mounted once for each opened conversation (keyed by id), so what it captures on open lasts until the user leaves. */
 function ConversationColumn({ conversation, state, focusMessageId }: ColumnProps) {
   const { currentUserId, workspaceId } = useChatContext()
+  useItemVisit(workspaceId, 'conversation', conversation.id)
   const queryClient = useQueryClient()
   const people = useChatPeople()
   const location = useChatLocation()

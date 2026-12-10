@@ -273,6 +273,7 @@ func (s *Store) DeleteAccount(ctx context.Context, userID id.ID, requestID strin
 		"DELETE FROM view_preferences WHERE user_id = $1",
 		"DELETE FROM page_favorites WHERE user_id = $1",
 		"DELETE FROM page_visits WHERE user_id = $1",
+		"DELETE FROM search_visits WHERE user_id = $1",
 		"DELETE FROM saved_view_favorites WHERE user_id = $1",
 		"DELETE FROM project_positions WHERE user_id = $1",
 		"DELETE FROM notifications WHERE recipient_user_id = $1",

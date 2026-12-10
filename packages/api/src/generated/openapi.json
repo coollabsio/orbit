@@ -21645,6 +21645,173 @@
         ]
       }
     },
+    "/api/public/v1/workspaces/{workspace_id}/search": {
+      "get": {
+        "tags": [
+          "public-api"
+        ],
+        "summary": "Search tasks, docs, chat, mail and people, best match first",
+        "description": "Each section the token has the read scope for: tasks and people with `tasks:read` (tasks of the approved projects only; projects and pull requests also need a token for all projects), docs with `docs:read`, chat with `chat:read`, mail with `mail:read` (no docs, chat or mail for a service account). Needs one of these scopes. Results come in tiers: every word, then any word, then typo-corrected words (`corrected`).",
+        "operationId": "public_search",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "description": "The token's workspace, from `GET /me`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to find, ignoring case and diacritics; the last word matches as a prefix. Every word\nmust match first; when that finds little, any word, then typo-corrected words.\n`\"quoted phrases\"` match exactly. Filter words narrow the search: `from:`, `to:`,\n`subject:`, `in:` (a channel, a project or a mail folder), `project:`, `assignee:`,\n`status:`, `label:`, `is:` (`open`, `done`, `closed`, `mine`, `unread`, `starred`),\n`has:file`, `due:` (`overdue`, `today`, `week`), `before:` and `after:` (`YYYY-MM-DD`). A\nsection that cannot apply a filter is left out. Up to 200 characters.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "section",
+            "in": "query",
+            "description": "One section: up to 30 results of that kind. Without it, up to 5 of each.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SearchSectionKind"
+            }
+          },
+          {
+            "name": "utc_offset",
+            "in": "query",
+            "description": "The caller's clock in minutes ahead of UTC, for the days of `before:`, `after:`, `due:`\nand the suggestions. Default 0.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 840,
+              "minimum": -840
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The best results, then each section with its count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers, invalid_request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limit_exceeded",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/public/v1/workspaces/{workspace_id}/task-fields": {
       "get": {
         "tags": [
@@ -57292,6 +57459,15 @@
             }
           },
           {
+            "name": "relevant",
+            "in": "query",
+            "description": "Most relevant first (one page, no cursor) instead of newest first.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "workspace_id",
             "in": "path",
             "required": true,
@@ -80545,6 +80721,15 @@
             }
           },
           {
+            "name": "relevant",
+            "in": "query",
+            "description": "Most relevant first (one page, no cursor) instead of newest first.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "workspace_id",
             "in": "path",
             "required": true,
@@ -96878,6 +97063,486 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/search": {
+      "get": {
+        "tags": [
+          "crate::search::routes"
+        ],
+        "summary": "Tasks, docs, chat, mail and people that the caller may open, best match first.",
+        "operationId": "list_search_results",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to find, ignoring case and diacritics; the last word matches as a prefix. Every\nword must match first; when that finds little, any word, then typo-corrected words.\n`\"quoted phrases\"` match exactly. Filter words narrow the search: `from:` (a member, `me`,\nor for mail a sender), `to:`, `subject:`, `in:` (a channel, a project or a mail folder),\n`project:`, `assignee:`, `status:`, `label:`, `is:` (`open`, `done`, `closed`, `mine`,\n`unread`, `starred`), `has:file`, `due:` (`overdue`, `today`, `week`), `before:` and\n`after:` (`YYYY-MM-DD`). A kind that cannot apply a filter is left out. At most 200\ncharacters.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "section",
+            "in": "query",
+            "description": "One tab: more results of that kind only. Without it, every kind (the All tab).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SearchSectionKind"
+            }
+          },
+          {
+            "name": "utc_offset",
+            "in": "query",
+            "description": "The caller's clock in minutes ahead of UTC (`120` in Berlin's summer), for the days of\n`before:`, `after:`, `due:` and the suggestions. Default 0.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/search/recent": {
+      "get": {
+        "tags": [
+          "crate::search::routes"
+        ],
+        "summary": "The tasks, docs, conversations and mail threads the caller opened most recently and may still\nopen, newest first (⌘K before typing). A guest gets conversations only.",
+        "operationId": "list_recent_items",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many items, from 1 to 30 (default 10).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecentItems"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/search/task-ids": {
+      "get": {
+        "tags": [
+          "crate::search::routes"
+        ],
+        "summary": "The tasks a task list's quick search keeps: the list shows those of its own tasks, in its own\norder.",
+        "operationId": "list_matching_task_ids",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to find in task titles, descriptions and comments: every word (word forms too, the\nlast as a prefix), or an identifier (`ENG-12`) or number. At most 200 characters.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchingTaskIds"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/search/visits": {
+      "post": {
+        "tags": [
+          "crate::search::routes"
+        ],
+        "summary": "Records that the caller opened a task, conversation or mail thread, for their recent items.\nClients send it once when the item opens, not on background reads.",
+        "operationId": "record_visit",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "origin_forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/storage": {
       "get": {
         "tags": [
@@ -110638,6 +111303,56 @@
           }
         ]
       },
+      "ConversationHit": {
+        "type": "object",
+        "description": "A channel or direct message whose name, topic or (for a DM) member names matched.",
+        "required": [
+          "id",
+          "conversation_kind",
+          "name",
+          "topic",
+          "member_ids",
+          "member_names",
+          "last_message_at"
+        ],
+        "properties": {
+          "conversation_kind": {
+            "type": "string",
+            "description": "`public`, `private` or `dm` (not `kind`: ⌘K results use that name for the kind of result)."
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_message_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "member_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "A DM's other members."
+          },
+          "member_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of `member_ids`, in order."
+          },
+          "name": {
+            "type": "string",
+            "description": "Empty for a DM."
+          },
+          "topic": {
+            "type": "string"
+          }
+        }
+      },
       "ConversationKind": {
         "type": "string",
         "enum": [
@@ -121716,6 +122431,21 @@
           }
         }
       },
+      "MatchingTaskIds": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of the live tasks the caller sees that match, at most 1000, in no order."
+          }
+        }
+      },
       "MemberNoteBody": {
         "type": "object",
         "required": [
@@ -124384,6 +125114,58 @@
         },
         "additionalProperties": false
       },
+      "PageCommentHit": {
+        "type": "object",
+        "description": "A comment on a page that matched.",
+        "required": [
+          "comment_id",
+          "thread_id",
+          "page_id",
+          "page_title",
+          "page_icon",
+          "author_id",
+          "snippet",
+          "snippet_highlights",
+          "created_at"
+        ],
+        "properties": {
+          "author_id": {
+            "type": "string"
+          },
+          "comment_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page_icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "page_id": {
+            "type": "string"
+          },
+          "page_title": {
+            "type": "string"
+          },
+          "snippet": {
+            "type": "string",
+            "description": "The comment text around the match."
+          },
+          "snippet_highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextRange"
+            }
+          },
+          "thread_id": {
+            "type": "string"
+          }
+        }
+      },
       "PageExportArchive": {
         "type": "string",
         "format": "binary"
@@ -126520,6 +127302,40 @@
           "time.manage"
         ]
       },
+      "PersonHit": {
+        "type": "object",
+        "description": "A member of the workspace.",
+        "required": [
+          "id",
+          "display_name",
+          "email",
+          "title",
+          "title_highlights"
+        ],
+        "properties": {
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title_highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextRange"
+            }
+          }
+        }
+      },
       "PersonalMailboxOverride": {
         "type": "object",
         "required": [
@@ -126815,6 +127631,41 @@
           }
         },
         "additionalProperties": false
+      },
+      "ProjectHit": {
+        "type": "object",
+        "description": "A project whose name or key matched.",
+        "required": [
+          "id",
+          "name",
+          "project_key",
+          "color",
+          "private",
+          "title_highlights"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "private": {
+            "type": "boolean"
+          },
+          "project_key": {
+            "type": "string"
+          },
+          "title_highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextRange"
+            }
+          }
+        }
       },
       "ProjectIconImage": {
         "type": "string",
@@ -132021,6 +132872,53 @@
           "closed"
         ]
       },
+      "PullHit": {
+        "type": "object",
+        "description": "A GitHub pull request linked to a task the caller sees.",
+        "required": [
+          "repository",
+          "number",
+          "title",
+          "url",
+          "state",
+          "task_id",
+          "title_highlights",
+          "updated_at"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "repository": {
+            "type": "string",
+            "description": "`owner/repo`."
+          },
+          "state": {
+            "type": "string",
+            "description": "`open`, `closed` or `merged`."
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "title_highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextRange"
+            }
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "PushKey": {
         "type": "object",
         "required": [
@@ -132201,6 +133099,22 @@
             "items": {
               "$ref": "#/components/schemas/ThreadStateRecord"
             }
+          }
+        }
+      },
+      "RecentItems": {
+        "type": "object",
+        "description": "What the caller opened recently, newest first.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            },
+            "description": "Tasks, docs, conversations and mail threads the caller may still open."
           }
         }
       },
@@ -133361,6 +134275,223 @@
           }
         }
       },
+      "SearchItem": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskHit"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "task"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskCommentHit"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "task_comment"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProjectHit"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "project"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PullHit"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "pull"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PageSearchResult"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "page"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PageCommentHit"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "page_comment"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConversationHit"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "conversation"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SearchHitRecord",
+                "description": "Boxed: a message with its files and preview is much larger than the other hits."
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "message"
+                    ]
+                  }
+                }
+              }
+            ],
+            "description": "Boxed: a message with its files and preview is much larger than the other hits."
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MailThreadSummary"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonHit"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "person"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "One result."
+      },
       "SearchPage": {
         "type": "object",
         "required": [
@@ -133382,6 +134513,91 @@
             }
           }
         }
+      },
+      "SearchResults": {
+        "type": "object",
+        "required": [
+          "top",
+          "sections",
+          "corrected",
+          "partial",
+          "suggestions"
+        ],
+        "properties": {
+          "corrected": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The words searched for after typo correction, when only they found something."
+          },
+          "partial": {
+            "type": "boolean",
+            "description": "A source took too long or failed and is left out."
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchSection"
+            },
+            "description": "Sections with results, in a fixed order (the client puts the part of the app in view\nfirst)."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            },
+            "description": "Filters the query's words may mean (\"from Sam\", \"last week\"), for the user to take."
+          },
+          "top": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            },
+            "description": "The best few results across sections (All tab only); they are not repeated below."
+          }
+        }
+      },
+      "SearchSection": {
+        "type": "object",
+        "required": [
+          "kind",
+          "total",
+          "more",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SearchItem"
+            }
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SearchSectionKind"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More matched than `total` counts."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Matches found (within the candidate cap of each source).",
+            "minimum": 0
+          }
+        }
+      },
+      "SearchSectionKind": {
+        "type": "string",
+        "description": "The tabs of ⌘K, and the sections of its All tab.",
+        "enum": [
+          "tasks",
+          "docs",
+          "chat",
+          "mail",
+          "people"
+        ]
       },
       "SecondFactorBody": {
         "type": "object",
@@ -134375,6 +135591,29 @@
           "paused"
         ]
       },
+      "Suggestion": {
+        "type": "object",
+        "description": "A filter the query's words may mean.",
+        "required": [
+          "label",
+          "token",
+          "replace"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "What the chip says: `From Sam Lee`, `Last 7 days`."
+          },
+          "replace": {
+            "$ref": "#/components/schemas/TextRange",
+            "description": "The phrase of the query it replaces (UTF-16)."
+          },
+          "token": {
+            "type": "string",
+            "description": "The filter words that replace the phrase when the user takes the suggestion\n(`from:sam@example.com`, `after:2026-11-30`)."
+          }
+        }
+      },
       "SuspensionBody": {
         "type": "object",
         "required": [
@@ -134412,6 +135651,65 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "TaskCommentHit": {
+        "type": "object",
+        "description": "A task comment that matched.",
+        "required": [
+          "comment_id",
+          "task_id",
+          "project_id",
+          "project_key",
+          "number",
+          "task_title",
+          "author_id",
+          "snippet",
+          "snippet_highlights",
+          "created_at"
+        ],
+        "properties": {
+          "author_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "project_key": {
+            "type": "string"
+          },
+          "snippet": {
+            "type": "string"
+          },
+          "snippet_highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextRange"
+            }
+          },
+          "task_id": {
+            "type": "string"
+          },
+          "task_title": {
+            "type": "string"
           }
         }
       },
@@ -134808,6 +136106,71 @@
           }
         },
         "additionalProperties": false
+      },
+      "TaskHit": {
+        "type": "object",
+        "description": "A task that matched.",
+        "required": [
+          "id",
+          "project_id",
+          "project_key",
+          "project_name",
+          "number",
+          "title",
+          "status_id",
+          "title_highlights",
+          "snippet",
+          "snippet_highlights",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The task's number in its project (`ENG-12`); `null` for an older task without one."
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "project_key": {
+            "type": "string"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "snippet": {
+            "type": "string",
+            "description": "Description text around the match; empty when only the title or ID matched."
+          },
+          "snippet_highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextRange"
+            }
+          },
+          "status_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "title_highlights": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TextRange"
+            }
+          },
+          "updated_at": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "TaskMilestone": {
         "type": "object",
@@ -137575,6 +138938,32 @@
         "enum": [
           "personal",
           "workspace"
+        ]
+      },
+      "VisitBody": {
+        "type": "object",
+        "description": "An item the caller opened.",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The task, conversation or mail thread."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/VisitKind"
+          }
+        }
+      },
+      "VisitKind": {
+        "type": "string",
+        "description": "The kinds of item whose opening a client records for ⌘K's recent items (docs record theirs\nwith `POST /pages/{page_id}/visit`).",
+        "enum": [
+          "task",
+          "conversation",
+          "mail"
         ]
       },
       "WebhookCreateBody": {
