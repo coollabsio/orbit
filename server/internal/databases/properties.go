@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 
+	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
@@ -181,6 +183,9 @@ func (s *Store) CreateProperty(ctx context.Context, workspaceID, databaseID, act
 	if err := record(ctx, tx, workspaceID, actorID, "database.property_created", databaseID, requestID, now); err != nil {
 		return DatabaseProperty{}, err
 	}
+	if err := queueComputedIn(ctx, tx, computedPayload{DatabaseID: &databaseID}, now); err != nil {
+		return DatabaseProperty{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return DatabaseProperty{}, err
 	}
@@ -354,6 +359,9 @@ func (s *Store) UpdateProperty(ctx context.Context, workspaceID, databaseID, pro
 	if err := record(ctx, tx, workspaceID, actorID, "database.property_updated", databaseID, requestID, now); err != nil {
 		return PropertyUpdate{}, err
 	}
+	if err := queueComputedIn(ctx, tx, computedPayload{DatabaseID: &databaseID}, now); err != nil {
+		return PropertyUpdate{}, err
+	}
 	return update, tx.Commit()
 }
 
@@ -366,40 +374,40 @@ func hasUniqueID(properties []Property) bool {
 	return false
 }
 
+// propertyValueBatch is how many values of a deleted property one transaction deletes.
+const propertyValueBatch = 1_000
+
+// DeleteProperty deletes a property and its values. The values go first, propertyValueBatch per workspace
+// transaction, so no transaction holds the write lock for long; a retry after a stop deletes the rest.
 func (s *Store) DeleteProperty(ctx context.Context, workspaceID, databaseID, propertyID, actorID id.ID,
 	requestID string, now timestamp.Millis) error {
+	check, err := s.db.Transaction(ctx)
+	if err != nil {
+		return err
+	}
+	properties, index, err := deletableProperty(ctx, check, workspaceID, databaseID, propertyID, actorID)
+	check.Rollback()
+	if err != nil {
+		return err
+	}
+	// The values go before the final check: a delete refused below (the database got locked, a race) leaves the
+	// property without its values.
+	if err := s.deletePropertyValues(ctx, workspaceID, properties[index]); err != nil {
+		return err
+	}
 	tx, err := s.db.ImmediateTransaction(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	page, err := open(ctx, tx, workspaceID, databaseID, actorID)
+	properties, index, err = deletableProperty(ctx, tx, workspaceID, databaseID, propertyID, actorID)
 	if err != nil {
 		return err
-	}
-	if err := unlocked(page); err != nil {
-		return err
-	}
-	properties, err := propertiesInTx(ctx, tx, databaseID)
-	if err != nil {
-		return err
-	}
-	index := -1
-	for i, p := range properties {
-		if p.ID == propertyID {
-			index = i
-		}
-	}
-	if index < 0 {
-		return ErrPropertyNotFound
-	}
-	if properties[index].Kind.Type == TypeTitle {
-		return ErrTitleProperty
 	}
 	if err := detach(ctx, tx, properties[index], true); err != nil {
 		return err
 	}
-	// Its values go by cascade.
+	// Values written since the batches go by cascade.
 	if _, err := tx.ExecContext(ctx, "DELETE FROM database_properties WHERE id = $1", propertyID); err != nil {
 		return err
 	}
@@ -410,7 +418,7 @@ func (s *Store) DeleteProperty(ctx context.Context, workspaceID, databaseID, pro
 	if err := renumberRows(ctx, tx, "database_properties", propertiesIDs(properties)); err != nil {
 		return err
 	}
-	if err := refreshSearchText(ctx, tx, workspaceID, databaseID, properties, searchAll); err != nil {
+	if err := refreshSearchTextLater(ctx, tx, workspaceID, databaseID, now); err != nil {
 		return err
 	}
 	views, err := rawViews(ctx, tx, databaseID, allViews)
@@ -430,7 +438,111 @@ func (s *Store) DeleteProperty(ctx context.Context, workspaceID, databaseID, pro
 	if err := record(ctx, tx, workspaceID, actorID, "database.property_deleted", databaseID, requestID, now); err != nil {
 		return err
 	}
+	if err := queueComputedIn(ctx, tx, computedPayload{DatabaseID: &databaseID}, now); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// deletableProperty is the database's properties and the index of propertyID, when the actor may delete it.
+func deletableProperty(ctx context.Context, tx *sql.Tx, workspaceID, databaseID, propertyID,
+	actorID id.ID) ([]Property, int, error) {
+	page, err := open(ctx, tx, workspaceID, databaseID, actorID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := unlocked(page); err != nil {
+		return nil, 0, err
+	}
+	properties, err := propertiesInTx(ctx, tx, databaseID)
+	if err != nil {
+		return nil, 0, err
+	}
+	index := slices.IndexFunc(properties, func(p Property) bool { return p.ID == propertyID })
+	if index < 0 {
+		return nil, 0, ErrPropertyNotFound
+	}
+	if properties[index].Kind.Type == TypeTitle {
+		return nil, 0, ErrTitleProperty
+	}
+	return properties, index, nil
+}
+
+// deletePropertyValues deletes the values and links of a property, propertyValueBatch per transaction. The links
+// of a two-way relation's primary side stay: the delete hands them to the synced property.
+func (s *Store) deletePropertyValues(ctx context.Context, workspaceID id.ID, property Property) error {
+	tables := []string{"page_property_values"}
+	if relation := property.Kind.Relation; property.Kind.Type == TypeRelation &&
+		!(relation.Primary && relation.SyncedPropertyID != nil) {
+		tables = append(tables, "page_relations")
+	}
+	if property.Kind.Type == TypeFormula || property.Kind.Type == TypeRollup {
+		// Without its entry no read uses the values while they go.
+		if err := s.dropComputedEntry(ctx, workspaceID, property.ID); err != nil {
+			return err
+		}
+		tables = append(tables, "page_computed_values")
+	}
+	for _, table := range tables {
+		// The search text of a row that loses a value is cleared, so the hourly fill rewrites it even when the
+		// search text job that the delete queues never finishes.
+		clearText := table == "page_property_values" && inSearchText(property.Kind.Type)
+		for deleted := propertyValueBatch; deleted == propertyValueBatch; {
+			var err error
+			if deleted, err = s.deletePropertyBatch(ctx, workspaceID, table, property.ID, clearText); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// deletePropertyBatch deletes the rows of propertyID from table for up to propertyValueBatch pages in one
+// transaction, and returns how many rows it read (a page with several links repeats). It reads the pages first
+// and then deletes them by key: one DELETE … IN (SELECT … LIMIT n) made Postgres scan every remaining value of the
+// property in each batch. With clearText it sets the search text of those pages to NULL.
+func (s *Store) deletePropertyBatch(ctx context.Context, workspaceID id.ID, table string, propertyID id.ID,
+	clearText bool) (int, error) {
+	tx, err := s.db.WorkspaceTransaction(ctx, workspaceID.String())
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var pages []string
+	if err := each(ctx, tx, "SELECT page_id FROM "+table+" WHERE property_id = $1 LIMIT $2",
+		[]any{propertyID, int64(propertyValueBatch)}, func(r *sql.Rows) error {
+			var page string
+			err := r.Scan(&page)
+			pages = append(pages, page)
+			return err
+		}); err != nil {
+		return 0, err
+	}
+	if len(pages) == 0 {
+		return 0, nil
+	}
+	query := db.NewSqlBuilder("DELETE FROM " + table + " WHERE property_id = ").PushBind(propertyID).
+		Push(" AND page_id IN (")
+	list := query.Separated(", ")
+	for _, page := range pages {
+		list.PushBind(page)
+	}
+	query.Push(")")
+	if _, err := tx.ExecContext(ctx, query.SQL(), query.Args()...); err != nil {
+		return 0, err
+	}
+	if clearText {
+		clear := db.NewSqlBuilder("UPDATE pages SET property_text = NULL WHERE id IN (")
+		list := clear.Separated(", ")
+		for _, page := range pages {
+			list.PushBind(page)
+		}
+		clear.Push(")")
+		if _, err := tx.ExecContext(ctx, clear.SQL(), clear.Args()...); err != nil {
+			return 0, err
+		}
+	}
+	return len(pages), tx.Commit()
 }
 
 // storedValues is every stored value of a property (live and trashed rows), parsed under its kind.

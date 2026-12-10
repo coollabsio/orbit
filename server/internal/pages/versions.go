@@ -11,6 +11,7 @@ import (
 	"github.com/coollabsio/orbit/server/internal/audit"
 	"github.com/coollabsio/orbit/server/internal/collab"
 	"github.com/coollabsio/orbit/server/internal/collab/doc"
+	"github.com/coollabsio/orbit/server/internal/databases"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
@@ -253,10 +254,10 @@ type ContentReplacement struct {
 func ReplaceContent(ctx context.Context, tx *sql.Tx, r ContentReplacement, write *collab.Write,
 	now timestamp.Millis) error {
 	result, err := tx.ExecContext(ctx, "UPDATE pages SET title = $1, icon = $2, content_json = $3, content_text = $4, "+
-		"updated_by = $5, updated_at = $6, version = version + 1 "+
+		"updated_by = $5, updated_at = $6, version = version + 1, title_key = $10 "+
 		"WHERE id = $7 AND workspace_id = $8 AND deleted_at IS NULL AND version = $9",
 		r.Title, r.Icon, marshalBlocks(r.Content), ContentText(r.Content), r.ActorID, now, r.PageID, r.WorkspaceID,
-		int64(r.ExpectedVersion))
+		int64(r.ExpectedVersion), databases.TextKey(r.Title))
 	if err != nil {
 		return err
 	}
@@ -264,6 +265,9 @@ func ReplaceContent(ctx context.Context, tx *sql.Tx, r ContentReplacement, write
 		return err
 	} else if updated != 1 {
 		return ErrNotFound
+	}
+	if err := databases.StoreRowValues(ctx, tx, r.PageID, now); err != nil {
+		return err
 	}
 	return write.Replace(ctx, tx, r.Content, r.ActorID, now)
 }

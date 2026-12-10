@@ -16,11 +16,11 @@ import {
   type RollupProperty,
 } from './relations'
 import { sortRows } from './sort'
-import { ctx as baseCtx, row } from './testing'
+import { ctx as baseCtx, row, parseFixture } from './testing'
 import type { CellValue, DatabaseFilterOperator, DatabaseProperty, Property, Row, ViewContext } from './types'
-import { apiValue, displayText, parseDatabase, parseValue } from './values'
+import { apiValue, displayText, parseValue } from './values'
 
-const database = parseDatabase({
+const database = parseFixture({
   database: { id: 'db', title: 'Projects', icon: null, locked: false, row_count: 4 },
   properties: [
     { id: 'p-title', name: 'Name', type: 'title', config: {}, position: 0 },
@@ -179,7 +179,7 @@ describe('rollups filter, sort and calculate by their result', () => {
 
 describe('rollup configs', () => {
   const target = (type: DatabaseProperty['type'], config: Record<string, unknown> = {}) =>
-    parseDatabase({ database: { id: 't', title: '', icon: null, locked: false, row_count: 0 }, properties: [{ id: 't', name: 'T', type, config, position: 0 }], views: [], rows: [] }).properties[0]!
+    parseFixture({ database: { id: 't', title: '', icon: null, locked: false, row_count: 0 }, properties: [{ id: 't', name: 'T', type, config, position: 0 }], views: [], rows: [] }).properties[0]!
 
   test('functions fit the target type', () => {
     const counts: RollupFunction[] = ['show_original', 'show_unique', 'count_all', 'count_values', 'count_unique', 'count_empty', 'count_not_empty', 'percent_empty', 'percent_not_empty']

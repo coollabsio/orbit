@@ -6,10 +6,10 @@ package databases
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/coollabsio/orbit/server/internal/access"
@@ -24,10 +24,8 @@ const (
 	MaxTitleChars = 500
 	// MaxImportColumns: CSV columns per import.
 	MaxImportColumns = 100
-	// importRowBatch: rows per insert statement (13 bound values each).
+	// importRowBatch: rows per insert statement (14 bound values each).
 	importRowBatch = 200
-	// importValueBatch: values per insert statement (6 bound values each).
-	importValueBatch = 500
 )
 
 // ImportTarget is where a CSV column goes: an existing property (Property), a new property of NewType named after
@@ -405,12 +403,24 @@ func sameSchema(left, right []Property) bool {
 	return true
 }
 
-// insertImportRows inserts converted rows at the end of databaseID, inside the caller's write transaction. Person
-// values keep only current members.
-func insertImportRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, space pageSpace, actorID id.ID,
-	rows *ImportRows, now timestamp.Millis) error {
+// afterImportBatches is a test hook: databaseID → a func that runs after each committed batch of an import into it.
+var afterImportBatches sync.Map
+
+// insertImportRows inserts converted rows at the end of databaseID, importRowBatch rows per write transaction of
+// batches. Person values keep only current members. When capped, each transaction checks the row cap and the
+// trial for its rows, so writes that landed between batches count. unique, when the database has one, numbers the
+// rows of each transaction in their order, from its next number then.
+func insertImportRows(ctx context.Context, batches *WriteBatches, workspaceID, databaseID id.ID, space pageSpace,
+	actorID id.ID, rows *ImportRows, unique *Property, capped bool, now timestamp.Millis) error {
 	if rows == nil || len(rows.rows) == 0 {
 		return nil
+	}
+	if hook, ok := afterImportBatches.Load(databaseID); ok {
+		batches.afterCommit = hook.(func())
+	}
+	tx, err := batches.Next(ctx, 0)
+	if err != nil {
+		return err
 	}
 	list, err := strings1(ctx, tx, "SELECT user_id FROM memberships WHERE workspace_id = $1 AND role <> 'guest'",
 		workspaceID.String())
@@ -422,13 +432,9 @@ func insertImportRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID i
 		members[member] = true
 	}
 	var start int64
-	if err := tx.QueryRowContext(ctx, "SELECT CAST(COALESCE(MAX(position), -1) + 1 AS BIGINT) FROM pages "+
-		"WHERE parent_id = $1", databaseID.String()).Scan(&start); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT CAST(COALESCE(MAX(position) + $2, 0) AS BIGINT) FROM pages "+
+		"WHERE parent_id = $1", databaseID.String(), int64(rowGap)).Scan(&start); err != nil {
 		return err
-	}
-	ids := make([]string, len(rows.rows))
-	for i := range ids {
-		ids[i] = id.New().String()
 	}
 	workspace, database, actor := workspaceID.String(), databaseID.String(), actorID.String()
 	var teamspace, owner any
@@ -439,73 +445,79 @@ func insertImportRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID i
 		owner = space.owner.String()
 	}
 	for chunk := 0; chunk < len(rows.rows); chunk += importRowBatch {
+		end := min(chunk+importRowBatch, len(rows.rows))
+		ids := make([]string, end-chunk)
 		query := db.NewSqlBuilder("INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, " +
 			"position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, " +
-			"property_text) VALUES ")
-		for index := chunk; index < min(chunk+importRowBatch, len(rows.rows)); index++ {
+			"property_text, title_key) VALUES ")
+		var cells []newCell
+		for index := chunk; index < end; index++ {
 			row := rows.rows[index]
+			rowID := id.New().String()
+			ids[index-chunk] = rowID
 			if index > chunk {
 				query.Push(", ")
 			}
-			query.Push("(").PushBind(ids[index])
+			query.Push("(").PushBind(rowID)
 			query.Push(", ").PushBind(workspace)
 			query.Push(", ").PushBind(database)
 			query.Push(", ").PushBind(teamspace)
 			query.Push(", ").PushBind(owner)
 			query.Push(", ").PushBind(row.title)
-			query.Push(", ").PushBind(start + int64(index))
+			query.Push(", ").PushBind(start + int64(index)*rowGap)
 			query.Push(", ").PushBind(actor)
 			query.Push(", ").PushBind(actor)
 			query.Push(", 0, ").PushBind(int64(now))
 			query.Push(", ").PushBind(int64(now))
 			query.Push(", '[]', '', ").PushBind(row.searchText)
+			query.Push(", ").PushBind(TextKey(row.title))
 			query.Push(")")
+			for _, value := range row.values {
+				cell := *value.Value
+				if cell.Kind == CellPeople {
+					var kept []id.ID
+					for _, person := range cell.People {
+						if members[person.String()] {
+							kept = append(kept, person)
+						}
+					}
+					if len(kept) == 0 {
+						continue
+					}
+					cell.People = kept
+				}
+				cells = append(cells, newCellOf(rowID, value.PropertyID, cell))
+			}
+		}
+		tx, err := batches.Next(ctx, end-chunk)
+		if err != nil {
+			return err
+		}
+		if capped {
+			if err := ensureRowCapacity(ctx, tx, databaseID, int64(len(ids))); err != nil {
+				return err
+			}
+			if err := ensureTrialCapacity(ctx, tx, workspaceID, int64(len(ids))); err != nil {
+				return err
+			}
+		}
+		if unique != nil {
+			next, err := nextUniqueNumber(ctx, tx, unique)
+			if err != nil {
+				return err
+			}
+			for at, rowID := range ids {
+				cells = append(cells, newCellOf(rowID, unique.ID,
+					CellValue{Kind: CellUniqueID, UniqueID: next + int64(at)}))
+			}
+			if err := setNextUniqueNumber(ctx, tx, unique, next+int64(len(ids))); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, query.SQL(), query.Args()...); err != nil {
 			return err
 		}
-	}
-	type valueRow struct {
-		row      int
-		property id.ID
-		value    CellValue
-	}
-	var values []valueRow
-	for index, row := range rows.rows {
-		for _, value := range row.values {
-			cell := *value.Value
-			if cell.Kind == CellPeople {
-				var kept []id.ID
-				for _, person := range cell.People {
-					if members[person.String()] {
-						kept = append(kept, person)
-					}
-				}
-				if len(kept) == 0 {
-					continue
-				}
-				cell.People = kept
-			}
-			values = append(values, valueRow{row: index, property: value.PropertyID, value: cell})
-		}
-	}
-	for chunk := 0; chunk < len(values); chunk += importValueBatch {
-		query := db.NewSqlBuilder("INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, " +
-			"updated_by, updated_at) VALUES ")
-		for index := chunk; index < min(chunk+importValueBatch, len(values)); index++ {
-			value := values[index]
-			if index > chunk {
-				query.Push(", ")
-			}
-			query.Push("(").PushBind(ids[value.row])
-			query.Push(", ").PushBind(value.property.String())
-			query.Push(", ").PushBind(workspace)
-			query.Push(", ").PushBind(value.value.StoredJSON())
-			query.Push(", ").PushBind(actor)
-			query.Push(", ").PushBind(int64(now))
-			query.Push(")")
-		}
-		if _, err := tx.ExecContext(ctx, query.SQL(), query.Args()...); err != nil {
+		if err := insertCells(ctx, tx, workspaceID, actorID, now, cells); err != nil {
 			return err
 		}
 	}
@@ -513,7 +525,8 @@ func insertImportRows(ctx context.Context, tx *sql.Tx, workspaceID, databaseID i
 }
 
 // ImportCSV adds the CSV rows to the database (a merge adds rows, it never changes existing ones), with the new
-// properties and options the mapping asks for. All or nothing. dryRun converts and counts without writing.
+// properties and options the mapping asks for. The schema change and the first 200 rows commit together, then each
+// next 200 rows: a failure part way keeps the rows written so far. dryRun converts and counts without writing.
 func (s *Store) ImportCSV(ctx context.Context, workspaceID, databaseID, actorID id.ID, input CsvImport, dryRun bool,
 	requestID string, now timestamp.Millis) (ImportResult, error) {
 	adding := int64(len(input.Rows))
@@ -615,17 +628,25 @@ func (s *Store) ImportCSV(ctx context.Context, workspaceID, databaseID, actorID 
 			}
 		}
 	}
-	if err := insertImportRows(ctx, tx, workspaceID, databaseID, page.space(actorID), actorID, &plan.rows,
-		now); err != nil {
+	var unique *Property
+	if at := slices.IndexFunc(plan.properties, func(property Property) bool {
+		return property.Kind.Type == TypeUniqueID
+	}); at >= 0 {
+		unique = &plan.properties[at]
+	}
+	batches := NewWriteBatches(s.db, workspaceID, tx)
+	defer batches.Rollback()
+	if err := insertImportRows(ctx, batches, workspaceID, databaseID, page.space(actorID), actorID, &plan.rows,
+		unique, true, now); err != nil {
 		return ImportResult{}, err
 	}
-	numbered, err := numberRows(ctx, tx, workspaceID, databaseID, plan.properties, actorID, now)
-	if err != nil {
+	if tx, err = batches.Finish(ctx); err != nil {
 		return ImportResult{}, err
 	}
-	// A new status property shows its default option on the rows that were already there.
-	if plan.changesSchema() || len(numbered) > 0 {
-		if err := refreshSearchText(ctx, tx, workspaceID, databaseID, plan.properties, searchAll); err != nil {
+	// A new status property shows its default option on the rows that were already there, and the search text of
+	// numbered rows lacks their number: the job writes it, a batch per transaction.
+	if plan.changesSchema() || unique != nil && len(plan.rows.rows) > 0 {
+		if err := refreshSearchTextLater(ctx, tx, workspaceID, databaseID, now); err != nil {
 			return ImportResult{}, err
 		}
 	}
@@ -635,6 +656,9 @@ func (s *Store) ImportCSV(ctx context.Context, workspaceID, databaseID, actorID 
 	}
 	if err := recordWith(ctx, tx, workspaceID, actorID, "database.rows_imported", databaseID, map[string]any{
 		"rows": plan.result.CreatedRows, "property_ids": added}, requestID, now); err != nil {
+		return ImportResult{}, err
+	}
+	if err := queueComputedIn(ctx, tx, computedPayload{DatabaseID: &databaseID}, now); err != nil {
 		return ImportResult{}, err
 	}
 	if err := tx.Commit(); err != nil {

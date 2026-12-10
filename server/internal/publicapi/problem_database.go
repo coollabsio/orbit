@@ -13,17 +13,27 @@ import (
 // databaseProblem maps a database refusal; any other refusal is the generic not found.
 func databaseProblem(err error) *httpx.Error {
 	var (
-		invalid *databases.InvalidError
-		formula *databases.FormulaInvalidError
+		invalid     *databases.InvalidError
+		formula     *databases.FormulaInvalidError
+		unsupported *databases.QueryUnsupportedError
 	)
 	switch {
+	case errors.As(err, &unsupported):
+		return newProblem(http.StatusUnprocessableEntity, "database_query_unsupported", "Database query unsupported",
+			unsupported.Reason)
+	case errors.Is(err, databases.ErrIndexing):
+		return newProblem(http.StatusServiceUnavailable, "database_indexing", "Database indexing",
+			databases.IndexingDetail).WithRetryAfter(databases.IndexingRetryAfter(err))
 	case errors.As(err, &invalid):
 		return validation(invalid.Field, databases.InvalidDetail(invalid.Field))
 	case errors.As(err, &formula):
 		return validation("config.expression", formula.Problem.Message)
+	case errors.Is(err, databases.ErrInvalidCursor):
+		return newProblem(http.StatusBadRequest, "invalid_cursor", "Invalid cursor",
+			"The cursor does not match this database query.")
 	case errors.Is(err, databases.ErrRowLimit):
 		return newProblem(http.StatusConflict, "database_row_limit", "Database row limit",
-			"A database holds at most 5,000 rows.")
+			databases.RowLimitDetail)
 	case errors.Is(err, databases.ErrLocked):
 		return newProblem(http.StatusLocked, "page_locked", "Doc locked", "The database is locked.")
 	case errors.Is(err, databases.ErrPropertyLimit):

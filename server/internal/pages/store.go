@@ -28,7 +28,7 @@ func (s *Store) Pages(ctx context.Context, workspaceID, actorID id.ID) (List, er
 	if _, err := access.Require(ctx, s.db.Pool(), workspaceID, actorID); err != nil {
 		return List{}, err
 	}
-	// A database can hold 5,000 rows; the tree would be slow and full.
+	// A database can hold 50,000 rows; the tree would be slow and full.
 	return querySummaries(ctx, s.db.Pool(), "WITH RECURSIVE in_database(id) AS ( "+
 		"SELECT row_page.id FROM pages AS row_page JOIN pages AS db ON db.id = row_page.parent_id "+
 		"WHERE db.workspace_id = $1 AND db.kind = 'database' "+
@@ -161,11 +161,11 @@ func (s *Store) insert(ctx context.Context, pageID, workspaceID, actorID id.ID, 
 	index := insertIndex(input.Position, len(siblings))
 	siblings = insertAt(siblings, index, pageID)
 	if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, "+
-		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, kind) "+
-		"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, $15)",
+		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, kind, "+
+		"title_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, $15, $16)",
 		pageID, workspaceID, input.ParentID, space.teamspaceColumn(), space.ownerColumn(), input.Title, input.Icon,
 		int64(index), actorID, actorID, now, now, marshalBlocks(content), ContentText(content),
-		string(input.Kind)); err != nil {
+		string(input.Kind), databases.TextKey(input.Title)); err != nil {
 		return Record{}, err
 	}
 	if input.Kind == KindDatabase {
@@ -176,7 +176,11 @@ func (s *Store) insert(ctx context.Context, pageID, workspaceID, actorID id.ID, 
 	if _, err := databases.CarryRowValues(ctx, tx, workspaceID, pageID, nil, rowOf, actorID, requestID, now); err != nil {
 		return Record{}, err
 	}
-	if err := Renumber(ctx, tx, siblings); err != nil {
+	if err := Renumber(ctx, tx, siblings, pageID); err != nil {
+		return Record{}, err
+	}
+	position, err := positionOf(ctx, tx, pageID)
+	if err != nil {
 		return Record{}, err
 	}
 	if _, err := NotifyNewMentions(ctx, tx, pageID, nil, content, &actorID, requestID, now); err != nil {
@@ -199,7 +203,7 @@ func (s *Store) insert(ctx context.Context, pageID, workspaceID, actorID id.ID, 
 	}
 	return Record{ID: pageID, WorkspaceID: workspaceID, ParentID: input.ParentID, TeamspaceID: space.TeamspaceID(),
 		Private: space.Private, Kind: input.Kind, DatabaseID: rowOf, Title: input.Title, Icon: input.Icon,
-		Content: content, Position: int64(index), CreatorID: actorID, UpdatedBy: actorID, CreatedAt: now,
+		Content: content, Position: position, CreatorID: actorID, UpdatedBy: actorID, CreatedAt: now,
 		UpdatedAt: now, CollabEpoch: epoch, UpdatedByUser: updatedByUser}, nil
 }
 
@@ -251,7 +255,7 @@ func (s *Store) OrderChildren(ctx context.Context, workspaceID, actorID, parentI
 			next = append(next, pageID)
 		}
 	}
-	if err := Renumber(ctx, tx, next); err != nil {
+	if err := Renumber(ctx, tx, next, id.ID{}); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -412,11 +416,17 @@ func (s *Store) write(ctx context.Context, workspaceID, pageID, actorID id.ID, e
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE pages SET title = $1, icon = $2, cover_url = $3, cover_position = $4, "+
 		"content_json = COALESCE($5, content_json), content_text = COALESCE($6, content_text), "+
-		"full_width = $7, updated_by = $8, updated_at = $9, version = version + 1 "+
+		"full_width = $7, updated_by = $8, updated_at = $9, version = version + 1, title_key = $13 "+
 		"WHERE id = $10 AND workspace_id = $11 AND deleted_at IS NULL AND version = $12",
 		title, icon, coverURL, coverPosition, contentJSON, text, boolInt(fullWidth), updatedBy, updatedAt, pageID,
-		workspaceID, int64(current.Version)); err != nil {
+		workspaceID, int64(current.Version), databases.TextKey(title)); err != nil {
 		return Record{}, err
+	}
+	// A row's title feeds its own formulas: they are stored now, so a view of a large database keeps them current.
+	if title != current.Title {
+		if err := databases.StoreRowValues(ctx, tx, pageID, now); err != nil {
+			return Record{}, err
+		}
 	}
 	if write != nil && contentChanged && !reconciled {
 		if err := write.Replace(ctx, tx, changes.Content, actorID, now); err != nil {
@@ -628,7 +638,7 @@ func (s *Store) move(ctx context.Context, workspaceID, pageID, actorID id.ID, ex
 	if err != nil {
 		return MovedPage{}, err
 	}
-	if err := Renumber(ctx, tx, oldSiblings); err != nil {
+	if err := Renumber(ctx, tx, oldSiblings, id.ID{}); err != nil {
 		return MovedPage{}, err
 	}
 	siblings, err := siblingIDs(ctx, tx, workspaceID, space, parentID, pageID)
@@ -654,7 +664,11 @@ func (s *Store) move(ctx context.Context, workspaceID, pageID, actorID id.ID, ex
 			return MovedPage{}, err
 		}
 	}
-	if err := Renumber(ctx, tx, siblings); err != nil {
+	if err := Renumber(ctx, tx, siblings, pageID); err != nil {
+		return MovedPage{}, err
+	}
+	stored, err := positionOf(ctx, tx, pageID)
+	if err != nil {
 		return MovedPage{}, err
 	}
 	dropped, err := databases.CarryRowValues(ctx, tx, workspaceID, pageID, current.DatabaseID, databaseID, actorID,
@@ -683,7 +697,7 @@ func (s *Store) move(ctx context.Context, workspaceID, pageID, actorID id.ID, ex
 	page.TeamspaceID = space.TeamspaceID()
 	page.Private = space.Private
 	page.DatabaseID = databaseID
-	page.Position = int64(index)
+	page.Position = stored
 	if !dryRun {
 		page.Version++
 		page.UpdatedBy, page.UpdatedByUser, page.UpdatedAt = actorID, updatedByUser, now
@@ -761,7 +775,7 @@ func (s *Store) trash(ctx context.Context, workspaceID, pageID, actorID id.ID, e
 	if err != nil {
 		return err
 	}
-	if err := Renumber(ctx, tx, siblings); err != nil {
+	if err := Renumber(ctx, tx, siblings, id.ID{}); err != nil {
 		return err
 	}
 	if err := audit.RecordMutation(ctx, tx, workspaceID, actorID, "page.deleted", "page", pageID, requestID,
@@ -916,9 +930,15 @@ func (s *Store) Restore(ctx context.Context, workspaceID, pageID, actorID id.ID,
 	if err != nil {
 		return Record{}, nil, err
 	}
+	// A row goes back to its stored position, which keeps its place among the rows (they are not renumbered on
+	// trash); a page of a page list goes back to its index.
 	position := current.Position
-	index := insertIndex(&position, len(siblings))
-	siblings = insertAt(siblings, index, pageID)
+	row := current.DatabaseID != nil && parentID != nil
+	if !row {
+		index := insertIndex(&position, len(siblings))
+		siblings = insertAt(siblings, index, pageID)
+		position = int64(index)
+	}
 	if _, err := tx.ExecContext(ctx, "WITH RECURSIVE subtree(id) AS ( "+
 		"SELECT $1 "+
 		"UNION ALL "+
@@ -931,11 +951,13 @@ func (s *Store) Restore(ctx context.Context, workspaceID, pageID, actorID id.ID,
 		return Record{}, nil, err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE pages SET parent_id = $1, position = $2 WHERE id = $3",
-		parentID, int64(index), pageID); err != nil {
+		parentID, position, pageID); err != nil {
 		return Record{}, nil, err
 	}
-	if err := Renumber(ctx, tx, siblings); err != nil {
-		return Record{}, nil, err
+	if !row {
+		if err := Renumber(ctx, tx, siblings, pageID); err != nil {
+			return Record{}, nil, err
+		}
 	}
 	if err := audit.RecordMutation(ctx, tx, workspaceID, actorID, "page.restored", "page", pageID, requestID,
 		now); err != nil {
@@ -950,7 +972,7 @@ func (s *Store) Restore(ctx context.Context, workspaceID, pageID, actorID id.ID,
 	}
 	page := current
 	page.ParentID = parentID
-	page.Position = int64(index)
+	page.Position = position
 	page.Version++
 	page.UpdatedBy, page.UpdatedByUser, page.UpdatedAt = actorID, updatedByUser, now
 	page.DeletedAt = nil

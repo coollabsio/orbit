@@ -19,8 +19,10 @@ import (
 // fixture is a workspace with an owner, a member and a database page with the starter schema of POST /pages
 // (a "Name" title property, a "Tags" multi-select and one table view), written with SQL as the server writes them.
 type fixture struct {
-	db        *db.Database
-	store     *Store
+	db    *db.Database
+	store *Store
+	// A bench's fixture skips the stored values check, which computes every row in three zones.
+	bench     bool
 	workspace id.ID
 	teamspace id.ID
 	owner     id.ID
@@ -43,6 +45,21 @@ func newFixture(t *testing.T, database *db.Database) *fixture {
 	f.exec(t, "INSERT INTO teamspaces (id, workspace_id, name, position, version, created_at, updated_at) "+
 		"VALUES ($1, $2, 'General', 0, 0, $3, $4)", f.teamspace, f.workspace, now, now)
 	f.database, f.title, f.tags, f.view = f.databasePage(t, "Tasks DB")
+	// Every write a test makes leaves the keys of the values it wrote current (spec 5.3a), and the job leaves every
+	// stored formula and rollup value equal to a fresh compute (9.19).
+	t.Cleanup(func() {
+		if mismatches := ckMismatches(t, database, f.workspace, false); len(mismatches) > 0 {
+			t.Errorf("stale cell keys:\n%s", strings.Join(mismatches, "\n"))
+		}
+		if f.bench {
+			return
+		}
+		if _, err := f.store.RunComputedValuesJob(context.Background(), nil); err != nil {
+			t.Errorf("computed values job: %v", err)
+		} else if mismatches := storedMismatches(t, database, f.workspace, f.owner); len(mismatches) > 0 {
+			t.Errorf("stale stored values:\n%s", strings.Join(mismatches, "\n"))
+		}
+	})
 	return f
 }
 
@@ -156,4 +173,94 @@ func TestFixtureHTTPClientReadsTheDatabase(t *testing.T) {
 		}
 		f.http(t, f.owner).must(404, "GET", "databases/"+id.New().String(), "")
 	})
+}
+
+// detailRows is the database as a client reads it: GET …/databases/{id}, and its rows from every page of
+// POST …/query in manual order (their related pages merged into RelatedPages).
+type detailRows struct {
+	DatabaseDetail
+	Rows []DatabaseRow `json:"rows"`
+}
+
+func getWithRows(ctx context.Context, store *Store, workspaceID, databaseID, actorID id.ID,
+	link *id.ID) (detailRows, error) {
+	detail, err := store.Get(ctx, workspaceID, databaseID, actorID, link)
+	if err != nil {
+		return detailRows{}, err
+	}
+	out := detailRows{DatabaseDetail: detail, Rows: []DatabaseRow{}}
+	limit := maxViewQueryRows
+	input := ViewQuery{Limit: &limit, Link: link}
+	for {
+		page, err := store.QueryView(ctx, UTCScope(workspaceID, actorID), databaseID, input)
+		if err != nil {
+			return detailRows{}, err
+		}
+		out.Rows = append(out.Rows, page.Rows...)
+		for pageID, related := range page.RelatedPages {
+			if out.RelatedPages == nil {
+				out.RelatedPages = map[string]RelatedPage{}
+			}
+			out.RelatedPages[pageID] = related
+		}
+		if page.NextCursor == nil {
+			return out, nil
+		}
+		input.Cursor = page.NextCursor
+	}
+}
+
+// getRows is the HTTP getWithRows: GET …/databases/{id}, with "rows" from every page of POST …/query.
+func (c *client) getRows(database id.ID) map[string]any {
+	c.t.Helper()
+	detail := c.must(200, "GET", "databases/"+database.String(), "").(map[string]any)
+	rows := []any{}
+	body := map[string]any{"limit": maxViewQueryRows}
+	for {
+		text, _ := json.Marshal(body)
+		page := c.must(200, "POST", "databases/"+database.String()+"/query", string(text)).(map[string]any)
+		rows = append(rows, page["rows"].([]any)...)
+		if related, _ := page["related_pages"].(map[string]any); len(related) > 0 {
+			merged, _ := detail["related_pages"].(map[string]any)
+			if merged == nil {
+				merged = map[string]any{}
+			}
+			for pageID, value := range related {
+				merged[pageID] = value
+			}
+			detail["related_pages"] = merged
+		}
+		if page["next_cursor"] == nil {
+			detail["rows"] = rows
+			return detail
+		}
+		body["cursor"] = page["next_cursor"]
+	}
+}
+
+// runSearchTextJobs runs and removes the queued search text jobs, as the worker would; it returns how many ran.
+func (f *fixture) runSearchTextJobs(t *testing.T) int {
+	t.Helper()
+	rows, err := f.db.Pool().QueryContext(context.Background(),
+		"SELECT id, payload_json FROM jobs WHERE kind = $1 AND state = 'queued' ORDER BY created_at, id", SearchTextJob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type queued struct{ id, payload string }
+	var jobs []queued
+	for rows.Next() {
+		var job queued
+		if err := rows.Scan(&job.id, &job.payload); err != nil {
+			t.Fatal(err)
+		}
+		jobs = append(jobs, job)
+	}
+	rows.Close()
+	for _, job := range jobs {
+		if err := f.store.RunSearchTextJob(context.Background(), json.RawMessage(job.payload)); err != nil {
+			t.Fatal(err)
+		}
+		f.exec(t, "DELETE FROM jobs WHERE id = $1", job.id)
+	}
+	return len(jobs)
 }

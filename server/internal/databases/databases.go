@@ -13,6 +13,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
+	"time"
 
 	"github.com/coollabsio/orbit/server/internal/access"
 	"github.com/coollabsio/orbit/server/internal/audit"
@@ -23,7 +25,12 @@ import (
 )
 
 const (
-	MaxRows          = 5_000
+	MaxRows = 50_000
+	// RowLimitDetail is the message of the row cap (MaxRows).
+	RowLimitDetail = "A database holds at most 50,000 rows."
+	// MemoryEngineRows: live rows above which a query that only the memory engine runs is refused, because the
+	// memory engine loads every row (spec 2026-11-24, 9.21).
+	MemoryEngineRows = 5_000
 	MaxProperties    = 100
 	MaxViews         = 50
 	MaxOptions       = 200
@@ -116,15 +123,15 @@ type DatabaseHead struct {
 	RowCount uint64 `json:"row_count"`
 }
 
-// DatabaseDetail is a whole database: its properties, views and live rows.
+// DatabaseDetail is a database without its rows: its properties, views and templates. Rows come from
+// POST …/query and GET …/rows/{row_id}.
 type DatabaseDetail struct {
 	Database   DatabaseHead       `json:"database"`
 	Properties []DatabaseProperty `json:"properties"`
 	Views      []DatabaseView     `json:"views"`
-	Rows       []DatabaseRow      `json:"rows"`
 	// Row templates in order (at most 20); they are not rows. Absent: none.
 	Templates []DatabaseTemplate `json:"templates,omitempty"`
-	// Every page that a relation value of rows links to, by page id. Absent: none.
+	// Every page that a relation value of templates links to, by page id. Absent: none.
 	RelatedPages map[string]RelatedPage `json:"related_pages,omitempty"`
 }
 
@@ -165,7 +172,41 @@ var (
 	// ErrTitleProperty: the title property cannot be deleted or change its type.
 	ErrTitleProperty = errors.New("the title property cannot change")
 	ErrCorrupt       = errors.New("stored database data is invalid")
+	// ErrIndexing: a query of a database above MemoryEngineRows waits for keys or stored values that the jobs
+	// are filling (503 database_indexing); a retry succeeds once they are done.
+	ErrIndexing = errors.New("database is being indexed")
 )
+
+// IndexingDetail is the problem detail of ErrIndexing.
+const IndexingDetail = "This database is being indexed. Try again shortly."
+
+// The Retry-After of ErrIndexing: a full pass of a job (keys, or every value of a stored property), or the drain
+// of the rows that a write marked, which the write already queued.
+const (
+	IndexingRetrySeconds      = 30
+	IndexingMarksRetrySeconds = 3
+)
+
+// IndexingError is ErrIndexing with the seconds a client waits before it asks again.
+type IndexingError struct{ RetryAfter int }
+
+func (e *IndexingError) Error() string { return ErrIndexing.Error() }
+func (e *IndexingError) Unwrap() error { return ErrIndexing }
+
+// IndexingRetryAfter is the Retry-After of an ErrIndexing.
+func IndexingRetryAfter(err error) int {
+	var indexing *IndexingError
+	if errors.As(err, &indexing) {
+		return indexing.RetryAfter
+	}
+	return IndexingRetrySeconds
+}
+
+// QueryUnsupportedError is a query that only the memory engine runs, on a database with more live rows than it
+// loads (422 database_query_unsupported). Reason is a sentence for the user.
+type QueryUnsupportedError struct{ Reason string }
+
+func (e *QueryUnsupportedError) Error() string { return "database query is unsupported: " + e.Reason }
 
 // InvalidError is a 422 whose detail is Field (a field path).
 type InvalidError struct{ Field string }
@@ -197,10 +238,36 @@ func ensureRowCapacity(ctx context.Context, tx *sql.Tx, databaseID id.ID, adding
 		"AND deleted_at IS NULL AND "+notTemplate, databaseID).Scan(&live); err != nil {
 		return err
 	}
-	if live+adding > MaxRows {
+	if live+adding > rowCap(databaseID) {
 		return ErrRowLimit
 	}
 	return nil
+}
+
+// Limits below MaxRows and MemoryEngineRows for single databases, so a test reaches them with a few rows. Keyed
+// by database, so tests that run at the same time do not see each other's.
+var lowerRowCaps, lowerMemoryRows sync.Map // id.ID → int64
+
+// LowerRowCap is a test hook: databaseID holds at most rows live rows.
+func LowerRowCap(databaseID id.ID, rows int64) { lowerRowCaps.Store(databaseID, min(rows, MaxRows)) }
+
+// LowerMemoryEngineRows is a test hook: a query of databaseID that only the memory engine runs is refused above
+// rows live rows.
+func LowerMemoryEngineRows(databaseID id.ID, rows int64) {
+	lowerMemoryRows.Store(databaseID, min(rows, MemoryEngineRows))
+}
+
+func rowCap(databaseID id.ID) int64 { return lowered(&lowerRowCaps, databaseID, MaxRows) }
+
+func memoryEngineRows(databaseID id.ID) int64 {
+	return lowered(&lowerMemoryRows, databaseID, MemoryEngineRows)
+}
+
+func lowered(caps *sync.Map, databaseID id.ID, limit int64) int64 {
+	if value, ok := caps.Load(databaseID); ok {
+		return value.(int64)
+	}
+	return limit
 }
 
 // notTemplate and isTemplate are SQL conditions for a row page that is (not) a template.
@@ -217,9 +284,17 @@ func ensureTrialCapacity(ctx context.Context, tx *sql.Tx, workspaceID id.ID, add
 	return hooks.EnsureTrialCapacity(ctx, tx, workspaceID, hooks.TrialLimitPages, added)
 }
 
-type Store struct{ db *db.Database }
+type Store struct {
+	db *db.Database
+	// now is the clock that relative dates of a query count from.
+	now func() time.Time
+	// searchMemoryRows: a search of a database of at most this many rows runs on the memory engine.
+	searchMemoryRows int64
+}
 
-func NewStore(database *db.Database) *Store { return &Store{db: database} }
+func NewStore(database *db.Database) *Store {
+	return &Store{db: database, now: time.Now, searchMemoryRows: smallSearchRows}
+}
 
 // DB is the store's database (for the routes of other surfaces).
 func (s *Store) DB() *db.Database { return s.db }

@@ -180,8 +180,16 @@ func remapPage(ctx context.Context, tx *sql.Tx, pageID, source id.ID, copies Fil
 		switch {
 		case ok && remapped == item.valueJSON:
 		case ok:
-			if _, err := tx.ExecContext(ctx, "UPDATE page_property_values SET value_json = $1 WHERE page_id = $2 "+
-				"AND property_id = $3", remapped, pageID, item.propertyID); err != nil {
+			var files []FileRef
+			if err := json.Unmarshal([]byte(remapped), &files); err != nil {
+				return err
+			}
+			propertyID, err := parseID(item.propertyID)
+			if err != nil {
+				return err
+			}
+			value := CellValue{Kind: CellFiles, Files: files}
+			if err := updateValue(ctx, tx, pageID.String(), propertyID, value); err != nil {
 				return err
 			}
 		default:

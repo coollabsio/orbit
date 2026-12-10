@@ -197,7 +197,7 @@ function SendRouteRow({ scope, route, hostname, onEdit }: { scope: ProviderScope
             </span>
           ) : null}
           {own && spf ? <span className="text-xs text-muted-foreground">SPF: <code className="font-mono">{spf}</code></span> : null}
-          {own && kind && !spf ? <span className="text-xs text-muted-foreground">SPF: set the relay’s SPF entry on the route.</span> : null}
+          {own && kind === 'smtp' && !spf ? <span className="text-xs text-muted-foreground">SPF: set the relay’s SPF entry on the route.</span> : null}
           {route.last_error ? <span role="status" className="text-xs text-destructive">Last error: {route.last_error}</span> : null}
         </div>
         {own ? (

@@ -4734,7 +4734,7 @@
             }
           },
           "400": {
-            "description": "invalid_proxy_headers, invalid_request",
+            "description": "invalid_proxy_headers, invalid_request, invalid_cursor",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -59447,7 +59447,7 @@
         "tags": [
           "crate::database_routes"
         ],
-        "summary": "The database's properties, views and live rows (at most 5,000), for clients that sort and\nfilter themselves.",
+        "summary": "The database's properties, views, templates and row count. Its rows come from `POST …/query`\n(a view's pages) and `GET …/rows/{row_id}` (one row).",
         "operationId": "get_database",
         "parameters": [
           {
@@ -60849,12 +60849,165 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/databases/{database_id}/query": {
+      "post": {
+        "tags": [
+          "crate::database_routes"
+        ],
+        "summary": "One page of the rows of a view, filtered and sorted on the server.",
+        "operationId": "query_database",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "database_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatabaseQueryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseRowPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers, invalid_request, invalid_cursor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "origin_forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "page_not_found, database_view_not_found, database_link_not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/databases/{database_id}/rows": {
       "post": {
         "tags": [
           "crate::database_routes"
         ],
-        "summary": "Adds a row (a sub-page of the database). At most 5,000 live rows (409 `database_row_limit`).",
+        "summary": "Adds a row (a sub-page of the database). At most 50,000 live rows (409 `database_row_limit`).",
         "operationId": "create_database_row",
         "parameters": [
           {
@@ -61102,6 +61255,165 @@
           },
           "404": {
             "description": "page_not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "validation_failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/workspaces/{workspace_id}/databases/{database_id}/rows/{row_id}": {
+      "get": {
+        "tags": [
+          "crate::database_routes"
+        ],
+        "summary": "One live row of the database (not a template) with its computed values, and the pages its\nrelation values link to.",
+        "operationId": "get_database_row",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "database_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "row_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link",
+            "in": "query",
+            "description": "A `database_links` id of this database.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "description": "The reader's IANA time zone for computed values (rollups, formulas); default `UTC`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseRowDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "page_not_found, database_link_not_found",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -118675,6 +118987,87 @@
           }
         }
       },
+      "BoardGroupCount": {
+        "type": "object",
+        "description": "A column of a board, in board order.",
+        "required": [
+          "key",
+          "count",
+          "hidden"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows of the column that match the filter and the search; a row with several values\ncounts in each of their columns.",
+            "minimum": 0
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Listed under \"Hidden groups\"."
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An option id, a user id, or `null` for \"No <property>\"."
+          }
+        }
+      },
+      "BoardLaneColumn": {
+        "type": "object",
+        "required": [
+          "key",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "BoardLaneCount": {
+        "type": "object",
+        "description": "A lane of a board, in lane order, with the board's columns holding only its rows.",
+        "required": [
+          "key",
+          "count",
+          "hidden",
+          "columns"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BoardLaneColumn"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An option id, a user id, `\"true\"` or `\"false\"` for a checkbox, or `null` for \"No\n<property>\"."
+          }
+        }
+      },
       "BotRecord": {
         "type": "object",
         "description": "The integration that posted a message. `author_id` of such a message is the member who set the\nintegration up; show this name and icon instead.",
@@ -122230,6 +122623,37 @@
           "percent_unchecked"
         ]
       },
+      "DatabaseCalculationResult": {
+        "type": "object",
+        "description": "A footer result before formatting.",
+        "required": [
+          "raw"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Earliest and latest date: the point `raw` comes from, a day (`2026-11-05`) or a UTC time\nto the second (`2026-11-05T10:00:00Z`)."
+          },
+          "days_only": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Date range: no value has a time, so the span counts whole days."
+          },
+          "raw": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The count, the percentage (one decimal), the number, the epoch ms of the earliest or\nlatest date (a day counts from its local midnight), or the span of a date range in ms;\n`null` when there is none (the average of no values)."
+          }
+        }
+      },
       "DatabaseCalendarMode": {
         "type": "string",
         "enum": [
@@ -122307,12 +122731,11 @@
       },
       "DatabaseDetail": {
         "type": "object",
-        "description": "A whole database: its properties, views and live rows.",
+        "description": "A database without its rows: its properties, views and templates. Rows come from\n`POST …/query` and `GET …/rows/{row_id}`.",
         "required": [
           "database",
           "properties",
-          "views",
-          "rows"
+          "views"
         ],
         "properties": {
           "database": {
@@ -122326,18 +122749,12 @@
           },
           "related_pages": {
             "type": "object",
-            "description": "Every page that a relation value of `rows` links to, by page id. Absent: none.",
+            "description": "Every page that a relation value of `templates` links to, by page id. Absent: none.",
             "additionalProperties": {
               "$ref": "#/components/schemas/DatabaseRelatedPage"
             },
             "propertyNames": {
               "type": "string"
-            }
-          },
-          "rows": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DatabaseRow"
             }
           },
           "templates": {
@@ -122604,6 +123021,30 @@
             "description": "The cell value as `GET` returns it; absent when empty."
           }
         }
+      },
+      "DatabaseGroupBody": {
+        "type": "object",
+        "description": "One column of a board, or one lane of it.",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The column: an option id, a user id, or `null` for \"No <property>\" (a status has none)."
+          },
+          "lane": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The lane, as `key` (`\"true\"` or `\"false\"` for a checkbox); omitted: every lane."
+          }
+        },
+        "additionalProperties": false
       },
       "DatabaseHead": {
         "type": "object",
@@ -122906,6 +123347,112 @@
           }
         }
       },
+      "DatabaseQueryBody": {
+        "type": "object",
+        "description": "What `POST …/query` pages through.",
+        "properties": {
+          "config": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatabaseViewConfig",
+                "description": "An unsaved view config that replaces the view's saved one for this request."
+              }
+            ]
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`)."
+          },
+          "group": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatabaseGroupBody",
+                "description": "Board views with a group property only (else `422 group`): the rows of one column, and\nwith `lane` of one lane of it."
+              }
+            ]
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "1 to 200 rows; default 100.",
+            "minimum": 0
+          },
+          "link_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A `database_links` id of this database."
+          },
+          "range": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatabaseRangeBody",
+                "description": "Calendar and timeline views with a date property only (else `422 range`): the rows that\ncover a day of the window (a calendar by its date, a timeline by its bar). Not with\n`undated`."
+              }
+            ]
+          },
+          "search": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Keeps the rows whose title, or the text of a property the view shows, contains it\n(ignoring case and surrounding spaces): a board, calendar or gallery searches its card\nproperties, other views their visible columns. Numbers match as plain text (`1234.5`),\ndates as ISO text (`2026-11-05`). At most 200 characters."
+          },
+          "tz": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reader's IANA time zone for relative dates and computed values; default `UTC`."
+          },
+          "undated": {
+            "type": "boolean",
+            "description": "Calendar and timeline views with a date property only (else `422 undated`): only the rows\nthe view cannot place (a calendar: no date; a timeline: no start). Default `false`."
+          },
+          "view_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The view whose filter and sorts apply (a view of `link_id` when it is set). Without it and\n`config`, all rows in manual order."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DatabaseRangeBody": {
+        "type": "object",
+        "description": "Local days of the request's `tz`, both included.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The first day, `YYYY-MM-DD`."
+          },
+          "to": {
+            "type": "string",
+            "description": "The last day, not before `from` and at most 3,700 days after it."
+          }
+        },
+        "additionalProperties": false
+      },
       "DatabaseRelatedPage": {
         "type": "object",
         "description": "A page that a relation cell of the response links to, and the reader can read.",
@@ -123020,6 +123567,113 @@
           }
         }
       },
+      "DatabaseRowDetail": {
+        "type": "object",
+        "description": "One live row with its computed values.",
+        "required": [
+          "row"
+        ],
+        "properties": {
+          "related_pages": {
+            "type": "object",
+            "description": "Every page that a relation value of `row` links to, by page id. Absent: none.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DatabaseRelatedPage"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "row": {
+            "$ref": "#/components/schemas/DatabaseRow"
+          }
+        }
+      },
+      "DatabaseRowPage": {
+        "type": "object",
+        "description": "One page of the rows of a view.",
+        "required": [
+          "rows",
+          "next_cursor",
+          "total",
+          "related_pages"
+        ],
+        "properties": {
+          "bounds": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DatabaseTimelineBounds",
+                "description": "Timeline, on a request without `cursor`: the first start day and the last end day of the\nbars of the rows that match the filter and the search, whatever `range` and `undated` ask\n(absent when no row has a bar). Enough for `timelineRange` of `@orbit/database`."
+              }
+            ]
+          },
+          "calculations": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The footer of each of the config's `calculations` (by property id), over every row that\nmatches the filter, the search and `group`, on a request without `cursor`. The client\nformats `raw` (`formatCalculation` of `@orbit/database`).",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DatabaseCalculationResult"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BoardGroupCount"
+            },
+            "description": "Board with a group property, on a request without `cursor` and `group`: its columns in\nboard order, hidden ones included (`hide_empty_groups` leaves out the empty ones)."
+          },
+          "lanes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BoardLaneCount"
+            },
+            "description": "As `groups`, for a board with lanes (`sub_group_by`)."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Send it as `cursor` with the same query for the next page; `null` on the last page."
+          },
+          "related_pages": {
+            "type": "object",
+            "description": "The pages that a relation value of `rows` links to, by page id.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DatabaseRelatedPage"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseRow"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows that match the filter and the search (and `group`, when it is set).",
+            "minimum": 0
+          }
+        }
+      },
       "DatabaseRowPreview": {
         "type": "object",
         "description": "What a gallery card can show of a row page. Sent only when a view of the response is a gallery.",
@@ -123083,6 +123737,24 @@
           }
         ],
         "description": "A row template: a hidden page of the database whose title, icon, values and body fill a new\nrow."
+      },
+      "DatabaseTimelineBounds": {
+        "type": "object",
+        "description": "The first and the last day of a timeline's bars.",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "description": "The latest end day of a bar."
+          },
+          "start": {
+            "type": "string",
+            "description": "The earliest start day of a bar (`YYYY-MM-DD`)."
+          }
+        }
       },
       "DatabaseTimelineZoom": {
         "type": "string",
@@ -124977,7 +125649,7 @@
                 "type": "string"
               }
             },
-            "description": "Cell text per row (at most 5,000 rows); a row may be shorter than `columns`."
+            "description": "Cell text per row (at most 50,000 rows); a row may be shorter than `columns`."
           }
         },
         "additionalProperties": false
@@ -133236,7 +133908,7 @@
           "rows_truncated": {
             "type": "integer",
             "format": "int32",
-            "description": "Database rows not imported because their database holds the most rows allowed (5,000).",
+            "description": "Database rows not imported because their database holds the most rows allowed (50,000).",
             "minimum": 0
           },
           "skipped": {
@@ -140498,7 +141170,7 @@
               "string",
               "null"
             ],
-            "description": "The `next_cursor` of the previous page, with the same query (else `422`)."
+            "description": "The `next_cursor` of the previous page, with the same query (else `400 invalid_cursor`)."
           },
           "filter": {
             "type": [

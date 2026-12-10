@@ -164,7 +164,11 @@ func templatesInTx(ctx context.Context, tx *sql.Tx, scope ComputeScope, database
 	if err != nil {
 		return nil, Computed{}, err
 	}
-	rows, err := childrenInTx(ctx, tx, databaseID, childTemplates, only)
+	var among []string
+	if only != nil {
+		among = []string{only.String()}
+	}
+	rows, err := childrenInTx(ctx, tx, databaseID, childTemplates, among)
 	if err != nil {
 		return nil, Computed{}, err
 	}
@@ -270,18 +274,12 @@ func IsTemplate(ctx context.Context, tx *sql.Tx, pageID id.ID) (bool, error) {
 
 // rowIDs is the ids of the database's live rows in manual order, without exclude (and without templates).
 func rowIDs(ctx context.Context, tx *sql.Tx, workspaceID id.ID, space pageSpace, databaseID, exclude id.ID) ([]id.ID, error) {
-	// The query binds the space columns to IS NOT DISTINCT FROM; pgx cannot type a NULL parameter there, so the NULL
-	// side is written as IS NULL.
-	args := []any{workspaceID, databaseID, exclude}
-	where := "workspace_id = $1 AND parent_id = $2 AND deleted_at IS NULL AND id <> $3"
-	if space.teamspace != nil {
-		where += " AND teamspace_id = $4 AND owner_id IS NULL"
-		args = append(args, *space.teamspace)
-	} else {
-		where += " AND teamspace_id IS NULL AND owner_id = $4"
-		args = append(args, *space.owner)
+	rows, err := rowSlots(ctx, tx, workspaceID, space, databaseID, exclude)
+	ids := make([]id.ID, len(rows))
+	for i, row := range rows {
+		ids[i] = row.id
 	}
-	return ids1(ctx, tx, "SELECT id FROM pages WHERE "+where+" AND "+notTemplate+" ORDER BY position, id", args...)
+	return ids, err
 }
 
 // splitPlaceholders takes the placeholders out of a template write: "me" in a person value and "today" (or
@@ -719,8 +717,9 @@ func (s *Store) CreateTemplate(ctx context.Context, workspaceID, databaseID, act
 	space := page.space(actorID)
 	if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, "+
 		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, "+
-		"property_text) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, 0, $10, $11, '[]', '', '')", templateID,
-		workspaceID, databaseID, space.teamspace, space.owner, title, icon, actorID, actorID, now, now); err != nil {
+		"property_text, title_key) VALUES ($1, $2, $3, $4, $5, $6, $7, 0, $8, $9, 0, $10, $11, '[]', '', '', $12)",
+		templateID, workspaceID, databaseID, space.teamspace, space.owner, title, icon, actorID, actorID, now, now,
+		TextKey(title)); err != nil {
 		return DatabaseTemplate{}, err
 	}
 	placeholdersJSON := "{}"
@@ -737,9 +736,7 @@ func (s *Store) CreateTemplate(ctx context.Context, workspaceID, databaseID, act
 	}
 	if input.From != nil {
 		from := *input.From
-		if _, err := tx.ExecContext(ctx, "INSERT INTO page_property_values (page_id, property_id, workspace_id, "+
-			"value_json, updated_by, updated_at) SELECT $1, property_id, workspace_id, value_json, $2, $3 "+
-			"FROM page_property_values WHERE page_id = $4", templateID, actorID, now, from); err != nil {
+		if err := copyPageValues(ctx, tx, from, templateID, actorID, now); err != nil {
 			return DatabaseTemplate{}, err
 		}
 		copies, err := copyBody(ctx, tx, workspaceID, from, content, map[id.ID]id.ID{from: templateID}, actorID, now)

@@ -4,12 +4,15 @@ package databases
 // read rows and write their values.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/collab"
 	"github.com/coollabsio/orbit/server/internal/hooks"
+	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
@@ -104,15 +107,10 @@ func insertRowInTx(ctx context.Context, tx *sql.Tx, rowID, workspaceID, database
 		return DatabaseRow{}, err
 	}
 	space := page.space(actorID)
-	siblings, err := rowIDs(ctx, tx, workspaceID, space, databaseID, rowID)
+	position, err := placeRow(ctx, tx, workspaceID, space, databaseID, rowID, input.Placement)
 	if err != nil {
 		return DatabaseRow{}, err
 	}
-	index, err := placementIndex(siblings, input.Placement)
-	if err != nil {
-		return DatabaseRow{}, err
-	}
-	siblings = slices.Insert(siblings, index, rowID)
 	searchValues := map[id.ID]CellValue{}
 	for _, value := range values {
 		if value.Value != nil {
@@ -121,12 +119,9 @@ func insertRowInTx(ctx context.Context, tx *sql.Tx, rowID, workspaceID, database
 	}
 	if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, "+
 		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, "+
-		"property_text) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, '[]', '', $13)",
-		rowID, workspaceID, databaseID, space.teamspace, space.owner, input.Title, input.Icon, int64(index), actorID,
-		actorID, now, now, searchText(properties, searchValues)); err != nil {
-		return DatabaseRow{}, err
-	}
-	if err := renumberPages(ctx, tx, siblings); err != nil {
+		"property_text, title_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, '[]', '', $13, $14)",
+		rowID, workspaceID, databaseID, space.teamspace, space.owner, input.Title, input.Icon, position, actorID,
+		actorID, now, now, searchText(properties, searchValues), TextKey(input.Title)); err != nil {
 		return DatabaseRow{}, err
 	}
 	if filled != nil {
@@ -169,6 +164,9 @@ func insertRowInTx(ctx context.Context, tx *sql.Tx, rowID, workspaceID, database
 	}
 	if err := recordWith(ctx, tx, workspaceID, actorID, "database.row_created", databaseID,
 		map[string]any{"row_id": row}, requestID, now); err != nil {
+		return DatabaseRow{}, err
+	}
+	if err := storeRowValues(ctx, tx, workspaceID, databaseID, []id.ID{rowID}, now); err != nil {
 		return DatabaseRow{}, err
 	}
 	return singleRow(ctx, tx, UTCScope(workspaceID, actorID), databaseID, rowID)
@@ -229,6 +227,10 @@ func (s *Store) UpdateValues(ctx context.Context, workspaceID, databaseID, rowID
 		map[string]any{"row_id": rowID.String(), "property_ids": propertyIDs}, requestID, now); err != nil {
 		return DatabaseRow{}, err
 	}
+	// A template is no live row: this only queues a drain for the rows that link to it.
+	if err := storeRowValues(ctx, tx, workspaceID, databaseID, []id.ID{rowID}, now); err != nil {
+		return DatabaseRow{}, err
+	}
 	scope := UTCScope(workspaceID, actorID)
 	var row DatabaseRow
 	if *children == childRows {
@@ -283,15 +285,11 @@ func (s *Store) TrashRows(ctx context.Context, workspaceID, databaseID, actorID 
 	if trashed == 0 {
 		return tx.Rollback()
 	}
-	siblings, err := rowIDs(ctx, tx, workspaceID, space, databaseID, databaseID)
-	if err != nil {
-		return err
-	}
-	if err := renumberPages(ctx, tx, siblings); err != nil {
-		return err
-	}
 	if err := recordWith(ctx, tx, workspaceID, actorID, "database.rows_trashed", databaseID,
 		map[string]any{"pages": trashed}, requestID, now); err != nil {
+		return err
+	}
+	if err := queueComputedIfNeeded(ctx, tx, now); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -332,18 +330,16 @@ func (s *Store) MoveRow(ctx context.Context, workspaceID, databaseID, rowID, act
 		if err := refreshSearchText(ctx, tx, workspaceID, databaseID, properties, searchOne(rowID)); err != nil {
 			return DatabaseRow{}, err
 		}
+		if err := storeRowValues(ctx, tx, workspaceID, databaseID, []id.ID{rowID}, now); err != nil {
+			return DatabaseRow{}, err
+		}
 	}
-	siblings, err := rowIDs(ctx, tx, workspaceID, page.space(actorID), databaseID, rowID)
+	position, err := placeRow(ctx, tx, workspaceID, page.space(actorID), databaseID, rowID,
+		RowPlacement{First: after == nil, After: after})
 	if err != nil {
 		return DatabaseRow{}, err
 	}
-	placement := RowPlacement{First: after == nil, After: after}
-	index, err := placementIndex(siblings, placement)
-	if err != nil {
-		return DatabaseRow{}, err
-	}
-	siblings = slices.Insert(siblings, index, rowID)
-	if err := renumberPages(ctx, tx, siblings); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE pages SET position = $1 WHERE id = $2", position, rowID); err != nil {
 		return DatabaseRow{}, err
 	}
 	if err := recordWith(ctx, tx, workspaceID, actorID, "database.row_moved", databaseID,
@@ -367,12 +363,12 @@ func requireRow(ctx context.Context, tx *sql.Tx, databaseID, rowID id.ID) error 
 	return err
 }
 
-func placementIndex(siblings []id.ID, placement RowPlacement) (int, error) {
+func placementIndex(siblings []slot, placement RowPlacement) (int, error) {
 	switch {
 	case placement.First:
 		return 0, nil
 	case placement.After != nil:
-		at := slices.Index(siblings, *placement.After)
+		at := slices.IndexFunc(siblings, func(s slot) bool { return s.id == *placement.After })
 		if at < 0 {
 			return 0, fieldError("after_row_id")
 		}
@@ -448,46 +444,101 @@ func writeValues(ctx context.Context, tx *sql.Tx, workspaceID, rowID id.ID, valu
 	return err
 }
 
-func upsertValue(ctx context.Context, tx *sql.Tx, workspaceID id.ID, row string, propertyID id.ID, value CellValue,
-	actorID id.ID, now timestamp.Millis) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, "+
-		"updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (page_id, property_id) DO UPDATE "+
-		"SET value_json = excluded.value_json, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
-		row, propertyID, workspaceID, value.StoredJSON(), actorID, now)
-	return err
+// rowsInTx is the live rows in manual order (only those with an id in among, unless among is nil), with their
+// stored values.
+func rowsInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, among []string) ([]DatabaseRow, error) {
+	return childrenInTx(ctx, tx, databaseID, childRows, among)
 }
 
-// updateValue replaces a stored value without touching who changed it last (conversions, option removal).
-func updateValue(ctx context.Context, tx *sql.Tx, row string, propertyID id.ID, value CellValue) error {
-	_, err := tx.ExecContext(ctx, "UPDATE page_property_values SET value_json = $1 WHERE page_id = $2 "+
-		"AND property_id = $3", value.StoredJSON(), row, propertyID)
-	return err
-}
+// rowIDBatch is how many row ids one query of rowsAmong binds.
+const rowIDBatch = 500
 
-func deleteValue(ctx context.Context, tx *sql.Tx, row string, propertyID id.ID) error {
-	_, err := tx.ExecContext(ctx, "DELETE FROM page_property_values WHERE page_id = $1 AND property_id = $2", row,
-		propertyID)
-	return err
-}
-
-// rowsInTx is the live rows in manual order (one row with only), with their stored values.
-func rowsInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, only *id.ID) ([]DatabaseRow, error) {
-	return childrenInTx(ctx, tx, databaseID, childRows, only)
-}
-
-// childrenInTx is the live rows or templates in manual order (one with only), with their stored values.
-func childrenInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, children Children,
-	only *id.ID) ([]DatabaseRow, error) {
-	// An optional id is bound to ($2 IS NULL OR id = $3); Postgres cannot type a NULL parameter for pgx.
-	filter, args := children.filter(), []any{databaseID}
-	if only != nil {
-		filter += " AND pages.id = $2"
-		args = append(args, *only)
-	}
+// rowsAmong is rowsInTx for many ids, rowIDBatch per query; the rows come in manual order within each batch.
+func rowsAmong(ctx context.Context, tx *sql.Tx, databaseID id.ID, ids []string) ([]DatabaseRow, error) {
 	var rows []DatabaseRow
-	err := each(ctx, tx, "SELECT id, title, icon, position, version, created_at, creator_id, updated_at, updated_by, "+
-		"content_text <> '' AS has_content FROM pages WHERE parent_id = $1 AND deleted_at IS NULL "+
-		"AND "+filter+" ORDER BY position, id", args, func(r *sql.Rows) error {
+	for start := 0; start < len(ids); start += rowIDBatch {
+		batch, err := rowsInTx(ctx, tx, databaseID, ids[start:min(start+rowIDBatch, len(ids))])
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, batch...)
+	}
+	return rows, nil
+}
+
+// RowPlace is where a walk over a database's rows in manual order stands: the last row it read.
+type RowPlace struct {
+	Position int64
+	ID       id.ID
+}
+
+// RowPlacesAfter is the next limit live rows of databaseID (of workspaceID) after after (nil: from the first), in
+// manual order. One read of the pages_workspace_parent_position index.
+func RowPlacesAfter(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, after *RowPlace,
+	limit int) ([]RowPlace, error) {
+	query := db.NewSqlBuilder("SELECT position, id FROM pages WHERE workspace_id = ").PushBind(workspaceID).
+		Push(" AND parent_id = ").PushBind(databaseID).Push(" AND deleted_at IS NULL AND " + notTemplate)
+	if after != nil {
+		query.Push(" AND (position, id) > (").PushBind(after.Position).Push(", ").PushBind(after.ID).Push(")")
+	}
+	query.Push(" ORDER BY position, id LIMIT ").PushBind(int64(limit))
+	var places []RowPlace
+	err := each(ctx, tx, query.SQL(), query.Args(), func(r *sql.Rows) error {
+		var place RowPlace
+		if err := r.Scan(&place.Position, &place.ID); err != nil {
+			return err
+		}
+		places = append(places, place)
+		return nil
+	})
+	return places, err
+}
+
+// rowsAfter is RowPlacesAfter with the rows and their stored values, in manual order.
+func rowsAfter(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, after *RowPlace,
+	limit int) ([]DatabaseRow, error) {
+	places, err := RowPlacesAfter(ctx, tx, workspaceID, databaseID, after, limit)
+	if err != nil || len(places) == 0 {
+		return nil, err
+	}
+	ids := make([]string, len(places))
+	for i, place := range places {
+		ids[i] = place.ID.String()
+	}
+	rows, err := rowsAmong(ctx, tx, databaseID, ids)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(rows, func(a, b DatabaseRow) int {
+		return cmp.Or(cmp.Compare(a.Position, b.Position), strings.Compare(a.ID.String(), b.ID.String()))
+	})
+	return rows, nil
+}
+
+// childrenInTx is the live rows or templates in manual order (only those with an id in among, unless among is
+// nil), with their stored values.
+func childrenInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, children Children,
+	among []string) ([]DatabaseRow, error) {
+	if among != nil && len(among) == 0 {
+		return nil, nil
+	}
+	scope := func(query *db.SqlBuilder) *db.SqlBuilder {
+		query.PushBind(databaseID).Push(" AND pages.deleted_at IS NULL AND " + children.filter())
+		if among != nil {
+			query.Push(" AND pages.id IN (")
+			list := query.Separated(", ")
+			for _, rowID := range among {
+				list.PushBind(rowID)
+			}
+			query.Push(")")
+		}
+		return query
+	}
+	pages := scope(db.NewSqlBuilder("SELECT id, title, icon, position, version, created_at, creator_id, " +
+		"updated_at, updated_by, content_text <> '' AS has_content FROM pages WHERE pages.parent_id = ")).
+		Push(" ORDER BY position, id")
+	var rows []DatabaseRow
+	err := each(ctx, tx, pages.SQL(), pages.Args(), func(r *sql.Rows) error {
 		var row DatabaseRow
 		var version int64
 		if err := r.Scan(&row.ID, &row.Title, &row.Icon, &row.Position, &version, &row.CreatedAt, &row.CreatedBy,
@@ -506,10 +557,10 @@ func childrenInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, children Ch
 		return nil, err
 	}
 	values := map[string]map[string]any{}
-	err = each(ctx, tx, "SELECT page_property_values.page_id AS page_id, page_property_values.property_id AS "+
-		"property_id, page_property_values.value_json AS value_json FROM page_property_values "+
-		"JOIN pages ON pages.id = page_property_values.page_id WHERE pages.parent_id = $1 "+
-		"AND pages.deleted_at IS NULL AND "+filter, args, func(r *sql.Rows) error {
+	stored := scope(db.NewSqlBuilder("SELECT page_property_values.page_id AS page_id, " +
+		"page_property_values.property_id AS property_id, page_property_values.value_json AS value_json " +
+		"FROM page_property_values JOIN pages ON pages.id = page_property_values.page_id WHERE pages.parent_id = "))
+	err = each(ctx, tx, stored.SQL(), stored.Args(), func(r *sql.Rows) error {
 		var pageID, propertyID, text string
 		if err := r.Scan(&pageID, &propertyID, &text); err != nil {
 			return err
@@ -537,19 +588,26 @@ func childrenInTx(ctx context.Context, tx *sql.Tx, databaseID id.ID, children Ch
 
 // singleRow is one live row with its computed values (in UTC), as a write returns it.
 func singleRow(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID, rowID id.ID) (DatabaseRow, error) {
-	rows, err := rowsInTx(ctx, tx, databaseID, &rowID)
+	detail, err := rowDetail(ctx, tx, scope, databaseID, rowID)
+	return detail.Row, err
+}
+
+// rowDetail is singleRow and the pages its relation values link to.
+func rowDetail(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID, rowID id.ID) (RowDetail, error) {
+	rows, err := rowsInTx(ctx, tx, databaseID, []string{rowID.String()})
 	if err != nil {
-		return DatabaseRow{}, err
+		return RowDetail{}, err
 	}
 	if len(rows) == 0 {
-		return DatabaseRow{}, ErrNotFound
+		return RowDetail{}, ErrNotFound
 	}
 	properties, err := propertiesInTx(ctx, tx, databaseID)
 	if err != nil {
-		return DatabaseRow{}, err
+		return RowDetail{}, err
 	}
-	if _, err := computedFill(ctx, tx, scope, databaseID, properties, rows); err != nil {
-		return DatabaseRow{}, err
+	computed, err := computedFill(ctx, tx, scope, databaseID, properties, rows)
+	if err != nil {
+		return RowDetail{}, err
 	}
-	return rows[len(rows)-1], nil
+	return RowDetail{Row: rows[0], RelatedPages: computed.RelatedPages}, nil
 }

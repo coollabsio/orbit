@@ -96,12 +96,12 @@ export function RowPeek({ workspaceId, databaseId, rowId, viewId, order, focusTi
     )
 
   const remove = async () => {
-    const row = database.data?.rows.find((candidate) => candidate.id === rowId)
+    const row = page.data
     if (!row) return
     // Save a title being typed first: the trash bumps the version the undo restores from.
-    await control.current?.flush()
+    const version = (await control.current?.flush()) ?? row.version
     onClose()
-    trashRows.trash([row])
+    trashRows.trash([{ id: rowId, version }])
   }
 
   const duplicate = async () => {

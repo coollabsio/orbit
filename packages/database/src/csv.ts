@@ -6,7 +6,7 @@ import { repairConfig, showsCards } from './view'
 
 /** Spec P2 9.3 limits of an import. */
 export const MAX_CSV_BYTES = 5 * 1024 * 1024
-export const MAX_CSV_ROWS = 5_000
+export const MAX_CSV_ROWS = 50_000
 export const MAX_CSV_COLUMNS = 100
 
 /** The property types an import can create for a column (title is the title column). */

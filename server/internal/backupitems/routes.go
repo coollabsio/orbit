@@ -224,7 +224,7 @@ func problem(c *httpx.Ctx, err error) *httpx.Error {
 			"The page's teamspace no longer exists, or the owner of the private page left the workspace.")
 	case errors.Is(err, databases.ErrRowLimit):
 		return httpx.NewError(http.StatusConflict, "database_row_limit", "Database row limit",
-			"A database holds at most 5,000 rows.")
+			databases.RowLimitDetail)
 	case errors.As(err, &snapshot):
 		c.Log().Warn("backup snapshot cannot be read", "error", err)
 		return unreadableProblem()

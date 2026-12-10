@@ -7,7 +7,9 @@ package databases
 // Formulas and rollups filter and sort as their result type, relations by their pages' titles.
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -28,20 +30,42 @@ type QueryContext struct {
 	Related map[string]string
 }
 
-// QueryRows is the rows that pass filter, ordered by sorts.
-func QueryRows(rows []DatabaseRow, properties []Property, filter FilterGroup, sorts []ViewSort,
-	ctx *QueryContext) []DatabaseRow {
+// RowKey is the place of a row in the sorted order: its sort keys, then the manual order (position, then id)
+// that breaks ties. A cursor holds it rather than an offset, so rows edited or deleted between two pages do not
+// make the next page skip or repeat the others.
+type RowKey struct {
+	Keys     []*sortKey `json:"k"`
+	Position int64      `json:"p"`
+	ID       id.ID      `json:"i"`
+}
+
+// queryPage is one page of rows in sort order.
+type queryPage struct {
+	rows []DatabaseRow
+	// Rows before paging, on every page.
+	total int
+	// The key of the last row of rows, when more rows follow it.
+	next *RowKey
+}
+
+func propertiesByID(properties []Property) map[id.ID]*Property {
 	byID := make(map[id.ID]*Property, len(properties))
 	for i := range properties {
 		byID[properties[i].ID] = &properties[i]
 	}
+	return byID
+}
+
+// filterRows is the rows that pass filter, in their given order.
+func filterRows(rows []DatabaseRow, properties []Property, filter FilterGroup, ctx *QueryContext) []DatabaseRow {
+	byID := propertiesByID(properties)
 	kept := rows[:0:0]
 	for _, row := range rows {
 		if matchesFilter(row, filter, byID, ctx) {
 			kept = append(kept, row)
 		}
 	}
-	return sortRows(kept, sorts, byID, ctx)
+	return kept
 }
 
 // point is a day (civil date at UTC midnight) or a time of a date value.
@@ -183,18 +207,31 @@ const (
 	cellChecked
 	cellPages
 	cellFiles
+	// cellList: a rollup's show_original or show_unique result; filters, sorts and search read it joined with ", ".
+	cellList
 )
 
 // cell is the non-empty value a row shows for a property, as cellOf and parseValue in values.ts.
 type cell struct {
-	kind       cellKind
-	text       string   // cellText, cellChoice
-	number     float64  // cellNumber
-	ids        []string // cellChoices, cellPages
-	people     []id.ID  // cellPeople
-	start      point    // cellDate
-	end        *point   // cellDate
-	filesCount int      // cellFiles
+	kind   cellKind
+	text   string    // cellText, cellChoice
+	number float64   // cellNumber
+	ids    []string  // cellChoices, cellPages, cellList
+	people []id.ID   // cellPeople
+	start  point     // cellDate
+	end    *point    // cellDate
+	files  []FileRef // cellFiles
+}
+
+// joined is the text of a text or list cell, "" for the others.
+func (c *cell) joined() string {
+	switch c.kind {
+	case cellText:
+		return c.text
+	case cellList:
+		return strings.Join(c.ids, ", ")
+	}
+	return ""
 }
 
 func cellOf(row *DatabaseRow, property *Property) *cell {
@@ -283,7 +320,7 @@ func fromValue(value CellValue) *cell {
 	case CellPages:
 		return &cell{kind: cellPages, ids: idStrings(value.Pages)}
 	case CellFiles:
-		return &cell{kind: cellFiles, filesCount: len(value.Files)}
+		return &cell{kind: cellFiles, files: value.Files}
 	}
 	return nil
 }
@@ -403,7 +440,7 @@ func itemText(raw any) string {
 	return ""
 }
 
-// rollupCell is a rollup result: a list reads as its texts joined with ", ", the others as a number or date.
+// rollupCell is a rollup result: a list of texts, a number or a date.
 func rollupCell(function RollupFunction, raw any) *cell {
 	switch rollupResult(function) {
 	case rollupList:
@@ -420,7 +457,7 @@ func rollupCell(function RollupFunction, raw any) *cell {
 		if len(items) == 0 {
 			return nil
 		}
-		return &cell{kind: cellText, text: strings.Join(items, ", ")}
+		return &cell{kind: cellList, ids: items}
 	case rollupDate:
 		return dateCell(raw)
 	}
@@ -465,18 +502,9 @@ func matchesRule(row *DatabaseRow, rule FilterRule, property *Property, ctx *Que
 	case OpIsNotEmpty:
 		return c != nil
 	}
-	value := jsonValue(rule.Value)
-	switch v := value.(type) {
-	case nil:
+	value, ok := filterValue(rule)
+	if !ok {
 		return true
-	case string:
-		if v == "" {
-			return true
-		}
-	case []any:
-		if len(v) == 0 {
-			return true
-		}
 	}
 	switch classOf(property.Kind) {
 	case classText, classPages:
@@ -485,19 +513,10 @@ func matchesRule(row *DatabaseRow, rule FilterRule, property *Property, ctx *Que
 			return true
 		}
 		var text string
-		if c != nil && c.kind == cellText {
-			text = c.text
-		} else if c != nil && c.kind == cellPages {
-			var titles []string
-			for _, pageID := range c.ids {
-				if title, ok := ctx.Related[pageID]; ok {
-					if title == "" {
-						title = "Untitled"
-					}
-					titles = append(titles, title)
-				}
-			}
-			text = strings.Join(titles, ", ")
+		if c != nil && c.kind == cellPages {
+			text = pageTitles(c.ids, ctx)
+		} else if c != nil {
+			text = c.joined()
 		}
 		return matchText(text, rule.Operator, needle)
 	case classNumber:
@@ -544,6 +563,21 @@ func matchesRule(row *DatabaseRow, rule FilterRule, property *Property, ctx *Que
 		return matchDate(c, rule.Operator, target, ctx)
 	}
 	return true
+}
+
+// pageTitles is the titles of the related pages the reader can see, joined with ", "; an empty title reads
+// "Untitled" (relatedTitle of relations.ts).
+func pageTitles(ids []string, ctx *QueryContext) string {
+	var titles []string
+	for _, pageID := range ids {
+		if title, ok := ctx.Related[pageID]; ok {
+			if title == "" {
+				title = "Untitled"
+			}
+			titles = append(titles, title)
+		}
+	}
+	return strings.Join(titles, ", ")
 }
 
 // ruleF64 is a rule value as a float64: any JSON number.
@@ -700,68 +734,123 @@ type sortKey struct {
 	order  []int
 }
 
-// sortRows is sortRows of sort.ts: empty values last in both directions, options by their order in the config,
-// people by display name, unticked checkboxes before ticked ones, dates by their start, files by their count;
-// relations do not sort. Ties fall back to the manual order (position, then id). Sorts on unknown properties are
-// skipped.
-func sortRows(rows []DatabaseRow, sorts []ViewSort, properties map[id.ID]*Property,
-	ctx *QueryContext) []DatabaseRow {
-	type active struct {
-		property   *Property
-		descending bool
+// sortKeyJSON is a sort key in a cursor: exactly one field is set.
+type sortKeyJSON struct {
+	Number *float64 `json:"n,omitempty"`
+	Text   *string  `json:"t,omitempty"`
+	Order  []int    `json:"o,omitempty"`
+}
+
+func (k *sortKey) MarshalJSON() ([]byte, error) {
+	var out sortKeyJSON
+	switch k.kind {
+	case keyNumber:
+		out.Number = &k.number
+	case keyText:
+		out.Text = &k.text
+	case keyOrder:
+		out.Order = nonNil(k.order)
 	}
-	var actives []active
+	return json.Marshal(out)
+}
+
+func (k *sortKey) UnmarshalJSON(data []byte) error {
+	var in sortKeyJSON
+	if err := json.Unmarshal(data, &in); err != nil {
+		return err
+	}
+	switch {
+	case in.Number != nil && in.Text == nil && in.Order == nil:
+		*k = sortKey{kind: keyNumber, number: *in.Number}
+	case in.Text != nil && in.Number == nil && in.Order == nil:
+		*k = sortKey{kind: keyText, text: *in.Text}
+	case in.Order != nil && in.Number == nil && in.Text == nil:
+		*k = sortKey{kind: keyOrder, order: in.Order}
+	default:
+		return errors.New("a sort key holds one of n, t and o")
+	}
+	return nil
+}
+
+// sortPage is rows ordered by sorts (sortRows of sort.ts): at most limit of them, the first one strictly after
+// after. Empty values sort last in both directions, options by their order in the config, people by display
+// name, texts by their first sortTextRunes characters, unticked checkboxes before ticked ones, dates by their
+// start, files by their count; relations do not sort. Ties fall back to the manual order (position, then id).
+// Sorts on unknown properties are skipped. A cursor key of other sorts is ErrInvalidCursor.
+func sortPage(rows []DatabaseRow, properties []Property, sorts []ViewSort, ctx *QueryContext, after *RowKey,
+	limit int) (queryPage, error) {
+	byID := propertiesByID(properties)
+	var active []*Property
+	var descending []bool
 	for _, sort := range sorts {
-		if property, ok := properties[sort.PropertyID]; ok {
-			actives = append(actives, active{property, sort.Direction == SortDesc})
+		if property, ok := byID[sort.PropertyID]; ok {
+			active = append(active, property)
+			descending = append(descending, sort.Direction == SortDesc)
 		}
+	}
+	if after != nil && len(after.Keys) != len(active) {
+		return queryPage{}, ErrInvalidCursor
 	}
 	type keyed struct {
-		keys []*sortKey
-		row  DatabaseRow
-		id   string
+		key RowKey
+		row DatabaseRow
 	}
 	list := make([]keyed, len(rows))
-	for i, row := range rows {
-		keys := make([]*sortKey, len(actives))
-		for j, a := range actives {
-			keys[j] = sortKeyOf(&rows[i], a.property, ctx)
+	for i := range rows {
+		keys := make([]*sortKey, len(active))
+		for j, property := range active {
+			keys[j] = sortKeyOf(&rows[i], property, ctx)
 		}
-		list[i] = keyed{keys: keys, row: row, id: row.ID.String()}
+		list[i] = keyed{key: RowKey{Keys: keys, Position: rows[i].Position, ID: rows[i].ID}, row: rows[i]}
 	}
-	slices.SortStableFunc(list, func(left, right keyed) int {
-		for j, a := range actives {
-			l, r := left.keys[j], right.keys[j]
-			var order int
-			switch {
-			case l == nil && r == nil:
-			case l == nil:
+	slices.SortFunc(list, func(left, right keyed) int { return compareRows(&left.key, &right.key, descending) })
+	total := len(list)
+	start := 0
+	if after != nil {
+		start, _ = slices.BinarySearchFunc(list, after, func(item keyed, after *RowKey) int {
+			if compareRows(&item.key, after, descending) > 0 {
 				return 1
-			case r == nil:
-				return -1
-			default:
-				order = compareKeys(l, r)
 			}
-			if order != 0 {
-				if a.descending {
-					return -order
-				}
-				return order
-			}
-		}
-		if left.row.Position != right.row.Position {
-			if left.row.Position < right.row.Position {
-				return -1
-			}
-			return 1
-		}
-		return strings.Compare(left.id, right.id)
-	})
-	out := make([]DatabaseRow, len(list))
-	for i, item := range list {
-		out[i] = item.row
+			return -1
+		})
 	}
-	return out
+	end := min(start+limit, total)
+	page := queryPage{rows: make([]DatabaseRow, 0, end-start), total: total}
+	for _, item := range list[start:end] {
+		page.rows = append(page.rows, item.row)
+	}
+	if end < total && end > start {
+		next := list[end-1].key
+		page.next = &next
+	}
+	return page, nil
+}
+
+// compareRows orders two row keys of the same sorts.
+func compareRows(left, right *RowKey, descending []bool) int {
+	for j, desc := range descending {
+		l, r := left.Keys[j], right.Keys[j]
+		var order int
+		switch {
+		case l == nil && r == nil:
+		case l == nil:
+			return 1
+		case r == nil:
+			return -1
+		default:
+			order = compareKeys(l, r)
+		}
+		if order != 0 {
+			if desc {
+				return -order
+			}
+			return order
+		}
+	}
+	if left.Position != right.Position {
+		return cmp.Compare(left.Position, right.Position)
+	}
+	return strings.Compare(left.ID.String(), right.ID.String())
 }
 
 func sortKeyOf(row *DatabaseRow, property *Property, ctx *QueryContext) *sortKey {
@@ -775,7 +864,7 @@ func sortKeyOf(row *DatabaseRow, property *Property, ctx *QueryContext) *sortKey
 	}
 	if k == classPages || k == classInert {
 		if c != nil && c.kind == cellFiles {
-			return &sortKey{kind: keyNumber, number: float64(c.filesCount)}
+			return &sortKey{kind: keyNumber, number: float64(len(c.files))}
 		}
 		return nil
 	}
@@ -783,8 +872,8 @@ func sortKeyOf(row *DatabaseRow, property *Property, ctx *QueryContext) *sortKey
 		return nil
 	}
 	switch c.kind {
-	case cellText:
-		return &sortKey{kind: keyText, text: c.text}
+	case cellText, cellList:
+		return textKey(c.joined())
 	case cellNumber:
 		return &sortKey{kind: keyNumber, number: c.number}
 	case cellPeople:
@@ -797,7 +886,7 @@ func sortKeyOf(row *DatabaseRow, property *Property, ctx *QueryContext) *sortKey
 		if len(names) == 0 {
 			return nil
 		}
-		return &sortKey{kind: keyText, text: strings.Join(names, ", ")}
+		return textKey(strings.Join(names, ", "))
 	case cellChoice:
 		if at := optionPosition(property.Kind, c.text); at >= 0 {
 			return &sortKey{kind: keyNumber, number: float64(at)}
@@ -818,6 +907,27 @@ func sortKeyOf(row *DatabaseRow, property *Property, ctx *QueryContext) *sortKey
 		return &sortKey{kind: keyNumber, number: float64(c.start.millis(ctx.Location))}
 	}
 	return nil
+}
+
+// sortTextRunes is how much of a text a sort compares. A cursor holds the sort keys of its last row, so a cut key
+// keeps every cursor under maxCursorChars (TestCursorOfTheLongestKeysFitsTheLimit); texts that share their first
+// sortTextRunes characters keep the manual order.
+const sortTextRunes = 64
+
+// textKey is the sort key of text: its first sortTextRunes characters, for every row alike.
+func textKey(text string) *sortKey { return &sortKey{kind: keyText, text: sortText(text)} }
+
+// sortText is the part of text that a sort compares: its first sortTextRunes characters. The stored text_key
+// (TextKey) is made from the same part, so both engines give one order.
+func sortText(text string) string {
+	runes := 0
+	for at := range text {
+		if runes == sortTextRunes {
+			return text[:at]
+		}
+		runes++
+	}
+	return text
 }
 
 func optionPosition(kind PropertyKind, optionID string) int {
@@ -898,4 +1008,130 @@ func compareInts(a, b int) int {
 		return 1
 	}
 	return 0
+}
+
+// text is the ISO day (2026-11-05) or time (2026-11-05T10:00:00Z).
+func (p point) text() string {
+	if p.isDay {
+		return p.at.Format(time.DateOnly)
+	}
+	return p.at.UTC().Format(time.RFC3339Nano)
+}
+
+// secondText is text with a time to the second, as stored date values are.
+func (p point) secondText() string {
+	if p.isDay {
+		return p.at.Format(time.DateOnly)
+	}
+	return p.at.UTC().Format("2006-01-02T15:04:05Z")
+}
+
+// Search is the search of applyView (view.ts): a row matches when the display text of its title or of a property
+// the view shows contains the term, ignoring case.
+type Search struct {
+	term       string
+	properties []*Property
+}
+
+// newSearch is nil for a term that is empty after trimming. A board, a calendar and a gallery show their
+// card_properties; other views every column that is not hidden, and a property with no column (repairConfig
+// appends it as a visible one).
+func newSearch(term string, viewType ViewType, config ViewConfig, properties []Property) *Search {
+	term = strings.ToLower(strings.TrimSpace(term))
+	if term == "" {
+		return nil
+	}
+	cards := viewType == ViewBoard || viewType == ViewCalendar || viewType == ViewGallery
+	shown := func(property *Property) bool {
+		if cards {
+			return slices.Contains(config.CardProperties, property.ID)
+		}
+		return !slices.ContainsFunc(config.Columns, func(column ViewColumn) bool {
+			return column.PropertyID == property.ID && column.Hidden
+		})
+	}
+	search := &Search{term: term}
+	for i := range properties {
+		if properties[i].Kind.Type == TypeTitle || shown(&properties[i]) {
+			search.properties = append(search.properties, &properties[i])
+		}
+	}
+	return search
+}
+
+// key is the term and the searched properties, for a cursor's hash.
+func (s *Search) key() any {
+	ids := make([]string, len(s.properties))
+	for i, property := range s.properties {
+		ids[i] = property.ID.String()
+	}
+	return []any{s.term, ids}
+}
+
+func (s *Search) matches(row *DatabaseRow, ctx *QueryContext) bool {
+	for _, property := range s.properties {
+		if strings.Contains(strings.ToLower(searchCellText(row, property, ctx)), s.term) {
+			return true
+		}
+	}
+	return false
+}
+
+// searchCellText is the text a search matches, as displayText of values.ts, except that numbers read as their
+// plain text (1234.5) and dates as their ISO day or time (2026-11-05 → 2026-11-07): the server has no locale to
+// format them.
+func searchCellText(row *DatabaseRow, property *Property, ctx *QueryContext) string {
+	c := cellOf(row, property)
+	if c == nil {
+		return ""
+	}
+	name := func(optionID string) string {
+		for _, option := range kindOptions(property.Kind) {
+			if option.ID == optionID {
+				return option.Name
+			}
+		}
+		return ""
+	}
+	switch c.kind {
+	case cellText, cellList:
+		return c.joined()
+	case cellNumber:
+		if property.Kind.Type == TypeUniqueID {
+			return uniqueIDText(property.Kind, int64(c.number))
+		}
+		return formatNumber(c.number)
+	case cellChoice:
+		return name(c.text)
+	case cellChoices:
+		names := make([]string, len(c.ids))
+		for i, choice := range c.ids {
+			names[i] = name(choice)
+		}
+		return strings.Join(names, ", ")
+	case cellPeople:
+		var names []string
+		for _, person := range c.people {
+			if name := ctx.Members[person]; name != "" {
+				names = append(names, name)
+			}
+		}
+		return strings.Join(names, ", ")
+	case cellDate:
+		if c.end != nil {
+			return c.start.text() + " → " + c.end.text()
+		}
+		return c.start.text()
+	case cellChecked:
+		return "true"
+	case cellPages:
+		return pageTitles(c.ids, ctx)
+	case cellFiles:
+		names := make([]string, len(c.files))
+		for i, file := range c.files {
+			names[i] = file.Name
+		}
+		return strings.Join(names, ", ")
+	}
+	return ""
 }

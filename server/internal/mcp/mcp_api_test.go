@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/apitokens"
+	"github.com/coollabsio/orbit/server/internal/databases"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/mcp"
 	"github.com/coollabsio/orbit/server/internal/oauth"
@@ -259,6 +260,43 @@ func TestTokenProjects(t *testing.T) {
 		after := f.ok(all, "list_projects", map[string]any{})["items"].([]any)
 		if len(after) != before+1 {
 			t.Errorf("all-projects token sees %d projects after a create, %d before", len(after), before)
+		}
+	})
+}
+
+// query_database on a database above the memory engine's limit (lowered here) refuses a query that only the
+// memory engine runs, and answers "indexing" while keys are missing (spec 9.21).
+func TestQueryDatabaseRefusesMemoryOnlyQueriesOfALargeDatabase(t *testing.T) {
+	eachBackend(t, func(t *testing.T, f *fixture) {
+		write := f.mustToken(apitokens.Projects{}, apitokens.DocsRead, apitokens.DocsWrite).Token
+		created := f.ok(write, "create_database", map[string]any{"title": "Tracker",
+			"properties": []any{map[string]any{"name": "Points", "type": "number"}}})
+		databaseID := created["id"].(string)
+		f.ok(write, "create_database_property", map[string]any{"database_id": databaseID, "name": "Today",
+			"type": "formula", "config": map[string]any{"expression": "format(today())"}})
+		for i := range 3 {
+			f.ok(write, "create_database_row", map[string]any{"database_id": databaseID,
+				"title": fmt.Sprintf("R%d", i), "values": map[string]any{"Points": i}})
+		}
+		databases.LowerMemoryEngineRows(id.MustParse(databaseID), 2)
+		sorted := f.ok(write, "query_database", map[string]any{"database_id": databaseID,
+			"sorts": []any{map[string]any{"property_id": "Points", "direction": "desc"}}, "limit": 1})
+		if sorted["total"] != 3.0 {
+			t.Errorf("SQL query: %v", sorted)
+		}
+		refused := f.call(write, "query_database", map[string]any{"database_id": databaseID,
+			"sorts": []any{map[string]any{"property_id": "Today"}}})
+		if !strings.HasPrefix(refused.refusal, `Sort by "Today" (`) ||
+			!strings.HasSuffix(refused.refusal, " is not supported in a database this large. Send the query without that term.") {
+			t.Errorf("memory-only query: %+v", refused)
+		}
+		if _, err := f.database.Pool().ExecContext(context.Background(),
+			"UPDATE pages SET title_key = NULL WHERE parent_id = $1", databaseID); err != nil {
+			t.Fatal(err)
+		}
+		indexing := f.call(write, "query_database", map[string]any{"database_id": databaseID})
+		if indexing.refusal != databases.IndexingDetail {
+			t.Errorf("keys missing: %+v", indexing)
 		}
 	})
 }

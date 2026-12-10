@@ -1,13 +1,13 @@
 import { isComputed } from '@orbit/database/meta'
 import { withRelatedPages } from '@orbit/database/relations'
 import type { CellValue, Property, Row, SelectOption } from '@orbit/database/types'
-import { apiValue, cellOf, readsEmpty } from '@orbit/database/values'
+import { apiValue, cellOf, parseRow, readsEmpty } from '@orbit/database/values'
 import { repairConfig } from '@orbit/database/view'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Alert, Pressable, View } from 'react-native'
 
 import { PROPERTY_ICONS, pickView } from '../../data/database'
-import { type Notify, useDatabase, useSaveOptions, useUpdateValues, useViewContext, useWorkspaceReadOnly } from '../../hooks/database'
+import { type Notify, useDatabase, useDatabaseRow, useSaveOptions, useUpdateValues, useViewContext, useWorkspaceReadOnly } from '../../hooks/database'
 import { useTheme } from '../../theme'
 import { Icon, Text } from '../../ui'
 import { Sheet } from '../tasks/Sheet'
@@ -21,14 +21,16 @@ import { ValueEditor } from './ValueEditor'
  */
 export function PropertyList({ databaseId, rowId, notify }: { databaseId: string; rowId: string; notify: Notify }) {
   const query = useDatabase(databaseId)
-  const ctx = withRelatedPages(useViewContext(), query.data)
+  const { data: fetched } = useDatabaseRow(databaseId, rowId)
+  const ctx = withRelatedPages(useViewContext(), fetched)
   const readOnly = useWorkspaceReadOnly()
   const updateValues = useUpdateValues(databaseId, notify)
   const saveOptions = useSaveOptions(databaseId, notify)
   const [editing, setEditing] = useState<string | null>(null)
   const [visible, setVisible] = useState(false)
   const database = query.data
-  const row = database?.rows.find((candidate) => candidate.id === rowId)
+  const schema = database?.properties
+  const row = useMemo(() => (fetched && schema ? parseRow(fetched.row, schema) : undefined), [fetched, schema])
   if (!database || !row) return null
 
   const view = pickView(database.views, null)
@@ -71,6 +73,7 @@ export function PropertyList({ databaseId, rowId, notify }: { databaseId: string
             row={row}
             onCommit={commit(edited)}
             onOptions={canEditSchema ? onOptions(edited) : undefined}
+            relatedPages={ctx.relatedPages}
             onDone={() => setVisible(false)}
           />
         ) : null}

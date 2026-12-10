@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,9 +17,9 @@ import (
 )
 
 // Pages moving into and out of a database. The move route lives in the pages package
-// (which imports this one), so these tests do the page store's part with SQL, as pages/store.go does it: the new
-// parent and position, then CarryRowValues in the same transaction. The page-only checks (the tree, favorites,
-// a database in a database) stay with the pages tests.
+// (which imports this one), so these tests do the page store's part as pages/store.go does it: the new parent with
+// SQL, the position with PlaceRows, then CarryRowValues in the same transaction. The page-only checks (the tree,
+// favorites, a database in a database) stay with the pages tests.
 
 // msWrite runs body in a write transaction and commits it.
 func msWrite(t *testing.T, f *fixture, body func(tx *sql.Tx) error) {
@@ -50,16 +52,19 @@ func msMove(t *testing.T, f *fixture, page id.ID, from, to *id.ID, dryRun bool) 
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	var position int64
+	if _, err := tx.ExecContext(ctx, "UPDATE pages SET parent_id = $1, version = version + 1 WHERE id = $2", to,
+		page); err != nil {
+		t.Fatal(err)
+	}
 	if to != nil {
-		if err := tx.QueryRowContext(ctx, "SELECT CAST(COUNT(*) AS BIGINT) FROM pages WHERE parent_id = $1 AND "+
-			"deleted_at IS NULL AND id <> $2", *to, page).Scan(&position); err != nil {
+		rows, err := ids1(ctx, tx, "SELECT id FROM pages WHERE parent_id = $1 AND deleted_at IS NULL AND id <> $2 "+
+			"ORDER BY position, id", *to, page)
+		if err != nil {
 			t.Fatal(err)
 		}
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE pages SET parent_id = $1, position = $2, version = version + 1 "+
-		"WHERE id = $3", to, position, page); err != nil {
-		t.Fatal(err)
+		if err := PlaceRows(ctx, tx, *to, append(rows, page), page); err != nil {
+			t.Fatal(err)
+		}
 	}
 	dropped, err := CarryRowValues(ctx, tx, f.workspace, page, from, to, f.owner, "req", timestamp.Now())
 	if err != nil {
@@ -197,7 +202,8 @@ func TestAFullDatabaseRefusesAPageMovingIn(t *testing.T) {
 		ctx := context.Background()
 		f := newFixture(t, database)
 		full := msDatabase(t, f, "Full")
-		msSeedRows(t, f, full, MaxRows)
+		LowerRowCap(full, 20)
+		msSeedRows(t, f, full, 20)
 
 		capacity := func(adding int64) error {
 			tx, err := f.db.Transaction(ctx)
@@ -351,6 +357,209 @@ func TestARowMovedToAnotherDatabaseKeepsValuesOfSameNameAndType(t *testing.T) {
 		msWantPropertyText(t, f, row, msText("Done\nRust"))
 		if rows := msRowIDs(t, f, from); len(rows) != 0 {
 			t.Fatalf("rows %v", rows)
+		}
+	})
+}
+
+// Row order: a create or a move puts the row between its neighbours (spec 2026-11-24 section 4.3).
+
+// msAddRow creates a row through the API: after "" goes last, after "top" goes first, else after that row title.
+func msAddRow(c *client, rows map[string]string, title, after string) {
+	c.t.Helper()
+	body := fmt.Sprintf(`{"title": %q}`, title)
+	switch after {
+	case "":
+	case "top":
+		body = fmt.Sprintf(`{"title": %q, "after_row_id": null}`, title)
+	default:
+		body = fmt.Sprintf(`{"title": %q, "after_row_id": %q}`, title, rows[after])
+	}
+	rows[title] = scAddRow(c, c.f.database, body)["id"].(string)
+}
+
+func msMoveRow(c *client, rows map[string]string, title, after string) {
+	c.t.Helper()
+	body := `{"after_row_id": null}`
+	if after != "top" {
+		body = fmt.Sprintf(`{"after_row_id": %q}`, rows[after])
+	}
+	c.must(200, "POST", "databases/"+c.f.database.String()+"/rows/"+rows[title]+"/move", body)
+}
+
+func msOrder(c *client) []string {
+	c.t.Helper()
+	return scNames(scGet(c, c.f.database)["rows"])
+}
+
+// msPositions is the position of each row title, as GET returns it.
+func msPositions(c *client) map[string]float64 {
+	c.t.Helper()
+	out := map[string]float64{}
+	for _, row := range scList(scGet(c, c.f.database)["rows"]) {
+		out[row.(scObject)["title"].(string)] = row.(scObject)["position"].(float64)
+	}
+	return out
+}
+
+func TestRowsCreatedAtTheTopMiddleAndEndKeepTheOrderAndMoveNoOtherRow(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		rows := map[string]string{}
+		for _, title := range []string{"A", "B", "C"} {
+			msAddRow(c, rows, title, "")
+		}
+		before := msPositions(c)
+		msAddRow(c, rows, "Top", "top")
+		msAddRow(c, rows, "AfterA", "A")
+		msAddRow(c, rows, "End", "")
+		if got, want := msOrder(c), []string{"Top", "A", "AfterA", "B", "C", "End"}; !slices.Equal(got, want) {
+			t.Fatalf("order %v, want %v", got, want)
+		}
+		after := msPositions(c)
+		for title, position := range before {
+			if after[title] != position {
+				t.Fatalf("row %s moved from %v to %v", title, position, after[title])
+			}
+		}
+	})
+}
+
+func TestManyRowsPutIntoOneGapKeepTheOrder(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		rows := map[string]string{}
+		msAddRow(c, rows, "A", "")
+		msAddRow(c, rows, "B", "")
+		// 40 rows right after A halve one gap until it has no room, so the rows around it spread again.
+		want := []string{"A"}
+		for i := 1; i <= 40; i++ {
+			title := fmt.Sprintf("N%02d", i)
+			msAddRow(c, rows, title, "A")
+			want = slices.Insert(want, 1, title)
+		}
+		want = append(want, "B")
+		if got := msOrder(c); !slices.Equal(got, want) {
+			t.Fatalf("order %v, want %v", got, want)
+		}
+		// And 40 more, each right after the one before.
+		previous := "B"
+		for i := 1; i <= 40; i++ {
+			title := fmt.Sprintf("M%02d", i)
+			msAddRow(c, rows, title, previous)
+			want = append(want, title)
+			previous = title
+		}
+		msAddRow(c, rows, "Z", "")
+		if got := msOrder(c); !slices.Equal(got, append(want, "Z")) {
+			t.Fatalf("order %v, want %v", got, append(want, "Z"))
+		}
+	})
+}
+
+func TestMovedRowsKeepTheOrder(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		rows := map[string]string{}
+		want := []string{}
+		for i := range 8 {
+			title := fmt.Sprintf("R%d", i)
+			msAddRow(c, rows, title, "")
+			want = append(want, title)
+		}
+		move := func(title, after string) {
+			t.Helper()
+			msMoveRow(c, rows, title, after)
+			want = slices.DeleteFunc(want, func(s string) bool { return s == title })
+			at := 0
+			if after != "top" {
+				at = slices.Index(want, after) + 1
+			}
+			want = slices.Insert(want, at, title)
+			if got := msOrder(c); !slices.Equal(got, want) {
+				t.Fatalf("after moving %s after %s: %v, want %v", title, after, got, want)
+			}
+		}
+		move("R7", "R2")
+		move("R0", "top")
+		move("R3", "R7")
+		move("R1", "R6")
+		for range 30 {
+			move("R5", "R2")
+			move("R4", "R2")
+		}
+	})
+}
+
+// Rows numbered 0..n by older code get gaps on the first write that needs room.
+func TestRowsWithoutGapsKeepTheOrderOnCreateAndMove(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		rows := map[string]string{}
+		var want []string
+		now := timestamp.Now()
+		for i := range 300 {
+			title := fmt.Sprintf("R%03d", i)
+			row := id.New()
+			f.exec(t, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, position, creator_id, "+
+				"updated_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+				row, f.workspace, f.database, f.teamspace, title, int64(i), f.owner, f.owner, now, now)
+			rows[title] = row.String()
+			want = append(want, title)
+		}
+		msAddRow(c, rows, "New", "R010")
+		want = slices.Insert(want, 11, "New")
+		msMoveRow(c, rows, "R299", "R150")
+		want = slices.DeleteFunc(want, func(s string) bool { return s == "R299" })
+		want = slices.Insert(want, slices.Index(want, "R150")+1, "R299")
+		msMoveRow(c, rows, "R000", "R298")
+		want = append(want[1:], "R000")
+		if got := msOrder(c); !slices.Equal(got, want) {
+			t.Fatalf("order %v, want %v", got, want)
+		}
+	})
+}
+
+// Rows that share a position (older data) keep their order, as (position, id) gives it, and get positions of
+// their own on the first create among them.
+func TestRowsThatSharePositionKeepTheOrder(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		rows := map[string]string{}
+		now := timestamp.Now()
+		ids := make([]id.ID, 20)
+		for i := range ids {
+			ids[i] = id.New()
+		}
+		slices.SortFunc(ids, func(a, b id.ID) int { return strings.Compare(a.String(), b.String()) })
+		var want []string
+		for i, row := range ids {
+			title := fmt.Sprintf("R%02d", i)
+			f.exec(t, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, position, creator_id, "+
+				"updated_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+				row, f.workspace, f.database, f.teamspace, title, int64(i/5), f.owner, f.owner, now, now)
+			rows[title] = row.String()
+			want = append(want, title)
+		}
+		msAddRow(c, rows, "New", "R07")
+		want = slices.Insert(want, 8, "New")
+		msMoveRow(c, rows, "R02", "R13")
+		want = slices.DeleteFunc(want, func(s string) bool { return s == "R02" })
+		want = slices.Insert(want, slices.Index(want, "R13")+1, "R02")
+		if got := msOrder(c); !slices.Equal(got, want) {
+			t.Fatalf("order %v, want %v", got, want)
+		}
+		positions := msPositions(c)
+		seen := map[float64]string{}
+		for title, position := range positions {
+			if other, ok := seen[position]; ok {
+				t.Fatalf("%s and %s share position %v", title, other, position)
+			}
+			seen[position] = title
 		}
 	})
 }
