@@ -542,11 +542,11 @@ func millisPtr(p *int64) *timestamp.Millis {
 }
 
 // storedSide is a stored width or height of message media.
-func storedSide(value *int64) (uint32, bool) {
-	if value == nil || *value < 0 || *value > 1<<32-1 {
+func storedSide(value *int64) (int64, bool) {
+	if value == nil || *value < 0 {
 		return 0, false
 	}
-	return uint32(*value), true
+	return *value, true
 }
 
 // record is message_from_row.

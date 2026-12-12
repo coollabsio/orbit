@@ -80,7 +80,7 @@ func checkMedia(input *MediaInput) (*MessageMediaRecord, error) {
 	if !klipy.ValidTitle(title) {
 		return nil, invalid("media")
 	}
-	return &MessageMediaRecord{Kind: input.Kind, URL: url, Width: uint32(input.Width), Height: uint32(input.Height),
+	return &MessageMediaRecord{Kind: input.Kind, URL: url, Width: input.Width, Height: input.Height,
 		Title: title}, nil
 }
 
@@ -1169,7 +1169,7 @@ func (s *Store) insertMessage(ctx context.Context, q db.Querier, n newMessage) (
 		mediaWidth, mediaHeight                       *int64
 	)
 	if m := n.media; m != nil {
-		kind, width, height := string(m.Kind), int64(m.Width), int64(m.Height)
+		kind, width, height := string(m.Kind), m.Width, m.Height
 		mediaKind, mediaURL, mediaTitle, mediaWidth, mediaHeight = &kind, &m.URL, &m.Title, &width, &height
 	}
 	if n.replyTo != nil {

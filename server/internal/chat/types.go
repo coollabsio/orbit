@@ -291,8 +291,8 @@ type MessageMediaRecord struct {
 	Kind klipy.Kind `json:"kind"`
 	// An https URL on klipy.com or one of its subdomains.
 	URL    string `json:"url"`
-	Width  uint32 `json:"width"`
-	Height uint32 `json:"height"`
+	Width  int64  `json:"width"`
+	Height int64  `json:"height"`
 	// May be empty.
 	Title string `json:"title"`
 }
