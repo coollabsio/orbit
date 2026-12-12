@@ -345,9 +345,9 @@ export async function saveNotificationPrefs(client: OrbitClient, prefs: Notifica
   return (await putNotificationPreferences({ client, body: prefs, throwOnError: true })).data
 }
 
-/** The web's rows, in its order. `chat`: also shown to a guest, who has only chat. */
-export const NOTIFICATION_CHOICES: readonly { field: keyof NotificationPrefs; label: string; chat?: true; help?: string }[] = [
-  { field: 'calls', label: 'Calls', chat: true, help: 'Rings your browsers when Orbit is not open, and your iPhones with the system call screen. Do not disturb stops these rings; an open Orbit still rings.' },
+/** The web's rows, in its order. `chat`: also shown to a guest, who has only chat. `calls`: only while calls are on. */
+export const NOTIFICATION_CHOICES: readonly { field: keyof NotificationPrefs; label: string; chat?: true; calls?: true; help?: string }[] = [
+  { field: 'calls', label: 'Calls', chat: true, calls: true, help: 'Rings your browsers when Orbit is not open, and your iPhones with the system call screen. Do not disturb stops these rings; an open Orbit still rings.' },
   { field: 'direct_messages', label: 'Direct messages', chat: true },
   { field: 'chat_mentions', label: 'Mentions in chat', chat: true },
   { field: 'thread_replies', label: 'Replies in threads I follow', chat: true },

@@ -110320,6 +110320,7 @@
           "passkeys_enabled",
           "billing_enabled",
           "mail_enabled",
+          "calls_enabled",
           "providers",
           "provider_registration_open",
           "oidc_provision",
@@ -110330,6 +110331,10 @@
           "billing_enabled": {
             "type": "boolean",
             "description": "Orbit Cloud: workspaces need a subscription (Settings → Billing) to be writable."
+          },
+          "calls_enabled": {
+            "type": "boolean",
+            "description": "Calls are on (Admin → Calls). Off: the call buttons and call settings are hidden, and no call can start."
           },
           "chat_message_max_chars": {
             "type": "integer",

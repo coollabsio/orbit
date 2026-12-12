@@ -6,6 +6,7 @@ import { NOTIFICATION_CHOICES } from '../../../data/account-api'
 import { shortDate } from '../../../data/format'
 import { useApnsDevices, useFcmDevices, useNotificationPrefs, usePushDevices, useRemovePushDevice, useSaveNotificationPrefs, useSendTestPush } from '../../../hooks/account'
 import { type ThisDevice as ThisDeviceState, useRemovePhoneDevice, useThisDevice, useTurnOnPush } from '../../../push'
+import { useCallsEnabled } from '../../../calls/enabled'
 import { useCallSounds } from '../../../calls/soundPrefs'
 import { useIsGuest } from '../../../orbit-context'
 import { errorMessage } from '../../../session-context'
@@ -23,7 +24,8 @@ export default function NotificationsScreen() {
   const current = prefs.data
   // a guest has only chat: no task or page rows
   const guest = useIsGuest()
-  const choices = NOTIFICATION_CHOICES.filter((choice) => !guest || choice.chat)
+  const calls = useCallsEnabled()
+  const choices = NOTIFICATION_CHOICES.filter((choice) => (!guest || choice.chat) && (!choice.calls || calls))
   const devices = usePushDevices()
   const apns = useApnsDevices()
   const fcm = useFcmDevices()
@@ -68,9 +70,11 @@ export default function NotificationsScreen() {
           </View>
         )}
       </SettingsCard>
-      <SettingsCard title="Sounds" description="The sounds of calls on this phone.">
-        <CallSounds />
-      </SettingsCard>
+      {calls ? (
+        <SettingsCard title="Sounds" description="The sounds of calls on this phone.">
+          <CallSounds />
+        </SettingsCard>
+      ) : null}
     </SettingsShell>
   )
 }

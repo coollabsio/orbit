@@ -5,6 +5,7 @@ import { RobotIcon } from '@/components/common/icons/RobotIcon'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
 import { useBillingEnabled } from '@/features/workspaces/billing'
 import { useMailEnabled } from '@/features/mail/enabled'
+import { useCallsEnabled } from '@/features/calls/enabled'
 import { guestMayOpen } from '@/app/shell/productNavigation'
 
 export interface SettingsNavItem {
@@ -18,6 +19,8 @@ export interface SettingsNavItem {
   cloud?: boolean
   /** Shown only while Mail is on for the server. */
   mail?: boolean
+  /** Shown only while calls are on for the server. */
+  calls?: boolean
 }
 
 export interface SettingsNavSection {
@@ -115,7 +118,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         items: [
           { to: '/profile/appearance', label: 'Appearance', icon: Brush },
           { to: '/profile/notifications', label: 'Notifications', icon: Bell },
-          { to: '/profile/voice-video', label: 'Voice & video', icon: Microphone2 },
+          { to: '/profile/voice-video', label: 'Voice & video', icon: Microphone2, calls: true },
           { to: '/profile/shortcuts', label: 'Keyboard shortcuts', icon: Keyboard },
         ],
       },
@@ -211,11 +214,12 @@ export function useSettingsArea(name: SettingsAreaName, profileOnly = false): Se
   const guest = workspace?.role === 'guest'
   const cloud = useBillingEnabled()
   const mail = useMailEnabled()
+  const calls = useCallsEnabled()
   const area = AREAS[name]
   const sections = area.sections
     .map((section) => ({
       ...section,
-      items: section.items.filter((item) => (!item.permission || permissions.includes(item.permission)) && (!item.cloud || cloud) && (!item.mail || mail) && (!profileOnly || item.to === '/profile') && (!guest || guestMayOpen(item.to))),
+      items: section.items.filter((item) => (!item.permission || permissions.includes(item.permission)) && (!item.cloud || cloud) && (!item.mail || mail) && (!item.calls || calls) && (!profileOnly || item.to === '/profile') && (!guest || guestMayOpen(item.to))),
     }))
     .filter((section) => section.items.length > 0)
   return { ...area, sections }

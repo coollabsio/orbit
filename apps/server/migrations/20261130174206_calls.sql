@@ -111,7 +111,8 @@ ALTER TABLE fcm_devices ADD COLUMN rings BIGINT NOT NULL DEFAULT 0 CHECK (rings 
 -- Calls ring the user's browsers and phones when Orbit is not open (on by default).
 ALTER TABLE notification_prefs ADD COLUMN calls BIGINT NOT NULL DEFAULT 1;
 
-ALTER TABLE instance_settings ADD COLUMN calls_enabled BIGINT NOT NULL DEFAULT 1;
+-- Calls are off until the root user turns them on in Admin → Calls (as Mail).
+ALTER TABLE instance_settings ADD COLUMN calls_enabled BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE instance_settings ADD COLUMN calls_route TEXT NOT NULL DEFAULT 'p2p';
 ALTER TABLE instance_settings ADD COLUMN calls_p2p_limit BIGINT NOT NULL DEFAULT 4;
 ALTER TABLE instance_settings ADD COLUMN calls_max_people BIGINT NOT NULL DEFAULT 25;

@@ -121,7 +121,7 @@ The variables of one group are set together. For example, `ORBIT_SMTP_HOST` need
 | `ORBIT_OIDC_CLIENT_ID`, `ORBIT_OIDC_CLIENT_SECRET`, `ORBIT_OIDC_CLIENT_SECRET_FILE` | none | The client that the provider issued to Orbit. |
 | `ORBIT_OIDC_DISPLAY_NAME` | `SSO` | The name on the sign-in button ("Continue with SSO"), at most 50 characters. |
 | `ORBIT_OIDC_PROVISION` | saved value (`false`) | `true` or `false`. `true`: a first OpenID Connect sign-in creates an account, also when open registration is off. It has no effect without an OpenID Connect provider. See [Create accounts at the first sign-in](#create-accounts-at-the-first-sign-in). |
-| `ORBIT_CALLS_ENABLED` | saved value (`true`) | `true` or `false`: voice and video calls. See [Calls](#calls). |
+| `ORBIT_CALLS_ENABLED` | saved value (`false`) | `true` or `false`: voice and video calls. See [Calls](#calls). |
 | `ORBIT_CALLS_P2P_LIMIT` | saved value (4) | 2 to 6: the devices in one peer-to-peer call. |
 | `ORBIT_CALLS_TURN` | saved value (`builtin`) | `builtin`, `external` or `off`. `external` requires `ORBIT_CALLS_TURN_URLS` and `ORBIT_CALLS_TURN_SECRET`. |
 | `ORBIT_CALLS_TURN_URLS` | none | An external TURN server, for example `turn:turn.example.com:3478,turns:turn.example.com:443`. |
@@ -549,6 +549,8 @@ Workspace owners and admins can connect their own bucket in **Settings → File 
 ## Calls
 
 Orbit has voice and video calls with screen sharing in DMs, group DMs and channels. In P2P mode (the default) the devices of a call send their media to each other, up to `ORBIT_CALLS_P2P_LIMIT` devices; a larger call moves to Orbit's SFU. In Relay mode every call goes through the SFU. When a device cannot reach the others or the SFU directly (a strict NAT or firewall), the media goes through a TURN server. The root user sets calls in **Admin → Calls**; the variables in [Instance settings from environment variables](#instance-settings-from-environment-variables) replace those settings.
+
+Calls are off by default, as Mail is. The root user turns them on with the **Calls** switch in **Admin → Calls** (or `ORBIT_CALLS_ENABLED=true`). Until then, no one sees the call buttons, the **Voice & video** settings or the call notification settings, and a call cannot start (`403`). Turning them off stops new calls; a call in progress continues until its people leave. The TURN server and the SFU start only when calls are on at startup, so restart Orbit after you turn calls on.
 
 ### The built-in TURN server
 

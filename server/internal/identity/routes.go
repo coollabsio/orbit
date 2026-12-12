@@ -767,6 +767,7 @@ type authOptions struct {
 	PasskeysEnabled          bool                `json:"passkeys_enabled"`
 	BillingEnabled           bool                `json:"billing_enabled"`
 	MailEnabled              bool                `json:"mail_enabled"`
+	CallsEnabled             bool                `json:"calls_enabled"`
 	Providers                []instance.Provider `json:"providers"`
 	ProviderRegistrationOpen bool                `json:"provider_registration_open"`
 	OIDCProvision            bool                `json:"oidc_provision"`
@@ -786,6 +787,10 @@ func (h *routes) authOptions(c *httpx.Ctx) error {
 	if err != nil {
 		return httpx.Internal(err)
 	}
+	callsEnabled, err := h.settings.CallsEnabled(ctx)
+	if err != nil {
+		return httpx.Internal(err)
+	}
 	providers, err := h.configuredProviders(ctx)
 	if err != nil {
 		return httpx.Internal(err)
@@ -796,7 +801,7 @@ func (h *routes) authOptions(c *httpx.Ctx) error {
 	}
 	options := authOptions{RegistrationOpen: emailEnabled && settings.RegistrationOpen, EmailEnabled: emailEnabled,
 		PasskeysEnabled: h.passkeys != nil, BillingEnabled: h.BillingEnabled, MailEnabled: mailEnabled,
-		Providers: []instance.Provider{}, ProviderRegistrationOpen: settings.RegistrationOpen && len(providers) > 0,
+		CallsEnabled: callsEnabled, Providers: []instance.Provider{}, ProviderRegistrationOpen: settings.RegistrationOpen && len(providers) > 0,
 		ChatMessageMaxChars: limits.ChatMessageMaxChars, Version: h.Version}
 	for _, saved := range providers {
 		options.Providers = append(options.Providers, saved.Provider)

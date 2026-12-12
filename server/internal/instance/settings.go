@@ -228,6 +228,16 @@ func (s *Store) MailEnabled(ctx context.Context) (bool, error) {
 	return enabled == 1, err
 }
 
+// CallsEnabled: calls are on for this installation (Admin → Calls, or ORBIT_CALLS_ENABLED on top).
+func (s *Store) CallsEnabled(ctx context.Context) (bool, error) {
+	if env := EnvironmentOf(s.db).Config.Calls.Enabled; env != nil {
+		return *env, nil
+	}
+	var enabled int64
+	err := s.db.Pool().QueryRowContext(ctx, "SELECT calls_enabled FROM instance_settings WHERE id = 1").Scan(&enabled)
+	return enabled == 1, err
+}
+
 // Image proxy fetch bounds.
 const (
 	ImageProxyMaxFetches     = 256

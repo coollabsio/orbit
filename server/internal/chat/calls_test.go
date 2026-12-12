@@ -23,7 +23,7 @@ import (
 // callWorld is newWorld with the call settings of instance_settings changed by sets ("calls_p2p_limit = 2", …).
 func callWorld(t *testing.T, database *db.Database, sets ...string) (*world, user) {
 	t.Helper()
-	for _, set := range sets {
+	for _, set := range append([]string{"calls_enabled = 1"}, sets...) {
 		c2Exec(t, database, "UPDATE instance_settings SET "+set+" WHERE id = 1")
 	}
 	return newWorld(t, database)

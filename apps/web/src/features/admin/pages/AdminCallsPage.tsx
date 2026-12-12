@@ -94,7 +94,7 @@ function CallSettings({ view }: { view: CallSettingsView }) {
               <span className="font-medium text-foreground">Calls</span>
               {lockNote('enabled')}
             </div>
-            <Switch aria-label="Calls" checked={view.enabled} disabled={locked('enabled') || save.isPending} onCheckedChange={(checked: boolean) => change({ enabled: checked }, checked ? 'Calls are on' : 'Calls are off')} />
+            <Switch aria-label="Calls" checked={view.enabled} disabled={locked('enabled') || save.isPending} onCheckedChange={(checked: boolean) => change({ enabled: checked }, checked ? 'Calls are on. Restart Orbit to start TURN and the SFU.' : 'Calls are off')} />
           </SettingsRow>
           <SettingsRow className="flex-nowrap">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-[0.8125rem]">

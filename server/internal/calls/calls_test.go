@@ -56,7 +56,8 @@ func TestCallSettingsDefaultsAndEnvOverride(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !saved.Enabled || saved.P2PLimit != 4 || saved.TurnMode != config.TurnBuiltin ||
+		// Calls are off on a new server, as Mail is.
+		if saved.Enabled || saved.P2PLimit != 4 || saved.TurnMode != config.TurnBuiltin ||
 			saved.CameraMaxKbps != 2500 || saved.ScreenMaxHeight != 1440 || saved.ScreenMaxFps != 30 ||
 			saved.TurnPort != 3478 || saved.RelayPorts != [2]uint16{49160, 49359} || saved.AllowPrivate ||
 			len(saved.Locked) != 0 {
@@ -66,8 +67,12 @@ func TestCallSettingsDefaultsAndEnvOverride(t *testing.T) {
 			CameraMaxKbps: ptr[uint32](1800)}, "calls-test", timestamp.Now()); err != nil {
 			t.Fatal(err)
 		}
+		if err := calls.Save(ctx, database, &appKey, owner, calls.SettingsInput{Enabled: ptr(true)}, "calls-test",
+			timestamp.Now()); err != nil {
+			t.Fatal(err)
+		}
 		changed, _ := calls.Load(ctx, database)
-		if changed.P2PLimit != 5 || changed.CameraMaxKbps != 1800 {
+		if !changed.Enabled || changed.P2PLimit != 5 || changed.CameraMaxKbps != 1800 {
 			t.Fatalf("%+v", changed)
 		}
 		for _, input := range []calls.SettingsInput{{P2PLimit: ptr[uint8](7)}, {TurnMode: ptr(config.TurnExternal)}} {
@@ -225,7 +230,7 @@ func TestAdminReadsAndSavesCallSettings(t *testing.T) {
 			"VALUES ($1, $2, $3, 'a', $4, $4)", id.New(), call, root, now)
 
 		status, view, _ := a.do("GET", "/settings/calls", nil)
-		if status != 200 || view["enabled"] != true || view["p2p_limit"] != 4.0 || view["turn_mode"] != "builtin" ||
+		if status != 200 || view["enabled"] != false || view["p2p_limit"] != 4.0 || view["turn_mode"] != "builtin" ||
 			view["turn_port"] != 3478.0 || view["relay_ports"] != "49160-49359" {
 			t.Fatalf("%d %v", status, view)
 		}

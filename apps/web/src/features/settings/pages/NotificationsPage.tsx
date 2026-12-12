@@ -26,14 +26,16 @@ import { CALL_SOUNDS } from '@orbit/calls/sounds'
 import { MIN_VOLUME, playNotes, playSound, SOUND_SETS, type SoundSet, useSoundSettings } from '@/lib/sounds'
 import { LoadingText } from '@/components/ui/spinner'
 import { useIsGuest } from '@/features/workspaces/permissions'
+import { useCallsEnabled } from '@/features/calls/enabled'
 
 const CALLS_HELP = 'Rings your browsers when Orbit is not open, and your iPhones with the system call screen. Do not disturb stops these rings; an open Orbit still rings.'
 
 /** `chat`: also shown to a guest, who has only chat. */
 const CALL_SOUNDS_HELP = 'Sounds when you join or leave a call, when others come and go, and when you mute or deafen. An incoming call rings either way.'
 
-const PREFERENCES: { field: keyof NotificationPrefs; label: string; chat?: true; help?: string }[] = [
-  { field: 'calls', label: 'Calls', chat: true, help: CALLS_HELP },
+/** `calls`: shown only while calls are on for the server. */
+const PREFERENCES: { field: keyof NotificationPrefs; label: string; chat?: true; calls?: true; help?: string }[] = [
+  { field: 'calls', label: 'Calls', chat: true, calls: true, help: CALLS_HELP },
   { field: 'direct_messages', label: 'Direct messages', chat: true },
   { field: 'chat_mentions', label: 'Mentions in chat', chat: true },
   { field: 'thread_replies', label: 'Replies in threads I follow', chat: true },
@@ -139,6 +141,7 @@ function Preferences() {
   const save = useSaveNotificationPreferences()
   const current = preferences.data
   const guest = useIsGuest()
+  const calls = useCallsEnabled()
 
   if (preferences.isPending) return <p className="text-sm text-muted-foreground"><LoadingText>Loading…</LoadingText></p>
   if (!current) return <p className="text-sm text-muted-foreground" role="alert">Your choices could not be loaded. <Button variant="ghost" onClick={() => void preferences.refetch()}>Retry</Button></p>
@@ -146,7 +149,7 @@ function Preferences() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col divide-y divide-border">
-        {PREFERENCES.filter((preference) => !guest || preference.chat).map(({ field, label, help }) => (
+        {PREFERENCES.filter((preference) => (!guest || preference.chat) && (!preference.calls || calls)).map(({ field, label, help }) => (
           <div key={field} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
             <span className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
               {label}
@@ -192,6 +195,7 @@ function Sounds() {
   const [settings, setSettings] = useSoundSettings()
   // A preview plays with the sound switch off too: the user is choosing what it would sound like.
   const preview = (kind: 'message' | 'mention') => playSound(kind, { ...settings, enabled: true })
+  const calls = useCallsEnabled()
 
   return (
     <div className="flex flex-col gap-4">
@@ -199,10 +203,12 @@ function Sounds() {
         <span className="text-sm font-medium text-foreground">Play a sound</span>
         <Switch aria-label="Play a sound" checked={settings.enabled} onCheckedChange={(enabled: boolean) => setSettings({ enabled })} />
       </div>
-      <div className="flex items-center justify-between gap-4">
-        <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">Call sounds <InfoTip text={CALL_SOUNDS_HELP} /></span>
-        <Switch aria-label="Call sounds" checked={settings.calls} onCheckedChange={(calls: boolean) => setSettings({ calls })} />
-      </div>
+      {calls ? (
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">Call sounds <InfoTip text={CALL_SOUNDS_HELP} /></span>
+          <Switch aria-label="Call sounds" checked={settings.calls} onCheckedChange={(on: boolean) => setSettings({ calls: on })} />
+        </div>
+      ) : null}
       <FieldGrid>
         <Field>
           <FieldLabel htmlFor="sound-set">Sound</FieldLabel>
@@ -233,8 +239,12 @@ function Sounds() {
         <span className="text-sm text-muted-foreground">Preview</span>
         <Button type="button" variant="outline" onClick={() => preview('message')}>Message</Button>
         <Button type="button" variant="outline" onClick={() => preview('mention')}>Mention</Button>
-        <Button type="button" variant="outline" onClick={() => playNotes(CALL_SOUNDS.join, settings.volume)}>Joining a call</Button>
-        <Button type="button" variant="outline" onClick={() => playNotes(CALL_SOUNDS.ring, settings.volume)}>Ring</Button>
+        {calls ? (
+          <>
+            <Button type="button" variant="outline" onClick={() => playNotes(CALL_SOUNDS.join, settings.volume)}>Joining a call</Button>
+            <Button type="button" variant="outline" onClick={() => playNotes(CALL_SOUNDS.ring, settings.volume)}>Ring</Button>
+          </>
+        ) : null}
       </div>
     </div>
   )

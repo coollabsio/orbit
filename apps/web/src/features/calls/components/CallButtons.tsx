@@ -5,6 +5,7 @@ import { Tip } from '@/components/common/Tip'
 import { Button } from '@/components/ui/button'
 import type { Conversation } from '@/features/chat/api/types'
 import { errorText } from '@orbit/calls/errors'
+import { useCallsEnabled } from '../enabled'
 import { joinCall, useCallStore } from '../store'
 import { LiveWave } from './LiveWave'
 
@@ -16,7 +17,8 @@ export function CallButtons({ conversation }: { conversation: Conversation }) {
   const call = useCallStore((store) => store.calls.calls[conversation.id])
   const here = useCallStore((store) => store.active?.conversationId === conversation.id && store.active.state !== 'ended')
   const [busy, setBusy] = useState(false)
-  if (conversation.archived) return null
+  const enabled = useCallsEnabled()
+  if (conversation.archived || !enabled) return null
   const start = (video: boolean) => {
     setBusy(true)
     joinCall(conversation.id, { video })

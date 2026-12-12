@@ -2,6 +2,7 @@ import { Call, CallSlash } from 'reicon-react'
 import { callRowText } from '@orbit/calls/state'
 import type { CallSummary } from '@orbit/calls/types'
 import { cn } from 'cn'
+import { useCallsEnabled } from '../enabled'
 import { joinCall, joinOrToast, useCallStore } from '../store'
 import { LiveWave } from './LiveWave'
 
@@ -9,6 +10,7 @@ import { LiveWave } from './LiveWave'
 export function CallRow({ conversationId, summary, author, time }: { conversationId: string; summary: CallSummary; author: string; time: React.ReactNode }) {
   const { text, live } = callRowText(summary)
   const here = useCallStore((store) => store.active?.callId === summary.call_id)
+  const enabled = useCallsEnabled()
   return (
     <div
       role="listitem"
@@ -25,7 +27,7 @@ export function CallRow({ conversationId, summary, author, time }: { conversatio
         {text}
       </span>
       {time}
-      {live && !here ? (
+      {live && !here && enabled ? (
         <button
           type="button"
           className="ml-auto rounded-md bg-emerald-500 px-2.5 py-1 text-xs font-semibold text-emerald-950 transition-colors hover:bg-emerald-400"

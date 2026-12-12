@@ -128,6 +128,13 @@ func installSeedData(ctx context.Context, database *db.Database, cfg config.Conf
 	if err := seedChat(ctx, database, workspaceID, userID, memberID); err != nil {
 		return "", err
 	}
+	// Calls are off on a new server. The first seed turns them on; later runs keep a choice made in Admin → Calls.
+	if alreadySeeded == 0 {
+		if _, err := database.Pool().ExecContext(ctx, "UPDATE instance_settings SET calls_enabled = 1, updated_at = $1 "+
+			"WHERE id = 1", now); err != nil {
+			return "", err
+		}
+	}
 	if cfg.AppKey != nil {
 		uploads := files.NewUploadService(database, files.NewLocalBlobStore(cfg.Data.Attachments),
 			files.NewAttachmentMutationCoordinator(), files.DefaultUploadLimits())

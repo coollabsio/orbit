@@ -6,6 +6,7 @@ import { errorText } from '@orbit/calls/errors'
 import type { ConversationRecord } from '../data/orbit'
 import { useTheme } from '../theme'
 import { IconButton, Text } from '../ui'
+import { useCallsEnabled } from './enabled'
 import { callStore, useCallStore } from './store'
 
 /** Call buttons of a conversation header: Call and Video in a DM, "Join (n)" or Call in a channel. */
@@ -13,7 +14,8 @@ export function CallButtons({ conversation }: { conversation: ConversationRecord
   const { colors } = useTheme()
   const call = useCallStore((state) => (conversation ? state.calls.calls[conversation.id] : undefined))
   const here = useCallStore((state) => state.active?.conversationId === conversation?.id && state.active?.state !== 'ended')
-  if (!conversation || conversation.archived || here) return null
+  const enabled = useCallsEnabled()
+  if (!conversation || conversation.archived || here || !enabled) return null
   const start = (video: boolean) => {
     callStore
       .joinCall(conversation.id, { video })

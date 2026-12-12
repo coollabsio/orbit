@@ -371,7 +371,11 @@ export function useSaveCallSettings() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (body: CallSettingsBody) => (await saveCallSettings({ client: apiClient, throwOnError: true, body })).data,
-    onSuccess: (view) => queryClient.setQueryData([...queryKeys.adminSettings, 'calls'], view),
+    onSuccess: (view) => {
+      queryClient.setQueryData([...queryKeys.adminSettings, 'calls'], view)
+      // The call buttons and call settings follow `calls_enabled` of the auth options.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.authOptions })
+    },
   })
 }
 

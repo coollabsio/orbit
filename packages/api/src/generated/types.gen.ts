@@ -511,6 +511,10 @@ export type AuthOptions = {
      */
     billing_enabled: boolean;
     /**
+     * Calls are on (Admin → Calls). Off: the call buttons and call settings are hidden, and no call can start.
+     */
+    calls_enabled: boolean;
+    /**
      * The most characters a chat message can have (Admin → Limits).
      */
     chat_message_max_chars: number;
