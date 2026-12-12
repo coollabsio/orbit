@@ -35,10 +35,12 @@ export interface NewApiToken {
   scopes: ApiTokenScope[]
   serviceAccount: boolean
   expiresInDays: number | null
+  /** An agent's user id: the token acts as that agent. */
+  agentId?: string | null
 }
 
 export async function issueApiToken(client: OrbitClient, workspaceId: string, token: NewApiToken): Promise<IssuedApiToken> {
-  const body = { name: token.name, project_ids: token.projectIds, all_projects: token.allProjects, scopes: token.scopes, service_account: token.serviceAccount, expires_in_days: token.expiresInDays }
+  const body = { name: token.name, project_ids: token.projectIds, all_projects: token.allProjects, scopes: token.scopes, service_account: token.serviceAccount, expires_in_days: token.expiresInDays, agent_id: token.agentId ?? null }
   return (await createApiToken({ client, path: { workspace_id: workspaceId }, body, throwOnError: true })).data
 }
 
@@ -111,7 +113,7 @@ export function levelEnabled(resource: ScopeResource, level: AccessLevel): boole
 
 /** A token row's second line: owner, prefix, projects, expiry and age. */
 export function tokenSummary(token: ApiTokenRecord, projectNames: ReadonlyMap<string, string>, created: string, expiry: string): string {
-  const owner = token.service_account_name ? `Service account: ${token.service_account_name}` : 'Personal token'
+  const owner = token.agent_name ? `Agent: ${token.agent_name}` : token.service_account_name ? `Service account: ${token.service_account_name}` : 'Personal token'
   const projects = token.all_projects ? 'All projects · ' : token.project_ids.length ? `${token.project_ids.map((id) => projectNames.get(id) ?? 'Unavailable project').join(', ')} · ` : ''
   return `${owner} · ${token.token_prefix}… · ${projects}${expiry} · created ${created}`
 }

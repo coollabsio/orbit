@@ -168,6 +168,29 @@ export type AdminUserSummary = {
     users: number;
 };
 
+export type AgentBody = {
+    /**
+     * 1 to 100 characters.
+     */
+    display_name: string;
+    /**
+     * Up to 80 characters; empty or null for none.
+     */
+    title?: string | null;
+    /**
+     * Up to 500 characters; empty or null for none.
+     */
+    bio?: string | null;
+};
+
+export type AgentRecord = {
+    user_id: string;
+    membership_id: string;
+    display_name: string;
+    title: string | null;
+    bio: string | null;
+};
+
 export type AlertKind = 'certificate_renewal_failed' | 'certificate_expiring' | 'dns_record_left' | 'backup_failed';
 
 export type ApiTokenRecord = {
@@ -189,6 +212,11 @@ export type ApiTokenRecord = {
     service_account_id?: string | null;
     service_account_name?: string | null;
     token_prefix: string;
+    /**
+     * The agent the token acts as; null for a personal or service-account token.
+     */
+    agent_id?: string | null;
+    agent_name?: string | null;
 };
 
 /**
@@ -1648,6 +1676,10 @@ export type CreateApiTokenBody = {
     project_ids?: Array<string>;
     scopes: Array<ApiTokenScope>;
     service_account?: boolean;
+    /**
+     * The user id of one of the workspace's agents: the token acts as that agent. Not with service_account; no export or webhook scope.
+     */
+    agent_id?: string | null;
 };
 
 export type CreateAsanaImportBody = {
@@ -6467,6 +6499,10 @@ export type MemberRecord = {
     suspended_at?: string | null;
     user_id: string;
     version: number;
+    /**
+     * An agent: an account for an AI agent or bot that acts through API tokens and cannot sign in. Its email is empty.
+     */
+    agent: boolean;
 };
 
 /**
@@ -7878,6 +7914,10 @@ export type PageMemberRecord = {
         suspended_at?: string | null;
         user_id: string;
         version: number;
+        /**
+         * An agent: an account for an AI agent or bot that acts through API tokens and cannot sign in. Its email is empty.
+         */
+        agent: boolean;
     }>;
     next_cursor?: string | null;
 };
@@ -36319,6 +36359,237 @@ export type RenameWorkspaceResponses = {
 
 export type RenameWorkspaceResponse = RenameWorkspaceResponses[keyof RenameWorkspaceResponses];
 
+export type CreateAgentData = {
+    body: AgentBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/agents';
+};
+
+export type CreateAgentErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, workspace_action_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * workspace_resource_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, agent_name_taken
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * invalid_display_name, invalid_title, invalid_bio
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+};
+
+export type CreateAgentError = CreateAgentErrors[keyof CreateAgentErrors];
+
+export type CreateAgentResponses = {
+    201: AgentRecord;
+};
+
+export type CreateAgentResponse = CreateAgentResponses[keyof CreateAgentResponses];
+
+export type UpdateAgentData = {
+    body: AgentBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/agents/{user_id}';
+};
+
+export type UpdateAgentErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, workspace_action_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * workspace_resource_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, agent_name_taken
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * invalid_display_name, invalid_title, invalid_bio
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+};
+
+export type UpdateAgentError = UpdateAgentErrors[keyof UpdateAgentErrors];
+
+export type UpdateAgentResponses = {
+    200: AgentRecord;
+};
+
+export type UpdateAgentResponse = UpdateAgentResponses[keyof UpdateAgentResponses];
+
+export type RemoveAgentAvatarData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/agents/{user_id}/avatar';
+};
+
+export type RemoveAgentAvatarErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, workspace_action_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * workspace_resource_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+};
+
+export type RemoveAgentAvatarError = RemoveAgentAvatarErrors[keyof RemoveAgentAvatarErrors];
+
+export type RemoveAgentAvatarResponses = {
+    204: void;
+};
+
+export type RemoveAgentAvatarResponse = RemoveAgentAvatarResponses[keyof RemoveAgentAvatarResponses];
+
+export type UploadAgentAvatarData = {
+    body: AvatarUploadBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/agents/{user_id}/avatar';
+};
+
+export type UploadAgentAvatarErrors = {
+    /**
+     * invalid_proxy_headers, invalid_multipart
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, workspace_action_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * workspace_resource_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large, avatar_too_large
+     */
+    413: WorkspaceProblem;
+    /**
+     * invalid_avatar
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+};
+
+export type UploadAgentAvatarError = UploadAgentAvatarErrors[keyof UploadAgentAvatarErrors];
+
+export type UploadAgentAvatarResponses = {
+    204: void;
+};
+
+export type UploadAgentAvatarResponse = UploadAgentAvatarResponses[keyof UploadAgentAvatarResponses];
+
 export type ListApiTokensData = {
     body?: never;
     headers?: {
@@ -36410,7 +36681,7 @@ export type CreateApiTokenErrors = {
      */
     404: WorkspaceProblem;
     /**
-     * contract_mismatch
+     * contract_mismatch, service_account_name_taken
      */
     409: WorkspaceProblem;
     /**

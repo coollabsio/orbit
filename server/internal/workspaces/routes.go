@@ -18,6 +18,7 @@ import (
 	"github.com/coollabsio/orbit/server/internal/importpeople"
 	"github.com/coollabsio/orbit/server/internal/mailer"
 	"github.com/coollabsio/orbit/server/internal/platform/config"
+	"github.com/coollabsio/orbit/server/internal/platform/files"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/password"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
@@ -39,6 +40,8 @@ type Routes struct {
 	// Open registration is throttled like sign-in, on every server of the database.
 	Registration *identity.Throttler
 	Identity     *identity.Store
+	// Stores agents' profile pictures; nil: they cannot be uploaded.
+	Uploads *files.UploadService
 }
 
 // Register adds the workspace routes of workspace_router that D2 owns: workspaces, members, roles, project grants,
@@ -62,6 +65,10 @@ func Register(r *httpx.Router, h *Routes) {
 	r.Handle("PATCH "+w+"/members/{membership_id}", h.changeRole)
 	r.Handle("DELETE "+w+"/members/{membership_id}", h.removeMember)
 	r.Handle("PUT "+w+"/members/{membership_id}/custom-role", h.setCustomRole)
+	r.Handle("POST "+w+"/agents", h.createAgent)
+	r.Handle("PATCH "+w+"/agents/{user_id}", h.updateAgent)
+	r.Handle("PUT "+w+"/agents/{user_id}/avatar", h.uploadAgentAvatar)
+	r.Handle("DELETE "+w+"/agents/{user_id}/avatar", h.removeAgentAvatar)
 	r.Handle("GET "+w+"/roles", h.roles)
 	r.Handle("POST "+w+"/roles", h.createRole)
 	r.Handle("PATCH "+w+"/roles/{role_id}", h.updateRole)
@@ -1066,6 +1073,9 @@ func (h *Routes) problem(c *httpx.Ctx, err error) error {
 			"The workspace operation conflicts with its current state.")
 	case errors.As(err, &invalid):
 		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_role", "Invalid role", invalid.Detail)
+	case errors.Is(err, ErrAgentNameTaken):
+		return httpx.NewError(http.StatusConflict, "agent_name_taken", "Name taken",
+			"A service account of this workspace has this name, or the GitHub integration uses it. Choose another name.")
 	case errors.Is(err, ErrRoleNameTaken):
 		return httpx.NewError(http.StatusConflict, "role_name_taken", "Role name taken",
 			"A role with that name exists in this workspace.")

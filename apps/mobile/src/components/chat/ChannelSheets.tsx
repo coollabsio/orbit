@@ -15,6 +15,7 @@ import { useOrbit } from '../../orbit-context'
 import { useChatCategories, useConversations, useMembers } from '../../queries'
 import { useTheme } from '../../theme'
 import { Avatar, Icon, Input, PickerSheet, Text, LabelTip } from '../../ui'
+import { AgentBadge } from '../AgentBadge'
 import { Toggle } from '../settings/Shell'
 import { ChoiceGroup, FormSheet } from './Sheet'
 
@@ -302,9 +303,11 @@ export function MemberPicker({ people, selectedIds, onChange, autoFocus = false 
               className="h-11 flex-row items-center gap-2.5 px-2 rounded-md active:bg-muted/80"
             >
               <Avatar id={person.id} name={person.name} size={28} />
-              <Text numberOfLines={1} className="text-[14px] flex-1">
+              <Text numberOfLines={1} className="text-[14px] shrink">
                 {person.name}
               </Text>
+              {person.agent ? <AgentBadge /> : null}
+              <View className="flex-1" />
               <View
                 className={`size-4.5 rounded-[5px] border items-center justify-center ${selected ? 'border-primary bg-primary' : 'border-input'}`}
               >

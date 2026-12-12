@@ -59,9 +59,26 @@ as the creator of the tasks that it makes, and as the author of its comments.
 Its writes do not send notifications (assignments and mentions), because no
 member made them.
 
+Service accounts are for integrations and sync tools. For an AI companion that
+works with the team, use an agent.
+
+An agent token acts as an agent: an AI companion that works as a workspace member,
+with its own name, title, bio and picture. Make agents in **Settings → Agents**
+(owners, admins and roles with `members.manage`). An agent cannot sign in and
+takes no seat. People can assign tasks to it, mention it and message it, and
+its writes notify people in its own name, as a person's writes do. An owner or
+administrator creates its tokens on the Agents page (`agent_id` in the create
+body). An agent token takes the scopes of a personal token, except the export
+scopes and `webhooks:manage` (`422`). For private projects, add the agent to
+the project first. Removing the agent from the workspace revokes its tokens.
+An agent and a service account cannot share a name (ignoring case), and no
+agent can be named `GitHub`: Orbit answers `409` (`agent_name_taken` or
+`service_account_name_taken`).
+
 The audit log records each task and comment write with the ID of the token
-(`api_token_id`). A personal token shows its creator as the actor. A
-service-account token shows the service account as the actor.
+(`api_token_id`). A personal or agent token shows its creator (the person or the
+agent) as the actor. A service-account token shows the service account as the
+actor.
 
 ## Scopes
 

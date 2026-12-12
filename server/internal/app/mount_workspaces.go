@@ -25,6 +25,7 @@ func init() {
 			Passwords:    passwords,
 			Registration: identity.NewThrottler("registration", m.DB),
 			Identity:     identity.NewStore(m.DB),
+			Uploads:      m.Uploads,
 		})
 		if m.Uploads != nil && m.BlobStore != nil {
 			retention := workspaces.NewRetention(store, m.BlobStore, m.Uploads.Mutations())

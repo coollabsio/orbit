@@ -142,7 +142,7 @@ func (a *Authenticator) Require(c *httpx.Ctx) (*Session, error) {
 
 const sessionSelect = "SELECT sessions.id AS session_id, sessions.token_hash, sessions.created_at, " +
 	"sessions.last_activity_at, sessions.idle_expires_at, sessions.absolute_expires_at, " +
-	"users.id AS user_id, users.email, users.display_name, users.suspended_at " +
+	"users.id AS user_id, users.email, users.display_name, users.suspended_at, users.agent " +
 	"FROM sessions JOIN users ON users.id = sessions.user_id WHERE "
 
 // TokenHash is how a session token is stored: its SHA-256.
@@ -165,7 +165,8 @@ func (a *Authenticator) AuthenticateID(ctx context.Context, sessionID id.ID, now
 	return a.live(ctx, row, nil, now)
 }
 
-// live is the session of an unrevoked row unless it expired or its user is suspended (then the row is deleted).
+// live is the session of an unrevoked row unless it expired or its user is suspended or an agent, which can
+// never sign in (then the row is deleted).
 // It extends the idle expiry at most every five minutes.
 func (a *Authenticator) live(ctx context.Context, row *sql.Row, supplied []byte, now timestamp.Millis) (*Session, error) {
 	var (
@@ -173,9 +174,10 @@ func (a *Authenticator) live(ctx context.Context, row *sql.Row, supplied []byte,
 		tokenHash                                             []byte
 		createdAt, lastActivity, idleExpires, absoluteExpires int64
 		suspendedAt                                           sql.NullInt64
+		agent                                                 db.Flag
 	)
 	err := row.Scan(&s.ID, &tokenHash, &createdAt, &lastActivity, &idleExpires, &absoluteExpires,
-		&s.User.ID, &s.User.Email, &s.User.DisplayName, &suspendedAt)
+		&s.User.ID, &s.User.Email, &s.User.DisplayName, &suspendedAt, &agent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrInvalidCredential
 	}
@@ -186,7 +188,7 @@ func (a *Authenticator) live(ctx context.Context, row *sql.Row, supplied []byte,
 		return nil, ErrInvalidCredential
 	}
 	nowMs := now.Int64()
-	if nowMs >= idleExpires || nowMs >= absoluteExpires || suspendedAt.Valid {
+	if nowMs >= idleExpires || nowMs >= absoluteExpires || suspendedAt.Valid || bool(agent) {
 		if _, err := a.db.Pool().ExecContext(ctx, "DELETE FROM sessions WHERE id = $1", s.ID); err != nil {
 			return nil, err
 		}

@@ -4,6 +4,8 @@ import type { CategoryRecord, ConversationRecord, ConversationStateRecord, Membe
 export interface Person {
   id: string
   name: string
+  /** An agent: a member for an AI agent or bot. */
+  agent?: boolean
 }
 
 const isMember = (conversation: ConversationRecord, userId: string) => conversation.member_ids.includes(userId)
@@ -370,7 +372,7 @@ export const channelNameFinal = (value: string) => channelNameInput(value).repla
 export function pickablePeople(members: readonly MemberRecord[], userId: string, excludeIds: readonly string[] = []): Person[] {
   return members
     .filter((member) => member.user_id !== userId && !member.suspended_at && !excludeIds.includes(member.user_id))
-    .map((member) => ({ id: member.user_id, name: member.display_name }))
+    .map((member) => ({ id: member.user_id, name: member.display_name, agent: member.agent }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 

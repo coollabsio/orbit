@@ -17,6 +17,7 @@ var (
 	ErrNotFound          = errors.New("workspace resource was not found")
 	ErrForbidden         = errors.New("workspace administrator access is required")
 	ErrInvalidIdentifier = errors.New("api token repository contains an invalid identifier")
+	ErrNameTaken         = errors.New("an agent of the workspace has the service account's name")
 )
 
 // Store is ApiTokenRepository.

@@ -44,6 +44,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         items: [
           { to: '/settings', label: 'General', icon: Settings, end: true },
           { to: '/settings/members', label: 'Members', icon: Users },
+          { to: '/settings/agents', label: 'Agents', icon: RobotIcon, permission: 'members.manage' },
           { to: '/settings/roles', label: 'Roles', icon: UserTag, permission: 'roles.manage' },
           { to: '/settings/billing', label: 'Billing', icon: Card, cloud: true },
         ],

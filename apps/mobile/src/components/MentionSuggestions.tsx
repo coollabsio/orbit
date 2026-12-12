@@ -13,6 +13,7 @@ import {
   taskSearchText,
 } from '../data/mentions'
 import { identifier, taskCandidates } from '../data/tasks'
+import { AgentBadge } from './AgentBadge'
 import { useTaskSearch } from '../hooks/tasks'
 import { useProjects, useStatuses } from '../queries'
 import { useTheme } from '../theme'
@@ -175,6 +176,7 @@ export function MentionSuggestions({
                   {suggestion.kind === 'channel' ? suggestion.label : `@${suggestion.label}`}
                 </Text>
               )}
+              {suggestion.agent ? <AgentBadge /> : null}
               {suggestion.kind === 'user' && suggestion.detail ? (
                 <View className="flex-row items-center gap-1 shrink">
                   <Icon name="user" size={12} color={colors.mutedForeground} />
