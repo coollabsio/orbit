@@ -30,6 +30,8 @@ func TestHomeLayout(t *testing.T) {
 			`{"columns":2,"sections":[{"id":"docs","hidden":false},{"id":"docs","hidden":true}]}`,
 			`{"columns":2,"sections":[{"id":"Docs!","hidden":false}]}`,
 			`{"columns":2,"sections":[],"start_page":""}`,
+			`{"columns":2,"sections":[{"id":"docs"}]}`,
+			`{"columns":2,"sections":[{"id":"docs","hidden":null}]}`,
 		} {
 			if status, body, _ := b.call("PUT", "/api/v1/auth/home-layout", refused); status != http.StatusUnprocessableEntity {
 				t.Fatalf("%s: %d %v", refused, status, body)

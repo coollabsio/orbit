@@ -34,8 +34,10 @@ type homeLayout struct {
 
 type homeSection struct {
 	// 1 to 32 characters: a-z, 0-9 or _.
-	ID     string `json:"id"`
-	Hidden bool   `json:"hidden"`
+	ID string `json:"id"`
+	// Required. A pointer, because the decoder does not check the required fields of a nested struct: nil is a
+	// missing or null value.
+	Hidden *bool `json:"hidden"`
 }
 
 func defaultHomeLayout() homeLayout {
@@ -48,7 +50,7 @@ func (l homeLayout) valid() bool {
 	}
 	seen := make(map[string]bool, len(l.Sections))
 	for _, section := range l.Sections {
-		if !validSectionID(section.ID) || seen[section.ID] {
+		if !validSectionID(section.ID) || section.Hidden == nil || seen[section.ID] {
 			return false
 		}
 		seen[section.ID] = true
@@ -121,7 +123,7 @@ func (h *routes) putHomeLayout(c *httpx.Ctx) error {
 	}
 	if !body.valid() {
 		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_home_layout", "Invalid Home layout",
-			"Send a start page id, 1 or 2 columns and at most 32 sections with unique ids. Ids have 1 to 32 characters (a-z, 0-9 or _).")
+			"Send a start page id, 1 or 2 columns and at most 32 sections with unique ids and a hidden flag. Ids have 1 to 32 characters (a-z, 0-9 or _).")
 	}
 	if body.Sections == nil {
 		body.Sections = []homeSection{}
