@@ -131,6 +131,8 @@ interface NavLink {
   active: boolean
   badge?: number
   dot?: boolean
+  /** A "Beta" pill follows the label. */
+  beta?: boolean
 }
 
 /**
@@ -291,7 +293,7 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
               ))}
               <NavRow link={{ label: 'Docs', icon: 'docs', href: '/docs', active: pathname.startsWith('/docs') }} onPress={() => go('/docs')} />
               <NavRow link={{ label: 'Chat', icon: 'chat', href: '/chat', active: pathname.startsWith('/chat'), badge: chatBadge.count, dot: chatBadge.unread }} onPress={() => go('/chat')} />
-              {mailEnabled ? <NavRow link={{ label: 'Mail', icon: 'mail', href: '/mail', active: pathname.startsWith('/mail'), badge: mailBadge }} onPress={() => go('/mail')} /> : null}
+              {mailEnabled ? <NavRow link={{ label: 'Mail', icon: 'mail', href: '/mail', active: pathname.startsWith('/mail'), badge: mailBadge, beta: cloud }} onPress={() => go('/mail')} /> : null}
               <Section label="Manage" />
               <NavRow link={{ label: 'Settings', icon: 'settings', href: '/settings', active: onSettings && !onAdmin }} onPress={() => setOpenedArea('workspace')} />
               {user.installation_admin ? (
@@ -542,6 +544,7 @@ function NavRow({ link, onPress, onLongPress, tone = 'brand', accent = false, wa
             {link.label}
           </RNText>
           {link.locked ? <Icon name="lock" size={12} color={alpha(colors.sidebarNav, 0.7)} /> : null}
+          {link.beta ? <View className="rounded-sm bg-primary/10 px-1"><RNText className="font-noto-semibold text-[10px] text-primary">Beta</RNText></View> : null}
           {link.badge ? <CountBadge count={link.badge} /> : link.dot || accent ? <View className="mr-1 size-2 rounded-full bg-primary" /> : null}
         </>
       )}
