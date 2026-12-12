@@ -2,6 +2,7 @@ package databases
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -88,7 +89,22 @@ func msSetContent(t *testing.T, f *fixture, page id.ID, text string, blocks ...a
 	f.exec(t, "UPDATE pages SET content_json = $1, content_text = $2 WHERE id = $3", encodeJSON(t, blocks), text, page)
 }
 
-func TestRowsCarryAPreviewOnlyWhenAGalleryShowsOne(t *testing.T) {
+// msViewRows is the rows of a page of a view (nil: no view), as decoded JSON.
+func msViewRows(t *testing.T, f *fixture, database id.ID, view any) []any {
+	t.Helper()
+	body := map[string]any{"view_id": view}
+	if view == nil {
+		body = map[string]any{}
+	}
+	text, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := f.http(t, f.owner).must(200, "POST", "databases/"+database.String()+"/query", string(text))
+	return msItems(page.(map[string]any)["rows"])
+}
+
+func TestRowsCarryAPreviewOnlyInAGalleryThatShowsOne(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := newFixture(t, database)
 		board := msDatabase(t, f, "Moodboard")
@@ -100,20 +116,20 @@ func TestRowsCarryAPreviewOnlyWhenAGalleryShowsOne(t *testing.T) {
 		long := strings.Repeat("word ", 100)
 		msSetContent(t, f, written, strings.TrimSpace(long), msParagraph(strings.TrimSpace(long)))
 
-		noPreview := func(context string) {
-			for _, row := range msItems(msDetail(t, f, board)["rows"]) {
+		noPreview := func(view any, context string) {
+			for _, row := range msViewRows(t, f, board, view) {
 				msAbsent(t, row.(map[string]any), "preview", context)
 			}
 		}
-		noPreview("no gallery, no preview")
 		none := msMustView(t, f, board, "Plain", ViewGallery, `{"card_preview": "none"}`)
 		msSame(t, none["config"].(map[string]any)["card_preview"], "none")
-		noPreview("a gallery without previews")
+		noPreview(none["id"], "a gallery without previews")
 
 		gallery := msMustView(t, f, board, "Cards", ViewGallery, "")
 		msAbsent(t, gallery["config"].(map[string]any), "card_preview", "content is the default and is not stored")
+		noPreview(nil, "no view, no preview")
 		byTitle := map[string]map[string]any{}
-		for _, row := range msItems(msDetail(t, f, board)["rows"]) {
+		for _, row := range msViewRows(t, f, board, gallery["id"]) {
 			byTitle[row.(map[string]any)["title"].(string)] = row.(map[string]any)
 		}
 		msSame(t, byTitle["Pictured"]["preview"],

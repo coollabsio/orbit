@@ -7,7 +7,7 @@ import { Linking, Pressable, View } from 'react-native'
 
 import { PILL_COLORS } from '../../data/database'
 import { useTheme } from '../../theme'
-import { Avatar, Icon, Text } from '../../ui'
+import { Avatar, Icon, OrbitLoader, Text } from '../../ui'
 import { ButtonCell } from './ButtonCell'
 import { FormulaValue } from './FormulaValue'
 import { RelationValue, RollupValue } from './Relation'
@@ -163,4 +163,13 @@ function urlLabel(url: string): string {
   const match = /^https?:\/\/([^/?#]+)([^?#]*)/i.exec(url)
   if (!match) return url
   return `${match[1]}${match[2] === '/' ? '' : match[2]}`
+}
+
+/** Shown while the first or the next page of rows loads. */
+export function PageLoader() {
+  return (
+    <View className="items-center py-6">
+      <OrbitLoader />
+    </View>
+  )
 }

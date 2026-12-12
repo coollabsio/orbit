@@ -1,0 +1,715 @@
+{
+  "description": "Texts with backslashes and NUL, as their JSON escapes are stored: every text operator, the search and count_unique must read the text, not the escapes, on every engine (spec 9.23).",
+  "ctx": {
+    "user_id": "00000000-0000-7000-8000-000000000301",
+    "now": "2026-11-10T12:00:00.000Z",
+    "time_zone": "Europe/Budapest",
+    "locale": "en",
+    "members": {
+      "00000000-0000-7000-8000-000000000301": "Ada Lovelace"
+    }
+  },
+  "related_pages": {},
+  "properties": [
+    {
+      "id": "00000000-0000-7000-8000-000000000201",
+      "name": "Name",
+      "type": "title",
+      "config": {},
+      "position": 0
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000202",
+      "name": "Notes",
+      "type": "text",
+      "config": {},
+      "position": 1
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000203",
+      "name": "Echo",
+      "type": "formula",
+      "config": {
+        "expression": "prop(\"Notes\")",
+        "result_type": "text"
+      },
+      "position": 2
+    }
+  ],
+  "rows": [
+    {
+      "id": "00000000-0000-7000-8000-000000000101",
+      "title": "R1",
+      "icon": null,
+      "position": 0,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "a\\",
+        "00000000-0000-7000-8000-000000000203": "a\\"
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000102",
+      "title": "R2",
+      "icon": null,
+      "position": 1,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "C:\\new",
+        "00000000-0000-7000-8000-000000000203": "C:\\new"
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000103",
+      "title": "R3",
+      "icon": null,
+      "position": 2,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "x\\u0000y",
+        "00000000-0000-7000-8000-000000000203": "x\\u0000y"
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000104",
+      "title": "R4",
+      "icon": null,
+      "position": 3,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "n\u0000l",
+        "00000000-0000-7000-8000-000000000203": "n\u0000l"
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000105",
+      "title": "R5",
+      "icon": null,
+      "position": 4,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "plain new",
+        "00000000-0000-7000-8000-000000000203": "plain new"
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "text equals \"a\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "equals",
+            "value": "a\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "text equals \"c:\\\\new\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "equals",
+            "value": "c:\\new"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "text equals \"x\\\\u0000y\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "equals",
+            "value": "x\\u0000y"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000103"
+      ]
+    },
+    {
+      "name": "text not_equals \"a\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "not_equals",
+            "value": "a\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103",
+        "00000000-0000-7000-8000-000000000104",
+        "00000000-0000-7000-8000-000000000105"
+      ]
+    },
+    {
+      "name": "text contains \"\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "contains",
+            "value": "\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103"
+      ]
+    },
+    {
+      "name": "text contains \"\\\\n\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "contains",
+            "value": "\\n"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "text contains \"\\\\u0000\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "contains",
+            "value": "\\u0000"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000103"
+      ]
+    },
+    {
+      "name": "text contains \"new\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "contains",
+            "value": "new"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000105"
+      ]
+    },
+    {
+      "name": "text not_contains \"\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "not_contains",
+            "value": "\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000104",
+        "00000000-0000-7000-8000-000000000105"
+      ]
+    },
+    {
+      "name": "text starts_with \"c:\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "starts_with",
+            "value": "c:\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "text starts_with \"n\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "starts_with",
+            "value": "n"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000104"
+      ]
+    },
+    {
+      "name": "text ends_with \"\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "ends_with",
+            "value": "\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "text ends_with \"l\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "ends_with",
+            "value": "l"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000104"
+      ]
+    },
+    {
+      "name": "text ends_with \"0y\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "ends_with",
+            "value": "0y"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000103"
+      ]
+    },
+    {
+      "name": "text is_empty",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "is_empty"
+          }
+        ]
+      },
+      "expected_ids": []
+    },
+    {
+      "name": "text is_not_empty",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000202",
+            "operator": "is_not_empty"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103",
+        "00000000-0000-7000-8000-000000000104",
+        "00000000-0000-7000-8000-000000000105"
+      ]
+    },
+    {
+      "name": "text formula equals \"a\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "equals",
+            "value": "a\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "text formula equals \"c:\\\\new\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "equals",
+            "value": "c:\\new"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "text formula equals \"x\\\\u0000y\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "equals",
+            "value": "x\\u0000y"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000103"
+      ]
+    },
+    {
+      "name": "text formula not_equals \"a\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "not_equals",
+            "value": "a\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103",
+        "00000000-0000-7000-8000-000000000104",
+        "00000000-0000-7000-8000-000000000105"
+      ]
+    },
+    {
+      "name": "text formula contains \"\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "contains",
+            "value": "\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103"
+      ]
+    },
+    {
+      "name": "text formula contains \"\\\\n\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "contains",
+            "value": "\\n"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "text formula contains \"\\\\u0000\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "contains",
+            "value": "\\u0000"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000103"
+      ]
+    },
+    {
+      "name": "text formula contains \"new\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "contains",
+            "value": "new"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000105"
+      ]
+    },
+    {
+      "name": "text formula not_contains \"\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "not_contains",
+            "value": "\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000104",
+        "00000000-0000-7000-8000-000000000105"
+      ]
+    },
+    {
+      "name": "text formula starts_with \"c:\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "starts_with",
+            "value": "c:\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "text formula starts_with \"n\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "starts_with",
+            "value": "n"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000104"
+      ]
+    },
+    {
+      "name": "text formula ends_with \"\\\\\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "ends_with",
+            "value": "\\"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "text formula ends_with \"l\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "ends_with",
+            "value": "l"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000104"
+      ]
+    },
+    {
+      "name": "text formula ends_with \"0y\"",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "ends_with",
+            "value": "0y"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000103"
+      ]
+    },
+    {
+      "name": "text formula is_empty",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "is_empty"
+          }
+        ]
+      },
+      "expected_ids": []
+    },
+    {
+      "name": "text formula is_not_empty",
+      "filter": {
+        "op": "and",
+        "children": [
+          {
+            "property_id": "00000000-0000-7000-8000-000000000203",
+            "operator": "is_not_empty"
+          }
+        ]
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103",
+        "00000000-0000-7000-8000-000000000104",
+        "00000000-0000-7000-8000-000000000105"
+      ]
+    },
+    {
+      "name": "search \"new\"",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "new",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000105"
+      ]
+    },
+    {
+      "name": "search \"u0000\"",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "u0000",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000103"
+      ]
+    },
+    {
+      "name": "search \"a\"",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "a",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000105"
+      ]
+    },
+    {
+      "name": "search \"a\\\\\"",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "a\\",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "search \"c:\\\\new\"",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "c:\\new",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "count_unique of the texts",
+      "property_id": "00000000-0000-7000-8000-000000000202",
+      "calculation": "count_unique",
+      "expected": {
+        "raw": 5
+      },
+      "expected_text": "5"
+    }
+  ]
+}

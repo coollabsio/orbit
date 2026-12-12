@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { sortRows } from './sort'
-import { ctx, database, properties, row } from './testing'
+import { ctx, database, properties, row, parseFixture } from './testing'
 import type { DatabaseSortDirection } from './types'
-import { parseDatabase } from './values'
 
 function order(...sorts: [string, DatabaseSortDirection][]) {
   return sortRows(
@@ -54,7 +53,7 @@ test('a sort on a deleted property is skipped', () => {
 })
 
 test('ties fall back to position, then id', () => {
-  const tied = parseDatabase({
+  const tied = parseFixture({
     database: { id: 'db', title: 'Ties', icon: null, locked: false, row_count: 4 },
     properties,
     views: [],
@@ -63,4 +62,16 @@ test('ties fall back to position, then id', () => {
   const sorted = sortRows(tied.rows, [{ property_id: 'p-title', direction: 'desc' }], tied.properties, ctx)
   expect(sorted.map((row) => row.id)).toEqual(['c', 'a', 'b', 'd'])
   expect(sortRows(tied.rows, [], tied.properties, ctx).map((row) => row.id)).toEqual(['c', 'a', 'b', 'd'])
+})
+
+test('texts compare by their first 64 characters, then fall back to position', () => {
+  const long = 'x'.repeat(63)
+  const cut = parseFixture({
+    database: { id: 'db', title: 'Long', icon: null, locked: false, row_count: 3 },
+    properties,
+    views: [],
+    rows: [row('b', 0, `${long}b`, {}), row('a', 1, `${long}a${'z'.repeat(9_000)}`, {}), row('c', 2, `${long}ab`, {})],
+  })
+  const sorted = sortRows(cut.rows, [{ property_id: 'p-title', direction: 'asc' }], cut.properties, ctx)
+  expect(sorted.map((row) => row.id)).toEqual(['a', 'c', 'b'])
 })

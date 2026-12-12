@@ -82,21 +82,24 @@ func IsComputed(kind PropertyKind) bool {
 	return kind.Type == TypeRelation || kind.Type == TypeRollup || kind.Type == TypeFormula
 }
 
-// computedFill puts the computed values of rows (rows of databaseID) into their Values.
+// computedFill puts the computed values of rows (rows of databaseID) into their Values. A formula or rollup value
+// that is stored and current for its row (readStored) is read, not computed: only reader- and zone-independent
+// values are stored (storageOf), so it is the value the passes give.
 func computedFill(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID id.ID, properties []Property,
 	rows []DatabaseRow) (Computed, error) {
-	return fillAt(ctx, tx, scope, databaseID, properties, rows, 0)
+	return fillAt(ctx, tx, scope, databaseID, properties, rows, 0, true)
 }
 
 // fillNested is computedFill for rows of another database that a computed value of the read reads (the targets
 // of a rollup), one level deeper.
 func fillNested(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID id.ID, properties []Property,
-	rows []DatabaseRow, depth int) (Computed, error) {
-	return fillAt(ctx, tx, scope, databaseID, properties, rows, depth+1)
+	rows []DatabaseRow, depth int, stored bool) (Computed, error) {
+	return fillAt(ctx, tx, scope, databaseID, properties, rows, depth+1, stored)
 }
 
+// fillAt fills rows at depth; stored false computes every value (the job that writes the stored values).
 func fillAt(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID id.ID, properties []Property,
-	rows []DatabaseRow, depth int) (Computed, error) {
+	rows []DatabaseRow, depth int, stored bool) (Computed, error) {
 	var computed Computed
 	any := false
 	for _, property := range properties {
@@ -110,12 +113,20 @@ func fillAt(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID id.I
 		return computed, err
 	}
 	computed.merge(related)
-	if depth < maxRollupDepth {
-		if err := fillRollups(ctx, tx, scope, properties, rows, depth); err != nil {
+	// At the last depth no rollup is computed, so a formula there reads none: a stored value, computed with its
+	// rollups, could differ.
+	var served map[servedKey]bool
+	if stored && depth < maxRollupDepth {
+		if served, err = readStored(ctx, tx, databaseID, properties, rows); err != nil {
 			return computed, err
 		}
 	}
-	if err := formulaFillRows(ctx, tx, scope, properties, rows, computed.RelatedPages); err != nil {
+	if depth < maxRollupDepth {
+		if err := fillRollups(ctx, tx, scope, properties, rows, depth, stored, served); err != nil {
+			return computed, err
+		}
+	}
+	if err := formulaFillRows(ctx, tx, scope, properties, rows, computed.RelatedPages, served); err != nil {
 		return computed, err
 	}
 	return computed, nil

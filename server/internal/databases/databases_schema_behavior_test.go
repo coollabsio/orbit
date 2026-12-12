@@ -42,7 +42,7 @@ func scEqual(t *testing.T, what string, got any, want string) {
 
 func scGet(c *client, database id.ID) scObject {
 	c.t.Helper()
-	return c.must(200, "GET", "databases/"+database.String(), "").(scObject)
+	return c.getRows(database)
 }
 
 func scList(value any) []any {
@@ -616,19 +616,22 @@ func TestRemovingOptionsAndPropertiesCleansValuesAndViews(t *testing.T) {
 	})
 }
 
-func TestADatabaseHoldsAtMost5000LiveRows(t *testing.T) {
+// The cap is MaxRows; the test lowers it for its database so that a few rows reach it.
+func TestADatabaseHoldsAtMostItsCapOfLiveRows(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := newFixture(t, database)
 		c := f.http(t, f.owner)
-		rows := scSeedRows(t, f, f.database, 5_000)
+		LowerRowCap(f.database, 20)
+		rows := scSeedRows(t, f, f.database, 20)
 		base := "databases/" + f.database.String()
 		status, body := c.call("POST", base+"/rows", `{}`)
-		scExpect(t, "row 5001", status, body, 409, "code", "database_row_limit")
+		scExpect(t, "row 21", status, body, 409, "code", "database_row_limit")
+		scExpect(t, "row 21", status, body, 409, "detail", "A database holds at most 50,000 rows.")
 
 		c.must(204, "POST", base+"/rows/trash", fmt.Sprintf(`{"row_ids": [%q]}`, rows[0]))
 		row := c.must(201, "POST", base+"/rows", `{"after_row_id": null}`).(scObject)
-		if row["position"] != 0.0 {
-			t.Fatalf("position %v", row["position"])
+		if first := scList(scGet(c, f.database)["rows"])[0].(scObject); first["id"] != row["id"] {
+			t.Fatalf("first row %v, want %v", first["id"], row["id"])
 		}
 	})
 }
@@ -638,7 +641,8 @@ func TestRestoringOrDuplicatingARowOfAFullDatabaseIsRefused(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := newFixture(t, database)
 		ctx := context.Background()
-		rows := scSeedRows(t, f, f.database, 5_000)
+		LowerRowCap(f.database, 20)
+		rows := scSeedRows(t, f, f.database, 20)
 		capacity := func() error {
 			t.Helper()
 			tx, err := f.db.Pool().BeginTx(ctx, nil)
@@ -689,11 +693,7 @@ func TestTheLockFreezesPropertiesAndViewsButNotRowsOrValues(t *testing.T) {
 			t.Fatalf("values on a locked database: %d %v", status, body)
 		}
 		other := scAddRow(c, f.database, `{"title": "Second"}`)
-		moved := c.must(200, "POST", base+"/rows/"+row["id"].(string)+"/move",
-			fmt.Sprintf(`{"after_row_id": %q}`, other["id"])).(scObject)
-		if moved["position"] != 1.0 {
-			t.Fatalf("moved position %v", moved["position"])
-		}
+		c.must(200, "POST", base+"/rows/"+row["id"].(string)+"/move", fmt.Sprintf(`{"after_row_id": %q}`, other["id"]))
 		if got := scNames(scGet(c, f.database)["rows"]); !slices.Equal(got, []string{"Second", "Still allowed"}) {
 			t.Fatalf("rows %v", got)
 		}
@@ -797,7 +797,7 @@ func scCopy(t *testing.T, f *fixture, databases []id.ID, pages map[id.ID]id.ID) 
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := CopyDatabaseData(ctx, tx, f.workspace, databases, pages, nil, f.owner, timestamp.Now()); err != nil {
+	if _, err := CopyDatabaseData(ctx, tx, f.workspace, databases, pages, nil, nil, f.owner, timestamp.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(); err != nil {
@@ -847,6 +847,106 @@ func TestTrashAndRestoreBringBackRowsAndValues(t *testing.T) {
 		scEqual(t, "first values", scList(detail["rows"])[0].(scObject)["values"], fmt.Sprintf(`{%q: ["a"]}`, tags))
 		if got := scList(detail["rows"])[1].(scObject)["id"]; got != second {
 			t.Fatalf("second row %v", got)
+		}
+	})
+}
+
+// A property's values go 1,000 per transaction before the property itself (spec 2026-11-24 section 9.14).
+func TestDeletingAPropertyWithManyValuesLeavesNoValue(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		owner, outsider := f.http(t, f.owner), f.http(t, testdb.User(t, database, "outsider@example.com"))
+		note := scAddProperty(owner, f.database, `{"name": "Note", "type": "text"}`)["id"].(string)
+		rows := scSeedRows(t, f, f.database, 2_500)
+		now := timestamp.Now()
+		for start := 0; start < len(rows); start += 250 {
+			query := db.NewSqlBuilder("INSERT INTO page_property_values (page_id, property_id, workspace_id, " +
+				"value_json, updated_by, updated_at) VALUES ")
+			for i, row := range rows[start:min(start+250, len(rows))] {
+				if i > 0 {
+					query.Push(", ")
+				}
+				query.Push("(").PushBind(row).Push(", ").PushBind(note).Push(", ").PushBind(f.workspace).
+					Push(`, '"text"', `).PushBind(f.owner).Push(", ").PushBind(now).Push(")")
+			}
+			f.exec(t, query.SQL(), query.Args()...)
+		}
+		count := func() int64 {
+			var n int64
+			if err := f.db.Pool().QueryRow("SELECT CAST(COUNT(*) AS BIGINT) FROM page_property_values "+
+				"WHERE property_id = $1", note).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+
+		status, _ := outsider.call("DELETE", "databases/"+f.database.String()+"/properties/"+note, "")
+		if status != 404 || count() != 2_500 {
+			t.Fatalf("outsider delete: %d, %d values left", status, count())
+		}
+		owner.must(204, "DELETE", "databases/"+f.database.String()+"/properties/"+note, "")
+		if n := count(); n != 0 {
+			t.Fatalf("%d values left", n)
+		}
+		if names := scNames(scGet(owner, f.database)["properties"]); slices.Contains(names, "Note") {
+			t.Fatalf("properties %v", names)
+		}
+	})
+}
+
+// A property delete leaves the search text of every row to the search text job, which then shows the other
+// values only. 1,000 rows cross two job batches.
+func TestDeletingAPropertyLeavesTheSearchTextOfEveryRowRight(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		owner := f.http(t, f.owner)
+		note := scAddProperty(owner, f.database, `{"name": "Note", "type": "text"}`)["id"].(string)
+		keep := scAddProperty(owner, f.database, `{"name": "Keep", "type": "text"}`)["id"].(string)
+		rows := scSeedRows(t, f, f.database, 2*SearchTextBatch)
+		now := timestamp.Now()
+		for start := 0; start < len(rows); start += 250 {
+			query := db.NewSqlBuilder("INSERT INTO page_property_values (page_id, property_id, workspace_id, " +
+				"value_json, updated_by, updated_at) VALUES ")
+			for i, row := range rows[start:min(start+250, len(rows))] {
+				for property, value := range map[string]string{note: "gone", keep: fmt.Sprintf("kept %d", start+i)} {
+					if len(query.Args()) > 0 {
+						query.Push(", ")
+					}
+					query.Push("(").PushBind(row).Push(", ").PushBind(property).Push(", ").PushBind(f.workspace).
+						Push(", ").PushBind(`"` + value + `"`).Push(", ").PushBind(f.owner).Push(", ").PushBind(now).
+						Push(")")
+				}
+			}
+			f.exec(t, query.SQL(), query.Args()...)
+		}
+		// The search text as the rows had it before the delete.
+		f.exec(t, "UPDATE pages SET property_text = 'gone' WHERE parent_id = $1", f.database)
+
+		owner.must(204, "DELETE", "databases/"+f.database.String()+"/properties/"+note, "")
+		if ran := f.runSearchTextJobs(t); ran != 1 {
+			t.Fatalf("%d search text jobs", ran)
+		}
+		texts := map[string]string{}
+		query, err := f.db.Pool().Query("SELECT id, property_text FROM pages WHERE parent_id = $1", f.database)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer query.Close()
+		for query.Next() {
+			var row string
+			var text *string
+			if err := query.Scan(&row, &text); err != nil {
+				t.Fatal(err)
+			}
+			texts[row] = fmt.Sprint(text)
+			if text != nil {
+				texts[row] = *text
+			}
+		}
+		for i, row := range rows {
+			if want := fmt.Sprintf("kept %d", i); texts[row.String()] != want {
+				t.Fatalf("row %d: search text %q, want %q", i, texts[row.String()], want)
+			}
 		}
 	})
 }

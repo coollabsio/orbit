@@ -141,7 +141,7 @@ export function dayValues(timeline: Timeline, day: string): Record<string, unkno
 }
 
 /** The first and last day a timeline shows: its bars and today, padded by the zoom, at most about 5 years from today. */
-export function timelineRange(bars: readonly Bar[], today: string, zoom: TimelineZoom): { start: string; end: string } {
+export function timelineRange(bars: readonly Pick<Bar, 'startDay' | 'endDay'>[], today: string, zoom: TimelineZoom): { start: string; end: string } {
   const pad = PAD_DAYS[zoom]
   let start = addDays(today, -pad)
   let end = addDays(today, pad)

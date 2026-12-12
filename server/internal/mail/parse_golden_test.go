@@ -7,6 +7,9 @@ package mail
 //	go run server/internal/mail/testdata/parse/gen_corpus.go   # inputs
 //	(gunzip the corpus first; afterwards:) gzip -9n server/internal/mail/testdata/parse/*.eml server/internal/mail/testdata/parse/*.golden.json
 //
+// One intended change from 0.5.1: an attachment is inline only when it is an allowed image with a Content-ID (#209);
+// the goldens of seven inline parts without one were edited by hand to `"inline": false`.
+//
 // The corpus is stored gzipped (it is about 21 MB raw, mostly part bombs); readParseTestdata reads either form.
 
 import (

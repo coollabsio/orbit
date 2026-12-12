@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { matches, matchesFilter, retainRules } from './filter'
-import { ctx, database, property, row } from './testing'
+import { ctx, database, property, row, parseFixture } from './testing'
 import type { DatabaseFilterGroup, DatabaseFilterOperator, ViewContext } from './types'
-import { parseDatabase } from './values'
 
 function ids(propertyId: string, operator: DatabaseFilterOperator, value?: unknown, context: ViewContext = ctx) {
   const rule = { property_id: propertyId, operator, value }
@@ -136,7 +135,7 @@ describe('date filters compare local days in the viewer zone (now is Nov 9, 05:0
   })
 
   test('a month back from Mar 31 is Feb 28', () => {
-    const march = parseDatabase({
+    const march = parseFixture({
       database: { id: 'db', title: 'Dates', icon: null, locked: false, row_count: 2 },
       properties: [{ id: 'p-date', name: 'Due', type: 'date', config: {}, position: 0 }],
       views: [],

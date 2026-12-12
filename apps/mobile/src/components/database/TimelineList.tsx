@@ -1,7 +1,9 @@
 /**
  * A timeline view at phone size (spec P3 16.2): no time axis, its rows as a list grouped by the month their bar starts
- * in (rows without a date last, under "No date"), with "Timeline · Edit on the web".
+ * in (rows without a date last, under "No date"), with "Timeline · Edit on the web". The rows load a page at a time,
+ * by start date first (then the view's sorts), so each page continues the months above it.
  */
+import { PAGE_ROWS, rowWindow, windowRows, type Pin } from '@orbit/database/pages'
 import { barOf, timelineOf } from '@orbit/database/timeline'
 import type { Database, Row, ViewConfig, ViewContext } from '@orbit/database/types'
 import { filledProperties } from '@orbit/database/values'
@@ -9,22 +11,30 @@ import { router } from 'expo-router'
 import type { ReactElement } from 'react'
 import { Pressable, SectionList, View } from 'react-native'
 
+import { byStartDate, withPageRelations, type ViewRequest } from '../../data/database-rows'
+import { loadNext, useRowPages } from '../../hooks/database'
 import { Text } from '../../ui'
-import { CellValue, RowTitle } from './cells'
+import { CellValue, PageLoader, RowTitle } from './cells'
 
 type Section = { key: string; title: string; data: Row[] }
 
-export function TimelineList({ database, config, rows, ctx, header, empty, refresh }: {
+export function TimelineList({ databaseId, database, config, request, pins, created, ctx: viewCtx, header, empty, refresh }: {
+  databaseId: string
   database: Database
   config: ViewConfig
-  /** The view's rows (filtered, searched and sorted). */
-  rows: Row[]
+  request: ViewRequest
+  /** Rows added in this view: they stay in their month (or "No date") until the view changes. */
+  pins: readonly Pin[]
+  created: readonly Row[]
   ctx: ViewContext
   header: ReactElement
   empty: ReactElement
   refresh: ReactElement
 }) {
   const timeline = timelineOf(config, database.properties)
+  const pages = useRowPages(databaseId, { ...byStartDate(request, timeline.start?.id ?? null), limit: PAGE_ROWS }, database.properties)
+  const rows = windowRows(rowWindow(pages.data, pages.rows, pins, created, PAGE_ROWS))
+  const ctx = withPageRelations(viewCtx, pages.data)
   const months = new Map<string, Row[]>()
   const undated: Row[] = []
   const spans = new Map<string, string>()
@@ -57,7 +67,10 @@ export function TimelineList({ database, config, rows, ctx, header, empty, refre
           <Text className="mx-3 mt-2 px-1.5 text-[12px] text-muted-foreground">Timeline · Edit on the web</Text>
         </>
       }
-      ListEmptyComponent={empty}
+      ListEmptyComponent={pages.query.isPending ? <PageLoader /> : empty}
+      ListFooterComponent={pages.query.isFetchingNextPage ? <PageLoader /> : undefined}
+      onEndReached={() => loadNext(pages.query)}
+      onEndReachedThreshold={0.5}
       keyboardShouldPersistTaps="handled"
       contentContainerClassName="pb-8"
       stickySectionHeadersEnabled={false}

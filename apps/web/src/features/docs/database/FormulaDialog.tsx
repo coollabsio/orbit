@@ -12,12 +12,16 @@ import { apiClient } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Modal } from '@/components/common/Modal'
 import { useDatabase, useUpdateProperty, viewerTimeZone } from './api'
+import { useRowPages } from './rowsApi'
 import { FormulaCell, FormulaMessage } from './cells/FormulaCell'
 import { useDatabaseEnv } from './context'
 
 const MAX_EXPRESSION_CHARS = 2_000
 const MAX_SUGGESTIONS = 8
 const PREVIEW_DELAY_MS = 300
+/** Rows the preview shows, as the server samples them. */
+const PREVIEW_ROWS = 10
+const NO_PROPERTIES: readonly Property[] = []
 
 type Suggestion = { label: string; detail: string; insert: string; replace: number }
 
@@ -40,6 +44,8 @@ const TOKEN_CLASSES: Record<FormulaToken['kind'], string> = {
 export function FormulaDialog({ property, onClose }: { property: FormulaProperty; onClose: () => void }) {
   const { workspaceId, databaseId } = useDatabaseEnv()
   const { data: database } = useDatabase(workspaceId, databaseId)
+  // The first rows in manual order: the rows the server's preview computes the samples of.
+  const sampled = useRowPages(workspaceId, databaseId, database ? { tz: viewerTimeZone(), limit: PREVIEW_ROWS } : null, database?.properties ?? NO_PROPERTIES)
   const properties = useMemo(() => database?.properties ?? [], [database])
   const others = useMemo(() => properties.filter((other) => other.id !== property.id), [properties, property.id])
   const updateProperty = useUpdateProperty(workspaceId, databaseId)
@@ -106,7 +112,7 @@ export function FormulaDialog({ property, onClose }: { property: FormulaProperty
     }
   }
 
-  const rows = (database?.rows ?? []).slice(0, 10)
+  const rows = sampled.rows
   return (
     <Modal title={`Formula “${property.name}”`} description={'Use prop("Name") to read a property. The result is computed each time the database loads.'} onClose={onClose}>
       <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto">

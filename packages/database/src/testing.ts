@@ -1,5 +1,14 @@
-import type { Database, DatabaseProperty, DatabaseRow, Property, ViewContext } from './types'
-import { parseDatabase } from './values'
+import type { Database, DatabaseDetail, DatabaseProperty, DatabaseRow, Property, Row, ViewContext } from './types'
+import { parseDatabase, parseRow } from './values'
+
+/** A database and its rows, parsed: the shape the shared tests read. */
+export type DatabaseFixture = Database & { rows: Row[] }
+
+/** Parses a database detail with its rows, as tests write them (the API sends rows apart from the detail). */
+export function parseFixture(detail: DatabaseDetail & { rows: DatabaseRow[] }): DatabaseFixture {
+  const database = parseDatabase(detail)
+  return { ...database, rows: detail.rows.map((row) => parseRow(row, database.properties)) }
+}
 
 export const ctx: ViewContext = {
   userId: 'u-me',
@@ -149,7 +158,7 @@ export const rows: DatabaseRow[] = [
   ),
 ]
 
-export const database: Database = parseDatabase({
+export const database: DatabaseFixture = parseFixture({
   database: { id: 'db', title: 'Research', icon: null, locked: false, row_count: rows.length },
   properties,
   views: [{ id: 'v1', name: 'Table', type: 'table', config: {}, position: 0 }],

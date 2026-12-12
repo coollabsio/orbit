@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -542,6 +543,10 @@ func (s *Store) writePages(ctx context.Context, staging *blobStaging, snapshotPa
 	// Links are not restored: a restored linked view block shows "View not found".
 	remap := pages.Remap{WorkspaceID: workspaceID, Pages: pageIDs, Files: fileIDs, Links: map[id.ID]id.ID{}}
 
+	// A large subtree commits every 200 pages, values of 200 pages or 200 files (the first ones with the checks
+	// above); a stop part way leaves what was written so far.
+	batches := databases.NewWriteBatches(s.db, workspaceID, tx)
+	defer batches.Rollback()
 	childPositions := map[id.ID]int64{}
 	newRoot := pageIDs[root.id]
 	title := root.title + restoredSuffix
@@ -570,15 +575,23 @@ func (s *Store) writePages(ctx context.Context, staging *blobStaging, snapshotPa
 				coverURL = &mapped
 			}
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, "+
-			"title, icon, cover_url, cover_position, content_json, content_text, position, creator_id, updated_by, "+
-			"version, created_at, updated_at, full_width, kind) "+
-			"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18)",
-			pageID, workspaceID, parent, space.TeamspaceID(), ownerColumn, pageTitle, page.icon, coverURL, page.coverAt,
-			string(doc.Marshal(content)), pages.ContentText(content), position, actorID, actorID, now, now,
-			flag(page.fullWidth), string(page.kind)); err != nil {
+		tx, err := batches.Next(ctx, 1)
+		if err != nil {
 			return RestoredItem{}, err
 		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, "+
+			"title, icon, cover_url, cover_position, content_json, content_text, position, creator_id, updated_by, "+
+			"version, created_at, updated_at, full_width, kind, title_key) "+
+			"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18, $19)",
+			pageID, workspaceID, parent, space.TeamspaceID(), ownerColumn, pageTitle, page.icon, coverURL, page.coverAt,
+			string(doc.Marshal(content)), pages.ContentText(content), position, actorID, actorID, now, now,
+			flag(page.fullWidth), string(page.kind), databases.TextKey(pageTitle)); err != nil {
+			return RestoredItem{}, err
+		}
+	}
+	tx, err = batches.Next(ctx, 0)
+	if err != nil {
+		return RestoredItem{}, err
 	}
 	if databaseID != nil {
 		if data.Values, err = databases.RetainFittingValues(ctx, tx, *databaseID, root.id, data.Values); err != nil {
@@ -593,17 +606,37 @@ func (s *Store) writePages(ctx context.Context, staging *blobStaging, snapshotPa
 		}
 		data.Values = kept
 	}
-	if _, err := databases.WriteDatabaseData(ctx, tx, workspaceID, data, pageIDs, fileIDs, actorID, now); err != nil {
+	propertyIDs, err := databases.WriteDatabaseSchema(ctx, tx, workspaceID, data, pageIDs, now)
+	if err != nil {
 		return RestoredItem{}, pageError(err)
 	}
-	if databaseID != nil {
-		if err := databases.RenumberCopy(ctx, tx, workspaceID, *databaseID, newRoot, actorID, now); err != nil {
+	values := map[id.ID][]databases.StoredValue{}
+	for _, value := range data.Values {
+		values[value.PageID] = append(values[value.PageID], value)
+	}
+	for chunk := range slices.Chunk(snapshotPages, databases.RowsPerTransaction) {
+		copies := make(map[id.ID]id.ID, len(chunk))
+		var chunkValues []databases.StoredValue
+		for _, page := range chunk {
+			copies[page.id] = pageIDs[page.id]
+			chunkValues = append(chunkValues, values[page.id]...)
+		}
+		tx, err := batches.Next(ctx, len(chunk))
+		if err != nil {
+			return RestoredItem{}, err
+		}
+		if err := databases.WriteRowValues(ctx, tx, workspaceID, data, chunkValues, copies, propertyIDs, fileIDs,
+			actorID, now); err != nil {
 			return RestoredItem{}, pageError(err)
 		}
 	}
 	for _, file := range fileRows {
 		name, ok := file.row.Get("file_name")
 		mime, hasMime := file.row.Get("mime_type")
+		tx, err := batches.Next(ctx, 1)
+		if err != nil {
+			return RestoredItem{}, err
+		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO page_files (id, workspace_id, page_id, blob_id, file_name, "+
 			"mime_type, size_bytes, uploaded_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
 			file.file, workspaceID, file.page, file.blob.id, fileName(name, ok), file.blob.mediaType(mime, hasMime),
@@ -611,11 +644,19 @@ func (s *Store) writePages(ctx context.Context, staging *blobStaging, snapshotPa
 			return RestoredItem{}, err
 		}
 	}
+	if tx, err = batches.Finish(ctx); err != nil {
+		return RestoredItem{}, err
+	}
+	if databaseID != nil {
+		if err := databases.RenumberCopy(ctx, tx, workspaceID, *databaseID, newRoot, actorID, now); err != nil {
+			return RestoredItem{}, pageError(err)
+		}
+	}
 	siblings, err := pages.SiblingIDs(ctx, tx, workspaceID, space, parentID, newRoot)
 	if err != nil {
 		return RestoredItem{}, pageError(err)
 	}
-	if err := pages.Renumber(ctx, tx, append(siblings, newRoot)); err != nil {
+	if err := pages.Renumber(ctx, tx, append(siblings, newRoot), newRoot); err != nil {
 		return RestoredItem{}, pageError(err)
 	}
 	missingFiles := int64(len(pageFiles) - len(fileRows))

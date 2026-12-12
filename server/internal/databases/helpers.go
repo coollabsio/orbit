@@ -73,17 +73,6 @@ func marshalText(v any) (string, error) {
 	return string(text), nil
 }
 
-// renumberPages sets position = index for each page id.
-func renumberPages(ctx context.Context, tx *sql.Tx, ids []id.ID) error {
-	for position, pageID := range ids {
-		if _, err := tx.ExecContext(ctx, "UPDATE pages SET position = $1 WHERE id = $2 AND position <> $3",
-			int64(position), pageID, int64(position)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // renumberRows sets position to the index for each id of a database's properties or views.
 func renumberRows(ctx context.Context, tx *sql.Tx, table string, ids []id.ID) error {
 	for position, rowID := range ids {

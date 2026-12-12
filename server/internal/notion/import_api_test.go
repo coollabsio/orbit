@@ -323,13 +323,20 @@ func (h *importHarness) pageDeletedAudits() int64 {
 	return h.scalar("SELECT COUNT(*) FROM audit_events WHERE action = 'page.deleted'")
 }
 
-// databaseDetail is GET …/databases/{id} as the owner.
+// databaseDetail is GET …/databases/{id} as the owner, with its rows (POST …/query; the tests hold fewer than
+// 200) as "rows".
 func (h *importHarness) databaseDetail(database string) any {
 	h.t.Helper()
-	status, detail := h.call(h.owner, "GET", "/api/v1/workspaces/"+h.workspaceID+"/databases/"+database, nil)
+	uri := "/api/v1/workspaces/" + h.workspaceID + "/databases/" + database
+	status, detail := h.call(h.owner, "GET", uri, nil)
 	if status != http.StatusOK {
 		h.t.Fatalf("database %d %s", status, iaText(detail))
 	}
+	status, page := h.call(h.owner, "POST", uri+"/query", map[string]any{"limit": 200})
+	if status != http.StatusOK {
+		h.t.Fatalf("database rows %d %s", status, iaText(page))
+	}
+	detail.(map[string]any)["rows"] = iaAt(page, "rows")
 	return detail
 }
 

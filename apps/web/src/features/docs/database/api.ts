@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { apiClient } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
@@ -10,6 +10,7 @@ import {
   deleteDatabaseProperty,
   deleteDatabaseView,
   getDatabase,
+  getDatabaseRow,
   moveDatabaseRow,
   restorePage,
   trashDatabaseRows,
@@ -29,14 +30,17 @@ import type {
   DatabasePropertyUpdate,
   DatabaseRelatedPage,
   DatabaseRow,
+  DatabaseRowDetail,
   DatabaseView,
   DatabaseViewConfig,
   UpdateDatabasePropertyBody,
   UpdateDatabaseViewBody,
 } from '@orbit/api/generated/types.gen'
-import { isPaymentRequired } from '@orbit/api/problem'
+import { ApiProblem, isPaymentRequired } from '@orbit/api/problem'
 import { databaseErrorMessage } from '@orbit/database/errors'
+import { dropRows, movedPosition, patchRow, placeRow, type RowModel, type RowPages, type RowsRequest } from '@orbit/database/pages'
 import { parseDatabase, patchValues } from '@orbit/database/values'
+import { cachedRows, changeCachedRow, changeRows, rememberCreatedRow, rowKey, rowModel, rowQueries } from './rowsApi'
 
 function required<T>(data: T | undefined, message: string): T {
   if (data === undefined) throw new Error(message)
@@ -82,17 +86,52 @@ function databaseQuery(workspaceId: string, databaseId: string, linkId?: string 
   })
 }
 
+/**
+ * One live row with its computed values and the pages its relations link to (a row page or peek). `enabled: false`
+ * for a template, whose page reads the database's `templates`. A trashed row is not found (no retry).
+ */
+export function useDatabaseRow(workspaceId: string, databaseId: string, rowId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: rowKey(workspaceId, databaseId, rowId),
+    enabled,
+    queryFn: async ({ signal }) => {
+      const { data } = await getDatabaseRow({
+        client: apiClient,
+        path: { workspace_id: workspaceId, database_id: databaseId, row_id: rowId },
+        query: { tz: viewerTimeZone() },
+        signal,
+        throwOnError: true,
+      })
+      return required(data, 'Database row response was empty.')
+    },
+    retry: (count, error) => !(error instanceof ApiProblem && error.status === 404) && count < 2,
+  })
+}
+
 type Path = { workspace_id: string; database_id: string }
 type Detail = DatabaseDetail
-type Snapshot = { detail: Detail | undefined }
+type Snapshot = { detail: Detail | undefined; rows: [QueryKey, RowPages][]; row?: [QueryKey, DatabaseRowDetail | undefined] }
+
+/** What a change to the cached rows reads besides its query: every cached row and the database's properties. */
+export type RowsContext = RowModel & { cached: DatabaseRow[] }
 
 export interface DatabaseMutation<Vars, Result> {
   request: (path: Path, vars: Vars) => Promise<Result>
   /** The cache change shown at once; rolled back when the request fails. */
   optimistic?: (detail: Detail, vars: Vars) => Detail
+  /** The change shown at once in every loaded page of the database's rows (each query with its request). */
+  rows?: (data: RowPages, request: RowsRequest, vars: Vars, context: RowsContext) => RowPages
+  /** The row the write changes, in its own query (`useDatabaseRow`): shown at once, then the server's answer. */
+  row?: {
+    id: (vars: Vars) => string
+    optimistic?: (row: DatabaseRow, vars: Vars) => DatabaseRow
+    reconcile?: (row: DatabaseRow, result: Result, vars: Vars) => DatabaseRow
+  }
   /** Puts the server's answer into the cache. */
   reconcile?: (detail: Detail, result: Result, vars: Vars) => Detail
-  /** Refetch after success (positions renumbered or values converted on the server). */
+  /** Puts the server's answer into the loaded pages of rows. */
+  reconcileRows?: (data: RowPages, request: RowsRequest, result: Result, vars: Vars, context: RowsContext) => RowPages
+  /** Refetch after success (positions renumbered or values converted on the server); the loaded pages refetch too. */
   refetch?: boolean
   error: string
 }
@@ -105,17 +144,37 @@ export function useDatabaseMutation<Vars, Result>(workspaceId: string, databaseI
   const queryClient = useQueryClient()
   const key = detailKey(workspaceId, databaseId, linkId)
   const path = { workspace_id: workspaceId, database_id: databaseId }
+  const context = (): RowsContext => ({
+    ...rowModel(queryClient.getQueryData<Detail>(queryKeys.database(workspaceId, databaseId)) ?? queryClient.getQueryData<Detail>(key), viewerTimeZone()),
+    cached: cachedRows(queryClient, workspaceId, databaseId),
+  })
   return useMutation<Result, Error, Vars, Snapshot>({
     mutationFn: (vars) => spec.request(path, vars),
     onMutate: async (vars) => {
-      await queryClient.cancelQueries({ queryKey: key })
+      await queryClient.cancelQueries({ queryKey: queryKeys.database(workspaceId, databaseId) })
       const detail = queryClient.getQueryData<Detail>(key)
+      const rows = rowQueries(queryClient, workspaceId, databaseId).map(([rowsKey, data]) => [rowsKey, data] as [QueryKey, RowPages])
       if (detail && spec.optimistic) queryClient.setQueryData<Detail>(key, spec.optimistic(detail, vars))
-      return { detail }
+      if (spec.rows) {
+        const change = spec.rows
+        const at = context()
+        changeRows(queryClient, workspaceId, databaseId, (data, request) => change(data, request, vars, at))
+      }
+      let row: Snapshot['row']
+      if (spec.row?.optimistic) {
+        const { id, optimistic } = spec.row
+        const one = rowKey(workspaceId, databaseId, id(vars))
+        row = [one, queryClient.getQueryData<DatabaseRowDetail>(one)]
+        changeCachedRow(queryClient, workspaceId, databaseId, id(vars), (cached) => optimistic(cached, vars))
+      }
+      return { detail, rows, row }
     },
     onError: (error, _vars, snapshot) => {
       if (snapshot?.detail && spec.optimistic) queryClient.setQueryData(key, snapshot.detail)
-      void queryClient.invalidateQueries({ queryKey: key })
+      if (spec.rows) for (const [rowsKey, data] of snapshot?.rows ?? []) queryClient.setQueryData(rowsKey, data)
+      if (snapshot?.row) queryClient.setQueryData(...snapshot.row)
+      // The database's key covers the detail of a linked view and every query of its rows.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.database(workspaceId, databaseId) })
       // A read-only workspace has its own banner and toast.
       if (!isPaymentRequired(error)) toast.error(databaseErrorMessage(error, spec.error))
     },
@@ -124,35 +183,54 @@ export function useDatabaseMutation<Vars, Result>(workspaceId: string, databaseI
         const detail = queryClient.getQueryData<Detail>(key)
         if (detail) queryClient.setQueryData<Detail>(key, spec.reconcile(detail, result, vars))
       }
-      if (spec.refetch) void queryClient.invalidateQueries({ queryKey: key })
+      if (spec.reconcileRows) {
+        const change = spec.reconcileRows
+        const at = context()
+        changeRows(queryClient, workspaceId, databaseId, (data, request) => change(data, request, result, vars, at))
+      }
+      if (spec.row?.reconcile) {
+        const { reconcile } = spec.row
+        changeCachedRow(queryClient, workspaceId, databaseId, spec.row.id(vars), (cached) => reconcile(cached, result, vars))
+      }
+      if (spec.refetch) void queryClient.invalidateQueries({ queryKey: queryKeys.database(workspaceId, databaseId) })
     },
   })
 }
 
-/** A row, or a template (its page is edited like a row), changed in the cached database. */
-function withRow(detail: Detail, rowId: string, change: (row: DatabaseRow) => DatabaseRow): Detail {
-  return {
-    ...detail,
-    rows: detail.rows.map((row) => (row.id === rowId ? change(row) : row)),
-    ...(detail.templates ? { templates: detail.templates.map((template) => (template.id === rowId ? { ...change(template), name: template.name } : template)) } : {}),
-  }
+/** A template (its page is edited like a row) changed in the cached database; a row id changes nothing. */
+function withTemplate(detail: Detail, rowId: string, change: (row: DatabaseRow) => DatabaseRow): Detail {
+  if (!detail.templates?.some((template) => template.id === rowId)) return detail
+  return { ...detail, templates: detail.templates.map((template) => (template.id === rowId ? { ...change(template), name: template.name } : template)) }
 }
 
-/** Patches a row in the cached database, e.g. the title typed on its page (no request; rows not loaded stay as they are). */
+/** A changed row put where each loaded query shows it (a board column it joined or left). */
+export function placeChangedRow(data: RowPages, request: RowsRequest, rowId: string, change: (row: DatabaseRow) => DatabaseRow, context: RowsContext): RowPages {
+  const row = context.cached.find((candidate) => candidate.id === rowId)
+  return row ? placeRow(data, request, change(row), context) : data
+}
+
+/** Patches a row in the cache, e.g. the title typed on its page (no request; rows not loaded stay as they are). */
 export function patchDatabaseRow(queryClient: QueryClient, workspaceId: string, databaseId: string, rowId: string, patch: Partial<DatabaseRow>): void {
-  queryClient.setQueryData<Detail>(queryKeys.database(workspaceId, databaseId), (detail) => detail && withRow(detail, rowId, (row) => ({ ...row, ...patch })))
+  queryClient.setQueryData<Detail>(queryKeys.database(workspaceId, databaseId), (detail) => detail && withTemplate(detail, rowId, (row) => ({ ...row, ...patch })))
+  changeCachedRow(queryClient, workspaceId, databaseId, rowId, (row) => ({ ...row, ...patch }))
+  changeRows(queryClient, workspaceId, databaseId, (data) => patchRow(data, rowId, (row) => ({ ...row, ...patch })))
 }
 
 export type ValuesInput = { rowId: string; values: Record<string, unknown> }
 
 /**
- * Adds pages a relation cell now links to (as its picker knows them) to the cached database and its linked view
- * copies: a write's response has no `related_pages`, the next read brings them.
+ * Adds pages a relation cell now links to (as its picker knows them) to the cached database, its linked view copies
+ * (for templates), its open rows and its loaded pages: a write's response has no `related_pages`, the next read brings
+ * them.
  */
 export function rememberRelatedPages(queryClient: QueryClient, workspaceId: string, databaseId: string, pages: Readonly<Record<string, DatabaseRelatedPage>>): void {
-  queryClient.setQueriesData<Detail>({ queryKey: queryKeys.database(workspaceId, databaseId) }, (detail) =>
-    detail?.database && Array.isArray(detail.rows) ? { ...detail, related_pages: { ...detail.related_pages, ...pages } } : detail,
+  queryClient.setQueriesData<Detail | DatabaseRowDetail>({ queryKey: queryKeys.database(workspaceId, databaseId) }, (cached) =>
+    cached && ('row' in cached || ('database' in cached && Array.isArray(cached.views))) ? { ...cached, related_pages: { ...cached.related_pages, ...pages } } : cached,
   )
+  changeRows(queryClient, workspaceId, databaseId, (data) => ({
+    ...data,
+    pages: data.pages.map((page, index) => (index === 0 ? { ...page, related_pages: { ...page.related_pages, ...pages } } : page)),
+  }))
 }
 
 export function useUpdateValues(workspaceId: string, databaseId: string) {
@@ -161,9 +239,11 @@ export function useUpdateValues(workspaceId: string, databaseId: string) {
       const { data } = await updateDatabaseRowValues({ client: apiClient, path: { ...path, row_id: rowId }, body: values, throwOnError: true })
       return required(data, 'Update values response was empty.')
     },
-    optimistic: (detail, { rowId, values }) => withRow(detail, rowId, (row) => ({ ...row, values: patchValues(row.values, values) })),
-    // A write's row has no gallery preview (only reads of a gallery send one): the cached one stays.
-    reconcile: (detail, row) => withRow(detail, row.id, (cached) => (cached.preview ? { ...row, preview: cached.preview } : row)),
+    optimistic: (detail, { rowId, values }) => withTemplate(detail, rowId, (row) => ({ ...row, values: patchValues(row.values, values) })),
+    rows: (data, request, { rowId, values }, context) => placeChangedRow(data, request, rowId, (row) => ({ ...row, values: patchValues(row.values, values) }), context),
+    row: { id: ({ rowId }) => rowId, optimistic: (row, { values }) => ({ ...row, values: patchValues(row.values, values) }), reconcile: (_cached, row) => row },
+    reconcile: (detail, row) => withTemplate(detail, row.id, () => row),
+    reconcileRows: (data, request, row, _vars, context) => placeChangedRow(data, request, row.id, (cached) => ({ ...row, position: cached.position, preview: cached.preview }), context),
     error: 'Could not save the value.',
   })
 }
@@ -182,31 +262,44 @@ export function useUpdateRowTitle(workspaceId: string, databaseId: string) {
       })
       return required(data, 'Update page response was empty.')
     },
-    optimistic: (detail, { rowId, title }) => withRow(detail, rowId, (row) => ({ ...row, title })),
+    optimistic: (detail, { rowId, title }) => withTemplate(detail, rowId, (row) => ({ ...row, title })),
+    rows: (data, _request, { rowId, title }) => patchRow(data, rowId, (row) => ({ ...row, title })),
+    row: {
+      id: ({ rowId }) => rowId,
+      optimistic: (row, { title }) => ({ ...row, title }),
+      reconcile: (row, page) => ({ ...row, title: page.title, version: page.version, updated_at: page.updated_at, updated_by: page.updated_by }),
+    },
     reconcile: (detail, page, { rowId }) =>
-      withRow(detail, rowId, (row) => ({ ...row, title: page.title, version: page.version, updated_at: page.updated_at, updated_by: page.updated_by })),
+      withTemplate(detail, rowId, (row) => ({ ...row, title: page.title, version: page.version, updated_at: page.updated_at, updated_by: page.updated_by })),
+    reconcileRows: (data, _request, page, { rowId }) =>
+      patchRow(data, rowId, (row) => ({ ...row, title: page.title, version: page.version, updated_at: page.updated_at, updated_by: page.updated_by })),
     error: 'Could not rename the row.',
   })
 }
 
+/** A new row: the view that made it pins it where it was added (`useCreatedRows`), until the view changes. */
 export function useCreateRow(workspaceId: string, databaseId: string) {
+  const queryClient = useQueryClient()
   return useDatabaseMutation<CreateDatabaseRowBody, DatabaseRow>(workspaceId, databaseId, {
     request: async (path, body) => {
       const { data } = await createDatabaseRow({ client: apiClient, path, body, throwOnError: true })
-      return required(data, 'Create row response was empty.')
+      const row = required(data, 'Create row response was empty.')
+      rememberCreatedRow(queryClient, workspaceId, databaseId, row)
+      // The peek or page that opens it shows the row at once.
+      queryClient.setQueryData<DatabaseRowDetail>(rowKey(workspaceId, databaseId, row.id), { row, related_pages: {} })
+      return row
     },
-    reconcile: (detail, row) => ({
-      ...detail,
-      database: { ...detail.database, row_count: detail.database.row_count + 1 },
-      rows: [...detail.rows.map((other) => (other.position >= row.position ? { ...other, position: other.position + 1 } : other)), row],
-    }),
+    reconcile: (detail) => ({ ...detail, database: { ...detail.database, row_count: detail.database.row_count + 1 } }),
     error: 'Could not add the row.',
   })
 }
 
 export type MoveInput = { rowId: string; afterRowId: string | null; values?: Record<string, unknown> }
 
-/** Manual order; `values` are written in the same request (a board card dropped into another column). */
+/**
+ * Manual order; `values` are written in the same request (a board card dropped into another column). The loaded
+ * pages show the row at once between its new neighbors; the refetch brings the server's positions.
+ */
 export function useMoveRow(workspaceId: string, databaseId: string) {
   return useDatabaseMutation<MoveInput, DatabaseRow>(workspaceId, databaseId, {
     request: async (path, { rowId, afterRowId, values }) => {
@@ -218,42 +311,38 @@ export function useMoveRow(workspaceId: string, databaseId: string) {
       })
       return required(data, 'Move row response was empty.')
     },
-    optimistic: (detail, { rowId, afterRowId, values }) => {
-      const rows = moveRowAfter(detail.rows, rowId, afterRowId)
-      return { ...detail, rows: values ? rows.map((row) => (row.id === rowId ? { ...row, values: patchValues(row.values, values) } : row)) : rows }
+    row: { id: ({ rowId }) => rowId, optimistic: (row, { values }) => (values ? { ...row, values: patchValues(row.values, values) } : row) },
+    rows: (data, request, { rowId, afterRowId, values }, context) => {
+      const position = movedPosition(context.cached, rowId, afterRowId)
+      return placeChangedRow(
+        data,
+        request,
+        rowId,
+        (row) => ({ ...row, ...(Number.isFinite(position) ? { position } : {}), ...(values ? { values: patchValues(row.values, values) } : {}) }),
+        context,
+      )
     },
     refetch: true,
     error: 'Could not move the row.',
   })
 }
 
-/** Rows renumbered 0..n with `rowId` right after `afterRowId` (`null`: first), as the server orders them. */
-export function moveRowAfter(rows: DatabaseRow[], rowId: string, afterRowId: string | null): DatabaseRow[] {
-  const ordered = [...rows].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
-  const moving = ordered.find((row) => row.id === rowId)
-  if (!moving) return rows
-  const rest = ordered.filter((row) => row.id !== rowId)
-  const at = afterRowId === null ? 0 : rest.findIndex((row) => row.id === afterRowId) + 1
-  rest.splice(at, 0, moving)
-  return rest.map((row, position) => ({ ...row, position }))
-}
+/** A row to trash: its version is what Undo restores from. */
+export type TrashedRow = Pick<DatabaseRow, 'id' | 'version'>
 
 /** Moves rows to the trash; the toast offers Undo, which restores each row page. */
 export function useTrashRows(workspaceId: string, databaseId: string) {
   const queryClient = useQueryClient()
-  const mutation = useDatabaseMutation<{ rows: DatabaseRow[] }, void>(workspaceId, databaseId, {
+  const mutation = useDatabaseMutation<{ rows: TrashedRow[] }, void>(workspaceId, databaseId, {
     request: async (path, { rows }) => {
       await trashDatabaseRows({ client: apiClient, path, body: { row_ids: rows.map((row) => row.id) }, throwOnError: true })
     },
-    optimistic: (detail, { rows }) => {
-      const gone = new Set(rows.map((row) => row.id))
-      const kept = detail.rows.filter((row) => !gone.has(row.id))
-      return { ...detail, database: { ...detail.database, row_count: kept.length }, rows: kept }
-    },
+    optimistic: (detail, { rows }) => ({ ...detail, database: { ...detail.database, row_count: Math.max(0, detail.database.row_count - rows.length) } }),
+    rows: (data, _request, { rows }) => dropRows(data, new Set(rows.map((row) => row.id))),
     refetch: true,
     error: 'Could not delete the rows.',
   })
-  const trash = (rows: DatabaseRow[]) =>
+  const trash = (rows: TrashedRow[]) =>
     mutation.mutate(
       { rows },
       {
@@ -266,7 +355,7 @@ export function useTrashRows(workspaceId: string, databaseId: string) {
   return { trash, isPending: mutation.isPending }
 }
 
-async function restoreRows(queryClient: QueryClient, workspaceId: string, databaseId: string, rows: DatabaseRow[]) {
+async function restoreRows(queryClient: QueryClient, workspaceId: string, databaseId: string, rows: TrashedRow[]) {
   // Trashing bumps each row page's version once.
   const results = await Promise.allSettled(
     rows.map((row) =>

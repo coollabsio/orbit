@@ -12,13 +12,24 @@ import (
 	"github.com/coollabsio/orbit/server/internal/pagefiles"
 	"github.com/coollabsio/orbit/server/internal/pages"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
+	"github.com/coollabsio/orbit/server/internal/platform/jobs"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
 
 // Docs pages (D4): the page routes, page files, comments and export, and the projection of co-edited pages.
 func init() {
 	register(func(m *Mount) error {
-		pages.Register(m.Router, m.Auth, pages.NewStore(m.DB))
+		store := pages.NewStore(m.DB)
+		pages.Register(m.Router, m.Auth, store)
+		// docs.copy_rows copies the rows of a large database in a page duplicate, a batch per transaction.
+		if err := m.Job(pages.CopyRowsKind(), func(ctx context.Context, job jobs.JobContext) error {
+			if err := store.RunCopyRowsJob(ctx, job.Job.Payload); err != nil {
+				return jobs.Retryable("copying database rows failed: " + err.Error())
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
 		files := pagefiles.NewStore(m.DB, m.Uploads)
 		pagefiles.Register(m.Router, m.Auth, files)
 		pageexport.Register(m.Router, m.Auth, pageexport.NewLoader(m.DB), files, m.Config.HTTP.PublicOrigin,

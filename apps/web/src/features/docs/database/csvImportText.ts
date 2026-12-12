@@ -5,7 +5,7 @@ import type { CsvTable } from '@orbit/database/csv'
 /** The words for a failed import: a 422 names the row or column it is about. */
 export function csvImportErrorMessage(error: unknown, table: CsvTable): string {
   if (error instanceof ApiProblem) {
-    if (error.code === 'database_row_limit') return 'The rows do not fit: a database holds at most 5,000 rows.'
+    if (error.code === 'database_row_limit') return 'The rows do not fit: a database holds at most 50,000 rows.'
     if (error.code === 'database_property_limit') return 'The new properties do not fit: a database holds at most 100 properties.'
     if (error.code === 'page_locked') return 'This database is locked. Unlock it to add properties, or map every column to an existing property or Skip.'
     if (error.status === 413) return 'The file is too large to import (5 MB at most).'

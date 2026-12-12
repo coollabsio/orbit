@@ -68,9 +68,9 @@ func tbSetValues(f *fixture, db, row id.ID, values []RawValue) (DatabaseRow, err
 	return f.store.UpdateValues(tbCtx, f.workspace, db, row, f.owner, values, "req", timestamp.Now())
 }
 
-func tbGet(t *testing.T, f *fixture, db id.ID) DatabaseDetail {
+func tbGet(t *testing.T, f *fixture, db id.ID) detailRows {
 	t.Helper()
-	detail, err := f.store.Get(tbCtx, f.workspace, db, f.owner, nil)
+	detail, err := getWithRows(tbCtx, f.store, f.workspace, db, f.owner, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,8 +134,8 @@ func tbEditPage(t *testing.T, f *fixture, page id.ID, title string, icon *string
 	content := `[{"id":"b1","type":"paragraph","props":{"backgroundColor":"default","textColor":"default",` +
 		`"textAlignment":"left"},"content":[{"type":"text","text":` + encodeJSON(t, body) +
 		`,"styles":{}}],"children":[]}]`
-	f.exec(t, "UPDATE pages SET title = $1, icon = $2, content_json = $3, content_text = $4, version = version + 1 "+
-		"WHERE id = $5", title, icon, content, body, page)
+	f.exec(t, "UPDATE pages SET title = $1, icon = $2, content_json = $3, content_text = $4, version = version + 1, "+
+		"title_key = $5 WHERE id = $6", title, icon, content, body, TextKey(title), page)
 }
 
 // tbPrivate makes a page the owner's private page.
@@ -310,7 +310,8 @@ func TestTemplatesDoNotCountTowardTheRowCap(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := newFixture(t, database)
 		tbTemplate(t, f, f.database, NewTemplate{Name: "A"})
-		tbSeedRows(t, f, f.database, MaxRows-1)
+		LowerRowCap(f.database, 20)
+		tbSeedRows(t, f, f.database, 19)
 		tbRow(t, f, f.database, NewRow{Title: "Last"})
 		_, err := f.store.CreateRow(tbCtx, f.workspace, f.database, f.owner, NewRow{}, "req", timestamp.Now())
 		tbWantErr(t, err, ErrRowLimit)
@@ -510,7 +511,7 @@ func tbDuplicate(t *testing.T, f *fixture, databases []id.ID, pages map[id.ID]id
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := CopyDatabaseData(tbCtx, tx, f.workspace, databases, pages, FileCopies{}, f.owner,
+	if _, err := CopyDatabaseData(tbCtx, tx, f.workspace, databases, pages, nil, FileCopies{}, f.owner,
 		timestamp.Now()); err != nil {
 		t.Fatal(err)
 	}

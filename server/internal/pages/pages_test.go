@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/collab"
+	"github.com/coollabsio/orbit/server/internal/databases"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/pages"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
@@ -173,6 +174,13 @@ func TestPagesCanBeCreatedReadUpdatedAndListedInTreeOrder(t *testing.T) {
 		if err := f.database.Pool().QueryRow("SELECT content_text FROM pages WHERE id = $1", first["id"]).
 			Scan(&text); err != nil || text != "hello world" {
 			t.Fatalf("content_text %q %v", text, err)
+		}
+		for page, title := range map[any]string{first["id"]: "Renamed", child["id"]: "Child"} {
+			var key string
+			if err := f.database.Pool().QueryRow("SELECT title_key FROM pages WHERE id = $1", page).Scan(&key); err != nil ||
+				key != databases.TextKey(title) {
+				t.Fatalf("title_key of %s: %q %v", title, key, err)
+			}
 		}
 		descendants := items(f.owner.must(200, "GET", f.page(first)+"/descendants", ""))
 		if len(descendants) != 1 || descendants[0]["id"] != child["id"] {
@@ -611,5 +619,191 @@ func TestPagesAreIsolatedBetweenWorkspaces(t *testing.T) {
 		stranger.must(404, "GET", f.page(page), "")
 		stranger.must(404, "GET", f.base, "")
 		stranger.must(404, "GET", "/api/v1/workspaces/"+otherWorkspace.String()+"/pages/"+page["id"].(string), "")
+	})
+}
+
+// Rows of a database keep sparse positions: creating, moving, trashing and restoring one row through the page
+// routes writes no other row, and the rows stay in order.
+func TestDatabaseRowsKeepTheirPlaceThroughThePageRoutes(t *testing.T) {
+	run(t, func(t *testing.T, f *fixture) {
+		database := f.owner.must(201, "POST", f.base, `{"title":"DB","kind":"database"}`)
+		parent := `"parent_id":"` + database["id"].(string) + `"`
+		rows := map[string]object{}
+		for _, title := range []string{"A", "B", "C"} {
+			rows[title] = f.owner.must(201, "POST", f.base, `{"title":"`+title+`",`+parent+`}`)
+		}
+		order := func() (string, map[string]int64) {
+			t.Helper()
+			result, err := f.database.Pool().Query("SELECT title, position FROM pages WHERE parent_id = $1 AND "+
+				"deleted_at IS NULL ORDER BY position, id", database["id"])
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer result.Close()
+			var titles []string
+			positions := map[string]int64{}
+			for result.Next() {
+				var title string
+				var position int64
+				if err := result.Scan(&title, &position); err != nil {
+					t.Fatal(err)
+				}
+				titles, positions[title] = append(titles, title), position
+			}
+			return strings.Join(titles, ","), positions
+		}
+		_, before := order()
+		rows["Mid"] = f.owner.must(201, "POST", f.base, `{"title":"Mid","position":1,`+parent+`}`)
+		got, after := order()
+		if got != "A,Mid,B,C" {
+			t.Fatalf("after create: %s", got)
+		}
+		for title, position := range before {
+			if after[title] != position {
+				t.Fatalf("create moved %s from %d to %d", title, position, after[title])
+			}
+		}
+		f.owner.must(204, "DELETE", f.page(rows["B"])+"?expected_version=0", "")
+		f.owner.must(200, "POST", f.page(rows["B"])+"/restore", `{"expected_version":1}`)
+		if got, _ := order(); got != "A,Mid,B,C" {
+			t.Fatalf("after restore: %s", got)
+		}
+		f.owner.must(200, "POST", f.page(rows["C"])+"/move", `{"expected_version":0,`+parent+`,"position":0}`)
+		outside := f.owner.must(201, "POST", f.base, `{"title":"P"}`)
+		f.owner.must(200, "POST", f.page(outside)+"/move", `{"expected_version":0,`+parent+`,"position":0}`)
+		if got, _ := order(); got != "C,A,Mid,B,P" {
+			t.Fatalf("after moves: %s", got)
+		}
+	})
+}
+
+// A duplicate of a database with more rows than a write batch copies the database in the request and its rows in
+// the docs.copy_rows job: every row in order with its values, links and sub-pages, and a link between two rows
+// points at the other row's copy. A run after a stop skips the rows already copied.
+func TestADuplicateOfALargeDatabaseCopiesItsRowsInAJob(t *testing.T) {
+	run(t, func(t *testing.T, f *fixture) {
+		databases.Register(f.owner.router, session.NewAuthenticator(f.database, session.SecureCookies()),
+			databases.NewStore(f.database))
+		database := f.owner.must(201, "POST", f.base, `{"title":"Tasks","kind":"database"}`)
+		databaseID := database["id"].(string)
+		properties := "/api/v1/workspaces/" + f.workspaceID.String() + "/databases/" + databaseID + "/properties"
+		points := f.owner.must(201, "POST", properties, `{"name":"Points","type":"number"}`)["id"].(string)
+		related := f.owner.must(201, "POST", properties, `{"name":"Next","type":"relation","config":`+
+			`{"database_id":"`+databaseID+`","limit":"none","two_way":false}}`)["id"].(string)
+		const seeded = 450
+		rows := make([]id.ID, seeded)
+		for i := range rows {
+			rows[i] = id.New()
+		}
+		ctx, now := context.Background(), timestamp.Now()
+		tx, err := f.database.Pool().BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec := func(query string, args ...any) {
+			t.Helper()
+			if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i, row := range rows {
+			content := "[]"
+			if i == 0 {
+				content = `[{"id":"l","type":"paragraph","props":{},"content":[{"type":"link","href":"/docs/` +
+					rows[300].String() + `","content":[{"type":"text","text":"later","styles":{}}]}],"children":[]}]`
+			}
+			exec("INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, title, content_json, position, "+
+				"creator_id, updated_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $9)",
+				row, f.workspaceID, databaseID, f.defaultT, fmt.Sprintf("Row %03d", i), content, 1_000+i, f.ownerID, now)
+			exec("INSERT INTO page_property_values (page_id, property_id, workspace_id, value_json, updated_by, "+
+				"updated_at) VALUES ($1, $2, $3, $4, $5, $6)", row, points, f.workspaceID, fmt.Sprint(i), f.ownerID, now)
+			if i > 0 {
+				exec("INSERT INTO page_relations (property_id, page_id, related_page_id, workspace_id, position, "+
+					"created_at) VALUES ($1, $2, $3, $4, 0, $5)", related, row, rows[i-1], f.workspaceID, now)
+			}
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
+		}
+		f.owner.must(201, "POST", f.base, `{"title":"Notes","parent_id":"`+rows[seeded-1].String()+`"}`)
+
+		copied := f.owner.must(201, "POST", f.page(database)+"/duplicate", `{}`)
+		copyID := copied["id"].(string)
+		count := func(query string, args ...any) int {
+			t.Helper()
+			var n int
+			if err := f.database.Pool().QueryRow(query, args...).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		if n := count("SELECT COUNT(*) FROM pages WHERE parent_id = $1", copyID); n != 0 {
+			t.Fatalf("the request copied %d rows", n)
+		}
+		var payload []byte
+		if err := f.database.Pool().QueryRow("SELECT payload_json FROM jobs WHERE kind = $1",
+			pages.CopyRowsJob).Scan(&payload); err != nil {
+			t.Fatal(err)
+		}
+		store := pages.NewStore(f.database)
+		if err := store.RunCopyRowsBatch(ctx, payload); err != nil {
+			t.Fatal(err)
+		}
+		if n := count("SELECT COUNT(*) FROM pages WHERE parent_id = $1", copyID); n != pages.CopyBatch {
+			t.Fatalf("one batch copied %d rows", n)
+		}
+		if err := store.RunCopyRowsJob(ctx, payload); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.RunCopyRowsJob(ctx, payload); err != nil {
+			t.Fatal(err)
+		}
+
+		var copyPoints, copyRelated string
+		if err := f.database.Pool().QueryRow("SELECT id FROM database_properties WHERE database_id = $1 AND name = "+
+			"'Points'", copyID).Scan(&copyPoints); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.database.Pool().QueryRow("SELECT id FROM database_properties WHERE database_id = $1 AND name = "+
+			"'Next'", copyID).Scan(&copyRelated); err != nil {
+			t.Fatal(err)
+		}
+		result, err := f.database.Pool().Query("SELECT pages.id, pages.title, pages.content_json, "+
+			"COALESCE((SELECT value_json FROM page_property_values WHERE page_id = pages.id AND property_id = $2), ''), "+
+			"(SELECT COUNT(*) FROM page_relations WHERE page_id = pages.id AND property_id = $3) "+
+			"FROM pages WHERE parent_id = $1 AND deleted_at IS NULL ORDER BY position, id", copyID, copyPoints,
+			copyRelated)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer result.Close()
+		var got, want []string
+		copies := map[string]string{}
+		var firstContent string
+		for result.Next() {
+			var rowID, title, content, value string
+			var links int
+			if err := result.Scan(&rowID, &title, &content, &value, &links); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, fmt.Sprint(title, " ", value, " ", links))
+			copies[title] = rowID
+			if title == "Row 000" {
+				firstContent = content
+			}
+		}
+		for i := range seeded {
+			want = append(want, fmt.Sprintf("Row %03d %d %d", i, i, min(1, i)))
+		}
+		if strings.Join(got, "\n") != strings.Join(want, "\n") {
+			t.Fatalf("copied rows (%d):\n%s", len(got), strings.Join(got, "\n"))
+		}
+		if !strings.Contains(firstContent, "/docs/"+copies["Row 300"]) {
+			t.Fatalf("the link to a later row does not point at its copy: %s", firstContent)
+		}
+		if n := count("SELECT COUNT(*) FROM pages WHERE parent_id = $1 AND title = 'Notes'",
+			copies[fmt.Sprintf("Row %03d", seeded-1)]); n != 1 {
+			t.Fatalf("sub-pages of the last row: %d", n)
+		}
 	})
 }

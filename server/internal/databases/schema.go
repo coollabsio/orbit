@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
@@ -145,13 +146,35 @@ func InsertSchemaWith(ctx context.Context, tx *sql.Tx, workspaceID, databaseID i
 			return err
 		}
 	}
-	if schema.rows != nil {
-		return insertImportRows(ctx, tx, workspaceID, databaseID, space, actorID, schema.rows, now)
-	}
 	return nil
 }
 
-// InsertSchemaOf writes schema (properties, views and rows) for the new database databaseID: in teamspaceID, or
+// InsertSchemaRows writes the rows of schema (a database created from a CSV) after the commit that made the
+// database page, RowsPerTransaction rows per workspace transaction: in teamspaceID, or in actorID's private space
+// when nil. A failure part way keeps the rows written so far.
+func InsertSchemaRows(ctx context.Context, database *db.Database, workspaceID, databaseID id.ID, teamspaceID *id.ID,
+	actorID id.ID, schema *DatabaseSchema, now timestamp.Millis) error {
+	if schema == nil || schema.rows == nil || len(schema.rows.rows) == 0 {
+		return nil
+	}
+	space := pageSpace{teamspace: teamspaceID}
+	if teamspaceID == nil {
+		space = pageSpace{owner: &actorID}
+	}
+	batches := NewWriteBatches(database, workspaceID, nil)
+	defer batches.Rollback()
+	if err := insertImportRows(ctx, batches, workspaceID, databaseID, space, actorID, schema.rows, nil, false,
+		now); err != nil {
+		return err
+	}
+	tx, err := batches.Finish(ctx)
+	if err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// InsertSchemaOf writes schema (properties and views; InsertSchemaRows writes the rows) for the new database databaseID: in teamspaceID, or
 // in actorID's private space when nil (insert_schema with a schema, for a database created from a CSV).
 func InsertSchemaOf(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, teamspaceID *id.ID, actorID id.ID,
 	schema *DatabaseSchema, now timestamp.Millis) error {

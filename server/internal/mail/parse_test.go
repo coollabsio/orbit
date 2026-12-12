@@ -54,3 +54,33 @@ func TestReferencesKeepRootAndNearest(t *testing.T) {
 		t.Errorf("references: %d, %v ... %v", len(m.References), m.References[:2], m.References[len(m.References)-1])
 	}
 }
+
+// #209: only a part the body can show through cid: (an allowed image with a Content-ID) is inline; every other part
+// is listed as an attachment, `Content-Disposition: inline` too.
+func TestOnlyCidImagesAreInline(t *testing.T) {
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGBgAAAABQABpfZFQAAAAABJRU5ErkJggg=="
+	part := func(headers, body string) string {
+		return "--b\r\n" + headers + "Content-Transfer-Encoding: base64\r\n\r\n" + body + "\r\n"
+	}
+	raw := "From: a@sender.example\r\nTo: b@orbit.example\r\nSubject: inline\r\n" +
+		"Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n" +
+		"--b\r\nContent-Type: text/html\r\n\r\n<p>Report <img src=\"cid:logo@x\"></p>\r\n" +
+		part("Content-Type: application/pdf; name=\"report.pdf\"\r\nContent-Disposition: inline; filename=\"report.pdf\"\r\n", "JVBERi0xLjQKJSVFT0YK") +
+		part("Content-Type: application/pdf\r\nContent-ID: <pdf@x>\r\nContent-Disposition: inline; filename=\"apple.pdf\"\r\n", "JVBERi0xLjQKJSVFT0YK") +
+		part("Content-Type: image/png\r\nContent-Disposition: inline; filename=\"nocid.png\"\r\n", png) +
+		part("Content-Type: image/png\r\nContent-ID: <photo@x>\r\nContent-Disposition: attachment; filename=\"photo.png\"\r\n", png) +
+		part("Content-Type: image/png\r\nContent-ID: <logo@x>\r\nContent-Disposition: inline\r\n", png) +
+		part("Content-Type: image/png\r\nContent-ID: <bare@x>\r\n", png) +
+		"--b--\r\n"
+	m, err := Parse([]byte(raw), DefaultParseLimits())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []bool
+	for _, attachment := range m.Attachments {
+		got = append(got, attachment.Inline)
+	}
+	if want := []bool{false, false, false, false, true, true}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("inline flags: got %v, want %v", got, want)
+	}
+}

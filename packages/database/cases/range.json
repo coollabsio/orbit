@@ -1,0 +1,463 @@
+{
+  "ctx": {
+    "user_id": "00000000-0000-7000-8000-000000000301",
+    "now": "2026-11-10T12:00:00.000Z",
+    "time_zone": "Europe/Budapest",
+    "locale": "en",
+    "members": {
+      "00000000-0000-7000-8000-000000000301": "Ada"
+    }
+  },
+  "properties": [
+    {
+      "id": "00000000-0000-7000-8000-000000000201",
+      "name": "Name",
+      "type": "title",
+      "config": {},
+      "position": 0
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000202",
+      "name": "Due",
+      "type": "date",
+      "config": {
+        "date_format": "short",
+        "time_format": "24h"
+      },
+      "position": 1
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000203",
+      "name": "Start",
+      "type": "date",
+      "config": {
+        "date_format": "short",
+        "time_format": "24h"
+      },
+      "position": 2
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000204",
+      "name": "End",
+      "type": "date",
+      "config": {
+        "date_format": "short",
+        "time_format": "24h"
+      },
+      "position": 3
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000205",
+      "name": "Created",
+      "type": "created_time",
+      "config": {},
+      "position": 4
+    }
+  ],
+  "rows": [
+    {
+      "id": "00000000-0000-7000-8000-000000000101",
+      "title": "Inside",
+      "icon": null,
+      "position": 0,
+      "version": 0,
+      "created_at": "2026-11-04T23:10:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-04T23:10:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": {
+          "start": "2026-11-10",
+          "end": null
+        },
+        "00000000-0000-7000-8000-000000000203": {
+          "start": "2026-11-10",
+          "end": null
+        },
+        "00000000-0000-7000-8000-000000000204": {
+          "start": "2026-11-12",
+          "end": null
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000102",
+      "title": "Crosses the start",
+      "icon": null,
+      "position": 1,
+      "version": 0,
+      "created_at": "2026-10-01T10:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-10-01T10:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": {
+          "start": "2026-10-28",
+          "end": "2026-11-02"
+        },
+        "00000000-0000-7000-8000-000000000203": {
+          "start": "2026-10-28",
+          "end": null
+        },
+        "00000000-0000-7000-8000-000000000204": {
+          "start": "2026-11-02",
+          "end": null
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000103",
+      "title": "Crosses the end",
+      "icon": null,
+      "position": 2,
+      "version": 0,
+      "created_at": "2026-10-01T10:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-10-01T10:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": {
+          "start": "2026-11-29",
+          "end": "2026-12-03"
+        },
+        "00000000-0000-7000-8000-000000000203": {
+          "start": "2026-11-29",
+          "end": "2026-12-03"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000104",
+      "title": "End before start",
+      "icon": null,
+      "position": 3,
+      "version": 0,
+      "created_at": "2026-10-01T10:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-10-01T10:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000203": {
+          "start": "2026-11-20",
+          "end": null
+        },
+        "00000000-0000-7000-8000-000000000204": {
+          "start": "2026-11-15",
+          "end": null
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000105",
+      "title": "Near midnight",
+      "icon": null,
+      "position": 4,
+      "version": 0,
+      "created_at": "2026-10-01T10:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-10-01T10:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": {
+          "start": "2026-10-31T23:30:00Z",
+          "end": null
+        },
+        "00000000-0000-7000-8000-000000000203": {
+          "start": "2026-11-30T23:30:00Z",
+          "end": null
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000106",
+      "title": "Undated",
+      "icon": null,
+      "position": 5,
+      "version": 0,
+      "created_at": "2026-10-01T10:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-10-01T10:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000204": {
+          "start": "2026-11-05",
+          "end": null
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000107",
+      "title": "Before",
+      "icon": null,
+      "position": 6,
+      "version": 0,
+      "created_at": "2026-10-01T10:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-10-01T10:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": {
+          "start": "2026-10-01",
+          "end": null
+        },
+        "00000000-0000-7000-8000-000000000203": {
+          "start": "2026-10-01",
+          "end": null
+        },
+        "00000000-0000-7000-8000-000000000204": {
+          "start": "2026-10-03",
+          "end": null
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000108",
+      "title": "After",
+      "icon": null,
+      "position": 7,
+      "version": 0,
+      "created_at": "2026-10-01T10:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-10-01T10:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": {
+          "start": "2027-01-05",
+          "end": null
+        },
+        "00000000-0000-7000-8000-000000000203": {
+          "start": "2027-01-05",
+          "end": null
+        }
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "calendar: spans that cross either edge of the window, and a time just after local midnight",
+      "view": {
+        "type": "calendar",
+        "config": {
+          "date_property_id": "00000000-0000-7000-8000-000000000202"
+        }
+      },
+      "range": {
+        "from": "2026-11-01",
+        "to": "2026-11-30"
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103",
+        "00000000-0000-7000-8000-000000000105"
+      ]
+    },
+    {
+      "name": "calendar: a window inside the month keeps only the rows inside it",
+      "view": {
+        "type": "calendar",
+        "config": {
+          "date_property_id": "00000000-0000-7000-8000-000000000202"
+        }
+      },
+      "range": {
+        "from": "2026-11-03",
+        "to": "2026-11-28"
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "calendar: a time at 23:30 UTC is the next local day",
+      "view": {
+        "type": "calendar",
+        "config": {
+          "date_property_id": "00000000-0000-7000-8000-000000000202"
+        }
+      },
+      "range": {
+        "from": "2026-10-31",
+        "to": "2026-10-31"
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "calendar: undated rows",
+      "view": {
+        "type": "calendar",
+        "config": {
+          "date_property_id": "00000000-0000-7000-8000-000000000202"
+        }
+      },
+      "undated": true,
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000104",
+        "00000000-0000-7000-8000-000000000106"
+      ]
+    },
+    {
+      "name": "calendar by a created time in the local day",
+      "view": {
+        "type": "calendar",
+        "config": {
+          "date_property_id": "00000000-0000-7000-8000-000000000205"
+        }
+      },
+      "range": {
+        "from": "2026-11-05",
+        "to": "2026-11-05"
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "calendar by a created time has no undated rows",
+      "view": {
+        "type": "calendar",
+        "config": {
+          "date_property_id": "00000000-0000-7000-8000-000000000205"
+        }
+      },
+      "undated": true,
+      "expected_ids": []
+    },
+    {
+      "name": "timeline with start and end properties",
+      "view": {
+        "type": "timeline",
+        "config": {
+          "start_property_id": "00000000-0000-7000-8000-000000000203",
+          "end_property_id": "00000000-0000-7000-8000-000000000204"
+        }
+      },
+      "range": {
+        "from": "2026-11-01",
+        "to": "2026-11-30"
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103",
+        "00000000-0000-7000-8000-000000000104"
+      ],
+      "bounds": {
+        "start": "2026-10-01",
+        "end": "2027-01-05"
+      }
+    },
+    {
+      "name": "timeline: an end before the start is clamped to the start",
+      "view": {
+        "type": "timeline",
+        "config": {
+          "start_property_id": "00000000-0000-7000-8000-000000000203",
+          "end_property_id": "00000000-0000-7000-8000-000000000204"
+        }
+      },
+      "range": {
+        "from": "2026-11-16",
+        "to": "2026-11-25"
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000104"
+      ],
+      "bounds": {
+        "start": "2026-10-01",
+        "end": "2027-01-05"
+      }
+    },
+    {
+      "name": "timeline: the end property replaces the start's own end",
+      "view": {
+        "type": "timeline",
+        "config": {
+          "start_property_id": "00000000-0000-7000-8000-000000000203",
+          "end_property_id": "00000000-0000-7000-8000-000000000204"
+        }
+      },
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-31"
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000105"
+      ],
+      "bounds": {
+        "start": "2026-10-01",
+        "end": "2027-01-05"
+      }
+    },
+    {
+      "name": "timeline: undated rows have no start",
+      "view": {
+        "type": "timeline",
+        "config": {
+          "start_property_id": "00000000-0000-7000-8000-000000000203",
+          "end_property_id": "00000000-0000-7000-8000-000000000204"
+        }
+      },
+      "undated": true,
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000106"
+      ],
+      "bounds": {
+        "start": "2026-10-01",
+        "end": "2027-01-05"
+      }
+    },
+    {
+      "name": "timeline with only a start property ends at the start's own end",
+      "view": {
+        "type": "timeline",
+        "config": {
+          "start_property_id": "00000000-0000-7000-8000-000000000203"
+        }
+      },
+      "range": {
+        "from": "2026-12-01",
+        "to": "2026-12-31"
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000103",
+        "00000000-0000-7000-8000-000000000105"
+      ],
+      "bounds": {
+        "start": "2026-10-01",
+        "end": "2027-01-05"
+      }
+    },
+    {
+      "name": "timeline with only a start property: a single date is one day",
+      "view": {
+        "type": "timeline",
+        "config": {
+          "start_property_id": "00000000-0000-7000-8000-000000000203"
+        }
+      },
+      "range": {
+        "from": "2026-11-11",
+        "to": "2026-11-30"
+      },
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000103",
+        "00000000-0000-7000-8000-000000000104"
+      ],
+      "bounds": {
+        "start": "2026-10-01",
+        "end": "2027-01-05"
+      }
+    }
+  ]
+}

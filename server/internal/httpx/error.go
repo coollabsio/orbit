@@ -15,6 +15,8 @@ type Error struct {
 	cause error
 	// refreshInstance: a version conflict whose `conflict.refresh` is the request's instance.
 	refreshInstance bool
+	// retryAfter: seconds for a Retry-After header; 0 sends none.
+	retryAfter int
 }
 
 func (e *Error) Error() string {
@@ -39,6 +41,9 @@ func (e *Error) WithDetail(detail string) *Error { e.Detail = detail; return e }
 
 // WithInstance replaces the request path as `instance`, for routes that name a fixed one.
 func (e *Error) WithInstance(instance string) *Error { e.Instance = instance; return e }
+
+// WithRetryAfter sends a Retry-After header of seconds with the problem.
+func (e *Error) WithRetryAfter(seconds int) *Error { e.retryAfter = seconds; return e }
 
 func (e *Error) WithReason(reason string) *Error { e.Reason = &reason; return e }
 

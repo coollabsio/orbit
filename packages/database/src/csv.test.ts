@@ -15,11 +15,10 @@ import {
   viewCsvName,
   viewProperties,
 } from './csv'
-import { ctx, properties, rows } from './testing'
+import { ctx, properties, rows, parseFixture } from './testing'
 import type { DatabaseView } from './types'
-import { parseDatabase } from './values'
 
-const database = parseDatabase({
+const database = parseFixture({
   database: { id: 'db', title: 'Recipes', icon: null, locked: false, row_count: rows.length },
   properties,
   views: [],

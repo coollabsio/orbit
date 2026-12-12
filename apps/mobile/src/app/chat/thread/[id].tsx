@@ -37,7 +37,8 @@ export default function ThreadScreen() {
   const conversation = conversations.data?.find((item) => item.id === conversationId)
   const replies = useMemo(() => thread.data?.pages.flatMap((page) => page.items) ?? [], [thread.data])
   const composer = useComposer(conversationId, rootId)
-  const { sheet, handlers } = useMessageSheet({ inThread: true, composer, loaded: replies })
+  const member = conversation?.member_ids.includes(user.id) ?? false
+  const { sheet, handlers } = useMessageSheet({ inThread: true, composer: member && !conversation?.archived ? composer : null, loaded: replies })
   useThreadFollowsRoot(root)
 
   const state = followed.data?.find((item) => item.root.id === rootId)?.state ?? thread.data?.pages.at(-1)?.state ?? null
@@ -68,7 +69,6 @@ export default function ThreadScreen() {
   )
   const title = conversation ? conversationTitle(conversation, people, user.id) : ''
   const where = conversation ? (conversation.kind === 'dm' ? title : `#${title}`) : ''
-  const member = conversation?.member_ids.includes(user.id) ?? false
   const rootLine = root && !root.deleted ? firstLine(handlers.text(root.body), 60) : ''
   const close = () => (router.canGoBack() ? router.back() : router.navigate(conversationId ? `/chat/${conversationId}` : '/chat'))
   const showInConversation = () => router.push(`/chat/${conversationId}?message=${rootId}`)
