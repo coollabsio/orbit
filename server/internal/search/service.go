@@ -218,8 +218,6 @@ const (
 	vocabularyCache = 64
 	// vocabularyWait is how long a search waits for a vocabulary that is still being built.
 	vocabularyWait = 400 * time.Millisecond
-	// vocabularyMail is the mail subjects the vocabulary reads (the newest).
-	vocabularyMail = 20_000
 )
 
 // ErrNotFound: the workspace was not found (or the caller is no member).
@@ -292,7 +290,9 @@ func (s *Service) SearchRestricted(ctx context.Context, workspaceID, userID id.I
 	// Without a mail store (no app key) there is no mail to search.
 	mail = mail && s.mail != nil
 	// The first keystrokes start the build, so a typo search later finds it ready.
-	s.warmVocabulary(workspaceID, mail)
+	if !guest {
+		s.warmVocabulary(workspaceID)
+	}
 	query := searchtext.ParseWith(request.Q, Accepts)
 	if query.IsEmpty() && len(query.Filters) == 0 {
 		return emptyResults(), nil
@@ -330,7 +330,7 @@ func (s *Service) SearchRestricted(ctx context.Context, workspaceID, userID id.I
 		results = merge(results, looser)
 	}
 	if count(results) < enough {
-		if vocabulary := s.vocabulary(workspaceID, mail); vocabulary != nil {
+		if vocabulary := s.vocabulary(workspaceID, guest); vocabulary != nil {
 			if fixed, ok := vocabulary.CorrectQuery(query); ok {
 				typo, late := s.run(ctx, workspaceID, userID, fixed, filters, searchtext.ModeAll, true, limit, wanted)
 				partial = partial || late
@@ -372,7 +372,8 @@ func (s *Service) RecordVisit(ctx context.Context, workspaceID, userID id.ID, ki
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
 	if _, err := tx.ExecContext(ctx, "INSERT INTO search_visits (workspace_id, user_id, kind, item_id, visited_at) "+
 		"VALUES ($1, $2, $3, $4, $5) ON CONFLICT (user_id, item_id) DO UPDATE SET "+
-		"visited_at = CASE WHEN excluded.visited_at > search_visits.visited_at "+
+		// the latest visit says what the item is: a wrong kind or workspace recorded once does not stay
+		"workspace_id = excluded.workspace_id, kind = excluded.kind, visited_at = CASE WHEN excluded.visited_at > search_visits.visited_at "+
 		"THEN excluded.visited_at ELSE search_visits.visited_at END",
 		workspaceID, userID, string(kind), itemID, timestamp.Now().Int64()); err != nil {
 		return err
@@ -659,8 +660,12 @@ func (s *Service) searchPeople(ctx context.Context, workspaceID id.ID, query sea
 
 // vocabulary is the workspace's typo vocabulary: the one built last (even an old one, while a new one is
 // built), or the one being built when it comes within vocabularyWait.
-func (s *Service) vocabulary(workspaceID id.ID, mail bool) *searchtext.Vocabulary {
-	ready, building := s.warmVocabulary(workspaceID, mail)
+// A guest gets none: the vocabulary holds what every member sees, and a guest sees less.
+func (s *Service) vocabulary(workspaceID id.ID, guest bool) *searchtext.Vocabulary {
+	if guest {
+		return nil
+	}
+	ready, building := s.warmVocabulary(workspaceID)
 	if ready != nil || building == nil {
 		return ready
 	}
@@ -680,7 +685,7 @@ func (s *Service) vocabulary(workspaceID id.ID, mail bool) *searchtext.Vocabular
 // warmVocabulary starts a build of the workspace's vocabulary in the background when it has none or an old
 // one, so a search that needs it later rarely waits. It returns the vocabulary built last and the build under
 // way.
-func (s *Service) warmVocabulary(workspaceID id.ID, mail bool) (*searchtext.Vocabulary, chan struct{}) {
+func (s *Service) warmVocabulary(workspaceID id.ID) (*searchtext.Vocabulary, chan struct{}) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
@@ -695,7 +700,7 @@ func (s *Service) warmVocabulary(workspaceID id.ID, mail bool) (*searchtext.Voca
 		done := make(chan struct{})
 		entry.building = done
 		go func() {
-			vocabulary := s.buildVocabulary(workspaceID, mail)
+			vocabulary := s.buildVocabulary(workspaceID)
 			s.mu.Lock()
 			if current := s.vocabularies[workspaceID]; current != nil {
 				current.building = nil
@@ -730,15 +735,18 @@ func (s *Service) warmVocabulary(workspaceID id.ID, mail bool) (*searchtext.Voca
 	return ready, building
 }
 
-// buildVocabulary reads the words of the workspace's titles and names; nil when a read fails.
-func (s *Service) buildVocabulary(workspaceID id.ID, mail bool) *searchtext.Vocabulary {
+// buildVocabulary reads the words of the titles and names that every member of the workspace sees (not
+// private projects, private pages, private channels, DMs or mail): a correction must not tell a caller that a
+// word exists where they cannot look. nil when a read fails.
+func (s *Service) buildVocabulary(workspaceID id.ID) *searchtext.Vocabulary {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	sources := []string{
-		"SELECT title AS text FROM tasks WHERE workspace_id = $1 AND deleted_at IS NULL",
-		"SELECT title AS text FROM pages WHERE workspace_id = $1 AND deleted_at IS NULL",
-		"SELECT name AS text FROM projects WHERE workspace_id = $1 AND deleted_at IS NULL",
-		"SELECT name || ' ' || topic AS text FROM chat_conversations WHERE workspace_id = $1",
+		"SELECT tasks.title AS text FROM tasks JOIN projects ON projects.id = tasks.project_id " +
+			"WHERE tasks.workspace_id = $1 AND tasks.deleted_at IS NULL AND projects.deleted_at IS NULL AND projects.private = 0",
+		"SELECT title AS text FROM pages WHERE workspace_id = $1 AND deleted_at IS NULL AND teamspace_id IS NOT NULL",
+		"SELECT name AS text FROM projects WHERE workspace_id = $1 AND deleted_at IS NULL AND private = 0",
+		"SELECT name || ' ' || topic AS text FROM chat_conversations WHERE workspace_id = $1 AND kind = 'public'",
 		"SELECT users.display_name AS text FROM memberships JOIN users ON users.id = memberships.user_id " +
 			"WHERE memberships.workspace_id = $1",
 	}
@@ -766,11 +774,6 @@ func (s *Service) buildVocabulary(workspaceID id.ID, mail bool) *searchtext.Voca
 			return nil
 		}
 	}
-	if mail {
-		// mail is optional: a failure leaves its subjects out
-		_ = read("SELECT subject AS text FROM mail_threads WHERE workspace_id = $1 "+
-			"ORDER BY last_message_at DESC LIMIT $2", workspaceID, int64(vocabularyMail))
-	}
 	return searchtext.VocabularyFromTexts(texts)
 }
 
@@ -782,7 +785,8 @@ func count(results []sourceResult) int {
 	return total
 }
 
-// merge adds the items of a looser tier that the stricter ones did not find.
+// merge adds the items of a looser tier that the stricter ones did not find. A looser tier's total also counts
+// the items a stricter tier found, so the ones it repeats come off its total.
 func merge(results, more []sourceResult) []sourceResult {
 	seen := map[string]bool{}
 	for _, result := range results {
@@ -797,6 +801,7 @@ func merge(results, more []sourceResult) []sourceResult {
 				kept = append(kept, ranked)
 			}
 		}
+		result.found.Total -= len(result.found.Items) - len(kept)
 		result.found.Items = kept
 		if len(kept) > 0 {
 			results = append(results, result)

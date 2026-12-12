@@ -1,10 +1,10 @@
 package search
 
 // Indexes the items written before migration 20261202205014 into the unified search indexes, in batches of
-// FillBatch items per short transaction, resumable: search_fill keeps the last key of each source, and a batch
-// writes an item's row again if a trigger already wrote it. New and changed items are indexed by the triggers
-// (mail by the server), so a filled source stays complete. A source is done once a batch finds nothing after
-// its cursor.
+// FillBatch items (fillBatchLarge docs or mail threads) per short transaction, resumable: search_fill keeps the
+// last key of each source, and a batch writes an item's row again if a trigger already wrote it. New and changed
+// items are indexed by the triggers (mail by the server), so a filled source stays complete. A source is done
+// once a batch finds nothing after its cursor.
 
 import (
 	"context"
@@ -20,8 +20,12 @@ import (
 	"github.com/coollabsio/orbit/server/internal/searchindex"
 )
 
-// FillBatch is the items one transaction indexes.
-const FillBatch = 200
+// FillBatch is the items one transaction indexes, and fillBatchLarge the docs or mail threads: their text can
+// be long, and the batch holds the global write lock while the database tokenizes it.
+const (
+	FillBatch      = 200
+	fillBatchLarge = 50
+)
 
 // tableSource is a source that the triggers index from one table.
 type tableSource struct {
@@ -41,6 +45,8 @@ type tableSource struct {
 	texts []string
 	// only: only these items.
 	only string
+	// batch is the items of one transaction.
+	batch int
 }
 
 var tableSources = []tableSource{
@@ -56,7 +62,8 @@ var tableSources = []tableSource{
 	{index: searchindex.Pages,
 		from: "pages AS item JOIN page_search_rows AS page_row ON page_row.page_id = item.id", key: "item.id",
 		rowid: "page_row.id", workspace: "item.workspace_id",
-		texts: []string{"item.title", "item.content_text", "coalesce(item.property_text, '')"}, only: "1 = 1"},
+		texts: []string{"item.title", "item.content_text", "coalesce(item.property_text, '')"}, only: "1 = 1",
+		batch: fillBatchLarge},
 	{index: searchindex.Chat,
 		from: "chat_messages AS item JOIN chat_conversations AS conversation " +
 			"ON conversation.id = item.conversation_id", key: "item.row_id", integerKey: true,
@@ -181,7 +188,11 @@ func fillTable(ctx context.Context, database *db.Database, table tableSource) (i
 	}
 	keys := db.NewSqlBuilder("SELECT " + keyText + " AS item_key FROM " + table.from + " WHERE " + table.only)
 	pushAfter(keys, table, cursor)
-	keys.Push(" ORDER BY " + table.key + " LIMIT " + strconv.Itoa(FillBatch))
+	size := table.batch
+	if size == 0 {
+		size = FillBatch
+	}
+	keys.Push(" ORDER BY " + table.key + " LIMIT " + strconv.Itoa(size))
 	rows, err := tx.QueryContext(ctx, keys.SQL(), keys.Args()...)
 	if err != nil {
 		return 0, err
@@ -281,7 +292,7 @@ func fillMail(ctx context.Context, database *db.Database) (int, error) {
 		}
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT row_id, id FROM mail_threads WHERE row_id > $1 ORDER BY row_id LIMIT $2",
-		after, int64(FillBatch))
+		after, int64(fillBatchLarge))
 	if err != nil {
 		return 0, err
 	}

@@ -100,6 +100,35 @@ func TestLooserTiersFindAnyWordAndTypos(t *testing.T) {
 	})
 }
 
+func TestLooserTiersDoNotCountAMatchTwice(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		f.task("Deployment banana", "")
+		f.task("Deployment checklist", "")
+
+		// every word finds the first task, any word finds both: two tasks, not three
+		results := f.search("deployment%20banana")
+		if got := get(results, "sections", 0, "total"); get(results, "sections", 0, "kind") != "tasks" || got != float64(2) {
+			t.Fatalf("total: %s", show(results))
+		}
+	})
+}
+
+func TestTypoCorrectionsDoNotRevealWordsTheCallerCannotSee(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		f.page(f.owner, map[string]any{"title": "Globex acquisition", "private": true}, "")
+		shared := f.page(f.owner, map[string]any{"title": "Globes for the office"}, "")
+		member := f.member("mia", "member")
+
+		// "globex" is a word only in the owner's private page: for the member, it is a typo of "globes"
+		results := f.searchAs(member, "globex")
+		if get(results, "corrected") != "globes" || !has(results, "page", shared) {
+			t.Fatalf("member: %s", show(results))
+		}
+	})
+}
+
 func TestResultsOnlyIncludeWhatTheCallerMayOpen(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		f := newFixture(t, database)
