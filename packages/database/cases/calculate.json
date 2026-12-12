@@ -1,0 +1,920 @@
+{
+  "ctx": {
+    "user_id": "00000000-0000-7000-8000-000000000301",
+    "now": "2026-11-10T12:00:00.000Z",
+    "time_zone": "America/Los_Angeles",
+    "locale": "en-US",
+    "members": {
+      "00000000-0000-7000-8000-000000000301": "Ada",
+      "00000000-0000-7000-8000-000000000302": "Bob"
+    }
+  },
+  "properties": [
+    {
+      "id": "00000000-0000-7000-8000-000000000201",
+      "name": "Name",
+      "type": "title",
+      "config": {},
+      "position": 0
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000202",
+      "name": "Notes",
+      "type": "text",
+      "config": {},
+      "position": 1
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000203",
+      "name": "Points",
+      "type": "number",
+      "config": {
+        "format": "number"
+      },
+      "position": 2
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000204",
+      "name": "Status",
+      "type": "status",
+      "config": {
+        "options": [
+          {
+            "id": "s_todo",
+            "name": "Not started",
+            "color": "default",
+            "group": "todo"
+          },
+          {
+            "id": "s_doing",
+            "name": "In progress",
+            "color": "default",
+            "group": "in_progress"
+          },
+          {
+            "id": "s_done",
+            "name": "Done",
+            "color": "default",
+            "group": "done"
+          }
+        ]
+      },
+      "position": 3
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000205",
+      "name": "Tags",
+      "type": "multi_select",
+      "config": {
+        "options": [
+          {
+            "id": "t_a",
+            "name": "Alpha",
+            "color": "default"
+          },
+          {
+            "id": "t_b",
+            "name": "Beta",
+            "color": "default"
+          },
+          {
+            "id": "t_c",
+            "name": "Gamma",
+            "color": "default"
+          }
+        ]
+      },
+      "position": 4
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000206",
+      "name": "Owner",
+      "type": "person",
+      "config": {},
+      "position": 5
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000207",
+      "name": "Related",
+      "type": "relation",
+      "config": {
+        "database_id": "00000000-0000-7000-8000-000000000501",
+        "limit": "none",
+        "synced_property_id": null,
+        "primary": true
+      },
+      "position": 6
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000208",
+      "name": "Topics",
+      "type": "rollup",
+      "config": {
+        "relation_property_id": "00000000-0000-7000-8000-000000000207",
+        "target_property_id": "00000000-0000-7000-8000-000000000601",
+        "function": "show_original"
+      },
+      "position": 7
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000209",
+      "name": "Due",
+      "type": "date",
+      "config": {
+        "date_format": "iso",
+        "time_format": "24h"
+      },
+      "position": 8
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000210",
+      "name": "Done",
+      "type": "checkbox",
+      "config": {},
+      "position": 9
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000211",
+      "name": "Created",
+      "type": "created_time",
+      "config": {},
+      "position": 10
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000212",
+      "name": "Files",
+      "type": "files",
+      "config": {},
+      "position": 11
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000213",
+      "name": "Priority",
+      "type": "select",
+      "config": {
+        "options": [
+          {
+            "id": "o_low",
+            "name": "Low",
+            "color": "default"
+          },
+          {
+            "id": "o_high",
+            "name": "High",
+            "color": "default"
+          }
+        ]
+      },
+      "position": 12
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000214",
+      "name": "Price",
+      "type": "number",
+      "config": {
+        "format": "number"
+      },
+      "position": 13
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000215",
+      "name": "Meeting",
+      "type": "date",
+      "config": {
+        "date_format": "iso",
+        "time_format": "24h"
+      },
+      "position": 14
+    }
+  ],
+  "rows": [
+    {
+      "id": "00000000-0000-7000-8000-000000000101",
+      "title": "Alpha",
+      "icon": null,
+      "position": 0,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.250Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-01T08:00:00.250Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "same",
+        "00000000-0000-7000-8000-000000000203": 3,
+        "00000000-0000-7000-8000-000000000204": "s_doing",
+        "00000000-0000-7000-8000-000000000205": [
+          "t_a",
+          "t_b"
+        ],
+        "00000000-0000-7000-8000-000000000206": [
+          "00000000-0000-7000-8000-000000000301"
+        ],
+        "00000000-0000-7000-8000-000000000207": [
+          "00000000-0000-7000-8000-000000000401",
+          "00000000-0000-7000-8000-000000000402"
+        ],
+        "00000000-0000-7000-8000-000000000208": [
+          "Beta",
+          "alpha"
+        ],
+        "00000000-0000-7000-8000-000000000209": {
+          "start": "2026-11-05",
+          "end": "2026-11-07"
+        },
+        "00000000-0000-7000-8000-000000000210": true,
+        "00000000-0000-7000-8000-000000000212": [
+          {
+            "file_id": "00000000-0000-7000-8000-000000000701",
+            "name": "a.png"
+          }
+        ],
+        "00000000-0000-7000-8000-000000000213": "o_high",
+        "00000000-0000-7000-8000-000000000214": 0.1,
+        "00000000-0000-7000-8000-000000000215": {
+          "start": "2026-11-05T07:30:00Z",
+          "end": null
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000102",
+      "title": "Bravo",
+      "icon": null,
+      "position": 1,
+      "version": 0,
+      "created_at": "2026-11-02T09:30:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-02T09:30:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "same",
+        "00000000-0000-7000-8000-000000000203": -2.5,
+        "00000000-0000-7000-8000-000000000205": [
+          "t_a"
+        ],
+        "00000000-0000-7000-8000-000000000206": [
+          "00000000-0000-7000-8000-000000000301",
+          "00000000-0000-7000-8000-000000000302"
+        ],
+        "00000000-0000-7000-8000-000000000207": [
+          "00000000-0000-7000-8000-000000000402"
+        ],
+        "00000000-0000-7000-8000-000000000208": [
+          "alpha"
+        ],
+        "00000000-0000-7000-8000-000000000209": {
+          "start": "2026-11-04",
+          "end": null
+        },
+        "00000000-0000-7000-8000-000000000212": [
+          {
+            "file_id": "00000000-0000-7000-8000-000000000701",
+            "name": "a.png"
+          }
+        ],
+        "00000000-0000-7000-8000-000000000213": "o_low",
+        "00000000-0000-7000-8000-000000000214": 0.2,
+        "00000000-0000-7000-8000-000000000215": {
+          "start": "2026-11-05T08:00:00Z",
+          "end": null
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000103",
+      "title": "Charlie",
+      "icon": null,
+      "position": 2,
+      "version": 0,
+      "created_at": "2026-10-30T23:15:00.900Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-10-30T23:15:00.900Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "",
+        "00000000-0000-7000-8000-000000000203": 10,
+        "00000000-0000-7000-8000-000000000204": "s_done",
+        "00000000-0000-7000-8000-000000000205": [],
+        "00000000-0000-7000-8000-000000000209": {
+          "start": "2026-12-01",
+          "end": null
+        },
+        "00000000-0000-7000-8000-000000000210": false,
+        "00000000-0000-7000-8000-000000000213": "o_high",
+        "00000000-0000-7000-8000-000000000215": {
+          "start": "2026-11-06T18:00:00Z",
+          "end": "2026-11-06T20:15:00Z"
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000104",
+      "title": "Delta",
+      "icon": null,
+      "position": 3,
+      "version": 0,
+      "created_at": "2026-11-03T12:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-03T12:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "other",
+        "00000000-0000-7000-8000-000000000203": 7.5,
+        "00000000-0000-7000-8000-000000000204": "s_todo",
+        "00000000-0000-7000-8000-000000000205": [
+          "t_c"
+        ],
+        "00000000-0000-7000-8000-000000000206": [
+          "00000000-0000-7000-8000-000000000302"
+        ],
+        "00000000-0000-7000-8000-000000000208": [],
+        "00000000-0000-7000-8000-000000000209": {
+          "start": "2026-11-04T07:59:00Z",
+          "end": null
+        },
+        "00000000-0000-7000-8000-000000000215": {
+          "start": "2026-11-05",
+          "end": null
+        }
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000105",
+      "title": "",
+      "icon": null,
+      "position": 4,
+      "version": 0,
+      "created_at": "2026-11-03T12:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-03T12:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {}
+    }
+  ],
+  "cases": [
+    {
+      "name": "count_all counts every row",
+      "property_id": "00000000-0000-7000-8000-000000000201",
+      "calculation": "count_all",
+      "expected": {
+        "raw": 5
+      },
+      "expected_text": "5"
+    },
+    {
+      "name": "count_all of no rows is 0",
+      "property_id": "00000000-0000-7000-8000-000000000201",
+      "calculation": "count_all",
+      "row_ids": [],
+      "expected": {
+        "raw": 0
+      },
+      "expected_text": "0"
+    },
+    {
+      "name": "count_empty of the title: an empty title is empty",
+      "property_id": "00000000-0000-7000-8000-000000000201",
+      "calculation": "count_empty",
+      "expected": {
+        "raw": 1
+      },
+      "expected_text": "1"
+    },
+    {
+      "name": "count_values of a text: an empty string is empty",
+      "property_id": "00000000-0000-7000-8000-000000000202",
+      "calculation": "count_values",
+      "expected": {
+        "raw": 3
+      },
+      "expected_text": "3"
+    },
+    {
+      "name": "count_unique of a text",
+      "property_id": "00000000-0000-7000-8000-000000000202",
+      "calculation": "count_unique",
+      "expected": {
+        "raw": 2
+      },
+      "expected_text": "2"
+    },
+    {
+      "name": "count_empty of a text",
+      "property_id": "00000000-0000-7000-8000-000000000202",
+      "calculation": "count_empty",
+      "expected": {
+        "raw": 2
+      },
+      "expected_text": "2"
+    },
+    {
+      "name": "count_not_empty of a text",
+      "property_id": "00000000-0000-7000-8000-000000000202",
+      "calculation": "count_not_empty",
+      "expected": {
+        "raw": 3
+      },
+      "expected_text": "3"
+    },
+    {
+      "name": "percent_empty of a text",
+      "property_id": "00000000-0000-7000-8000-000000000202",
+      "calculation": "percent_empty",
+      "expected": {
+        "raw": 40
+      },
+      "expected_text": "40%"
+    },
+    {
+      "name": "percent_not_empty of a text",
+      "property_id": "00000000-0000-7000-8000-000000000202",
+      "calculation": "percent_not_empty",
+      "expected": {
+        "raw": 60
+      },
+      "expected_text": "60%"
+    },
+    {
+      "name": "percent_empty of no rows is 0",
+      "property_id": "00000000-0000-7000-8000-000000000202",
+      "calculation": "percent_empty",
+      "row_ids": [],
+      "expected": {
+        "raw": 0
+      },
+      "expected_text": "0%"
+    },
+    {
+      "name": "percent_not_empty rounds to one decimal",
+      "property_id": "00000000-0000-7000-8000-000000000205",
+      "calculation": "percent_not_empty",
+      "row_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103"
+      ],
+      "expected": {
+        "raw": 66.7
+      },
+      "expected_text": "66.7%"
+    },
+    {
+      "name": "a status without a value counts as its default option: count_empty",
+      "property_id": "00000000-0000-7000-8000-000000000204",
+      "calculation": "count_empty",
+      "expected": {
+        "raw": 0
+      },
+      "expected_text": "0"
+    },
+    {
+      "name": "a status without a value counts as its default option: count_unique",
+      "property_id": "00000000-0000-7000-8000-000000000204",
+      "calculation": "count_unique",
+      "expected": {
+        "raw": 3
+      },
+      "expected_text": "3"
+    },
+    {
+      "name": "count_unique of a select",
+      "property_id": "00000000-0000-7000-8000-000000000213",
+      "calculation": "count_unique",
+      "expected": {
+        "raw": 2
+      },
+      "expected_text": "2"
+    },
+    {
+      "name": "count_values of a multi-select counts each option; an empty list is empty",
+      "property_id": "00000000-0000-7000-8000-000000000205",
+      "calculation": "count_values",
+      "expected": {
+        "raw": 4
+      },
+      "expected_text": "4"
+    },
+    {
+      "name": "count_unique of a multi-select counts distinct options",
+      "property_id": "00000000-0000-7000-8000-000000000205",
+      "calculation": "count_unique",
+      "expected": {
+        "raw": 3
+      },
+      "expected_text": "3"
+    },
+    {
+      "name": "count_values of a person counts each person",
+      "property_id": "00000000-0000-7000-8000-000000000206",
+      "calculation": "count_values",
+      "expected": {
+        "raw": 4
+      },
+      "expected_text": "4"
+    },
+    {
+      "name": "count_unique of a person",
+      "property_id": "00000000-0000-7000-8000-000000000206",
+      "calculation": "count_unique",
+      "expected": {
+        "raw": 2
+      },
+      "expected_text": "2"
+    },
+    {
+      "name": "count_values of a relation counts each page",
+      "property_id": "00000000-0000-7000-8000-000000000207",
+      "calculation": "count_values",
+      "expected": {
+        "raw": 3
+      },
+      "expected_text": "3"
+    },
+    {
+      "name": "count_unique of a relation",
+      "property_id": "00000000-0000-7000-8000-000000000207",
+      "calculation": "count_unique",
+      "expected": {
+        "raw": 2
+      },
+      "expected_text": "2"
+    },
+    {
+      "name": "count_values of a rollup list counts each text",
+      "property_id": "00000000-0000-7000-8000-000000000208",
+      "calculation": "count_values",
+      "expected": {
+        "raw": 3
+      },
+      "expected_text": "3"
+    },
+    {
+      "name": "count_unique of a rollup list",
+      "property_id": "00000000-0000-7000-8000-000000000208",
+      "calculation": "count_unique",
+      "expected": {
+        "raw": 2
+      },
+      "expected_text": "2"
+    },
+    {
+      "name": "count_values of files counts each cell",
+      "property_id": "00000000-0000-7000-8000-000000000212",
+      "calculation": "count_values",
+      "expected": {
+        "raw": 2
+      },
+      "expected_text": "2"
+    },
+    {
+      "name": "count_unique of files: the same files are one value",
+      "property_id": "00000000-0000-7000-8000-000000000212",
+      "calculation": "count_unique",
+      "expected": {
+        "raw": 1
+      },
+      "expected_text": "1"
+    },
+    {
+      "name": "checked",
+      "property_id": "00000000-0000-7000-8000-000000000210",
+      "calculation": "checked",
+      "expected": {
+        "raw": 1
+      },
+      "expected_text": "1"
+    },
+    {
+      "name": "unchecked: false and no value",
+      "property_id": "00000000-0000-7000-8000-000000000210",
+      "calculation": "unchecked",
+      "expected": {
+        "raw": 4
+      },
+      "expected_text": "4"
+    },
+    {
+      "name": "percent_checked",
+      "property_id": "00000000-0000-7000-8000-000000000210",
+      "calculation": "percent_checked",
+      "expected": {
+        "raw": 20
+      },
+      "expected_text": "20%"
+    },
+    {
+      "name": "percent_unchecked",
+      "property_id": "00000000-0000-7000-8000-000000000210",
+      "calculation": "percent_unchecked",
+      "expected": {
+        "raw": 80
+      },
+      "expected_text": "80%"
+    },
+    {
+      "name": "sum",
+      "property_id": "00000000-0000-7000-8000-000000000203",
+      "calculation": "sum",
+      "expected": {
+        "raw": 18
+      },
+      "expected_text": "18"
+    },
+    {
+      "name": "sum of no rows is 0",
+      "property_id": "00000000-0000-7000-8000-000000000203",
+      "calculation": "sum",
+      "row_ids": [],
+      "expected": {
+        "raw": 0
+      },
+      "expected_text": "0"
+    },
+    {
+      "name": "sum drops binary noise: 0.1 + 0.2 is 0.3",
+      "property_id": "00000000-0000-7000-8000-000000000214",
+      "calculation": "sum",
+      "expected": {
+        "raw": 0.3
+      },
+      "expected_text": "0.3"
+    },
+    {
+      "name": "average",
+      "property_id": "00000000-0000-7000-8000-000000000203",
+      "calculation": "average",
+      "expected": {
+        "raw": 4.5
+      },
+      "expected_text": "4.5"
+    },
+    {
+      "name": "average keeps 4 decimals",
+      "property_id": "00000000-0000-7000-8000-000000000203",
+      "calculation": "average",
+      "row_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000103",
+        "00000000-0000-7000-8000-000000000104"
+      ],
+      "expected": {
+        "raw": 6.8333
+      },
+      "expected_text": "6.8333"
+    },
+    {
+      "name": "average of no values is null",
+      "property_id": "00000000-0000-7000-8000-000000000203",
+      "calculation": "average",
+      "row_ids": [
+        "00000000-0000-7000-8000-000000000105"
+      ],
+      "expected": {
+        "raw": null
+      },
+      "expected_text": "\u2014"
+    },
+    {
+      "name": "median of an even count is the mean of the middle two",
+      "property_id": "00000000-0000-7000-8000-000000000203",
+      "calculation": "median",
+      "expected": {
+        "raw": 5.25
+      },
+      "expected_text": "5.25"
+    },
+    {
+      "name": "median of an odd count",
+      "property_id": "00000000-0000-7000-8000-000000000203",
+      "calculation": "median",
+      "row_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000103",
+        "00000000-0000-7000-8000-000000000104"
+      ],
+      "expected": {
+        "raw": 7.5
+      },
+      "expected_text": "7.5"
+    },
+    {
+      "name": "min",
+      "property_id": "00000000-0000-7000-8000-000000000203",
+      "calculation": "min",
+      "expected": {
+        "raw": -2.5
+      },
+      "expected_text": "-2.5"
+    },
+    {
+      "name": "max",
+      "property_id": "00000000-0000-7000-8000-000000000203",
+      "calculation": "max",
+      "expected": {
+        "raw": 10
+      },
+      "expected_text": "10"
+    },
+    {
+      "name": "range",
+      "property_id": "00000000-0000-7000-8000-000000000203",
+      "calculation": "range",
+      "expected": {
+        "raw": 12.5
+      },
+      "expected_text": "12.5"
+    },
+    {
+      "name": "range drops binary noise",
+      "property_id": "00000000-0000-7000-8000-000000000214",
+      "calculation": "range",
+      "expected": {
+        "raw": 0.1
+      },
+      "expected_text": "0.1"
+    },
+    {
+      "name": "earliest_date of days counts a day from its local midnight",
+      "property_id": "00000000-0000-7000-8000-000000000209",
+      "calculation": "earliest_date",
+      "row_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103"
+      ],
+      "expected": {
+        "raw": 1793779200000,
+        "date": "2026-11-04"
+      },
+      "expected_text": "2026-11-04"
+    },
+    {
+      "name": "earliest_date: a time before local midnight beats the day",
+      "property_id": "00000000-0000-7000-8000-000000000209",
+      "calculation": "earliest_date",
+      "expected": {
+        "raw": 1793779140000,
+        "date": "2026-11-04T07:59:00Z"
+      },
+      "expected_text": "2026-11-03 23:59"
+    },
+    {
+      "name": "latest_date takes the end of a range",
+      "property_id": "00000000-0000-7000-8000-000000000209",
+      "calculation": "latest_date",
+      "expected": {
+        "raw": 1796112000000,
+        "date": "2026-12-01"
+      },
+      "expected_text": "2026-12-01"
+    },
+    {
+      "name": "latest_date of a range end",
+      "property_id": "00000000-0000-7000-8000-000000000209",
+      "calculation": "latest_date",
+      "row_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102"
+      ],
+      "expected": {
+        "raw": 1794038400000,
+        "date": "2026-11-07"
+      },
+      "expected_text": "2026-11-07"
+    },
+    {
+      "name": "date_range of days only",
+      "property_id": "00000000-0000-7000-8000-000000000209",
+      "calculation": "date_range",
+      "row_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103"
+      ],
+      "expected": {
+        "raw": 2332800000,
+        "days_only": true
+      },
+      "expected_text": "27 days"
+    },
+    {
+      "name": "date_range with a time",
+      "property_id": "00000000-0000-7000-8000-000000000209",
+      "calculation": "date_range",
+      "expected": {
+        "raw": 2332860000,
+        "days_only": false
+      },
+      "expected_text": "27 days"
+    },
+    {
+      "name": "earliest_date of times",
+      "property_id": "00000000-0000-7000-8000-000000000215",
+      "calculation": "earliest_date",
+      "expected": {
+        "raw": 1793863800000,
+        "date": "2026-11-05T07:30:00Z"
+      },
+      "expected_text": "2026-11-04 23:30"
+    },
+    {
+      "name": "latest_date of times takes the end of a range",
+      "property_id": "00000000-0000-7000-8000-000000000215",
+      "calculation": "latest_date",
+      "expected": {
+        "raw": 1793996100000,
+        "date": "2026-11-06T20:15:00Z"
+      },
+      "expected_text": "2026-11-06 12:15"
+    },
+    {
+      "name": "date_range of times under a day (30 minutes reads as 1 hour)",
+      "property_id": "00000000-0000-7000-8000-000000000215",
+      "calculation": "date_range",
+      "row_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102"
+      ],
+      "expected": {
+        "raw": 1800000,
+        "days_only": false
+      },
+      "expected_text": "1 hour"
+    },
+    {
+      "name": "earliest_date of a created time keeps its ms in raw",
+      "property_id": "00000000-0000-7000-8000-000000000211",
+      "calculation": "earliest_date",
+      "expected": {
+        "raw": 1793402100900,
+        "date": "2026-10-30T23:15:00Z"
+      },
+      "expected_text": "Oct 30, 2026 16:15"
+    },
+    {
+      "name": "latest_date of a created time",
+      "property_id": "00000000-0000-7000-8000-000000000211",
+      "calculation": "latest_date",
+      "expected": {
+        "raw": 1793707200000,
+        "date": "2026-11-03T12:00:00Z"
+      },
+      "expected_text": "Nov 3, 2026 04:00"
+    },
+    {
+      "name": "earliest_date: of a time and a day at the same instant the first row wins (time)",
+      "property_id": "00000000-0000-7000-8000-000000000215",
+      "calculation": "earliest_date",
+      "row_ids": [
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000104"
+      ],
+      "expected": {
+        "raw": 1793865600000,
+        "date": "2026-11-05T08:00:00Z"
+      },
+      "expected_text": "2026-11-05 00:00"
+    },
+    {
+      "name": "earliest_date: of a time and a day at the same instant the first row wins (day)",
+      "property_id": "00000000-0000-7000-8000-000000000215",
+      "calculation": "earliest_date",
+      "row_ids": [
+        "00000000-0000-7000-8000-000000000104",
+        "00000000-0000-7000-8000-000000000102"
+      ],
+      "expected": {
+        "raw": 1793865600000,
+        "date": "2026-11-05"
+      },
+      "expected_text": "2026-11-05"
+    },
+    {
+      "name": "earliest_date of no dates is null",
+      "property_id": "00000000-0000-7000-8000-000000000209",
+      "calculation": "earliest_date",
+      "row_ids": [
+        "00000000-0000-7000-8000-000000000105"
+      ],
+      "expected": {
+        "raw": null
+      },
+      "expected_text": "\u2014"
+    },
+    {
+      "name": "date_range of no rows is null",
+      "property_id": "00000000-0000-7000-8000-000000000209",
+      "calculation": "date_range",
+      "row_ids": [],
+      "expected": {
+        "raw": null
+      },
+      "expected_text": "\u2014"
+    }
+  ]
+}

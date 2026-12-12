@@ -18,7 +18,7 @@ func tbPress(f *fixture, actor, db, row, button id.ID, today *string, now timest
 }
 
 // tbRowIn is the row id of detail.
-func tbRowIn(t *testing.T, detail DatabaseDetail, row id.ID) DatabaseRow {
+func tbRowIn(t *testing.T, detail detailRows, row id.ID) DatabaseRow {
 	t.Helper()
 	for _, r := range detail.Rows {
 		if r.ID == row {
@@ -142,7 +142,8 @@ func TestAFailedActionRollsBackEveryEarlierOne(t *testing.T) {
 		}
 
 		// A full target database also rolls the press back.
-		tbSeedRows(t, f, db, MaxRows-1)
+		LowerRowCap(db, 20)
+		tbSeedRows(t, f, db, 19)
 		_, err = tbPress(f, f.owner, db, task, run, nil, timestamp.Now())
 		tbWantErr(t, err, ErrRowLimit)
 		tbSame(t, "values after row limit", tbRowIn(t, tbGet(t, f, db), task).Values, `{}`)

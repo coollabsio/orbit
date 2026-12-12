@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Add, Calendar, CalendarDate, Eye, SidebarLeft } from 'reicon-react'
 import { cn } from 'cn'
@@ -12,7 +12,8 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { addDays, localDay, pointDay } from '@orbit/database/dates'
+import { addDays, addMonths, localDay, pointDay } from '@orbit/database/dates'
+import { MAX_PAGES, pageToLoad, rowAt, rowWindow, type RowsRequest } from '@orbit/database/pages'
 import type { Database, Property, Row, ViewConfig } from '@orbit/database/types'
 import {
   ZOOMS,
@@ -31,6 +32,7 @@ import {
   type TimelineZoom,
 } from '@orbit/database/timeline'
 import { useUpdateValues } from './api'
+import { loadPage, useFirstPage, useRowPages } from './rowsApi'
 import { CellView } from './cells/CellView'
 import { useDatabaseEnv } from './context'
 import { PROPERTY_TYPES } from './propertyMeta'
@@ -49,12 +51,18 @@ const EDGE_WIDTH = 6
 const RESIZE_MIN = 3 * EDGE_WIDTH
 /** Pointer travel (px) before a press on a bar becomes a drag. */
 const DRAG_SLOP = 3
+const PAGE = 100
+/** The most days one window query may span (the server's limit is 3,700). */
+const MAX_WINDOW_DAYS = 3600
 
 interface DatabaseTimelineProps {
   database: Database
   config: ViewConfig
-  /** The view's rows (filtered, searched, sorted, with new rows pinned). */
-  rows: Row[]
+  /** The view's query: the timeline asks for the rows whose bars reach the days around the visible ones, then for the
+   * rows with no start date. */
+  request: Omit<RowsRequest, 'limit'> | null
+  /** Rows added here: one with no date shows at the end of "No date" before the next fetch brings it. */
+  created: readonly Row[]
   onConfig: (config: ViewConfig) => void
   /** "New": a row opened in the peek. */
   onAddRow: () => void
@@ -65,7 +73,8 @@ interface DatabaseTimelineProps {
   page: boolean
 }
 
-type Item = { kind: 'row'; row: Row; bar: Bar | null } | { kind: 'no-date'; count: number }
+type Item = { kind: 'row'; row: Row; bar: Bar | null } | { kind: 'no-date'; count: number } | { kind: 'loading' }
+type Days = { from: string; to: string }
 
 type Drag = { rowId: string; edge: BarEdge; x: number; days: number; moved: boolean }
 
@@ -74,7 +83,7 @@ type Drag = { rowId: string; edge: BarEdge; x: number; days: number; moved: bool
  * with a bar per row. Drag a bar to move both dates, an edge to change one. Rows without a date list under "No date";
  * a click on their track sets a one-day date. Rows are virtualized in the timeline's own scroller.
  */
-export function DatabaseTimeline({ database, config, rows, onConfig, onAddRow, onOpenRow, filtered, onClearFilters, page }: DatabaseTimelineProps) {
+export function DatabaseTimeline({ database, config, request, created, onConfig, onAddRow, onOpenRow, filtered, onClearFilters, page }: DatabaseTimelineProps) {
   const { workspaceId, databaseId, canEditValues, ctx } = useDatabaseEnv()
   const updateValues = useUpdateValues(workspaceId, databaseId)
   const timeline = timelineOf(config, database.properties)
@@ -93,15 +102,28 @@ export function DatabaseTimeline({ database, config, rows, onConfig, onAddRow, o
   const [drag, setDrag] = useState<Drag | null>(null)
   const [hover, setHover] = useState<{ rowId: string; day: string } | null>(null)
 
-  const dated: Item[] = []
-  const undated: Item[] = []
-  for (const row of rows) {
-    const bar = barOf(row, timeline, ctx.timeZone)
-    ;(bar ? dated : undated).push({ kind: 'row', row, bar })
+  const placed = request !== null && timeline.start !== null
+  // The axis spans the first bar start to the last bar end of every matching row (`bounds`, any first page has them).
+  const bounds = useFirstPage(workspaceId, databaseId, placed ? { ...request, limit: 1 } : null).data?.bounds
+  const axis = axisOf(timeline.zoom, timelineRange(bounds ? [{ startDay: bounds.start, endDay: bounds.end }] : [], today, timeline.zoom), ctx.locale)
+  // The rows come one query per window (spec 4.4): the visible days and as many on each side, in whole months.
+  const [days, setDays] = useState<Days | null>(null)
+  const dated = useRowPages(workspaceId, databaseId, placed && days ? { ...request, range: days, limit: PAGE } : null, database.properties, {
+    maxPages: MAX_PAGES,
+    keepPrevious: true,
+  })
+  const undated = useRowPages(workspaceId, databaseId, placed ? { ...request, undated: true, limit: PAGE } : null, database.properties, { maxPages: MAX_PAGES })
+  const datedWindow = rowWindow(dated.data, dated.rows, [], [], PAGE)
+  const fresh = created.filter((row) => !barOf(row, timeline, ctx.timeZone))
+  const undatedWindow = rowWindow(undated.data, undated.rows, fresh.map((row) => ({ id: row.id, at: 'bottom' as const })), fresh, PAGE)
+  const datedCount = datedWindow.count
+  const undatedCount = undatedWindow.count
+  const count = datedCount + (undatedCount > 0 ? 1 + undatedCount : 0)
+  const itemAt = (index: number): Item => {
+    if (index === datedCount) return { kind: 'no-date', count: undatedCount }
+    const row = index < datedCount ? rowAt(datedWindow, index) : rowAt(undatedWindow, index - datedCount - 1)
+    return row ? { kind: 'row', row, bar: barOf(row, timeline, ctx.timeZone) } : { kind: 'loading' }
   }
-  const items: Item[] = undated.length > 0 ? [...dated, { kind: 'no-date', count: undated.length }, ...undated] : dated
-  const bars = items.flatMap((item) => (item.kind === 'row' && item.bar ? [item.bar] : []))
-  const axis = axisOf(timeline.zoom, timelineRange(bars, today, timeline.zoom), ctx.locale)
   const axisWidth = axis.days * axis.dayWidth
   // A narrow timeline (a phone) keeps room for the axis: a pane wider than the scroller would hide every bar.
   const paneRoom = scrollerWidth === null ? Infinity : scrollerWidth * PANE_SHARE
@@ -111,7 +133,7 @@ export function DatabaseTimeline({ database, config, rows, onConfig, onAddRow, o
   const xOf = (day: string) => dayIndex(axis.start, day) * axis.dayWidth
 
   const virtualizer = useVirtualizer({
-    count: items.length,
+    count,
     getScrollElement: () => scroller,
     estimateSize: () => ROW_HEIGHT,
     overscan: 10,
@@ -122,6 +144,29 @@ export function DatabaseTimeline({ database, config, rows, onConfig, onAddRow, o
     const visible = scroller.clientWidth - tableWidth
     scroller.scrollTo({ left: Math.max(0, xOf(today) - visible / 3), behavior })
   }
+  // The window of days around the visible ones; a scroll within it keeps the loaded rows.
+  useLayoutEffect(() => {
+    if (!scroller) return
+    const update = () => {
+      const first = Math.floor(scroller.scrollLeft / axis.dayWidth)
+      const span = Math.ceil(Math.max(0, scroller.clientWidth - tableWidth) / axis.dayWidth) + 1
+      const from = addDays(axis.start, Math.max(0, first - span))
+      const reach = Math.min(first + 2 * span, axis.days - 1, Math.max(0, first - span) + MAX_WINDOW_DAYS)
+      const next = { from: `${from.slice(0, 7)}-01`, to: addDays(addMonths(`${addDays(axis.start, reach).slice(0, 7)}-01`, 1), -1) }
+      setDays((current) => (current?.from === next.from && current.to === next.to ? current : next))
+    }
+    update()
+    scroller.addEventListener('scroll', update, { passive: true })
+    return () => scroller.removeEventListener('scroll', update)
+  }, [scroller, axis.start, axis.days, axis.dayWidth, tableWidth])
+  const virtualItems = virtualizer.getVirtualItems()
+  const firstItem = virtualItems[0]?.index ?? 0
+  const lastItem = virtualItems.at(-1)?.index ?? 0
+  const datedLoad = virtualItems.length > 0 && firstItem < datedCount ? pageToLoad(datedWindow, firstItem, Math.min(lastItem, datedCount - 1)) : null
+  const undatedLoad = virtualItems.length > 0 && lastItem > datedCount ? pageToLoad(undatedWindow, Math.max(0, firstItem - datedCount - 1), lastItem - datedCount - 1) : null
+  useEffect(() => loadPage(dated.query, datedLoad))
+  useEffect(() => loadPage(undated.query, undatedLoad))
+
   // Opens at today, and again at each zoom and pane width.
   const scrolledFor = useRef<string | null>(null)
   useLayoutEffect(() => {
@@ -166,7 +211,7 @@ export function DatabaseTimeline({ database, config, rows, onConfig, onAddRow, o
       <div className="flex items-center gap-2 text-sm">
         {timeline.start === null ? (
           <span className="text-muted-foreground">Add a date property to place rows on the timeline.</span>
-        ) : rows.length === 0 && filtered && database.rows.length > 0 ? (
+        ) : count === 0 && !dated.query.isPending && filtered && database.database.row_count > 0 ? (
           <span className="flex items-center gap-2 text-muted-foreground">
             No results
             <Button type="button" variant="outline" size="sm" onClick={onClearFilters}>
@@ -227,7 +272,14 @@ export function DatabaseTimeline({ database, config, rows, onConfig, onAddRow, o
               <div className="absolute inset-y-0 w-px bg-primary/70" style={{ left: xOf(today) + axis.dayWidth / 2 }} />
             </div>
             {virtualizer.getVirtualItems().map((virtual) => {
-              const item = items[virtual.index]!
+              const item = itemAt(virtual.index)
+              if (item.kind === 'loading') {
+                return (
+                  <div key={virtual.key} role="row" aria-busy="true" className="absolute left-0 flex w-full items-center border-b border-border/60 px-2" style={{ top: virtual.start, height: ROW_HEIGHT }}>
+                    <span className="sticky left-2 h-3 w-40 rounded-sm bg-muted" />
+                  </div>
+                )
+              }
               if (item.kind === 'no-date') {
                 return (
                   <div key="no-date" role="row" className="absolute left-0 flex w-full items-end border-b border-border bg-background" style={{ top: virtual.start, height: ROW_HEIGHT }}>

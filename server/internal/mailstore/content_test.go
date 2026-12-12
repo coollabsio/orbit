@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/coollabsio/orbit/apps/server/migrations"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
@@ -167,6 +168,60 @@ func TestContentSenderPrefsAreNormalizedAndPerMember(t *testing.T) {
 		if _, err := f.store.SetSenderPref(f.ctx, f.workspace, stranger, "carl@sender.test", true, now); !errors.Is(
 			err, ErrNotFound) {
 			t.Fatalf("outsider: %v", err)
+		}
+	})
+}
+
+// #209: a PDF marked `Content-Disposition: inline` without a Content-ID is listed as an attachment and flags its
+// thread.
+func TestInlinePartWithoutContentIDIsAnAttachment(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := itSetup(t, database)
+		message := f.messageOf(f.deliver([]byte("From: Alice <alice@sender.test>\r\nTo: team@one.test\r\n" +
+			"Subject: Inline PDF test\r\nMessage-ID: <inline-pdf@sender.test>\r\nMIME-Version: 1.0\r\n" +
+			"Content-Type: multipart/mixed; boundary=\"b\"\r\n\r\n" +
+			"--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Report attached.</p>\r\n" +
+			"--b\r\nContent-Type: application/pdf; name=\"report.pdf\"\r\n" +
+			"Content-Disposition: inline; filename=\"report.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\n" +
+			"JVBERi0xLjQKJSVFT0YK\r\n--b--\r\n")))
+		got, err := f.store.MessageContent(f.ctx, f.workspace, f.owner, message)
+		if err != nil || len(got.Parts) != 1 || got.Parts[0].Inline || *got.Parts[0].Filename != "report.pdf" {
+			t.Fatalf("parts: %+v %v", got, err)
+		}
+		if threads := f.threads(); len(threads) != 1 || threads[0].hasAttachments != 1 {
+			t.Fatalf("threads: %+v", threads)
+		}
+
+		// A message stored before the fix: the migration lists the part and flags the message and thread again,
+		// and keeps the cid: image of another message inline.
+		related := f.messageOf(f.deliver(itRelatedMail("rel")))
+		f.exec("UPDATE mail_attachments SET disposition = 'inline' WHERE message_id = $1", message.String())
+		f.exec("UPDATE mail_messages SET has_attachments = 0 WHERE id = $1", message.String())
+		f.exec("UPDATE mail_threads SET has_attachments = 0")
+		file := "20261212103508_mail_inline_attachments.sql"
+		if database.Backend() == db.Postgres {
+			file = "postgres/" + file
+		}
+		migration, err := migrations.Files.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.exec(string(migration))
+		if n := f.count("SELECT COUNT(*) FROM mail_attachments WHERE message_id = $1 AND disposition = 'attachment'",
+			message.String()); n != 1 {
+			t.Fatalf("migrated pdf attachments: %d", n)
+		}
+		if n := f.count("SELECT COUNT(*) FROM mail_attachments WHERE message_id = $1 AND content_id = 'logo@x' "+
+			"AND disposition = 'inline'", related.String()); n != 1 {
+			t.Fatalf("cid image inline rows: %d", n)
+		}
+		if n := f.count("SELECT COUNT(*) FROM mail_messages WHERE has_attachments = 1"); n != 2 {
+			t.Fatalf("flagged messages: %d", n)
+		}
+		for _, thread := range f.threads() {
+			if thread.hasAttachments != 1 {
+				t.Fatalf("thread after migration: %+v", thread)
+			}
 		}
 	})
 }

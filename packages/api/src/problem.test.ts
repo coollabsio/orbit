@@ -23,6 +23,14 @@ describe('Problem Details', () => {
     ])
   })
 
+  test('keeps the Retry-After seconds of a problem', async () => {
+    const body = { type: 'about:blank', title: 'Database indexing', status: 503, code: 'database_indexing', detail: 'x', instance: '/q', request_id: 'r' }
+    const headers = (retryAfter: string) => ({ 'content-type': 'application/problem+json', 'retry-after': retryAfter })
+    expect((await parseProblem(new Response(JSON.stringify(body), { status: 503, headers: headers('3') }))).retryAfter).toBe(3)
+    expect((await parseProblem(new Response(JSON.stringify(body), { status: 503, headers: headers('Wed, 21 Oct 2015 07:28:00 GMT') }))).retryAfter).toBeNull()
+    expect((await parseProblem(new Response(JSON.stringify(body), { status: 503 }))).retryAfter).toBeNull()
+  })
+
   test('falls back safely when a response is not Problem Details', async () => {
     const response = new Response('<html>bad gateway</html>', {
       status: 502,

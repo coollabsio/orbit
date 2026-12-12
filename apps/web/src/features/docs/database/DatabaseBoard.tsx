@@ -7,17 +7,21 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tip } from '@/components/common/Tip'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import { indexAt } from '@/features/views/useGroupDrop'
-import { cardAfter, groupName, groupRows, groupValues, laneRows, moveValues, type BoardGroup } from '@orbit/database/board'
-import type { Database, LaneProperty, Property, Row, ViewConfig } from '@orbit/database/types'
-import { filledProperties } from '@orbit/database/values'
+import { useQueryClient } from '@tanstack/react-query'
+import type { DatabaseRowPage } from '@orbit/api/generated/types.gen'
+import { cardAfter, groupIdsOf, groupName, groupValues, moveValues } from '@orbit/database/board'
+import { rowWindow, windowRows, type Pin, type RowsRequest } from '@orbit/database/pages'
+import type { Database, LaneProperty, Property, Row, SelectOption, ViewConfig } from '@orbit/database/types'
+import { filledProperties, options, parseRow } from '@orbit/database/values'
 import { groupable, laneable, withGroupBy } from '@orbit/database/view'
 import { useCreateProperty, useMoveRow, useUpdateRowTitle, useUpdateValues } from './api'
 import { CellView, OptionPill } from './cells/CellView'
 import { useDatabaseEnv } from './context'
 import { PROPERTY_TYPES } from './propertyMeta'
+import { cachedRows, loadPage, useRowPages } from './rowsApi'
 
 const COLUMN_WIDTH = 260
-/** Cards each column renders before "Show more"; a column can hold all 5,000 rows. */
+/** Cards each column loads before "Show more"; a column can hold all 50,000 rows. */
 const PAGE = 50
 /** Cards each cell of a board with lanes renders before "Show more" (spec P2 8.5). */
 const LANE_PAGE = 25
@@ -27,8 +31,13 @@ export type NewCard = { values: Record<string, unknown>; after?: string | null; 
 interface DatabaseBoardProps {
   database: Database
   config: ViewConfig
-  /** The view's rows (filtered, searched, sorted, with new rows pinned). */
-  rows: Row[]
+  /** The first page of the view's query: its column and lane counts (absent while it loads). */
+  counts: DatabaseRowPage | undefined
+  /** The view's query; each column (or cell of a lane) loads its own pages of it with `group`. */
+  request: Omit<RowsRequest, 'limit'> | null
+  /** Cards added in this view since it last changed: they stay at the top or the bottom of their column. */
+  pins: readonly Pin[]
+  created: readonly Row[]
   onConfig: (config: ViewConfig) => void
   onAddCard: (card: NewCard) => void
   onOpenRow: (rowId: string) => void
@@ -45,7 +54,13 @@ interface DatabaseBoardProps {
 
 /** Where a card sits: its column, and its lane (`null` on a board without lanes). */
 type Cell = { group: string | null; lane: string | null }
-type CardDrag = { rowId: string; from: Cell }
+type CardDrag = { row: Row; from: Cell }
+/** A column or a lane: its group (an option, a person, a checkbox state, `null` for "No <property>") and its count. */
+type BoardGroup = { id: string | null; option: SelectOption | null; hidden: boolean; count: number }
+
+function boardGroup(property: LaneProperty, group: { key: string | null; hidden: boolean; count: number }): BoardGroup {
+  return { id: group.key, option: options(property).find((option) => option.id === group.key) ?? null, hidden: group.hidden, count: group.count }
+}
 /** `index`: the slot among the cell's other cards; `null` when the view has sorts (only the values change). */
 type CardDrop = { cell: Cell; index: number | null }
 
@@ -61,8 +76,9 @@ const cellKey = (cell: Cell) => JSON.stringify([cell.group, cell.lane])
  * placeholder shows among the others.
  */
 export function DatabaseBoard(props: DatabaseBoardProps) {
-  const { database, config, rows, onConfig, onAddCard, onOpenRow, filtered, onClearFilters, editRowId, onEditRowShown, pageSize = PAGE, viewId = '' } = props
+  const { database, config, counts, request, pins, created, onConfig, onAddCard, onOpenRow, filtered, onClearFilters, editRowId, onEditRowShown, pageSize = PAGE, viewId = '' } = props
   const { workspaceId, databaseId, canEditValues, canEditSchema, ctx } = useDatabaseEnv()
+  const queryClient = useQueryClient()
   const moveRow = useMoveRow(workspaceId, databaseId)
   const updateValues = useUpdateValues(workspaceId, databaseId)
   const createProperty = useCreateProperty(workspaceId, databaseId)
@@ -71,7 +87,6 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   const [cardHeight, setCardHeight] = useState(0)
   const [columnDrag, setColumnDrag] = useState<{ id: string | null } | null>(null)
   const [columnDrop, setColumnDrop] = useState<number | null>(null)
-  const [shown, setShown] = useState<Readonly<Record<string, number>>>({})
   const [collapsed, setCollapsed] = useCollapsedLanes(`orbit:board-lanes:${databaseId}:${viewId}`)
 
   const property = database.properties.find((candidate) => candidate.id === config.group_by)
@@ -104,14 +119,31 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   const candidate = database.properties.find((other) => other.id === config.sub_group_by)
   const laneProperty = laneable(candidate) ? candidate : undefined
   const sorted = config.sorts.length > 0
-  const groups = groupRows(rows, property, config, ctx.members)
+  const groups = (counts?.groups ?? []).map((group) => boardGroup(property, group))
   const visible = groups.filter((group) => !group.hidden)
   const hidden = groups.filter((group) => group.hidden)
-  const lanes = laneProperty ? laneRows(rows, property, laneProperty, config, ctx.members) : []
+  const lanes = laneProperty ? (counts?.lanes ?? []).map((lane) => boardGroup(laneProperty, lane)) : []
   const hiddenLanes = lanes.filter((lane) => lane.hidden)
   const cardProperties = config.card_properties.flatMap((id) => database.properties.find((other) => other.id === id) ?? [])
   const title = database.properties.find((other) => other.type === 'title')
-  const ordered = [...database.rows].sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
+  /** The loaded cards of every column in manual order: the neighbors a card dropped at the top of a column goes after. */
+  const ordered = () =>
+    cachedRows(queryClient, workspaceId, databaseId)
+      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
+      .map((row) => parseRow(row, database.properties))
+  const member = (row: Row, cell: Cell) =>
+    groupIdsOf(row, property).includes(cell.group) && (!laneProperty || groupIdsOf(row, laneProperty).includes(cell.lane))
+  const cellPages = (cell: Cell, limit: number, render: (pages: CellPagesView) => ReactNode) => (
+    <CellPages
+      key={cellKey(cell)}
+      request={request && { ...request, group: { key: cell.group, ...(laneProperty ? { lane: cell.lane } : {}) }, limit }}
+      properties={database.properties}
+      pins={pins}
+      created={created}
+      member={(row) => member(row, cell)}
+      render={render}
+    />
+  )
   const name = (owner: LaneProperty, group: BoardGroup) => groupName(owner, group, ctx.members)
   const cellName = (group: BoardGroup, lane: BoardGroup | null) => (lane && laneProperty ? `${name(property, group)}, ${name(laneProperty, lane)}` : name(property, group))
   const newCardValues = (cell: Cell) => ({ ...groupValues(property, cell.group), ...(laneProperty ? groupValues(laneProperty, cell.lane) : {}) })
@@ -123,17 +155,18 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   const dropCard = (cell: Cell, cellRows: readonly Row[], index: number | null) => {
     const drag = cardDrag
     endCardDrag()
-    const row = drag && rows.find((candidate) => candidate.id === drag.rowId)
+    const row = drag?.row
     if (!drag || !row) return
     const patch = { ...moveValues(row, property, drag.from.group, cell.group), ...(laneProperty ? moveValues(row, laneProperty, drag.from.lane, cell.lane) : {}) }
     const values = Object.keys(patch).length > 0 ? patch : undefined
     if (index === null) {
-      if (values) updateValues.mutate({ rowId: drag.rowId, values })
+      if (values) updateValues.mutate({ rowId: row.id, values })
       return
     }
-    const after = cardAfter(ordered, cellRows.filter((other) => other.id !== drag.rowId), index, drag.rowId)
-    if (!values && after === cardAfter(ordered, [], 0, drag.rowId)) return
-    moveRow.mutate({ rowId: drag.rowId, afterRowId: after, values })
+    const all = ordered()
+    const after = cardAfter(all, cellRows.filter((other) => other.id !== row.id), index, row.id)
+    if (!values && after === cardAfter(all, [], 0, row.id)) return
+    moveRow.mutate({ rowId: row.id, afterRowId: after, values })
   }
   const cardZone = (cell: Cell, cellRows: readonly Row[]) => ({
     onDragOver: (event: DragEvent<HTMLElement>) => {
@@ -195,7 +228,7 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   const columnPlaceholder = <div aria-hidden="true" className="w-1 shrink-0 self-stretch rounded-full bg-primary/40" />
 
   /** A column's header: the group, its card count, "Hide group" and "Add a card"; it drags to reorder the columns. */
-  const header = (group: BoardGroup) => (
+  const header = (group: BoardGroup, cellRows: readonly Row[] = [], count = group.count) => (
     <header
       draggable
       className="group/header flex h-9 cursor-grab items-center gap-1.5 px-1"
@@ -207,7 +240,7 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
       onDragEnd={endColumnDrag}
     >
       <GroupLabel property={property} group={group} />
-      <span className="text-xs text-muted-foreground tabular-nums">{group.rows.length}</span>
+      <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
       <span className="flex-1" />
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -238,7 +271,7 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
             size="icon-xs"
             aria-label={`Add a card to ${name(property, group)}`}
             className="text-muted-foreground hover-fine:opacity-0 hover-fine:group-hover/header:opacity-100"
-            onClick={() => onAddCard({ values: newCardValues({ group: group.id, lane: null }), after: cardAfter(ordered, group.rows, 0, ''), at: 'top' })}
+            onClick={() => onAddCard({ values: newCardValues({ group: group.id, lane: null }), after: cardAfter(ordered(), cellRows, 0, ''), at: 'top' })}
           >
             <Add />
           </Button>
@@ -248,11 +281,10 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
   )
 
   /** The cards of one cell (a column, or a column in a lane), the drop placeholder, "Show more" and "New". */
-  const cards = (cell: Cell, cellRows: readonly Row[], page: number) => {
-    const key = cellKey(cell)
-    const limit = shown[key] ?? page
-    const list = cellRows.slice(0, limit)
-    const dragged = (row: Row) => cardDrag?.rowId === row.id && sameCell(cardDrag.from, cell)
+  const cards = (cell: Cell, pages: CellPagesView, page: number) => {
+    const cellRows = pages.rows
+    const list = cellRows
+    const dragged = (row: Row) => cardDrag?.row.id === row.id && sameCell(cardDrag.from, cell)
     const others = cardDrag ? list.filter((row) => !dragged(row)) : list
     const placeholderIndex = cardDrop && sameCell(cardDrop.cell, cell) ? cardDrop.index : null
     const placeholder = <div data-board-placeholder className="min-h-10 rounded-md border border-dashed border-primary/40 bg-primary/10" style={{ height: cardHeight }} />
@@ -277,16 +309,16 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
                   event.dataTransfer.effectAllowed = 'move'
                   event.dataTransfer.setData('text/plain', row.title)
                   setCardHeight(event.currentTarget.offsetHeight)
-                  setCardDrag({ rowId: row.id, from: cell })
+                  setCardDrag({ row, from: cell })
                 }}
                 onDragEnd={endCardDrag}
               />
             </div>
           ))}
           {placeholderIndex !== null && placeholderIndex >= others.length ? placeholder : null}
-          {cellRows.length > limit ? (
-            <Button type="button" variant="ghost" size="sm" className="justify-start text-muted-foreground" onClick={() => setShown((current) => ({ ...current, [key]: limit + page }))}>
-              Show {Math.min(page, cellRows.length - limit)} more
+          {pages.hasNext ? (
+            <Button type="button" variant="ghost" size="sm" className="justify-start text-muted-foreground" disabled={pages.loading} onClick={pages.loadMore}>
+              Show {Math.min(page, pages.total - cellRows.length)} more
             </Button>
           ) : null}
           {canEditValues ? (
@@ -332,7 +364,7 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
       {list.map((group) => (
         <div key={group.id ?? ''} className="flex h-8 items-center gap-1.5 rounded-md px-1 hover:bg-muted/60">
           <GroupLabel property={owner} group={group} />
-          <span className="text-xs text-muted-foreground tabular-nums">{group.rows.length}</span>
+          <span className="text-xs text-muted-foreground tabular-nums">{group.count}</span>
           <span className="flex-1" />
           <Tip label="Show group">
             <Button type="button" variant="ghost" size="icon-xs" aria-label={`Show ${name(owner, group)}`} className="text-muted-foreground" onClick={() => onShow(group)}>
@@ -346,7 +378,7 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
 
   return (
     <div className="flex flex-col gap-2 pb-4">
-      {rows.length === 0 && filtered ? (
+      {counts?.total === 0 && filtered ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           No results
           <Button type="button" variant="outline" size="sm" onClick={onClearFilters}>
@@ -391,7 +423,7 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
                       {closed ? <ChevronRight /> : <ChevronDown />}
                     </Button>
                     <GroupLabel property={laneProperty} group={lane} />
-                    <span className="text-xs text-muted-foreground tabular-nums">{lane.rows.length}</span>
+                    <span className="text-xs text-muted-foreground tabular-nums">{lane.count}</span>
                     <Tip label="Hide group">
                       <Button
                         type="button"
@@ -407,23 +439,21 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
                   </div>
                   {closed ? null : (
                     <div className="flex items-start gap-3">
-                      {lane.columns
-                        .filter((column) => !column.hidden)
-                        .map((column) => {
-                          const cell = { group: column.id, lane: lane.id }
-                          return (
-                            <section
-                              key={column.id ?? ''}
-                              aria-label={cellName(column, lane)}
-                              data-drop-over={dropOver(cell)}
-                              className={cn('group/cell', cellClass)}
-                              style={{ width: COLUMN_WIDTH }}
-                              {...cardZone(cell, column.rows)}
-                            >
-                              {cards(cell, column.rows, Math.min(pageSize, LANE_PAGE))}
-                            </section>
-                          )
-                        })}
+                      {visible.map((column) => {
+                        const cell = { group: column.id, lane: lane.id }
+                        const limit = Math.min(pageSize, LANE_PAGE)
+                        return cellPages(cell, limit, (pages) => (
+                          <section
+                            aria-label={cellName(column, lane)}
+                            data-drop-over={dropOver(cell)}
+                            className={cn('group/cell', cellClass)}
+                            style={{ width: COLUMN_WIDTH }}
+                            {...cardZone(cell, pages.rows)}
+                          >
+                            {cards(cell, pages, limit)}
+                          </section>
+                        ))
+                      })}
                     </div>
                   )}
                 </section>
@@ -435,7 +465,7 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
         <div className="flex items-start gap-3" aria-busy={moveRow.isPending || updateValues.isPending} {...columnZone}>
           {withColumnSlots((group) => {
             const cell = { group: group.id, lane: null }
-            return (
+            return cellPages(cell, pageSize, (pages) => (
               <section
                 aria-label={name(property, group)}
                 data-board-column=""
@@ -443,18 +473,49 @@ export function DatabaseBoard(props: DatabaseBoardProps) {
                 data-drop-over={dropOver(cell)}
                 className={cellClass}
                 style={{ width: COLUMN_WIDTH }}
-                {...cardZone(cell, group.rows)}
+                {...cardZone(cell, pages.rows)}
               >
-                {header(group)}
-                {cards(cell, group.rows, pageSize)}
+                {header(group, pages.rows, pages.loading ? group.count : pages.total)}
+                {cards(cell, pages, pageSize)}
               </section>
-            )
+            ))
           })}
           {hidden.length > 0 ? hiddenList('Hidden groups', property, hidden, (group) => setHidden(group, false)) : null}
         </div>
       )}
     </div>
   )
+}
+
+type CellPagesView = { rows: Row[]; total: number; hasNext: boolean; loading: boolean; loadMore: () => void }
+
+interface CellPagesProps {
+  request: RowsRequest | null
+  properties: readonly Property[]
+  pins: readonly Pin[]
+  created: readonly Row[]
+  /** Whether a card belongs to this cell (a pinned new card shows in the cells of its values). */
+  member: (row: Row) => boolean
+  render: (pages: CellPagesView) => ReactNode
+}
+
+/** The pages of one column (or one cell of a lane): its first cards, "Show more" loads the next page. */
+function CellPages({ request, properties, pins, created, member, render }: CellPagesProps) {
+  const { workspaceId, databaseId } = useDatabaseEnv()
+  const pages = useRowPages(workspaceId, databaseId, request, properties)
+  const known = new Map([...created, ...pages.rows].map((row) => [row.id, row]))
+  const cellPins = pins.filter((pin) => {
+    const row = known.get(pin.id)
+    return row !== undefined && member(row)
+  })
+  const window = rowWindow(pages.data, pages.rows, cellPins, created, request?.limit ?? PAGE)
+  return render({
+    rows: windowRows(window),
+    total: window.count,
+    hasNext: window.hasNext,
+    loading: pages.query.isPending || pages.query.isFetchingNextPage,
+    loadMore: () => loadPage(pages.query, 'next'),
+  })
 }
 
 /** The lanes this browser keeps collapsed, as group ids, in `localStorage` under `key`. */
@@ -480,7 +541,7 @@ function useCollapsedLanes(key: string): [(string | null)[], (ids: (string | nul
 }
 
 /** A group's label: its option pill, its member, a checkbox, or "No <property>". */
-function GroupLabel({ property, group }: { property: LaneProperty; group: BoardGroup }) {
+function GroupLabel({ property, group }: { property: LaneProperty; group: Pick<BoardGroup, 'id'> }) {
   const { users } = useDatabaseEnv()
   if (group.id === null) return <span className="truncate text-sm text-muted-foreground">No {property.name}</span>
   switch (property.type) {

@@ -1007,7 +1007,7 @@ Response: `{items, next_cursor, total}`. Each item is a row: `id`, `title`,
 `icon`, `url`, `created_at`, `created_by`, `updated_at`, `updated_by` and
 `values`. Orbit filters and sorts on the server with the same rules as the web
 app. A cursor works only with the same filter, sorts, view and zone; another
-query with it gets `422` (`cursor`). A `422` names the invalid field in
+query with it gets `400` (`invalid_cursor`). A `422` names the invalid field in
 `errors`, with a message that says what the field needs, such as `limit`:
 "Send a limit from 1 to 100."
 

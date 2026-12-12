@@ -3,15 +3,19 @@ package databases
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
+	"github.com/coollabsio/orbit/server/internal/platform/jobs"
+	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
 
 // Property values in docs search. pages.property_text holds a row's searchable values, one line per
 // property; the page_search triggers copy it into the index. Every write that changes a value or a property's
-// schema rewrites it in its own transaction.
+// schema rewrites it in its own transaction, except a property delete, which clears the text of the rows that
+// lose a value and queues the search text job.
 
 // SearchTextBatch is how many rows one backfill transaction computes.
 const SearchTextBatch = 500
@@ -30,9 +34,8 @@ func searchLines(properties []Property, values map[id.ID]CellValue) []SearchLine
 	for _, property := range properties {
 		value, ok := values[property.ID]
 		var text string
-		switch property.Kind.Type {
-		case TypeText, TypeURL, TypeEmail, TypePhone, TypeUniqueID, TypeNumber, TypeSelect, TypeMultiSelect,
-			TypeStatus, TypeDate:
+		switch {
+		case inSearchText(property.Kind.Type):
 			if ok {
 				text = displayText(property.Kind, value)
 			} else if property.Kind.Type == TypeStatus {
@@ -60,21 +63,33 @@ func searchLines(properties []Property, values map[id.ID]CellValue) []SearchLine
 	return lines
 }
 
-// searchText is pages.property_text of a row: its search lines' text, one per line.
+// inSearchText: the values of a property of type t are search lines.
+func inSearchText(t PropertyType) bool {
+	switch t {
+	case TypeText, TypeURL, TypeEmail, TypePhone, TypeUniqueID, TypeNumber, TypeSelect, TypeMultiSelect,
+		TypeStatus, TypeDate:
+		return true
+	}
+	return false
+}
+
+// searchText is pages.property_text of a row: its search lines' text, one per line. NUL becomes U+FFFD, as in
+// TextKey: Postgres cannot store it in a text.
 func searchText(properties []Property, values map[id.ID]CellValue) string {
 	lines := searchLines(properties, values)
 	texts := make([]string, len(lines))
 	for i, line := range lines {
 		texts[i] = line.Text
 	}
-	return strings.Join(texts, "\n")
+	return strings.ReplaceAll(strings.Join(texts, "\n"), "\x00", "\uFFFD")
 }
 
-// searchRows is which rows of a database to recompute: all (a schema change, trashed rows too), one row, or the
-// rows not computed yet (missing, at most a batch).
+// searchRows is which rows of a database to recompute: all (a schema change, trashed rows too), one row, the
+// rows not computed yet (missing, at most a batch), or a batch of all rows in id order after a row id (after).
 type searchRows struct {
 	one     *id.ID
 	missing bool
+	after   *string
 }
 
 var searchAll = searchRows{}
@@ -85,12 +100,13 @@ func searchOne(rowID id.ID) searchRows { return searchRows{one: &rowID} }
 // not change is not written.
 func refreshSearchText(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, properties []Property,
 	rows searchRows) error {
-	_, err := refreshSearchTextCount(ctx, tx, workspaceID, databaseID, properties, rows)
+	_, _, err := refreshSearchTextCount(ctx, tx, workspaceID, databaseID, properties, rows)
 	return err
 }
 
+// refreshSearchTextCount is refreshSearchText that returns how many rows it read and the last row's id.
 func refreshSearchTextCount(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID, properties []Property,
-	rows searchRows) (int, error) {
+	rows searchRows) (int, string, error) {
 	scope := "FROM pages WHERE pages.workspace_id = $1 AND pages.parent_id = $2"
 	pageSQL := "SELECT pages.id AS id, pages.property_text AS property_text " + scope
 	args := []any{workspaceID, databaseID}
@@ -99,7 +115,11 @@ func refreshSearchTextCount(ctx context.Context, tx *sql.Tx, workspaceID, databa
 		pageSQL += " AND pages.id = $3"
 		args = append(args, *rows.one)
 	case rows.missing:
-		pageSQL += " AND pages.property_text IS NULL ORDER BY pages.id LIMIT 500"
+		pageSQL += " AND pages.property_text IS NULL ORDER BY pages.id LIMIT $3"
+		args = append(args, int64(SearchTextBatch))
+	case rows.after != nil:
+		pageSQL += " AND pages.id > $3 ORDER BY pages.id LIMIT $4"
+		args = append(args, *rows.after, int64(SearchTextBatch))
 	}
 	type page struct {
 		id   string
@@ -114,10 +134,10 @@ func refreshSearchTextCount(ctx context.Context, tx *sql.Tx, workspaceID, databa
 		pages = append(pages, p)
 		return nil
 	}); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if len(pages) == 0 {
-		return 0, nil
+		return 0, "", nil
 	}
 	last := pages[len(pages)-1].id
 	valuesSQL := "SELECT page_property_values.page_id AS page_id, page_property_values.property_id AS property_id, " +
@@ -132,6 +152,9 @@ func refreshSearchTextCount(ctx context.Context, tx *sql.Tx, workspaceID, databa
 	case rows.missing:
 		valuesSQL += " AND pages.property_text IS NULL AND pages.id <= $3"
 		valueArgs = append(valueArgs, last)
+	case rows.after != nil:
+		valuesSQL += " AND pages.id > $3 AND pages.id <= $4"
+		valueArgs = append(valueArgs, *rows.after, last)
 	}
 	values := map[string]map[id.ID]CellValue{}
 	if err := each(ctx, tx, valuesSQL, valueArgs, func(r *sql.Rows) error {
@@ -159,17 +182,98 @@ func refreshSearchTextCount(ctx context.Context, tx *sql.Tx, workspaceID, databa
 		}
 		return nil
 	}); err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	for _, p := range pages {
 		text := searchText(properties, values[p.id])
 		if !p.text.Valid || p.text.String != text {
 			if _, err := tx.ExecContext(ctx, "UPDATE pages SET property_text = $1 WHERE id = $2", text, p.id); err != nil {
-				return 0, err
+				return 0, "", err
 			}
 		}
 	}
-	return len(pages), nil
+	return len(pages), last, nil
+}
+
+// SearchTextJob computes the search text of database rows: every row of the payload's database_id (queued by a
+// schema change), then the rows that have none. A schedule also runs it hourly with an empty payload.
+const SearchTextJob = "docs.search_text"
+
+// SearchTextKind runs one job at a time on the cluster.
+func SearchTextKind() jobs.JobKind { return jobs.NewJobKind(SearchTextJob).WithConcurrencyLimit(1) }
+
+type searchTextPayload struct {
+	DatabaseID *id.ID `json:"database_id,omitempty"`
+}
+
+// refreshSearchTextLater queues the search text job for every row of databaseID, so that a schema change does not
+// rewrite every row inside its own write transaction. Until the job reaches a row, search matches its old text.
+func refreshSearchTextLater(ctx context.Context, tx *sql.Tx, workspaceID, databaseID id.ID,
+	now timestamp.Millis) error {
+	payload, err := json.Marshal(searchTextPayload{DatabaseID: &databaseID})
+	if err != nil {
+		return err
+	}
+	_, err = jobs.EnqueueIn(ctx, tx, jobs.NewJob(SearchTextKind(), payload, now).WithWorkspace(workspaceID.String()))
+	return err
+}
+
+// RunSearchTextJob computes the search text of every row of the payload's database, SearchTextBatch rows per
+// transaction in id order, then fills the rows that have none. A rerun after a stop starts over.
+func (s *Store) RunSearchTextJob(ctx context.Context, payload json.RawMessage) error {
+	var input searchTextPayload
+	if len(payload) > 0 {
+		if err := json.Unmarshal(payload, &input); err != nil {
+			return err
+		}
+	}
+	if input.DatabaseID != nil {
+		for after, more := "", true; more; {
+			var err error
+			if after, more, err = s.refreshSearchTextBatch(ctx, *input.DatabaseID, after); err != nil {
+				return err
+			}
+		}
+	}
+	for {
+		filled, err := s.FillSearchText(ctx)
+		if err != nil || filled == 0 {
+			return err
+		}
+	}
+}
+
+// refreshSearchTextBatch recomputes the search text of up to SearchTextBatch rows of databaseID (trashed ones too)
+// whose id comes after after, in one workspace transaction. It returns the last row's id, and more false at the
+// end or when the database is gone.
+func (s *Store) refreshSearchTextBatch(ctx context.Context, databaseID id.ID, after string) (string, bool, error) {
+	var workspaceText string
+	err := s.db.Pool().QueryRowContext(ctx, "SELECT workspace_id FROM pages WHERE id = $1 AND kind = 'database'",
+		databaseID).Scan(&workspaceText)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	workspaceID, err := parseID(workspaceText)
+	if err != nil {
+		return "", false, err
+	}
+	tx, err := s.db.WorkspaceTransaction(ctx, workspaceText)
+	if err != nil {
+		return "", false, err
+	}
+	defer tx.Rollback()
+	properties, err := propertiesInTx(ctx, tx, databaseID)
+	if err != nil {
+		return "", false, err
+	}
+	read, last, err := refreshSearchTextCount(ctx, tx, workspaceID, databaseID, properties, searchRows{after: &after})
+	if err != nil {
+		return "", false, err
+	}
+	return last, read == SearchTextBatch, tx.Commit()
 }
 
 // RefreshRows computes property_text of each page in pages that is a row (others are left alone): pages that got
@@ -239,7 +343,7 @@ func (s *Store) FillSearchText(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	filled, err := refreshSearchTextCount(ctx, tx, workspaceID, databaseID, properties, searchRows{missing: true})
+	filled, _, err := refreshSearchTextCount(ctx, tx, workspaceID, databaseID, properties, searchRows{missing: true})
 	if err != nil {
 		return 0, err
 	}

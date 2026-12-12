@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/coollabsio/orbit/server/internal/databases"
 	"github.com/coollabsio/orbit/server/internal/platform/integrity"
 	"github.com/coollabsio/orbit/server/internal/platform/jobs"
 	"github.com/coollabsio/orbit/server/internal/platform/objectstorage"
@@ -24,7 +25,12 @@ const (
 	ImportCleanup   = "notion.cleanup"
 	integrityWeekly = "integrity.weekly"
 	scheduledBackup = "backup.scheduled"
-	searchTextFill  = "docs.search_text"
+	searchTextFill  = databases.SearchTextJob
+	cellKeysFill    = databases.CellKeysJob
+	computedFill    = databases.ComputedValuesJob
+	// SQLite planner statistics of the tables whose size moved (db.Database.RefreshStatistics); nothing on
+	// Postgres.
+	statisticsRefresh = "database.statistics"
 )
 
 // schedules are the instance-wide schedules that every server ensures at startup, in this order. The
@@ -43,6 +49,9 @@ var schedules = []struct {
 	{"mail.purge", 24 * time.Hour},
 	{"mail.certificate.renew", 24 * time.Hour},
 	{searchTextFill, time.Hour},
+	{cellKeysFill, time.Hour},
+	{computedFill, time.Hour},
+	{statisticsRefresh, time.Hour},
 }
 
 // maintenanceKind is the policy of every scheduled maintenance job: one at a time on the cluster.
@@ -86,6 +95,16 @@ func (a *App) registerBuiltinJobs(m *Mount, integrityFailed func()) error {
 			return jobs.Permanent(err.Error())
 		}},
 		{maintenanceKind(ImportCleanup), steps(importCleanup)},
+		{maintenanceKind(statisticsRefresh), func(ctx context.Context, _ jobs.JobContext) error {
+			tables, err := a.database.RefreshStatistics(ctx)
+			if err != nil {
+				return jobs.Retryable("refreshing planner statistics failed: " + err.Error())
+			}
+			if len(tables) > 0 {
+				slog.InfoContext(ctx, "refreshed planner statistics", "tables", tables)
+			}
+			return nil
+		}},
 		{maintenanceKind(scheduledBackup), func(ctx context.Context, _ jobs.JobContext) error {
 			if err := objectstorage.RunScheduledBackup(ctx, a.database, m.Backups, &a.config.Instance,
 				alerts); err != nil {

@@ -803,7 +803,7 @@ func Problem(err error) error {
 			"Restore the database first.")
 	case errors.Is(err, ErrRowLimit), errors.Is(err, databases.ErrRowLimit):
 		return httpx.NewError(http.StatusConflict, "database_row_limit", "Database row limit",
-			"A database holds at most 5,000 rows.")
+			databases.RowLimitDetail)
 	case errors.Is(err, ErrBusy), errors.Is(err, collab.ErrOverloaded), errors.Is(err, collab.ErrReset):
 		return httpx.NewError(http.StatusServiceUnavailable, "page_busy", "Page busy",
 			"The page's content is busy on the server. Try again in a moment.")

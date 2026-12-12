@@ -3,22 +3,43 @@
  * a table view as a list (title and the first 3 visible properties), a list view (all its visible properties), a
  * calendar view as a month grid with a day list, a gallery as a grid of cards, a timeline as a list by month, or the columns of a board view, one screen wide
  * each (with sub-groups, a lane picker shows one lane at a time). View changes save for everyone after 500 ms, or stay on this device for viewers who cannot change views (D1).
+ * Each view loads its rows a page at a time from `POST …/query` (spec 4.4); rows added here stay pinned where they were added until the view changes.
  */
-import { groupName, groupRows, groupValues, laneRows, moveValues, type BoardGroup, type BoardLane } from '@orbit/database/board'
+import { groupIdsOf, groupName, groupRows, groupValues, laneRows, moveValues, type BoardGroup } from '@orbit/database/board'
 import { EMPTY_FILTER, filterRules } from '@orbit/database/filter'
 import { ruleSummary, simpleRules } from '@orbit/database/meta'
 import { newRowValues } from '@orbit/database/newRow'
+import { PAGE_ROWS, rowWindow, windowRows, type Pin, type RowsRequest } from '@orbit/database/pages'
 import { defaultTemplate, templateFill, templatesOf } from '@orbit/database/templates'
 import type { Database, DatabaseView as View_, GroupProperty, LaneProperty, Property, Row, ViewConfig, ViewContext } from '@orbit/database/types'
-import { filledProperties } from '@orbit/database/values'
-import { applyView, groupable, laneable, repairConfig, withGroupBy } from '@orbit/database/view'
+import { filledProperties, options, parseRow } from '@orbit/database/values'
+import { groupable, laneable, repairConfig, withGroupBy } from '@orbit/database/view'
 import { withRelatedPages } from '@orbit/database/relations'
+import { useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { type ReactElement, useEffect, useState } from 'react'
 import { FlatList, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 
-import { advancedFilterLabel, listProperties, pickView, PROPERTY_ICONS, sortedViews, summaryLines, VIEW_ICONS, viewStorageKey } from '../../data/database'
-import { type Notify, useCreateRow, useDatabase, useHostLocked, useUpdateValues, useViewContext, useViewDrafts, useWorkspaceReadOnly } from '../../hooks/database'
+import { advancedFilterLabel, listProperties, moveTargets, pickView, PROPERTY_ICONS, sortedViews, summaryLines, VIEW_ICONS, viewStorageKey } from '../../data/database'
+import { fetchAllRows, viewRequest, withPageRelations, type ViewRequest } from '../../data/database-rows'
+import { keys } from '../../data/keys'
+import {
+  loadNext,
+  type Notify,
+  useCreatedRows,
+  useCreateRow,
+  useDatabase,
+  useFirstPage,
+  useHostLocked,
+  useRowPages,
+  useUpdateValues,
+  useViewContext,
+  useViewDrafts,
+  useViewProblem,
+  useWorkspaceReadOnly,
+} from '../../hooks/database'
+import { useDebounced } from '../../hooks/debounced'
+import { useOrbit } from '../../orbit-context'
 import { storage } from '../../storage'
 import { alpha, useTheme } from '../../theme'
 import { Avatar, Button, ErrorView, Icon, IconButton, LoadingView, PullRefresh, Text } from '../../ui'
@@ -29,19 +50,28 @@ import { Calendar } from './Calendar'
 import { Gallery } from './Gallery'
 import { TimelineList } from './TimelineList'
 import { FormFill, FormViewPicker } from './FormFill'
-import { CellValue, ChoiceRow, OptionPill, RowTitle } from './cells'
+import { CellValue, ChoiceRow, OptionPill, PageLoader, RowTitle } from './cells'
 import { shareViewCsv } from './csvShare'
 import { FilterContent, SortContent } from './ViewSheets'
 
-/** Cards each board column shows before "Show more", as on the web. */
+/** Cards each board column loads before "Show more", as on the web. */
 const PAGE = 50
+/** The search waits for typing to pause before it queries (spec 4.4). */
+const SEARCH_DELAY_MS = 250
+const NO_PROPERTIES: Property[] = []
 /** A board column's share of the screen width: the next column peeks in. */
 const COLUMN_SHARE = 0.85
 const COLUMN_GAP = 10
 
 /** Where a card sits: its column, and its lane (`null` on a board without lanes). */
 type Cell = { group: string | null; lane: string | null }
-type DatabaseSheet = { kind: 'views' } | { kind: 'filters' } | { kind: 'sorts' } | { kind: 'more' } | { kind: 'move'; rowId: string; from: Cell } | { kind: 'templates' }
+type DatabaseSheet = { kind: 'views' } | { kind: 'filters' } | { kind: 'sorts' } | { kind: 'more' } | { kind: 'move'; row: Row; from: Cell } | { kind: 'templates' }
+/** A board column or lane as the server counts it. */
+type Group = Pick<BoardGroup, 'id' | 'option' | 'hidden'> & { count: number }
+
+function boardGroup(property: LaneProperty, group: { key: string | null; hidden: boolean; count: number }): Group {
+  return { id: group.key, option: options(property).find((option) => option.id === group.key) ?? null, hidden: group.hidden, count: group.count }
+}
 
 /**
  * `linkId` shows a linked view block's views instead of the database's own (spec 3.7); `initialView` opens one of them
@@ -56,6 +86,8 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
   header: ReactElement
   notify: Notify
 }) {
+  const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
   const query = useDatabase(databaseId, linkId)
   // Relation values, filters and the CSV export show the related pages' titles.
   const ctx = withRelatedPages(useViewContext(), query.data)
@@ -70,6 +102,11 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
   const sheet = useSheet<DatabaseSheet>()
   const [openRule, setOpenRule] = useState<number | 'add' | null>(null)
   const [search, setSearch] = useState('')
+  const term = useDebounced(search, SEARCH_DELAY_MS)
+  const [pins, setPins] = useState<Pin[]>([])
+  const created = useCreatedRows(databaseId, query.data?.properties ?? NO_PROPERTIES)
+  // A database over 5,000 rows refuses a query that needs every row, or asks to wait while it is indexed.
+  const viewProblem = useViewProblem(databaseId)
   const [chosen, setChosen] = useState<string | null>(initialView)
   const storageKey = viewStorageKey(databaseId, linkId)
 
@@ -90,11 +127,16 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
   if (!view) return null
   const draft = views.drafts[view.id]
   const config = repairConfig({ ...view, config: draft ?? view.config }, database.properties)
-  const rows = applyView(database, { ...view, config }, search, ctx)
+  const request = (part: { groups?: boolean; calculations?: boolean } = {}) => viewRequest(view, config, { linkId, search: term, timeZone: ctx.timeZone, ...part })
   const filtered = filterRules(config.filter).length > 0 || search.trim() !== ''
-  const onConfig = (next: ViewConfig) => views.change(view.id, next)
+  // A new view config is a new query: the rows added under the old one are no longer pinned.
+  const onConfig = (next: ViewConfig) => {
+    setPins([])
+    views.change(view.id, next)
+  }
 
   const selectView = (viewId: string) => {
+    setPins([])
     setChosen(viewId)
     void storage.set(storageKey, viewId).catch(() => {})
     sheet.close()
@@ -108,7 +150,12 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
     const fill = newRowValues(config.filter, database.properties, ctx)
     createRow.mutate(
       { ...(fill.title ? { title: fill.title } : {}), values: { ...fill.values, ...values }, ...templateFill(templateId, ctx) },
-      { onSuccess: (row) => router.push(`/docs/${row.id}`) },
+      {
+        onSuccess: (row) => {
+          setPins((current) => [{ id: row.id, at: 'top' }, ...current])
+          router.push(`/docs/${row.id}`)
+        },
+      },
     )
   }
   const clearFilters = () => {
@@ -121,33 +168,45 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
   }
 
   const toolbar = (
-    <Toolbar
-      database={database}
-      view={view}
-      config={config}
-      ctx={ctx}
-      search={search}
-      onSearch={setSearch}
-      canAdd={!readOnly}
-      adding={createRow.isPending}
-      onAdd={() => addRow()}
-      onAddLongPress={() => sheet.open({ kind: 'templates' })}
-      onViews={() => sheet.open({ kind: 'views' })}
-      onFilters={openFilters}
-      onSorts={() => sheet.open({ kind: 'sorts' })}
-      onMore={() => sheet.open({ kind: 'more' })}
-      localOnly={draft !== undefined && !canEditViews}
-      onReset={() => views.reset(view.id)}
-    />
+    <>
+      <Toolbar
+        database={database}
+        view={view}
+        config={config}
+        ctx={ctx}
+        search={search}
+        onSearch={setSearch}
+        canAdd={!readOnly}
+        adding={createRow.isPending}
+        onAdd={() => addRow()}
+        onAddLongPress={() => sheet.open({ kind: 'templates' })}
+        onViews={() => sheet.open({ kind: 'views' })}
+        onFilters={openFilters}
+        onSorts={() => sheet.open({ kind: 'sorts' })}
+        onMore={() => sheet.open({ kind: 'more' })}
+        localOnly={draft !== undefined && !canEditViews}
+        onReset={() => views.reset(view.id)}
+      />
+      {viewProblem ? (
+        <Text accessibilityRole="alert" className="mx-4 pb-2 text-[13px] leading-[18px] text-muted-foreground">
+          {viewProblem}
+        </Text>
+      ) : null}
+    </>
   )
   const empty = <EmptyRows filtered={filtered} onClear={clearFilters} />
-  const refresh = <PullRefresh onRefresh={() => query.refetch()} />
+  const refresh = <PullRefresh onRefresh={() => queryClient.invalidateQueries({ queryKey: keys.database(workspaceId, databaseId) })} />
   const groupProperty = database.properties.find((property) => property.id === config.group_by)
   const lanePick = database.properties.find((property) => property.id === config.sub_group_by)
   const laneProperty = laneable(lanePick) ? lanePick : undefined
   const cellValues = (property: GroupProperty, cell: Cell) => ({ ...groupValues(property, cell.group), ...(laneProperty ? groupValues(laneProperty, cell.lane) : {}) })
   const open = sheet.sheet
-  const moving = open?.kind === 'move' ? database.rows.find((row) => row.id === open.rowId) : undefined
+  const moving = open?.kind === 'move' ? open.row : undefined
+  /** Every row of the view, page after page, under its visible properties. */
+  const exportCsv = async () => {
+    const all = await fetchAllRows(client, workspaceId, databaseId, request())
+    await shareViewCsv(database, { ...view, config }, all.map((row) => parseRow(row, database.properties)), ctx)
+  }
 
   return (
     <ButtonPressContext.Provider value={{ databaseId, linkId, notify }}>
@@ -171,13 +230,17 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
               key={view.id}
               database={database}
               config={config}
-              rows={rows}
+              request={request()}
+              countsRequest={request({ groups: true })}
+              pins={pins}
+              created={created}
               property={groupProperty}
               laneProperty={laneProperty}
               ctx={ctx}
               canEdit={!readOnly}
+              empty={filtered ? empty : null}
               onAdd={(cell) => addRow(cellValues(groupProperty, cell))}
-              onMove={(row, from) => sheet.open({ kind: 'move', rowId: row.id, from })}
+              onMove={(row, from) => sheet.open({ kind: 'move', row, from })}
             />
           ) : (
             <View className="items-center gap-1 py-10 px-6">
@@ -190,16 +253,41 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
               </View>
             </View>
           )}
-          {rows.length === 0 && filtered ? empty : null}
         </ScrollView>
       ) : view.type === 'gallery' ? (
-        <Gallery key={view.id} database={database} config={config} rows={rows} ctx={ctx} header={<>{header}{toolbar}</>} empty={empty} refresh={refresh} />
+        <Gallery key={view.id} databaseId={databaseId} database={database} config={config} request={request()} pins={pins} created={created} ctx={ctx} header={<>{header}{toolbar}</>} empty={empty} refresh={refresh} />
       ) : view.type === 'timeline' ? (
-        <TimelineList key={view.id} database={database} config={config} rows={rows} ctx={ctx} header={<>{header}{toolbar}</>} empty={empty} refresh={refresh} />
+        <TimelineList key={view.id} databaseId={databaseId} database={database} config={config} request={request()} pins={pins} created={created} ctx={ctx} header={<>{header}{toolbar}</>} empty={empty} refresh={refresh} />
       ) : view.type === 'calendar' ? (
-        <Calendar key={view.id} database={database} config={config} rows={rows} ctx={ctx} header={<>{header}{toolbar}</>} refresh={refresh} canAdd={!readOnly} onAdd={(values) => addRow(values)} />
+        <Calendar
+          key={view.id}
+          databaseId={databaseId}
+          database={database}
+          config={config}
+          request={request()}
+          created={created}
+          ctx={ctx}
+          header={<>{header}{toolbar}</>}
+          refresh={refresh}
+          canAdd={!readOnly}
+          onAdd={(values) => addRow(values)}
+        />
       ) : (
-        <RowList database={database} config={config} rows={rows} ctx={ctx} header={<>{header}{toolbar}</>} empty={empty} refresh={refresh} allProperties={view.type === 'list'} />
+        <RowList
+          key={view.id}
+          databaseId={databaseId}
+          database={database}
+          config={config}
+          request={request()}
+          footerRequest={request({ calculations: true })}
+          pins={pins}
+          created={created}
+          ctx={ctx}
+          header={<>{header}{toolbar}</>}
+          empty={empty}
+          refresh={refresh}
+          allProperties={view.type === 'list'}
+        />
       )}
       <Sheet visible={sheet.visible} title={sheetTitle(sheet.sheet, moving)} onClose={sheet.close}>
         {sheet.sheet?.kind === 'views' ? (
@@ -244,7 +332,7 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
               icon="documentDownload"
               onPress={() => {
                 sheet.close()
-                shareViewCsv(database, { ...view, config }, rows, ctx).catch(() => notify('Could not export the view.'))
+                exportCsv().catch(() => notify('Could not export the view.'))
               }}
             />
             <SheetNote>Import a CSV or merge one into this database on the web.</SheetNote>
@@ -252,7 +340,8 @@ export function DatabaseView({ databaseId, linkId = '', hostId = '', initialView
         ) : open?.kind === 'move' && moving && groupable(groupProperty) ? (
           <MoveChoices
             key={moving.id}
-            rows={rows}
+            databaseId={databaseId}
+            countsRequest={request({ groups: true })}
             property={groupProperty}
             laneProperty={laneProperty}
             config={config}
@@ -405,30 +494,48 @@ function EmptyRows({ filtered, onClear }: { filtered: boolean; onClear: () => vo
   )
 }
 
-/** A table or list view as a list: each row is its title and the visible properties that have a value (a table: the first 3). */
-function RowList({ database, config, rows, ctx, header, empty, refresh, allProperties }: {
+/**
+ * A table or list view as a list: each row is its title and the visible properties that have a value (a table: the
+ * first 3). The next page loads near the end; the summary is the server's, over every row of the view.
+ */
+function RowList({ databaseId, database, config, request, footerRequest, pins, created, ctx, header, empty, refresh, allProperties }: {
+  databaseId: string
   database: Database
   config: ViewConfig
-  rows: Row[]
+  request: ViewRequest
+  footerRequest: ViewRequest
+  pins: readonly Pin[]
+  created: readonly Row[]
   ctx: ViewContext
   header: ReactElement
   empty: ReactElement
   refresh: ReactElement
   allProperties: boolean
 }) {
+  const pages = useRowPages(databaseId, { ...request, limit: PAGE_ROWS }, database.properties)
+  const footer = useFirstPage(databaseId, Object.keys(config.calculations).length > 0 ? { ...footerRequest, limit: 1 } : null)
+  const rows = windowRows(rowWindow(pages.data, pages.rows, pins, created, PAGE_ROWS))
+  const rowCtx = withPageRelations(ctx, pages.data)
   const shown = listProperties(database.properties, config, allProperties ? Infinity : undefined)
-  const summary = summaryLines(database.properties, config, rows, ctx)
+  const summary = summaryLines(database.properties, config, footer.data?.calculations, ctx)
   return (
     <FlatList
       data={rows}
       keyExtractor={(row) => row.id}
       ListHeaderComponent={header}
-      ListEmptyComponent={empty}
-      ListFooterComponent={summary.length > 0 ? <Summary lines={summary} /> : undefined}
+      ListEmptyComponent={pages.query.isPending ? <PageLoader /> : empty}
+      ListFooterComponent={
+        <>
+          {pages.query.isFetchingNextPage ? <PageLoader /> : null}
+          {summary.length > 0 ? <Summary lines={summary} /> : null}
+        </>
+      }
+      onEndReached={() => loadNext(pages.query)}
+      onEndReachedThreshold={0.5}
       keyboardShouldPersistTaps="handled"
       contentContainerClassName="pb-8"
       refreshControl={refresh}
-      renderItem={({ item }) => <ListRowItem row={item} properties={filledProperties(item, shown)} ctx={ctx} />}
+      renderItem={({ item }) => <ListRowItem row={item} properties={filledProperties(item, shown)} ctx={rowCtx} />}
     />
   )
 }
@@ -465,29 +572,40 @@ function ListRowItem({ row, properties, ctx }: { row: Row; properties: Property[
 
 /**
  * The board columns side by side, one screen wide each and snapping; hidden groups stay out. With sub-groups, a lane
- * picker at the top shows the columns of one lane at a time (spec P2 8.6).
+ * picker at the top shows the columns of one lane at a time (spec P2 8.6). The first one-row request gives the column
+ * and lane counts; each column then loads its own pages (`group`).
  */
-function Board({ database, config, rows, property, laneProperty, ctx, canEdit, onAdd, onMove }: {
+function Board({ database, config, request, countsRequest, pins, created, property, laneProperty, ctx, canEdit, empty, onAdd, onMove }: {
   database: Database
   config: ViewConfig
-  rows: Row[]
+  request: ViewRequest
+  countsRequest: ViewRequest
+  pins: readonly Pin[]
+  created: readonly Row[]
   property: GroupProperty
   laneProperty: LaneProperty | undefined
   ctx: ViewContext
   canEdit: boolean
+  /** Shown when no row matches (a filter or a search is on). */
+  empty: ReactElement | null
   onAdd: (cell: Cell) => void
   onMove: (row: Row, from: Cell) => void
 }) {
   const { width } = useWindowDimensions()
   const [picked, setPicked] = useState<{ id: string | null } | null>(null)
+  const databaseId = database.database.id
+  const counts = useFirstPage(databaseId, { ...countsRequest, limit: 1 }).data
   const columnWidth = Math.round(width * COLUMN_SHARE)
-  const lanes = laneProperty ? laneRows(rows, property, laneProperty, config, ctx.members).filter((lane) => !lane.hidden) : []
+  const lanes = laneProperty ? (counts?.lanes ?? []).map((one) => ({ ...boardGroup(laneProperty, one), columns: one.columns })).filter((one) => !one.hidden) : []
   const lane = laneProperty ? (lanes.find((candidate) => picked !== null && candidate.id === picked.id) ?? lanes[0]) : undefined
-  const groups = lane ? lane.columns : groupRows(rows, property, config, ctx.members)
-  const visible = groups.filter((group) => !group.hidden)
+  const groups = (counts?.groups ?? []).map((group) => boardGroup(property, group))
+  const visible = groups
+    .filter((group) => !group.hidden)
+    .map((group) => (lane ? { ...group, count: lane.columns.find((column) => column.key === group.id)?.count ?? 0 } : group))
   const hidden = groups.length - visible.length
   const laneId = lane?.id ?? null
   const cardProperties = config.card_properties.flatMap((id) => database.properties.find((candidate) => candidate.id === id) ?? [])
+  if (laneProperty && counts && !lane) return counts.total === 0 ? empty : null
   return (
     <>
       {laneProperty && lanes.length > 0 ? <LanePicker lanes={lanes} property={laneProperty} ctx={ctx} selected={laneId} onSelect={(id) => setPicked({ id })} /> : null}
@@ -501,6 +619,12 @@ function Board({ database, config, rows, property, laneProperty, ctx, canEdit, o
         {visible.map((group) => (
           <Column
             key={JSON.stringify([group.id, laneId])}
+            databaseId={databaseId}
+            request={{ ...request, group: { key: group.id, ...(laneProperty ? { lane: laneId } : {}) }, limit: PAGE }}
+            properties={database.properties}
+            pins={pins}
+            created={created}
+            member={(row) => groupIdsOf(row, property).includes(group.id) && (!laneProperty || groupIdsOf(row, laneProperty).includes(laneId))}
             group={group}
             property={property}
             cardProperties={cardProperties}
@@ -513,13 +637,14 @@ function Board({ database, config, rows, property, laneProperty, ctx, canEdit, o
         ))}
       </ScrollView>
       {hidden > 0 ? <Text className="text-[12px] px-4 pt-3 text-muted-foreground">{hidden === 1 ? '1 hidden group' : `${hidden} hidden groups`}. Show them on the web.</Text> : null}
+      {counts?.total === 0 ? empty : null}
     </>
   )
 }
 
 /** The lanes as a row of chips, each with its card count; the chosen one is the lane the columns show. */
 function LanePicker({ lanes, property, ctx, selected, onSelect }: {
-  lanes: BoardLane[]
+  lanes: Group[]
   property: LaneProperty
   ctx: ViewContext
   selected: string | null
@@ -533,13 +658,13 @@ function LanePicker({ lanes, property, ctx, selected, onSelect }: {
           <Pressable
             key={lane.id ?? 'none'}
             accessibilityRole="button"
-            accessibilityLabel={`${groupName(property, lane, ctx.members)}, ${lane.rows.length}`}
+            accessibilityLabel={`${groupName(property, lane, ctx.members)}, ${lane.count}`}
             accessibilityState={{ selected: active }}
             onPress={() => onSelect(lane.id)}
             className={`h-8 flex-row items-center gap-1.5 rounded-full border px-3 ${active ? 'border-primary bg-primary/10' : 'border-border active:bg-muted'}`}
           >
             <GroupLabel property={property} group={lane} ctx={ctx} />
-            <Text className="text-[12px] text-muted-foreground">{lane.rows.length}</Text>
+            <Text className="text-[12px] text-muted-foreground">{lane.count}</Text>
           </Pressable>
         )
       })}
@@ -548,7 +673,7 @@ function LanePicker({ lanes, property, ctx, selected, onSelect }: {
 }
 
 /** A group's label: its option pill, its member, a checkbox, or "No <property>". */
-function GroupLabel({ property, group, ctx }: { property: LaneProperty; group: BoardGroup; ctx: ViewContext }) {
+function GroupLabel({ property, group, ctx }: { property: LaneProperty; group: Pick<BoardGroup, 'id' | 'option'>; ctx: ViewContext }) {
   const { colors } = useTheme()
   if (group.id === null) return <Text className="text-[13px] text-muted-foreground">No {property.name}</Text>
   switch (property.type) {
@@ -573,8 +698,16 @@ function GroupLabel({ property, group, ctx }: { property: LaneProperty; group: B
   }
 }
 
-function Column({ group, property, cardProperties, ctx, width, canEdit, onAdd, onMove }: {
-  group: BoardGroup
+/** A column (in the selected lane): its own pages of the view's query; cards added to it here stay at its top. */
+function Column({ databaseId, request, properties, pins, created, member, group, property, cardProperties, ctx, width, canEdit, onAdd, onMove }: {
+  databaseId: string
+  request: RowsRequest
+  properties: readonly Property[]
+  pins: readonly Pin[]
+  created: readonly Row[]
+  /** Whether a row belongs in this column (and lane): a pinned row shows only where it belongs. */
+  member: (row: Row) => boolean
+  group: Group
   property: GroupProperty
   cardProperties: Property[]
   ctx: ViewContext
@@ -584,20 +717,38 @@ function Column({ group, property, cardProperties, ctx, width, canEdit, onAdd, o
   onMove: (row: Row) => void
 }) {
   const { colors } = useTheme()
-  const [shown, setShown] = useState(PAGE)
+  const pages = useRowPages(databaseId, request, properties)
+  const known = new Map([...created, ...pages.rows].map((row) => [row.id, row]))
+  const cellPins = pins.filter((pin) => {
+    const row = known.get(pin.id)
+    return row !== undefined && member(row)
+  })
+  const window = rowWindow(pages.data, pages.rows, cellPins, created, PAGE)
+  const rows = windowRows(window)
+  const cardCtx = withPageRelations(ctx, pages.data)
   const name = groupName(property, group, ctx.members)
   return (
     <View accessibilityLabel={name} className="rounded-lg bg-muted/40 p-2 gap-2" style={{ width }}>
       <View className="h-7 flex-row items-center gap-2 px-1">
         <GroupLabel property={property} group={group} ctx={ctx} />
-        <Text className="text-[12px] text-muted-foreground">{group.rows.length}</Text>
+        <Text className="text-[12px] text-muted-foreground">{pages.data ? window.count : group.count}</Text>
         <View className="flex-1" />
         {canEdit ? <IconButton icon="plus" label={`Add a card to ${name}`} size={24} iconSize={14} color={colors.mutedForeground} onPress={onAdd} /> : null}
       </View>
-      {group.rows.slice(0, shown).map((row) => (
-        <Card key={row.id} row={row} properties={cardProperties} ctx={ctx} onMove={canEdit ? () => onMove(row) : undefined} />
+      {rows.map((row) => (
+        <Card key={row.id} row={row} properties={cardProperties} ctx={cardCtx} onMove={canEdit ? () => onMove(row) : undefined} />
       ))}
-      {group.rows.length > shown ? <Button label={`Show ${Math.min(PAGE, group.rows.length - shown)} more`} variant="ghost" size="sm" muted onPress={() => setShown((count) => count + PAGE)} /> : null}
+      {pages.query.isPending ? <PageLoader /> : null}
+      {window.hasNext ? (
+        <Button
+          label={`Show ${Math.min(PAGE, window.count - rows.length)} more`}
+          variant="ghost"
+          size="sm"
+          muted
+          loading={pages.query.isFetchingNextPage}
+          onPress={() => loadNext(pages.query)}
+        />
+      ) : null}
     </View>
   )
 }
@@ -627,8 +778,10 @@ function Card({ row, properties, ctx, onMove }: { row: Row; properties: Property
  * at first); a column pick moves the card to that column in the selected lane, both values in one request. A card
  * with several people or options swaps the column it was opened from (`moveValues`).
  */
-function MoveChoices({ rows, property, laneProperty, config, ctx, from, onPick }: {
-  rows: Row[]
+function MoveChoices({ databaseId, countsRequest, property, laneProperty, config, ctx, from, onPick }: {
+  databaseId: string
+  /** The board's counts request: its groups are the columns and lanes to offer. */
+  countsRequest: ViewRequest
   property: GroupProperty
   laneProperty: LaneProperty | undefined
   config: ViewConfig
@@ -637,8 +790,10 @@ function MoveChoices({ rows, property, laneProperty, config, ctx, from, onPick }
   onPick: (to: Cell) => void
 }) {
   const [lane, setLane] = useState(from.lane)
-  const columns = groupRows(rows, property, { ...config, hide_empty_groups: false }, ctx.members).filter((group) => !group.hidden)
-  const lanes = laneProperty ? laneRows(rows, property, laneProperty, { ...config, hide_empty_groups: false }, ctx.members).filter((candidate) => !candidate.hidden) : []
+  const counts = useFirstPage(databaseId, { ...countsRequest, limit: 1 }).data
+  const every = { ...config, hide_empty_groups: false }
+  const columns = moveTargets(counts?.groups ?? [], groupRows([], property, every, ctx.members))
+  const lanes = laneProperty ? moveTargets(counts?.lanes ?? [], laneRows([], property, laneProperty, every, ctx.members)) : []
   const choice = (owner: LaneProperty, group: BoardGroup, checked: boolean, onPress: () => void) => (
     <ChoiceRow key={group.id ?? 'none'} label={groupName(owner, group, ctx.members)} checked={checked} onPress={onPress}>
       <GroupLabel property={owner} group={group} ctx={ctx} />

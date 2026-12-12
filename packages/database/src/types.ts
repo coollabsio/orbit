@@ -130,9 +130,9 @@ export type Row = Omit<DatabaseRow, 'values'> & {
   formulaErrors?: Readonly<Record<string, string>>
 }
 
-export type Database = Omit<DatabaseDetail, 'properties' | 'rows'> & {
+/** A database without its rows: views load them in pages (`POST …/query`), a row page one at a time. */
+export type Database = Omit<DatabaseDetail, 'properties'> & {
   properties: Property[]
-  rows: Row[]
 }
 
 /** A view config with every default filled in and only known properties. */

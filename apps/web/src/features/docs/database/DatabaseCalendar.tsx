@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { Add, ChevronLeft, ChevronRight } from 'reicon-react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,6 @@ import {
   monthTitle,
   placeRows,
   startTime,
-  undatedRows,
   weekOf,
   weekdayName,
   withEndDay,
@@ -23,7 +22,9 @@ import {
 import { addDays, addMonths, dateText, localDay } from '@orbit/database/dates'
 import type { Database, DateProperty, Property, Row, ViewConfig } from '@orbit/database/types'
 import { apiValue, cellOf, filledProperties } from '@orbit/database/values'
+import type { RowsRequest } from '@orbit/database/pages'
 import { useCreateProperty, useUpdateValues } from './api'
+import { loadPage, useRowPages } from './rowsApi'
 import { CellView } from './cells/CellView'
 import { useDatabaseEnv } from './context'
 import { useWeekStart } from './weekStart'
@@ -35,12 +36,17 @@ const WEEK_LANE_PROPERTY = 20
 /** Card properties a week card shows under its title. */
 const WEEK_CARD_PROPERTIES = 3
 const MORE_HEIGHT = 20
+/** Rows a calendar window loads per request; it loads every page of its weeks. */
+const WINDOW_PAGE = 200
+const UNDATED_PAGE = 50
 
 interface DatabaseCalendarProps {
   database: Database
   config: ViewConfig
-  /** The view's rows (filtered, searched and sorted). */
-  rows: Row[]
+  /** The view's query: the calendar asks for the rows of the weeks it shows, and for the rows with no date. */
+  request: Omit<RowsRequest, 'limit'> | null
+  /** Rows added here: they show on their day before the next fetch brings them. */
+  created: readonly Row[]
   onConfig: (config: ViewConfig) => void
   /** "+" on a day: a new row with `values` (the day's date). */
   onAddRow: (values: Record<string, unknown>) => void
@@ -56,7 +62,7 @@ type CalendarDrag = { rowId: string; mode: 'move'; grabDay: string } | { rowId: 
  * day (start and end move together, times stay) and a range's right edge drags to change the end. "+" on a day adds
  * a row with that date; rows with no date are under "No date (N)".
  */
-export function DatabaseCalendar({ database, config, rows, onConfig, onAddRow, onOpenRow }: DatabaseCalendarProps) {
+export function DatabaseCalendar({ database, config, request, created, onConfig, onAddRow, onOpenRow }: DatabaseCalendarProps) {
   const { workspaceId, databaseId, canEditValues, canEditSchema, canEditViews, ctx } = useDatabaseEnv()
   const updateValues = useUpdateValues(workspaceId, databaseId)
   const createProperty = useCreateProperty(workspaceId, databaseId)
@@ -67,7 +73,26 @@ export function DatabaseCalendar({ database, config, rows, onConfig, onAddRow, o
   const [dropDay, setDropDay] = useState<string | null>(null)
   const dragTimer = useRef<number | undefined>(undefined)
 
+  const week = config.calendar_mode === 'week'
+  const weeks = week ? [weekOf(anchor, weekStart)] : calendarWeeks(anchor, weekStart)
   const candidate = database.properties.find((property) => property.id === config.date_property_id)
+  const placed = datable(candidate) && request !== null
+  // One query per visible window (spec 4.4), every page of it: a day shows how many cards it has.
+  const windowPages = useRowPages(
+    workspaceId,
+    databaseId,
+    placed ? { ...request, range: { from: weeks[0]![0]!, to: weeks.at(-1)!.at(-1)! }, limit: WINDOW_PAGE } : null,
+    database.properties,
+    { keepPrevious: true },
+  )
+  const undatedPages = useRowPages(workspaceId, databaseId, placed ? { ...request, undated: true, limit: UNDATED_PAGE } : null, database.properties)
+  const windowQuery = windowPages.query
+  useEffect(() => {
+    if (windowQuery.hasNextPage) loadPage(windowQuery, 'next')
+  }, [windowQuery, windowQuery.hasNextPage, windowQuery.isFetching])
+  const loadedIds = new Set(windowPages.rows.map((row) => row.id))
+  const rows = [...windowPages.rows, ...created.filter((row) => !loadedIds.has(row.id))]
+
   if (!datable(candidate)) {
     const choices = database.properties.filter(datable)
     return (
@@ -92,10 +117,8 @@ export function DatabaseCalendar({ database, config, rows, onConfig, onAddRow, o
     )
   }
   const property = candidate
-  const week = config.calendar_mode === 'week'
-  const weeks = week ? [weekOf(anchor, weekStart)] : calendarWeeks(anchor, weekStart)
   const month = anchor.slice(0, 7)
-  const undated = undatedRows(rows, property, ctx.timeZone)
+  const undatedTotal = undatedPages.data?.pages[0]?.total ?? 0
   const movable = canEditValues && property.type === 'date'
   const cardProperties = config.card_properties.flatMap((id) => database.properties.find((other) => other.id === id) ?? []).slice(0, week ? WEEK_CARD_PROPERTIES : 0)
   const laneHeight = week ? WEEK_LANE_BASE + WEEK_LANE_PROPERTY * cardProperties.length : MONTH_LANE
@@ -151,7 +174,15 @@ export function DatabaseCalendar({ database, config, rows, onConfig, onAddRow, o
           <ChevronRight />
         </Button>
         <span className="flex-1" />
-        {undated.length > 0 ? <RowListPopover label={`No date (${undated.length})`} rows={undated} title={database.properties.find((other) => other.type === 'title')} onOpenRow={onOpenRow} /> : null}
+        {undatedTotal > 0 ? (
+          <RowListPopover
+            label={`No date (${undatedTotal})`}
+            rows={undatedPages.rows}
+            title={database.properties.find((other) => other.type === 'title')}
+            onOpenRow={onOpenRow}
+            onMore={undatedPages.query.hasNextPage ? () => loadPage(undatedPages.query, 'next') : undefined}
+          />
+        ) : null}
         <div role="radiogroup" aria-label="Calendar range" className="flex rounded-md border border-border p-0.5">
           {(['month', 'week'] as const).map((mode) => (
             <button
@@ -328,7 +359,17 @@ function CalendarCard({ bar, property, cardProperties, top, height, draggable, d
 }
 
 /** A button that lists rows in a popover (a day's "+N more", "No date (N)"); a row opens its peek. */
-function RowListPopover({ label, rows, title, onOpenRow, compact = false }: { label: string; rows: Row[]; title: Property | undefined; onOpenRow: (rowId: string) => void; compact?: boolean }) {
+interface RowListPopoverProps {
+  label: string
+  rows: Row[]
+  title: Property | undefined
+  onOpenRow: (rowId: string) => void
+  compact?: boolean
+  /** Loads more rows into the list (the rows with no date come a page at a time). */
+  onMore?: () => void
+}
+
+function RowListPopover({ label, rows, title, onOpenRow, compact = false, onMore }: RowListPopoverProps) {
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -359,6 +400,13 @@ function RowListPopover({ label, rows, title, onOpenRow, compact = false }: { la
               </button>
             </li>
           ))}
+          {onMore ? (
+            <li>
+              <Button type="button" variant="ghost" size="sm" className="w-full justify-start text-muted-foreground" onClick={onMore}>
+                Show more
+              </Button>
+            </li>
+          ) : null}
         </ul>
       </PopoverContent>
     </Popover>

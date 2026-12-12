@@ -82,7 +82,7 @@ func msSet(t *testing.T, f *fixture, database, row id.ID, values map[string]any)
 // msDetail is the database as GET …/databases/{id} returns it, as decoded JSON.
 func msDetail(t *testing.T, f *fixture, database id.ID) map[string]any {
 	t.Helper()
-	detail, err := f.store.Get(context.Background(), f.workspace, database, f.owner, nil)
+	detail, err := getWithRows(context.Background(), f.store, f.workspace, database, f.owner, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

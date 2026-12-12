@@ -469,8 +469,8 @@ func isDatabaseRefusal(err error) bool {
 	for _, known := range []error{databases.ErrNotFound, databases.ErrPropertyNotFound, databases.ErrViewNotFound,
 		databases.ErrLinkNotFound, databases.ErrTemplateNotFound, databases.ErrTemplateLimit, databases.ErrLocked,
 		databases.ErrRowLimit, databases.ErrPropertyLimit, databases.ErrViewLimit, databases.ErrLinkViewLimit,
-		databases.ErrLastView, databases.ErrFormClosed, databases.ErrFormRateLimit, databases.ErrTitleProperty,
-		access.ErrNotFound, access.ErrForbidden} {
+		databases.ErrLastView, databases.ErrInvalidCursor, databases.ErrFormClosed, databases.ErrFormRateLimit, databases.ErrTitleProperty,
+		databases.ErrIndexing, access.ErrNotFound, access.ErrForbidden} {
 		if errors.Is(err, known) {
 			return true
 		}
@@ -478,7 +478,8 @@ func isDatabaseRefusal(err error) bool {
 	var field *databases.InvalidError
 	var formula *databases.FormulaInvalidError
 	var trial *hooks.TrialLimitReached
-	return errors.As(err, &field) || errors.As(err, &formula) || errors.As(err, &trial)
+	var unsupported *databases.QueryUnsupportedError
+	return errors.As(err, &field) || errors.As(err, &formula) || errors.As(err, &trial) || errors.As(err, &unsupported)
 }
 
 // DatabaseError is TokenApiError::Database: a refusal of the databases store other than not found.

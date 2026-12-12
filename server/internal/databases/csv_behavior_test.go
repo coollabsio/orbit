@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -186,11 +188,12 @@ func TestRowsPastTheCapRollBackTheWholeImport(t *testing.T) {
 				Rows: rows,
 			}
 		}
-		result, err := msImport(f, input(MaxRows-1), false)
+		LowerRowCap(f.database, 20)
+		result, err := msImport(f, input(19), false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.CreatedRows != MaxRows-1 {
+		if result.CreatedRows != 19 {
 			t.Fatalf("created %d", result.CreatedRows)
 		}
 		for _, dryRun := range []bool{true, false} {
@@ -201,7 +204,7 @@ func TestRowsPastTheCapRollBackTheWholeImport(t *testing.T) {
 		}
 		detail := msDetail(t, f, f.database)
 		rows := msItems(detail["rows"])
-		if len(rows) != MaxRows-1 {
+		if len(rows) != 19 {
 			t.Fatalf("rows %d", len(rows))
 		}
 		extras := 0
@@ -213,7 +216,7 @@ func TestRowsPastTheCapRollBackTheWholeImport(t *testing.T) {
 		if extras != 1 {
 			t.Fatalf("properties %v", msPropertyNames(detail))
 		}
-		if last := rows[len(rows)-1].(map[string]any)["title"]; last != "Row 4998" {
+		if last := rows[len(rows)-1].(map[string]any)["title"]; last != "Row 18" {
 			t.Fatalf("last row %v", last)
 		}
 	})
@@ -251,7 +254,7 @@ func TestCsvCreatesADatabaseInOneStep(t *testing.T) {
 		msSame(t, result.CreatedOptions, 4)
 		msSame(t, result.Cleared, 1)
 
-		// The page store creates the database page and writes the schema in one transaction.
+		// The page store creates the database page and writes the schema in one transaction, then the rows.
 		contacts := id.New()
 		now := timestamp.Now()
 		msWrite(t, f, func(tx *sql.Tx) error {
@@ -263,6 +266,9 @@ func TestCsvCreatesADatabaseInOneStep(t *testing.T) {
 			}
 			return InsertSchemaOf(ctx, tx, f.workspace, contacts, &f.teamspace, f.owner, schema, now)
 		})
+		if err := InsertSchemaRows(ctx, database, f.workspace, contacts, &f.teamspace, f.owner, schema, now); err != nil {
+			t.Fatal(err)
+		}
 		detail := msDetail(t, f, contacts)
 		msSame(t, msPropertyNames(detail), []string{"Name", "Site", "Status", "Tags"})
 		msSame(t, msPropertyNamed(t, detail, "Name")["type"], "title")
@@ -282,6 +288,157 @@ func TestCsvCreatesADatabaseInOneStep(t *testing.T) {
 		views := msItems(detail["views"])
 		if len(views) != 1 || len(msItems(views[0].(map[string]any)["config"].(map[string]any)["columns"])) != 4 {
 			t.Fatalf("views %v", views)
+		}
+	})
+}
+
+// An import writes RowsPerTransaction rows per transaction (spec 9.13): more than one batch, into an existing
+// database and into a new one, gives every row once, in order, with its values.
+func TestAnImportLargerThanAWriteBatchWritesEveryRowInOrder(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		ctx := context.Background()
+		f := msCsvFixture(t, database)
+		count := 2*RowsPerTransaction + 50
+		rows := make([][]string, count)
+		for index := range rows {
+			rows[index] = []string{fmt.Sprintf("Row %d", index), fmt.Sprint(index)}
+		}
+		check := func(databaseID id.ID, number string) {
+			t.Helper()
+			got := msItems(msDetail(t, f, databaseID)["rows"])
+			if len(got) != count {
+				t.Fatalf("%d rows, want %d", len(got), count)
+			}
+			for index, row := range got {
+				row := row.(map[string]any)
+				value, _ := strconv.ParseFloat(fmt.Sprint(row["values"].(map[string]any)[number]), 64)
+				if row["title"] != fmt.Sprintf("Row %d", index) || value != float64(index) {
+					t.Fatalf("row %d: %v", index, row)
+				}
+			}
+		}
+
+		score := msPropertyNamed(t, msDetail(t, f, f.database), "Score")["id"].(string)
+		result, err := msImport(f, CsvImport{Columns: []ImportColumn{{Name: "Name", Target: msInto(f.title.String())},
+			{Name: "Score", Target: msInto(score)}}, Rows: rows}, false)
+		if err != nil || result.CreatedRows != uint64(count) {
+			t.Fatalf("import: %v %v", result.CreatedRows, err)
+		}
+		check(f.database, score)
+
+		schema, _, err := f.store.CSVSchema(ctx, f.workspace, f.owner, CsvImport{Columns: []ImportColumn{
+			{Name: "Name", Target: ImportTarget{NewType: TypeTitle}}, {Name: "N", Target: ImportTarget{NewType: TypeNumber}}},
+			Rows: rows})
+		if err != nil {
+			t.Fatal(err)
+		}
+		created, now := id.New(), timestamp.Now()
+		msWrite(t, f, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, title, content_json, "+
+				"content_text, position, creator_id, updated_by, version, created_at, updated_at, teamspace_id, kind) "+
+				"VALUES ($1, $2, NULL, 'Imported', '[]', '', 1, $3, $4, 0, $5, $6, $7, 'database')",
+				created, f.workspace, f.owner, f.owner, now, now, f.teamspace); err != nil {
+				return err
+			}
+			return InsertSchemaOf(ctx, tx, f.workspace, created, &f.teamspace, f.owner, schema, now)
+		})
+		if err := InsertSchemaRows(ctx, database, f.workspace, created, &f.teamspace, f.owner, schema, now); err != nil {
+			t.Fatal(err)
+		}
+		check(created, msPropertyNamed(t, msDetail(t, f, created), "N")["id"].(string))
+	})
+}
+
+// msImportTitles is an import of rows titled "Row 000", "Row 001", … into the title of f's database, as a body.
+func msImportTitles(t *testing.T, f *fixture, count int) string {
+	rows := make([][]string, count)
+	for at := range rows {
+		rows[at] = []string{fmt.Sprintf("Row %03d", at)}
+	}
+	return vqBody(t, map[string]any{"rows": rows,
+		"columns": []map[string]any{{"name": "Name", "target": map[string]any{"property_id": f.title.String()}}}})
+}
+
+func msLiveRows(t *testing.T, f *fixture) int64 {
+	t.Helper()
+	var live int64
+	if err := f.db.Pool().QueryRow("SELECT CAST(COUNT(*) AS BIGINT) FROM pages WHERE parent_id = $1 "+
+		"AND deleted_at IS NULL", f.database).Scan(&live); err != nil {
+		t.Fatal(err)
+	}
+	return live
+}
+
+// Each batch of an import checks the row cap: a row created between two batches counts, and the import stops at
+// the cap with 409, keeping the batches it committed.
+func TestAnImportStopsAtTheCapWhenARowLandsBetweenItsBatches(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		before := msLiveRows(t, f)
+		LowerRowCap(f.database, before+RowsPerTransaction+5)
+		afterImportBatches.Store(f.database, func() { scAddRow(c, f.database, `{"title": "Between"}`) })
+		defer afterImportBatches.Delete(f.database)
+		status, body := c.call("POST", "databases/"+f.database.String()+"/import",
+			msImportTitles(t, f, RowsPerTransaction+5))
+		if status != 409 || body.(map[string]any)["code"] != "database_row_limit" {
+			t.Fatalf("import: %d %v", status, body)
+		}
+		if live := msLiveRows(t, f); live != before+RowsPerTransaction+1 {
+			t.Fatalf("%d live rows, want %d", live, before+RowsPerTransaction+1)
+		}
+	})
+}
+
+// An import of more than one batch numbers its rows in their order, each batch in its own transaction: with a row
+// created between two batches, the numbers still run 1..n with no gap.
+func TestAnImportOfManyBatchesNumbersItsRowsInOrder(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		key := scAddProperty(c, f.database, `{"name": "Key", "type": "unique_id"}`)["id"].(string)
+		before := msLiveRows(t, f)
+		afterImportBatches.Store(f.database, func() { scAddRow(c, f.database, `{"title": "Between"}`) })
+		defer afterImportBatches.Delete(f.database)
+		imported := 2*RowsPerTransaction + 50
+		c.must(200, "POST", "databases/"+f.database.String()+"/import", msImportTitles(t, f, imported))
+		rows, err := database.Pool().Query("SELECT pages.title, CAST(v.value_json AS BIGINT) FROM pages "+
+			"JOIN page_property_values v ON v.page_id = pages.id AND v.property_id = $1 "+
+			"WHERE pages.parent_id = $2 ORDER BY 2", key, f.database)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var titles []string
+		for number := int64(1); rows.Next(); number++ {
+			var title string
+			var got int64
+			if err := rows.Scan(&title, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got != number {
+				t.Fatalf("number %d is %d (%s)", number, got, title)
+			}
+			if strings.HasPrefix(title, "Row ") {
+				titles = append(titles, title)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		if want := before + int64(imported) + 2; msLiveRows(t, f) != want {
+			t.Fatalf("%d live rows, want %d", msLiveRows(t, f), want)
+		}
+		if len(titles) != imported || !slices.IsSorted(titles) {
+			t.Fatalf("imported rows by number: %d, sorted %v", len(titles), slices.IsSorted(titles))
+		}
+		var config string
+		if err := database.Pool().QueryRow("SELECT config_json FROM database_properties WHERE id = $1", key).
+			Scan(&config); err != nil {
+			t.Fatal(err)
+		}
+		if want := fmt.Sprintf(`"next":%d`, before+int64(imported)+3); !strings.Contains(config, want) {
+			t.Fatalf("config %s, want %s", config, want)
 		}
 	})
 }

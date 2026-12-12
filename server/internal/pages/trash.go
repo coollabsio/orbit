@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/access"
@@ -275,25 +276,42 @@ func (s *Store) Duplicate(ctx context.Context, workspaceID, pageID, actorID id.I
 			return Record{}, err
 		}
 	}
-	// A database's rows are its content: they are always copied.
+	// A database's rows are its content: they are always copied. The rows of a large database are copied after
+	// the commit, by a job.
 	includeChildren = includeChildren || source.Kind == KindDatabase
 	originals := []Record{source}
+	var large []largeDatabase
 	if includeChildren {
-		subtree, err := LiveSubtree(ctx, tx, pageID)
+		if large, err = largeDatabases(ctx, tx, workspaceID, pageID); err != nil {
+			return Record{}, err
+		}
+		subtree, err := subtreeWithoutRows(ctx, tx, pageID, large)
 		if err != nil {
 			return Record{}, err
 		}
 		originals = append(originals, subtree...)
 	}
-	if err := hooks.EnsureTrialCapacity(ctx, tx, workspaceID, hooks.TrialLimitPages, int64(len(originals))); err != nil {
+	copies := int64(len(originals))
+	for _, database := range large {
+		copies += database.Rows
+	}
+	if err := hooks.EnsureTrialCapacity(ctx, tx, workspaceID, hooks.TrialLimitPages, copies); err != nil {
 		return Record{}, err
 	}
 	pages := make(map[id.ID]id.ID, len(originals))
 	for _, original := range originals {
 		pages[original.ID] = id.New()
 	}
-	if err := CopyPages(ctx, tx, workspaceID, originals, pages, space, actorID, requestID, now); err != nil {
+	properties, err := CopyPages(ctx, tx, workspaceID, originals, pages, space, actorID, requestID, now, nil)
+	if err != nil {
 		return Record{}, err
+	}
+	for _, database := range large {
+		if err := queueCopyRows(ctx, tx, copyRows{WorkspaceID: workspaceID, SourceID: database.ID,
+			CopyID: pages[database.ID], ActorID: actorID, RequestID: requestID, Properties: properties},
+			now); err != nil {
+			return Record{}, err
+		}
 	}
 	if rowOf != nil {
 		if err := databases.RenumberCopy(ctx, tx, workspaceID, *rowOf, pages[pageID], actorID, now); err != nil {
@@ -314,10 +332,12 @@ func (s *Store) Duplicate(ctx context.Context, workspaceID, pageID, actorID id.I
 		index = at + 1
 	}
 	siblings = insertAt(siblings, index, root.ID)
-	if err := Renumber(ctx, tx, siblings); err != nil {
+	if err := Renumber(ctx, tx, siblings, root.ID); err != nil {
 		return Record{}, err
 	}
-	root.Position = int64(index)
+	if root.Position, err = positionOf(ctx, tx, root.ID); err != nil {
+		return Record{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return Record{}, err
 	}
@@ -329,8 +349,10 @@ func (s *Store) Duplicate(ctx context.Context, workspaceID, pageID, actorID id.I
 // parent at position 0, titled "<title> (copy)". Files are shared: each copy gets its own page_files rows for the
 // same blobs. Linked view blocks get their own links, databases come with their properties, views and templates,
 // and file URLs, `page` blocks and /docs/<id> links that point at a page of pages point at its copy (copy_pages).
+// With into, the rows among originals go into a database copy made before. It returns the copied property ids
+// (original id → copy id).
 func CopyPages(ctx context.Context, tx *sql.Tx, workspaceID id.ID, originals []Record, pages map[id.ID]id.ID,
-	space Space, actorID id.ID, requestID string, now timestamp.Millis) error {
+	space Space, actorID id.ID, requestID string, now timestamp.Millis, into *CopyInto) (map[id.ID]id.ID, error) {
 	type fileRow struct {
 		page, file             id.ID
 		blobID, fileName, mime string
@@ -342,7 +364,7 @@ func CopyPages(ctx context.Context, tx *sql.Tx, workspaceID id.ID, originals []R
 		rows, err := tx.QueryContext(ctx, "SELECT id, blob_id, file_name, mime_type, size_bytes FROM page_files "+
 			"WHERE page_id = $1 AND workspace_id = $2 ORDER BY created_at, id", page.ID, workspaceID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for rows.Next() {
 			var (
@@ -351,7 +373,7 @@ func CopyPages(ctx context.Context, tx *sql.Tx, workspaceID id.ID, originals []R
 			)
 			if err := rows.Scan(&fileID, &row.blobID, &row.fileName, &row.mime, &row.size); err != nil {
 				rows.Close()
-				return err
+				return nil, err
 			}
 			row.page, row.file = pages[page.ID], id.New()
 			filesCopied[[2]id.ID{page.ID, fileID}] = [2]id.ID{row.page, row.file}
@@ -359,7 +381,7 @@ func CopyPages(ctx context.Context, tx *sql.Tx, workspaceID id.ID, originals []R
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	// Each linked view block gets its own link, with copies of the link's views.
@@ -368,7 +390,7 @@ func CopyPages(ctx context.Context, tx *sql.Tx, workspaceID id.ID, originals []R
 		found := databases.BlockLinks(original.Content)
 		linked, err := databases.LinkedDatabases(ctx, tx, workspaceID, found)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		// The link ids follow the blocks.
 		for _, linkID := range found {
@@ -391,8 +413,14 @@ func CopyPages(ctx context.Context, tx *sql.Tx, workspaceID id.ID, originals []R
 		links[copy.LinkID] = copy.CopyID
 	}
 	remap := Remap{WorkspaceID: workspaceID, Pages: pages, Files: filesCopied, Links: links}
-
 	childPositions := map[id.ID]int64{}
+	var rowsInto *databases.RowsInto
+	if into != nil {
+		childPositions[into.CopyID] = into.FirstPosition
+		remap.Pages = maps.Clone(pages)
+		maps.Copy(remap.Pages, into.Linked)
+		rowsInto = &into.Rows
+	}
 	for _, original := range originals {
 		pageID := pages[original.ID]
 		parentID, title, position := original.ParentID, copyTitle(original.Title), int64(0)
@@ -414,24 +442,24 @@ func CopyPages(ctx context.Context, tx *sql.Tx, workspaceID id.ID, originals []R
 		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, icon, "+
 			"cover_url, cover_position, content_json, content_text, position, creator_id, updated_by, "+
-			"version, created_at, updated_at, full_width, kind) "+
-			"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18)",
+			"version, created_at, updated_at, full_width, kind, title_key) "+
+			"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 0, $15, $16, $17, $18, $19)",
 			pageID, workspaceID, parentID, space.teamspaceColumn(), space.ownerColumn(), title, original.Icon, coverURL,
 			original.CoverPosition, marshalBlocks(content), ContentText(content), position, actorID, actorID, now, now,
-			boolInt(original.FullWidth), string(original.Kind)); err != nil {
-			return err
+			boolInt(original.FullWidth), string(original.Kind), databases.TextKey(title)); err != nil {
+			return nil, err
 		}
 		if err := audit.Record(ctx, tx, workspaceID, audit.Entry{ActorID: &actorID, Action: "page.duplicated",
 			Outcome: audit.Success, ResourceType: "page", ResourceID: &pageID, RequestID: requestID,
 			Metadata: map[string]any{"source_page_id": original.ID}, Now: now}); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	for _, row := range fileRows {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO page_files (id, workspace_id, page_id, blob_id, file_name, mime_type, "+
 			"size_bytes, uploaded_by, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
 			row.file, workspaceID, row.page, row.blobID, row.fileName, row.mime, row.size, actorID, now); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	var databaseIDs []id.ID
@@ -443,11 +471,12 @@ func CopyPages(ctx context.Context, tx *sql.Tx, workspaceID id.ID, originals []R
 		// Only the copied pages bring their values (a template's own go through its row).
 		copied[page.ID] = pages[page.ID]
 	}
-	propertyIDs, err := databases.CopyDatabaseData(ctx, tx, workspaceID, databaseIDs, copied, filesCopied, actorID, now)
+	propertyIDs, err := databases.CopyDatabaseData(ctx, tx, workspaceID, databaseIDs, copied, rowsInto, filesCopied,
+		actorID, now)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return databases.CopyLinks(ctx, tx, workspaceID, linkCopies, pages, propertyIDs, actorID, now)
+	return propertyIDs, databases.CopyLinks(ctx, tx, workspaceID, linkCopies, pages, propertyIDs, actorID, now)
 }
 
 // Remap rewrites references into a duplicated set of pages to their copies.

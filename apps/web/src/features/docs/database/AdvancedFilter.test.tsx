@@ -4,10 +4,11 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
-import type { DatabaseDetail, DatabaseRow, DatabaseView } from '@orbit/api/generated/types.gen'
+import type { DatabaseRow, DatabaseView } from '@orbit/api/generated/types.gen'
 import { parseDatabase } from '@orbit/database/values'
 import { render } from '@/test/render'
 import type { DatabaseEnv } from './context'
+import { answerQuery, isQuery, type TestDatabase } from '@/test/databaseServer'
 import { DatabaseSurface } from './DatabaseSurface'
 
 const originalFetch = globalThis.fetch
@@ -23,7 +24,7 @@ const row = (id: string, position: number, title: string, values: DatabaseRow['v
 const high = { property_id: 'p-sel', operator: 'is' as const, value: ['o-high'] }
 const notes = { property_id: 'p-notes', operator: 'contains' as const, value: 'beta' }
 
-function detail(config: DatabaseView['config']): DatabaseDetail {
+function detail(config: DatabaseView['config']): TestDatabase {
   return {
     database: { id: 'db', title: 'Work', icon: null, locked: false, row_count: 3 },
     properties: [
@@ -53,6 +54,7 @@ function renderSurface(config: DatabaseView['config']) {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const request = input as Request
     const body = JSON.parse((await request.text()) || 'null')
+    if (isQuery({ method: request.method, path: new URL(request.url).pathname })) return Response.json(answerQuery(data, body))
     calls.push({ method: request.method, body })
     return Response.json({ ...data.views[0], config: body.config })
   }) as unknown as typeof fetch
@@ -86,7 +88,7 @@ const rowTitles = () => screen.getAllByRole('row').flatMap((row) => (row.getAttr
 
 test('a filter with an or group shows one chip, applies the groups and edits them in the advanced filter', async () => {
   const calls = renderSurface({ filter: { op: 'or', children: [high, { op: 'and', children: [notes] }] } })
-  expect(rowTitles().map((text) => text.slice(0, 4))).toEqual(['Alph', 'Beta'])
+  await waitFor(() => expect(rowTitles().map((text) => text.slice(0, 4))).toEqual(['Alph', 'Beta']))
   expect(screen.queryAllByRole('button', { name: /Priority filter/ }).length).toBe(0)
 
   fireEvent.click(screen.getByRole('button', { name: 'Advanced filter: 2 rules' }))
@@ -110,7 +112,7 @@ test('a filter with an or group shows one chip, applies the groups and edits the
 test('a simple filter keeps its chips; "Add advanced filter" opens the group editor', async () => {
   renderSurface({ filter: { op: 'and', children: [high] } })
   expect(screen.getByRole('button', { name: 'Priority filter: High' })).toBeTruthy()
-  expect(rowTitles().length).toBe(1)
+  await waitFor(() => expect(rowTitles().length).toBe(1))
   fireEvent.click(screen.getByRole('button', { name: 'Add filter' }))
   await userEvent.click(await screen.findByRole('option', { name: 'Add advanced filter' }))
   expect(await screen.findByRole('button', { name: 'Advanced filter: 1 rule' })).toBeTruthy()

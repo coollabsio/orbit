@@ -9,15 +9,20 @@ import { Popover, PopoverContent } from '@/components/ui/popover'
 import { Emoji } from '@/components/common/Emoji'
 import { Tip } from '@/components/common/Tip'
 import { hiddenLinks, MAX_RELATION_LINKS, relatedTitle, rollupHidesPages, type RelationProperty, type RollupProperty } from '@orbit/database/relations'
-import type { DatabaseRelatedPage, Row } from '@orbit/database/types'
+import type { DatabaseRelatedPage, Property, Row } from '@orbit/database/types'
 import { cellOf, displayText } from '@orbit/database/values'
-import { rememberRelatedPages, useDatabase } from '../api'
+import { useDebouncedValue } from '@/lib/useDebouncedValue'
+import { rememberRelatedPages, useDatabase, viewerTimeZone } from '../api'
+import { useRowPages } from '../rowsApi'
 import { useDatabaseEnv } from '../context'
 import { usePopoverClose, type CellEditorProps } from './CellEditor'
 import { Pill } from './Pill'
 
-/** Rows the picker lists under "Add" at once; typing narrows them. */
+/** Rows the picker lists under "Add" at once; typing narrows them (spec 4.4). */
 const PICKER_ROWS = 50
+const SEARCH_DELAY_MS = 250
+
+const NO_PROPERTIES: readonly Property[] = []
 
 /** A row of this database opens in the peek; a row of another database opens as its page. */
 function useOpenRelated() {
@@ -105,16 +110,32 @@ export function RelationEditor({ property, row, anchor, onCommit, onClose }: Cel
   const [query, setQuery] = useState('')
   const onOpenChange = usePopoverClose(anchor, onClose)
   const one = property.config.limit === 'one'
-  const rows = target.data?.rows ?? []
+  const needle = query.trim().toLowerCase()
+  const term = useDebouncedValue(needle, SEARCH_DELAY_MS)
+  const properties = target.data?.properties
+  // The target's rows in manual order, searched by title only: every other column is hidden from the search.
+  const found = useRowPages(
+    workspaceId,
+    property.config.database_id,
+    properties
+      ? {
+          config: { columns: properties.filter((other) => other.type !== 'title').map((other) => ({ property_id: other.id, width: 200, hidden: true })) },
+          ...(term ? { search: term } : {}),
+          tz: viewerTimeZone(),
+          limit: PICKER_ROWS,
+        }
+      : null,
+    properties ?? NO_PROPERTIES,
+  )
+  const rows = found.rows
   const byId = new Map(rows.map((candidate) => [candidate.id, candidate]))
   const titleOf = (id: string) => {
     const known = byId.get(id)
     return known ? known.title || 'Untitled' : (relatedTitle(ctx, id) ?? 'Untitled')
   }
-  const needle = query.trim().toLowerCase()
   const fits = (id: string) => needle === '' || titleOf(id).toLowerCase().includes(needle)
   const linked = ids.filter(fits)
-  const candidates = rows.filter((candidate) => !ids.includes(candidate.id) && fits(candidate.id)).slice(0, PICKER_ROWS)
+  const candidates = rows.filter((candidate) => !ids.includes(candidate.id) && fits(candidate.id))
   const hidden = hiddenLinks(row, property.id)
 
   const commit = (next: string[]) => {
@@ -138,7 +159,7 @@ export function RelationEditor({ property, row, anchor, onCommit, onClose }: Cel
       setQuery('')
     }
   }
-  const empty = target.isError ? 'You cannot open the related database.' : target.isPending ? 'Loading…' : 'No pages'
+  const empty = target.isError || found.query.isError ? 'You cannot open the related database.' : target.isPending || found.query.isPending ? 'Loading…' : 'No pages'
 
   return (
     <Popover open onOpenChange={onOpenChange}>

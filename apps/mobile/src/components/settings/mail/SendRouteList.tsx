@@ -153,7 +153,7 @@ function SendRouteRow({ first, scope, route, hostname, onEdit }: { first: boolea
             SPF: <Text selectable className="font-mono text-[12px] text-muted-foreground">{spf}</Text>
           </Text>
         ) : null}
-        {own && kind && !spf ? <Text className="text-[12px] leading-[17px] text-muted-foreground">SPF: set the relay’s SPF entry on the route.</Text> : null}
+        {own && kind === 'smtp' && !spf ? <Text className="text-[12px] leading-[17px] text-muted-foreground">SPF: set the relay’s SPF entry on the route.</Text> : null}
         {route.last_error ? <Text className="text-[12px] leading-[17px] text-destructive">Last error: {route.last_error}</Text> : null}
       </View>
       {own ? (

@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/coollabsio/orbit/server/internal/collab/doc"
+	"github.com/coollabsio/orbit/server/internal/databases"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
@@ -19,8 +20,22 @@ import (
 	"github.com/coollabsio/orbit/server/internal/teamspaces"
 )
 
-// Renumber sets position = index for each page of ids, writing only the ones that change.
-func Renumber(ctx context.Context, tx *sql.Tx, ids []id.ID) error {
+// Renumber gives the sibling pages ids positions in this order, writing only the ones that change: index for a
+// page list, sparse positions for the rows of a database (databases.PlaceRows), where moved (the page just put
+// into the list, or the zero id) takes a free position between its neighbours.
+func Renumber(ctx context.Context, tx *sql.Tx, ids []id.ID, moved id.ID) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	var databaseID id.ID
+	err := tx.QueryRowContext(ctx, "SELECT parent.id FROM pages AS child JOIN pages AS parent ON parent.id = "+
+		"child.parent_id WHERE child.id = $1 AND parent.kind = 'database'", ids[0]).Scan(&databaseID)
+	if err == nil {
+		return databases.PlaceRows(ctx, tx, databaseID, ids, moved)
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	for position, pageID := range ids {
 		if _, err := tx.ExecContext(ctx, "UPDATE pages SET position = $1 WHERE id = $2 AND position <> $3",
 			int64(position), pageID, int64(position)); err != nil {
@@ -28,6 +43,13 @@ func Renumber(ctx context.Context, tx *sql.Tx, ids []id.ID) error {
 		}
 	}
 	return nil
+}
+
+// positionOf is the stored position of a page.
+func positionOf(ctx context.Context, tx *sql.Tx, pageID id.ID) (int64, error) {
+	var position int64
+	err := tx.QueryRowContext(ctx, "SELECT position FROM pages WHERE id = $1", pageID).Scan(&position)
+	return position, err
 }
 
 // isAncestor: whether ancestor is on the parent chain of pageID.

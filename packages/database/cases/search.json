@@ -1,0 +1,555 @@
+{
+  "description": "Search cases that the TypeScript (`applyView` of `@orbit/database`) and Rust (`Search` of `apps/server/src/repositories/databases/query.rs`) engines must both answer. The server matches numbers as plain text and dates as ISO text, so the cases search neither numbers of 1,000 or more nor formatted dates.",
+  "ctx": {
+    "user_id": "00000000-0000-7000-8000-000000000301",
+    "now": "2026-11-10T12:00:00.000Z",
+    "time_zone": "Europe/Budapest",
+    "locale": "en",
+    "members": {
+      "00000000-0000-7000-8000-000000000301": "Ada Lovelace",
+      "00000000-0000-7000-8000-000000000302": "Bob Stone"
+    }
+  },
+  "related_pages": {
+    "00000000-0000-7000-8000-000000000401": {
+      "title": "Apollo",
+      "icon": null,
+      "database_id": "00000000-0000-7000-8000-000000000501"
+    },
+    "00000000-0000-7000-8000-000000000402": {
+      "title": "",
+      "icon": null,
+      "database_id": "00000000-0000-7000-8000-000000000501"
+    }
+  },
+  "properties": [
+    {
+      "id": "00000000-0000-7000-8000-000000000201",
+      "name": "Name",
+      "type": "title",
+      "config": {},
+      "position": 0
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000202",
+      "name": "Notes",
+      "type": "text",
+      "config": {},
+      "position": 1
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000203",
+      "name": "Secret",
+      "type": "text",
+      "config": {},
+      "position": 2
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000204",
+      "name": "Priority",
+      "type": "select",
+      "config": {
+        "options": [
+          {
+            "id": "o_low",
+            "name": "Low",
+            "color": "default"
+          },
+          {
+            "id": "o_high",
+            "name": "High",
+            "color": "default"
+          }
+        ]
+      },
+      "position": 3
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000205",
+      "name": "Tags",
+      "type": "multi_select",
+      "config": {
+        "options": [
+          {
+            "id": "t_a",
+            "name": "Alpha",
+            "color": "default"
+          },
+          {
+            "id": "t_b",
+            "name": "Beta",
+            "color": "default"
+          }
+        ]
+      },
+      "position": 4
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000206",
+      "name": "Owner",
+      "type": "person",
+      "config": {},
+      "position": 5
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000207",
+      "name": "Related",
+      "type": "relation",
+      "config": {
+        "database_id": "00000000-0000-7000-8000-000000000501",
+        "limit": "none",
+        "synced_property_id": null,
+        "primary": true
+      },
+      "position": 6
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000208",
+      "name": "Points",
+      "type": "number",
+      "config": {
+        "format": "number"
+      },
+      "position": 7
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000209",
+      "name": "Done",
+      "type": "checkbox",
+      "config": {},
+      "position": 8
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000210",
+      "name": "Ticket",
+      "type": "unique_id",
+      "config": {
+        "prefix": "TK",
+        "next": 5
+      },
+      "position": 9
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000211",
+      "name": "Files",
+      "type": "files",
+      "config": {},
+      "position": 10
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000212",
+      "name": "Flag",
+      "type": "formula",
+      "config": {
+        "expression": "true",
+        "result_type": "boolean"
+      },
+      "position": 11
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000213",
+      "name": "Lead",
+      "type": "formula",
+      "config": {
+        "expression": "prop(\"Owner\")",
+        "result_type": "person"
+      },
+      "position": 12
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000214",
+      "name": "Topics",
+      "type": "rollup",
+      "config": {
+        "relation_property_id": "00000000-0000-7000-8000-000000000207",
+        "target_property_id": "00000000-0000-7000-8000-000000000602",
+        "function": "show_original"
+      },
+      "position": 13
+    }
+  ],
+  "rows": [
+    {
+      "id": "00000000-0000-7000-8000-000000000101",
+      "title": "Write spec",
+      "icon": null,
+      "position": 0,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "Rust and TS",
+        "00000000-0000-7000-8000-000000000203": "zebra",
+        "00000000-0000-7000-8000-000000000204": "o_high",
+        "00000000-0000-7000-8000-000000000205": [
+          "t_a",
+          "t_b"
+        ],
+        "00000000-0000-7000-8000-000000000206": [
+          "00000000-0000-7000-8000-000000000301"
+        ],
+        "00000000-0000-7000-8000-000000000207": [
+          "00000000-0000-7000-8000-000000000401"
+        ],
+        "00000000-0000-7000-8000-000000000208": 42,
+        "00000000-0000-7000-8000-000000000209": true,
+        "00000000-0000-7000-8000-000000000210": 1,
+        "00000000-0000-7000-8000-000000000211": [
+          {
+            "file_id": "00000000-0000-7000-8000-000000000701",
+            "name": "a.png"
+          }
+        ],
+        "00000000-0000-7000-8000-000000000213": "00000000-0000-7000-8000-000000000302",
+        "00000000-0000-7000-8000-000000000214": [
+          "Orbit"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000102",
+      "title": "Review PR",
+      "icon": null,
+      "position": 1,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000204": "o_low",
+        "00000000-0000-7000-8000-000000000205": [
+          "t_b"
+        ],
+        "00000000-0000-7000-8000-000000000206": [
+          "00000000-0000-7000-8000-000000000302"
+        ],
+        "00000000-0000-7000-8000-000000000207": [
+          "00000000-0000-7000-8000-000000000402"
+        ],
+        "00000000-0000-7000-8000-000000000208": 7.5,
+        "00000000-0000-7000-8000-000000000210": 2,
+        "00000000-0000-7000-8000-000000000211": [
+          {
+            "file_id": "00000000-0000-7000-8000-000000000702",
+            "name": "report.pdf"
+          }
+        ],
+        "00000000-0000-7000-8000-000000000214": [
+          "moon"
+        ]
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000103",
+      "title": "Plan launch",
+      "icon": null,
+      "position": 2,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000202": "ship it",
+        "00000000-0000-7000-8000-000000000208": 3,
+        "00000000-0000-7000-8000-000000000210": 3,
+        "00000000-0000-7000-8000-000000000212": true,
+        "00000000-0000-7000-8000-000000000214": []
+      }
+    },
+    {
+      "id": "00000000-0000-7000-8000-000000000104",
+      "title": "",
+      "icon": null,
+      "position": 3,
+      "version": 0,
+      "created_at": "2026-11-01T08:00:00.000Z",
+      "created_by": "00000000-0000-7000-8000-000000000301",
+      "updated_at": "2026-11-01T08:00:00.000Z",
+      "updated_by": "00000000-0000-7000-8000-000000000301",
+      "has_content": false,
+      "values": {
+        "00000000-0000-7000-8000-000000000210": 4,
+        "00000000-0000-7000-8000-000000000214": []
+      }
+    }
+  ],
+  "cases": [
+    {
+      "name": "the title matches ignoring case",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "write",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "surrounding spaces are trimmed and case is ignored",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "  REVIEW pr ",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "a blank search keeps every row",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "   ",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102",
+        "00000000-0000-7000-8000-000000000103",
+        "00000000-0000-7000-8000-000000000104"
+      ]
+    },
+    {
+      "name": "a property without a column entry shows, so it is searched",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "zebra",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "a hidden column is not searched",
+      "view": {
+        "type": "table",
+        "config": {
+          "columns": [
+            {
+              "property_id": "00000000-0000-7000-8000-000000000203",
+              "width": 200,
+              "hidden": true
+            }
+          ]
+        }
+      },
+      "search": "zebra",
+      "expected_ids": []
+    },
+    {
+      "name": "a visible column is searched",
+      "view": {
+        "type": "table",
+        "config": {
+          "columns": [
+            {
+              "property_id": "00000000-0000-7000-8000-000000000203",
+              "width": 200,
+              "hidden": false
+            }
+          ]
+        }
+      },
+      "search": "zebra",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "a select matches its option name",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "high",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "a multi-select matches each option name",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "beta",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "a person matches the member name",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "lovelace",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "a person formula matches the member name",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "stone",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "a relation matches the related page title",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "apollo",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "a related page without a title reads Untitled",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "untitled",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "a number matches its plain text",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "7.5",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "a unique id matches with its prefix",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "tk-3",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000103"
+      ]
+    },
+    {
+      "name": "a file matches its name",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "report",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "a checked box and a true formula read true",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "true",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101",
+        "00000000-0000-7000-8000-000000000103"
+      ]
+    },
+    {
+      "name": "a rollup list matches its items",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "moon",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000102"
+      ]
+    },
+    {
+      "name": "a board searches the title",
+      "view": {
+        "type": "board",
+        "config": {
+          "card_properties": [
+            "00000000-0000-7000-8000-000000000204"
+          ]
+        }
+      },
+      "search": "write",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "a board searches its card properties",
+      "view": {
+        "type": "board",
+        "config": {
+          "card_properties": [
+            "00000000-0000-7000-8000-000000000204"
+          ]
+        }
+      },
+      "search": "high",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    },
+    {
+      "name": "a board does not search a property off its cards",
+      "view": {
+        "type": "board",
+        "config": {
+          "card_properties": [
+            "00000000-0000-7000-8000-000000000204"
+          ]
+        }
+      },
+      "search": "beta",
+      "expected_ids": []
+    },
+    {
+      "name": "a gallery without card properties searches only the title",
+      "view": {
+        "type": "gallery",
+        "config": {}
+      },
+      "search": "rust",
+      "expected_ids": []
+    },
+    {
+      "name": "a table searches the same text",
+      "view": {
+        "type": "table",
+        "config": {}
+      },
+      "search": "rust",
+      "expected_ids": [
+        "00000000-0000-7000-8000-000000000101"
+      ]
+    }
+  ]
+}

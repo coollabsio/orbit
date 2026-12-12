@@ -53,6 +53,9 @@ export function useComposer(conversationId: string, threadRootId: string | null)
   const [draft, setDraft] = useState('')
   const [files, setFiles] = useState<DraftFile[]>([])
   const [mode, setMode] = useState<Mode>({ kind: 'new', replyTo: null })
+  // Reply and Edit open the keyboard; `delay` lets a closing sheet slide away first.
+  const [focusRequest, setFocusRequest] = useState({ id: 0, delay: 0 })
+  const requestFocus = (delay: number) => setFocusRequest((request) => ({ id: request.id + 1, delay }))
   const [alsoInChannel, setAlsoInChannel] = useState(false)
   const [pending, setPending] = useState<PendingMessage[]>([])
   // The draft holds `@Name` and `#name`; the stored body `<@id>` and `<#id>`, as on the web.
@@ -148,10 +151,15 @@ export function useComposer(conversationId: string, threadRootId: string | null)
     removeFile: (key: string) => setFiles((list) => list.filter((item) => item.key !== key)),
     addFiles,
     mode,
-    reply: (message: MessageRecord) => setMode({ kind: 'new', replyTo: message }),
-    edit: (message: MessageRecord) => {
+    focusRequest,
+    reply: (message: MessageRecord, focusDelay = 0) => {
+      setMode({ kind: 'new', replyTo: message })
+      requestFocus(focusDelay)
+    },
+    edit: (message: MessageRecord, focusDelay = 0) => {
       setMode({ kind: 'edit', message })
       setDraft(decodeMentions(message.body, people, channels))
+      requestFocus(focusDelay)
     },
     cancelMode: () => {
       if (mode.kind === 'edit') setDraft('')
@@ -180,14 +188,12 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
   const [emojiOpen, setEmojiOpen] = useState(false)
   const { draft, setDraft, mode } = state
   const input = useRef<TextInputInstance>(null)
-  // Reply and Edit open the keyboard. They run from the message's action sheet, so wait until its Modal has slid
-  // away: iOS drops a focus that happens while the Modal is still on screen.
-  const target = mode.kind === 'edit' ? mode.message.id : mode.replyTo?.id
+  const { focusRequest } = state
   useEffect(() => {
-    if (!target) return
-    const timer = setTimeout(() => input.current?.focus(), Platform.OS === 'web' ? 0 : 350)
+    if (focusRequest.id === 0) return
+    const timer = setTimeout(() => input.current?.focus(), focusRequest.delay)
     return () => clearTimeout(timer)
-  }, [target])
+  }, [focusRequest])
   const mention = useMentionField({ text: draft, setText: setDraft, people: state.mentionPeople, channels: state.channels, inputRef: input, tasks: true })
   // A pasted photo (the edit menu's Paste, or the keyboard's "Paste from Screenshots") becomes an attachment.
   const onPaste = (payload: PasteEventPayload) => {

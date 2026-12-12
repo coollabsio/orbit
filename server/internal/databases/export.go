@@ -52,6 +52,12 @@ func ExportData(ctx context.Context, database *db.Database, wanted map[id.ID]map
 		return nil, err
 	}
 	defer tx.Rollback()
+	// The batches below read one snapshot (SQLite's read transaction already does).
+	if database.Backend() == db.Postgres {
+		if _, err := tx.ExecContext(ctx, "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"); err != nil {
+			return nil, err
+		}
+	}
 	for databaseID, links := range wanted {
 		exported, err := exportOne(ctx, tx, scope, databaseID, links)
 		if err != nil {
@@ -66,9 +72,9 @@ func ExportData(ctx context.Context, database *db.Database, wanted map[id.ID]map
 
 func exportOne(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID id.ID,
 	links map[id.ID]bool) (*ExportDatabase, error) {
-	var live int64
-	err := tx.QueryRowContext(ctx, "SELECT 1 FROM pages WHERE id = $1 AND kind = 'database' AND deleted_at IS NULL",
-		databaseID).Scan(&live)
+	var workspaceID id.ID
+	err := tx.QueryRowContext(ctx, "SELECT workspace_id FROM pages WHERE id = $1 AND kind = 'database' "+
+		"AND deleted_at IS NULL", databaseID).Scan(&workspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -93,7 +99,7 @@ func exportOne(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID i
 		}
 		return &best, nil
 	}
-	exported := &ExportDatabase{Properties: properties, LinkViews: map[id.ID]DatabaseView{}}
+	exported := &ExportDatabase{Properties: properties, LinkViews: map[id.ID]DatabaseView{}, Rows: []ExportRow{}}
 	if exported.View, err = first(ownViews); err != nil {
 		return nil, err
 	}
@@ -106,22 +112,32 @@ func exportOne(ctx context.Context, tx *sql.Tx, scope ComputeScope, databaseID i
 			exported.LinkViews[link] = *view
 		}
 	}
-	rows, err := rowsInTx(ctx, tx, databaseID, nil)
-	if err != nil {
-		return nil, err
+	// The stored rows and computed values of one batch at a time; only the export text of the others.
+	var after *RowPlace
+	for {
+		rows, err := rowsAfter(ctx, tx, workspaceID, databaseID, after, exportBatch)
+		if err != nil || len(rows) == 0 {
+			return exported, err
+		}
+		computed, err := computedFill(ctx, tx, scope, databaseID, properties, rows)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			exported.Rows = append(exported.Rows, ExportRow{ID: row.ID, Title: row.Title, CreatedAt: row.CreatedAt,
+				CreatedBy: row.CreatedBy, UpdatedAt: row.UpdatedAt, UpdatedBy: row.UpdatedBy,
+				Values: exportValues(properties, row.Values), Computed: computedText(properties, row.Values, computed)})
+		}
+		if len(rows) < exportBatch {
+			return exported, nil
+		}
+		last := rows[len(rows)-1]
+		after = &RowPlace{Position: last.Position, ID: last.ID}
 	}
-	computed, err := computedFill(ctx, tx, scope, databaseID, properties, rows)
-	if err != nil {
-		return nil, err
-	}
-	exported.Rows = make([]ExportRow, len(rows))
-	for i, row := range rows {
-		exported.Rows[i] = ExportRow{ID: row.ID, Title: row.Title, CreatedAt: row.CreatedAt, CreatedBy: row.CreatedBy,
-			UpdatedAt: row.UpdatedAt, UpdatedBy: row.UpdatedBy, Values: exportValues(properties, row.Values),
-			Computed: computedText(properties, row.Values, computed)}
-	}
-	return exported, nil
 }
+
+// exportBatch is how many rows an export reads and computes at a time.
+const exportBatch = 2_000
 
 // computedText is the export text of the relation and rollup cells of a row.
 func computedText(properties []Property, values map[string]any, computed Computed) map[id.ID]string {

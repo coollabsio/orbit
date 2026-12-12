@@ -26,6 +26,7 @@ type routes struct {
 func Register(r *httpx.Router, auth *session.Authenticator, store *Store) {
 	h := &routes{auth: auth, store: store, presses: newPressLimiter()}
 	r.Handle("GET "+base, h.getDatabase)
+	r.Handle("POST "+base+"/query", h.queryRows)
 	r.Handle("POST "+base+"/properties", h.createProperty)
 	r.Handle("PATCH "+base+"/properties/{property_id}", h.updateProperty)
 	r.Handle("DELETE "+base+"/properties/{property_id}", h.deleteProperty)
@@ -36,6 +37,7 @@ func Register(r *httpx.Router, auth *session.Authenticator, store *Store) {
 	r.Handle("DELETE "+base+"/views/{view_id}", h.deleteView)
 	r.Handle("POST "+base+"/rows", h.createRow)
 	r.Handle("POST "+base+"/rows/trash", h.trashRows)
+	r.Handle("GET "+base+"/rows/{row_id}", h.getRow)
 	r.Handle("PATCH "+base+"/rows/{row_id}/values", h.updateRowValues)
 	r.Handle("POST "+base+"/rows/{row_id}/move", h.moveRow)
 	r.Handle("POST "+base+"/rows/{row_id}/press/{property_id}", h.pressButton)
@@ -103,7 +105,14 @@ func problem(err error) *httpx.Error {
 	var invalid *InvalidError
 	var trial *hooks.TrialLimitReached
 	var formula *FormulaInvalidError
+	var unsupported *QueryUnsupportedError
 	switch {
+	case errors.As(err, &unsupported):
+		return httpx.NewError(http.StatusUnprocessableEntity, "database_query_unsupported",
+			"Database query unsupported", unsupported.Reason)
+	case errors.Is(err, ErrIndexing):
+		return httpx.NewError(http.StatusServiceUnavailable, "database_indexing", "Database indexing",
+			IndexingDetail).WithRetryAfter(IndexingRetryAfter(err))
 	case errors.As(err, &invalid):
 		return httpx.Validation("field").WithDetail(invalid.Field)
 	case errors.As(err, &trial):
@@ -134,6 +143,8 @@ var problems = []struct {
 		"The requested view was not found in this database."},
 	{ErrTemplateNotFound, http.StatusNotFound, "database_template_not_found", "Database template not found",
 		"The requested template was not found in this database."},
+	{ErrInvalidCursor, http.StatusBadRequest, "invalid_cursor", "Invalid cursor",
+		"The cursor does not match this database query."},
 	{ErrTemplateLimit, http.StatusConflict, "database_template_limit", "Database template limit",
 		"A database holds at most 20 templates."},
 	{ErrLinkNotFound, http.StatusNotFound, "database_link_not_found", "Database link not found",
@@ -141,7 +152,7 @@ var problems = []struct {
 	{ErrLocked, http.StatusLocked, "page_locked", "Page locked",
 		"The database is locked. Unlock it to change its properties and views."},
 	{ErrRowLimit, http.StatusConflict, "database_row_limit", "Database row limit",
-		"A database holds at most 5,000 rows."},
+		RowLimitDetail},
 	{ErrPropertyLimit, http.StatusConflict, "database_property_limit", "Database property limit",
 		"A database holds at most 100 properties."},
 	{ErrViewLimit, http.StatusConflict, "database_view_limit", "Database view limit",

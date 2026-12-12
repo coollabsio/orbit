@@ -2,8 +2,9 @@
  * What the database screens decide on a phone, as plain data: which view is open, which properties a row of the list
  * shows. The view logic itself (filter, sort, groups) is `@orbit/database`.
  */
-import { CALCULATION_LABELS, calculate } from '@orbit/database/calculate'
-import type { DatabasePropertyType, DatabaseView, OptionColor, Property, Row, ViewConfig, ViewContext } from '@orbit/database/types'
+import type { BoardGroup } from '@orbit/database/board'
+import { CALCULATION_LABELS, formatCalculation, type CalculationResult } from '@orbit/database/calculate'
+import type { DatabasePropertyType, DatabaseView, OptionColor, Property, ViewConfig, ViewContext } from '@orbit/database/types'
 
 import type { IconName } from '../ui'
 
@@ -70,16 +71,33 @@ export function advancedFilterLabel(count: number): string {
 
 /**
  * The web footer's calculations as read-only lines (spec P2 4.6): `<property> · <label> <value>`, in column order, for
- * the visible columns that have one, over the view's rows.
+ * the visible columns that have one. `results` are the server's, over every row of the view; `…` while they load.
  */
-export function summaryLines(properties: readonly Property[], config: ViewConfig, rows: readonly Row[], ctx: ViewContext): { id: string; text: string }[] {
+export function summaryLines(
+  properties: readonly Property[],
+  config: ViewConfig,
+  results: Readonly<Record<string, CalculationResult>> | null | undefined,
+  ctx: ViewContext,
+): { id: string; text: string }[] {
   const byId = new Map(properties.map((property) => [property.id, property]))
   return config.columns.flatMap((column) => {
     const property = byId.get(column.property_id)
     const fn = config.calculations[column.property_id]
     if (!property || column.hidden || !fn) return []
-    return [{ id: property.id, text: `${property.name} · ${CALCULATION_LABELS[fn].short} ${calculate(rows, property, fn, ctx).value}` }]
+    const result = results?.[property.id]
+    return [{ id: property.id, text: `${property.name} · ${CALCULATION_LABELS[fn].short} ${result ? formatCalculation(property, fn, result, ctx).value : '…'}` }]
   })
+}
+
+/**
+ * The groups a card can move to: the server's counted ones in board order, then the groups of the property it left out
+ * (empty ones, with `hide_empty_groups`). `all` lists the property's groups without rows (`groupRows([], …)`).
+ */
+export function moveTargets(counted: readonly { key: string | null; hidden: boolean }[], all: readonly BoardGroup[]): BoardGroup[] {
+  const byId = new Map(all.map((group) => [group.id, group]))
+  const listed = counted.map((group) => ({ ...(byId.get(group.key) ?? { id: group.key, option: null, rows: [] }), hidden: group.hidden }))
+  const seen = new Set(counted.map((group) => group.key))
+  return [...listed, ...all.filter((group) => !seen.has(group.id))].filter((group) => !group.hidden)
 }
 
 /** The web's option pill colors (`cells/Pill.tsx`), one class set per scheme: Uniwind's `dark:` does not override. */

@@ -21,8 +21,6 @@ const (
 	// Pages deleted per write transaction when purging, so one purge never holds the writer lock long.
 	purgeBatch  = 200
 	searchLimit = 20
-	// At most this many words of a query are searched for.
-	searchMaxTerms = 16
 	// Words in a body snippet (FTS5 caps it at 64).
 	snippetTokens = 24
 	// Highlight markers in FTS output; the index strips them from page text (migration 0027).

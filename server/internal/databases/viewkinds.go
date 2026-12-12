@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 )
 
@@ -327,7 +328,7 @@ func galleryCheck(config ViewConfig, properties []Property) error {
 }
 
 // galleryFill sets Preview on every row when one of views is a gallery that shows a cover or the body.
-func galleryFill(ctx context.Context, tx *sql.Tx, databaseID id.ID, views []DatabaseView, rows []DatabaseRow) error {
+func galleryFill(ctx context.Context, q db.Querier, views []DatabaseView, rows []DatabaseRow) error {
 	wanted := false
 	for _, view := range views {
 		if view.Type == ViewGallery && (view.Config.CardPreview.Kind == "cover" || view.Config.CardPreview.isContent()) {
@@ -338,8 +339,14 @@ func galleryFill(ctx context.Context, tx *sql.Tx, databaseID id.ID, views []Data
 		return nil
 	}
 	previews := map[string]*RowPreview{}
-	err := each(ctx, tx, "SELECT id, cover_url, cover_position, content_json, substr(content_text, 1, 300) AS excerpt "+
-		"FROM pages WHERE parent_id = $1 AND deleted_at IS NULL AND "+notTemplate, []any{databaseID},
+	query := db.NewSqlBuilder("SELECT id, cover_url, cover_position, content_json, substr(content_text, 1, 300) " +
+		"AS excerpt FROM pages WHERE id IN (")
+	ids := query.Separated(", ")
+	for _, row := range rows {
+		ids.PushBind(row.ID)
+	}
+	query.Push(")")
+	err := each(ctx, q, query.SQL(), query.Args(),
 		func(r *sql.Rows) error {
 			var pageID string
 			var cover, position, content, excerpt sql.NullString

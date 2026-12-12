@@ -1,9 +1,12 @@
 package databases
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -169,6 +172,83 @@ func TestDatabasesExportAsMarkdownTablesCsvAndRowPropertyLists(t *testing.T) {
 		want = rlSection(t, rlGolden(t, "database_block.md"), "| Name")
 		if got := rlNormalize(block, replacements); got != want {
 			t.Fatalf("database_block.md table\n got %q\nwant %q", got, want)
+		}
+	})
+}
+
+// An export reads the rows in batches of exportBatch (spec 9.13): a database larger than one batch exports every
+// live row once, in manual order (ties by id), with its values.
+func TestADatabaseLargerThanAReadBatchExportsEveryRowInOrder(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		points := scAddProperty(c, f.database, `{"name": "Points", "type": "number"}`)["id"].(string)
+		rows := benchSeedRows(t, f, f.database, exportBatch+50, func(i int) map[string]string {
+			return map[string]string{points: fmt.Sprint(i)}
+		})
+		fillKeys(t, f)
+		// Pairs of rows share a position, so the batches go on by id.
+		f.exec(t, "UPDATE pages SET position = position / 2 WHERE parent_id = $1", f.database)
+		f.exec(t, "UPDATE pages SET deleted_at = 1 WHERE id = $1", rows[7])
+		type expected struct {
+			position int
+			id       string
+			number   int
+		}
+		var want []expected
+		for i, row := range rows {
+			if i != 7 {
+				want = append(want, expected{i / 2, row.String(), i})
+			}
+		}
+		slices.SortFunc(want, func(a, b expected) int {
+			return cmp.Or(cmp.Compare(a.position, b.position), strings.Compare(a.id, b.id))
+		})
+
+		exported, err := ExportData(context.Background(), database, map[id.ID]map[id.ID]bool{f.database: {}},
+			UTCScope(f.workspace, f.owner))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSuffix(strings.TrimPrefix(exported[f.database].CSV(nil), "\ufeff"), "\r\n"), "\r\n")
+		header := strings.Split(lines[0], ",")
+		column := slices.Index(header, "Points")
+		if len(lines)-1 != len(want) || column < 0 {
+			t.Fatalf("%d rows, header %v", len(lines)-1, header)
+		}
+		for i, line := range lines[1:] {
+			cells := strings.Split(line, ",")
+			if cells[0] != fmt.Sprintf("Row %d", want[i].number) || cells[column] != fmt.Sprint(want[i].number) {
+				t.Fatalf("line %d: %q, want Row %d", i, line, want[i].number)
+			}
+		}
+	})
+}
+
+// A formula preview reads only its first PreviewRows rows in manual order, not the whole database.
+func TestAFormulaPreviewSamplesTheFirstRowsInOrder(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		c := f.http(t, f.owner)
+		points := scAddProperty(c, f.database, `{"name": "Points", "type": "number"}`)["id"].(string)
+		rows := benchSeedRows(t, f, f.database, PreviewRows+5, func(i int) map[string]string {
+			return map[string]string{points: fmt.Sprint(i)}
+		})
+		f.exec(t, "UPDATE pages SET position = $1 WHERE id = $2", -1, rows[len(rows)-1])
+		preview := c.must(200, "POST", "databases/"+f.database.String()+"/formula/preview",
+			`{"expression": "prop(\"Points\") * 2"}`).(map[string]any)
+		samples := preview["samples"].([]any)
+		if len(samples) != PreviewRows {
+			t.Fatalf("%d samples", len(samples))
+		}
+		for i, sample := range samples {
+			want, value := len(rows)-1, float64(2*(len(rows)-1))
+			if i > 0 {
+				want, value = i-1, float64(2*(i-1))
+			}
+			if got := sample.(map[string]any); got["row_id"] != rows[want].String() || got["value"] != value {
+				t.Fatalf("sample %d: %v, want row %d", i, got, want)
+			}
 		}
 	})
 }

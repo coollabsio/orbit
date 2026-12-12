@@ -133,7 +133,7 @@ export function CsvImportFlow({
           }}
         >
           <DocumentUpload className="size-6 text-muted-foreground/70" />
-          <p className="text-sm text-muted-foreground">Drop a .csv file here (5 MB, 5,000 rows and 100 columns at most), or</p>
+          <p className="text-sm text-muted-foreground">Drop a .csv file here (5 MB and 100 columns at most), or</p>
           <input
             ref={input}
             type="file"

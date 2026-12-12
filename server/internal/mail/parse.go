@@ -76,7 +76,8 @@ type AttachmentInfo struct {
 	Size uint64
 	// ContentID is Content-ID without angle brackets.
 	ContentID *string
-	// Inline is `Content-Disposition: inline`, or no disposition and a Content-ID.
+	// Inline: the body shows the part through `cid:` (an allowed image type with a Content-ID, not marked as an
+	// attachment), so it is left out of the attachment list.
 	Inline bool
 }
 
@@ -463,10 +464,12 @@ func attachmentInfo(message *mimeparse.Message, raw []byte, partID uint32) (Atta
 			info.ContentID = &id
 		}
 	}
-	if disposition := part.ContentDisposition(); disposition != nil {
-		info.Inline = disposition.IsInline()
-	} else {
-		info.Inline = info.ContentID != nil
+	// Only a part the body can show through `cid:` is inline: an allowed image with a Content-ID that is not marked
+	// as an attachment. Any other part, `Content-Disposition: inline` too, goes to the attachment list (RFC 2183
+	// makes inline a display hint), else nothing would show it (#209).
+	if info.ContentID != nil && info.SniffedType != nil {
+		disposition := part.ContentDisposition()
+		info.Inline = disposition == nil || disposition.IsInline()
 	}
 	if name, ok := part.AttachmentName(); ok {
 		if name = strings.TrimSpace(name); name != "" {

@@ -2,6 +2,7 @@
 import type { DatabaseButtonPress } from '@orbit/api/generated/types.gen'
 import { buttonLabel } from '@orbit/database/buttons'
 import { dayOf } from '@orbit/database/dates'
+import { placeRow } from '@orbit/database/pages'
 import type { Property, Row } from '@orbit/database/types'
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext } from 'react'
@@ -28,7 +29,8 @@ function PressButton({ property, row, databaseId, linkId, notify }: { property: 
   const readOnly = useWorkspaceReadOnly()
   const press = useDatabaseWrite<string, DatabaseButtonPress>(databaseId, linkId, notify, {
     request: (propertyId) => api.pressButton(client, workspaceId, databaseId, row.id, propertyId, dayOf(new Date())),
-    reconcile: (detail, result) => ({ ...detail, rows: detail.rows.map((other) => (other.id === result.row.id ? result.row : other)) }),
+    row: { id: () => row.id, reconcile: (_cached, result) => result.row },
+    reconcileRows: (data, request, result, _vars, context) => placeRow(data, request, result.row, context),
     refetch: true,
     error: 'Could not run the button.',
   })

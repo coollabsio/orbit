@@ -54,7 +54,8 @@ func prepareCSVDatabasePage(page hooks.CSVDatabasePage) (any, error) {
 }
 
 // createCSVDatabasePage is Store.insert of a database with a given schema (create_database_with_id): the trial
-// counts the page and its imported rows, and the schema's properties, view and rows are written with the page.
+// counts the page and its imported rows, the schema's properties and view are written with the page, and its rows
+// after that commit, 200 per transaction.
 func createCSVDatabasePage(ctx context.Context, database *db.Database, workspaceID, actorID id.ID, prepared any,
 	schema any, requestID string, now timestamp.Millis) (any, error) {
 	record, err := insertCSVDatabase(ctx, database, id.New(), workspaceID, actorID, prepared.(CreatePage),
@@ -99,11 +100,11 @@ func insertCSVDatabase(ctx context.Context, database *db.Database, pageID, works
 	index := insertIndex(input.Position, len(siblings))
 	siblings = insertAt(siblings, index, pageID)
 	if _, err := tx.ExecContext(ctx, "INSERT INTO pages (id, workspace_id, parent_id, teamspace_id, owner_id, title, "+
-		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, kind) "+
-		"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, $15)",
+		"icon, position, creator_id, updated_by, version, created_at, updated_at, content_json, content_text, kind, "+
+		"title_key) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 0, $11, $12, $13, $14, $15, $16)",
 		pageID, workspaceID, input.ParentID, space.teamspaceColumn(), space.ownerColumn(), input.Title, input.Icon,
 		int64(index), actorID, actorID, now, now, marshalBlocks(nil), ContentText(nil),
-		string(KindDatabase)); err != nil {
+		string(KindDatabase), databases.TextKey(input.Title)); err != nil {
 		return Record{}, err
 	}
 	if err := databases.InsertSchemaOf(ctx, tx, workspaceID, pageID, space.teamspaceColumn(), actorID, schema,
@@ -113,7 +114,7 @@ func insertCSVDatabase(ctx context.Context, database *db.Database, pageID, works
 	if _, err := databases.CarryRowValues(ctx, tx, workspaceID, pageID, nil, nil, actorID, requestID, now); err != nil {
 		return Record{}, err
 	}
-	if err := Renumber(ctx, tx, siblings); err != nil {
+	if err := Renumber(ctx, tx, siblings, pageID); err != nil {
 		return Record{}, err
 	}
 	epoch, err := collabGeneration(ctx, tx)
@@ -129,6 +130,11 @@ func insertCSVDatabase(ctx context.Context, database *db.Database, pageID, works
 		return Record{}, err
 	}
 	if err := tx.Commit(); err != nil {
+		return Record{}, err
+	}
+	// The rows go in after the commit that made the database, 200 per transaction.
+	if err := databases.InsertSchemaRows(ctx, database, workspaceID, pageID, space.teamspaceColumn(), actorID, schema,
+		now); err != nil {
 		return Record{}, err
 	}
 	return Record{ID: pageID, WorkspaceID: workspaceID, ParentID: input.ParentID, TeamspaceID: space.TeamspaceID(),
@@ -165,7 +171,7 @@ func copyTemplateIntoRow(ctx context.Context, tx *sql.Tx, workspaceID, templateI
 	if teamspaceID != nil {
 		space = TeamspaceSpace(*teamspaceID)
 	}
-	if err := CopyPages(ctx, tx, workspaceID, subPages, pages, space, actorID, requestID, now); err != nil {
+	if _, err := CopyPages(ctx, tx, workspaceID, subPages, pages, space, actorID, requestID, now, nil); err != nil {
 		return nil, err
 	}
 	return copies, nil
