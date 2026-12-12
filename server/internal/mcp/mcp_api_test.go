@@ -300,3 +300,54 @@ func TestQueryDatabaseRefusesMemoryOnlyQueriesOfALargeDatabase(t *testing.T) {
 		}
 	})
 }
+
+func TestTaskDueDates(t *testing.T) {
+	eachBackend(t, func(t *testing.T, f *fixture) {
+		writer := f.mustToken(apitokens.Projects{All: true}, apitokens.TasksRead, apitokens.TasksWrite).Token
+		projectID, statusID := f.project(writer, "DUE")
+		task := f.ok(writer, "create_task", map[string]any{"project_id": projectID, "status_id": statusID,
+			"title": "Ship", "due_start_at": "2026-12-01", "due_at": "2026-12-05T17:00:00Z"})
+		if task["due_start_at"] != "2026-12-01T12:00:00.000Z" || task["due_at"] != "2026-12-05T17:00:00.000Z" {
+			t.Fatalf("create: %v %v", task["due_start_at"], task["due_at"])
+		}
+		for name, args := range map[string]map[string]any{
+			"start without due": {"due_start_at": "2026-12-01"},
+			"start after due":   {"due_start_at": "2026-12-06", "due_at": "2026-12-05"},
+		} {
+			args["project_id"], args["status_id"], args["title"] = projectID, statusID, "x"
+			if got := f.call(writer, "create_task", args); got.result != nil {
+				t.Errorf("create %s: %v", name, got.result)
+			}
+		}
+		if got := f.call(writer, "create_task", map[string]any{"project_id": projectID, "status_id": statusID,
+			"title": "x", "due_at": "next week"}); got.error != "due_at must be YYYY-MM-DD or an RFC 3339 time" {
+			t.Errorf("bad date: %+v", got)
+		}
+
+		// A missing field keeps its value.
+		renamed := f.ok(writer, "update_task", map[string]any{"task_id": task["id"], "expected_version": task["version"],
+			"title": "Ship it"})
+		if renamed["due_start_at"] != task["due_start_at"] || renamed["due_at"] != task["due_at"] {
+			t.Errorf("rename changed the dates: %v %v", renamed["due_start_at"], renamed["due_at"])
+		}
+		if got := f.call(writer, "update_task", map[string]any{"task_id": task["id"],
+			"expected_version": renamed["version"], "due_start_at": "2026-12-09"}); got.result != nil {
+			t.Errorf("start moved after due: %v", got.result)
+		}
+		moved := f.ok(writer, "update_task", map[string]any{"task_id": task["id"], "expected_version": renamed["version"],
+			"due_at": "2026-12-12"})
+		if moved["due_start_at"] != task["due_start_at"] || moved["due_at"] != "2026-12-12T12:00:00.000Z" {
+			t.Errorf("move: %v %v", moved["due_start_at"], moved["due_at"])
+		}
+		if got := f.call(writer, "update_task", map[string]any{"task_id": task["id"], "expected_version": renamed["version"],
+			"due_at": "2026-12-13"}); got.refusal != "The version changed; read it again before retrying" {
+			t.Errorf("stale date change: %+v", got)
+		}
+		// null clears; clearing the deadline also clears its start.
+		cleared := f.ok(writer, "update_task", map[string]any{"task_id": task["id"], "expected_version": moved["version"],
+			"due_at": nil})
+		if cleared["due_start_at"] != nil || cleared["due_at"] != nil {
+			t.Errorf("clear: %v %v", cleared["due_start_at"], cleared["due_at"])
+		}
+	})
+}
