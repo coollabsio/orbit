@@ -1,8 +1,8 @@
-import { queryOptions, type QueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { apiClient } from '@/api/client'
-import { getMemberProfile, putMemberNote } from '@orbit/api/generated/sdk.gen'
-import type { MemberProfile } from '@orbit/api/generated/types.gen'
+import { deleteWorkspaceProfile, getMemberProfile, getWorkspaceProfile, putMemberNote, putWorkspaceProfile } from '@orbit/api/generated/sdk.gen'
+import type { MemberProfile, WorkspaceProfile, WorkspaceProfileBody } from '@orbit/api/generated/types.gen'
 import { ApiProblem } from '@orbit/api/problem'
 import { queryKeys } from '@/api/queryKeys'
 import { noteToSave } from './profileLib'
@@ -53,4 +53,36 @@ export async function saveMemberNote(queryClient: QueryClient, workspaceId: stri
     toast.error('Could not save your note. Try again.')
   }
   return true
+}
+
+/** The caller's separate profile for the workspace; `enabled` is false while the workspace shows the account profile. */
+export function useWorkspaceProfile(workspaceId: string) {
+  return useQuery({
+    queryKey: queryKeys.workspaceProfile(workspaceId),
+    queryFn: async (): Promise<WorkspaceProfile> => {
+      const { data } = await getWorkspaceProfile({ client: apiClient, path: { workspace_id: workspaceId }, throwOnError: true })
+      return data ?? { enabled: false }
+    },
+  })
+}
+
+/** Turns on or replaces (a body) or turns off (`null`) the caller's separate profile for the workspace. */
+export function useSetWorkspaceProfile(workspaceId: string, userId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: WorkspaceProfileBody | null): Promise<WorkspaceProfile> => {
+      const path = { workspace_id: workspaceId }
+      if (!body) {
+        await deleteWorkspaceProfile({ client: apiClient, path, throwOnError: true })
+        return { enabled: false }
+      }
+      const { data } = await putWorkspaceProfile({ client: apiClient, path, body, throwOnError: true })
+      return data ?? { enabled: true, ...body }
+    },
+    onSuccess: (profile) => {
+      queryClient.setQueryData(queryKeys.workspaceProfile(workspaceId), profile)
+      // the popover of the caller in this workspace
+      void queryClient.invalidateQueries({ queryKey: queryKeys.memberProfile(workspaceId, userId) })
+    },
+  })
 }

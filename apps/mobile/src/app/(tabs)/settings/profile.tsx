@@ -11,6 +11,7 @@ import { phoneValid, profileChanges, profileFormOf, type ProfileForm } from '../
 import { signInMethods, withReauthentication } from '../../../data/sign-in-provider'
 import { pickImage, useAuthOptions, useChangePassword, useConnectedAccounts, useConfirmIdentity, useSetProfilePicture } from '../../../hooks/account'
 import { DeleteAccountDialog } from '../../../components/settings/DeleteAccountDialog'
+import { WorkspaceProfileCard } from '../../../components/settings/WorkspaceProfileCard'
 import { useOrbit } from '../../../orbit-context'
 import { errorMessage } from '../../../session-context'
 import { Avatar, Button, Input, Text, LabelTip } from '../../../ui'
@@ -73,6 +74,7 @@ export default function ProfileScreen() {
         ) : null}
       </SettingsCard>
 
+      <WorkspaceProfileCard />
       <PasswordCard />
       <DeleteAccountCard />
     </SettingsShell>
