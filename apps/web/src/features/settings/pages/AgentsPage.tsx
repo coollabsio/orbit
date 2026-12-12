@@ -88,13 +88,19 @@ function AgentRow({ agent, canManageTokens, removing, onEdit, onCreateToken, onR
     </ProfileTrigger>
     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
       <ProfileTrigger userId={agent.id} name={agent.name} className="truncate text-left text-[0.8125rem] font-medium text-foreground">{agent.name}</ProfileTrigger>
-      {title ? <span className="truncate text-xs text-muted-foreground">{title}</span> : null}
+      {profile.isError ? (
+        <span role="alert" className="flex items-center gap-1 text-xs text-destructive">
+          The profile could not be loaded.
+          <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" disabled={profile.isFetching} onClick={() => void profile.refetch()}>Retry</Button>
+        </span>
+      ) : title ? <span className="truncate text-xs text-muted-foreground">{title}</span> : null}
     </div>
     {canManageTokens ? <Button type="button" variant="outline" size="sm" onClick={onCreateToken}>Create token</Button> : null}
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" size="sm" aria-label={`Manage ${agent.name}`} />}>Manage</DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-40">
-        <DropdownMenuItem disabled={profile.isPending} onClick={() => onEdit(title, profile.data?.bio ?? '')}>Edit</DropdownMenuItem>
+        {/* the form starts from the saved title and bio, so it waits for them: empty values would clear them on save */}
+        <DropdownMenuItem disabled={!profile.data} onClick={() => { if (profile.data) onEdit(profile.data.title ?? '', profile.data.bio ?? '') }}>Edit</DropdownMenuItem>
         {agent.can.remove ? <>
           <DropdownMenuSeparator />
           {/* data-danger (not variant="destructive"): the menu popup forces destructive items to the accent colour */}
@@ -166,17 +172,23 @@ function AgentAvatarField({ agent }: { agent: User }) {
   const current = useMembers(workspace.id).data?.find((member) => member.id === agent.id) ?? agent
   const inputRef = useRef<HTMLInputElement>(null)
   const [readError, setReadError] = useState<string | null>(null)
+  // decoding runs before the upload starts: both picture actions wait for it, so a later Remove is not undone
+  const [decoding, setDecoding] = useState(false)
+  const busy = decoding || setAvatar.isPending
 
   const pick = async (file: File | undefined) => {
     if (!file) return
     setReadError(null)
     setAvatar.reset()
+    setDecoding(true)
     let image: Blob
     try {
       image = await avatarImage(file)
     } catch {
       setReadError('This image could not be read. Use a PNG, JPEG or WebP file.')
       return
+    } finally {
+      setDecoding(false)
     }
     setAvatar.mutate({ userId: agent.id, image })
   }
@@ -185,10 +197,10 @@ function AgentAvatarField({ agent }: { agent: User }) {
   return <div className="flex flex-col gap-2">
     <div className="flex flex-wrap items-center gap-3">
       <UserAvatar user={current} size={48} />
-      <Button type="button" variant="outline" disabled={setAvatar.isPending} onClick={() => inputRef.current?.click()}>
-        {setAvatar.isPending ? 'Saving…' : current.avatarUrl ? 'Change picture' : 'Upload picture'}
+      <Button type="button" variant="outline" disabled={busy} onClick={() => inputRef.current?.click()}>
+        {busy ? 'Saving…' : current.avatarUrl ? 'Change picture' : 'Upload picture'}
       </Button>
-      {current.avatarUrl ? <Button type="button" variant="ghost" disabled={setAvatar.isPending} onClick={() => setAvatar.mutate({ userId: agent.id, image: null })}>Remove</Button> : null}
+      {current.avatarUrl ? <Button type="button" variant="ghost" disabled={busy} onClick={() => setAvatar.mutate({ userId: agent.id, image: null })}>Remove</Button> : null}
     </div>
     {error ? <p className="m-0 text-xs text-destructive" role="alert">{error}</p> : null}
     <input
