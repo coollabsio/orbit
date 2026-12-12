@@ -18,6 +18,7 @@ import { watchDeletedFiles } from '@orbit/editor/deletedFiles'
 import { isSafeLinkHref } from '@orbit/editor/links'
 import { selectBlockExtension } from '@orbit/editor/selectBlock'
 import { collabUndoExtension } from '@orbit/editor/collab/undo'
+import { textDirectionExtension } from '@orbit/editor/textDirection'
 import { CALLOUT_DEFAULT_EMOJI, createEditorSchemas, type PageEditorInstance } from '@orbit/editor/schema'
 import { type DOMImperativeFactory, useDOMImperativeHandle } from 'expo/dom'
 import katex from 'katex'
@@ -355,7 +356,7 @@ function Editor({ source, editable, theme, server, actions, editorRef }: EditorP
   const options = {
     schema: pageEditorSchema,
     // Without the comment mark, y-prosemirror would drop the text of anchored comments for everyone.
-    extensions: [commentMarks(), selectBlockExtension()],
+    extensions: [commentMarks(), selectBlockExtension(), textDirectionExtension()],
     // the web's link policy: http(s), mailto and in-app page links; any other href is neither created nor opened
     links: {
       isValidLink: isSafeLinkHref,

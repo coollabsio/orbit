@@ -15,6 +15,7 @@ import {
   FormattingToolbar,
   FormattingToolbarController,
   getFormattingToolbarItems,
+  TextAlignButton,
   SuggestionMenuController,
   useCreateBlockNote,
 } from '@blocknote/react'
@@ -40,6 +41,8 @@ import type { PageKind } from '@orbit/api/generated/types.gen'
 import { isolatedDragsExtension, isolatedDropCursor } from '@orbit/editor/isolation'
 import { selectBlockExtension } from '@orbit/editor/selectBlock'
 import { marginSelectExtension, selectMarginBlock } from '@orbit/editor/marginSelect'
+import { textDirectionExtension } from '@orbit/editor/textDirection'
+import type { ImportedDocument } from '@orbit/editor/importFile'
 import { collabUndoExtension } from '@orbit/editor/collab/undo'
 import { EDITOR_BLOCK_TYPES, markdownToTaskBlocks, pageEditorSchema, TASK_EDITOR_BLOCK_TYPES, taskEditorSchema } from './schema'
 import { getPageSlashMenuItems, getTaskSlashMenuItems } from './slashMenu'
@@ -66,6 +69,8 @@ export interface PageEditorHandle {
   focus: () => void
   /** Adds blocks at the end (files picked outside the editor). */
   appendBlocks: (blocks: unknown[]) => void
+  /** Adds an imported document at the end, in place of the empty first line of a new page. */
+  importDocument: (imported: ImportedDocument) => void
   /** A press on the layout around the editor (the pane padding) beside a database block selects it. Whether it did. */
   selectBlockBeside: (event: globalThis.MouseEvent) => boolean
 }
@@ -224,6 +229,8 @@ function PageEditorInner({
     const items = getFormattingToolbarItems()
     const at = items.findIndex((item) => item.key === 'fileDownloadButton') + 1
     items.splice(at, 0, <ImageZoomButton key="imageZoomButton" onZoom={setZoomImage} />)
+    const right = items.findIndex((item) => item.key === 'textAlignRightButton') + 1
+    if (right > 0) items.splice(right, 0, <TextAlignButton key="textAlignJustifyButton" textAlignment="justify" />)
     return <FormattingToolbar>{items}</FormattingToolbar>
   }, [])
   useEffect(() => {
@@ -300,7 +307,7 @@ function PageEditorInner({
     // Tiptap would inject its base stylesheet as a <style> tag, which the production CSP (`style-src 'self'`)
     // blocks. The same rules ship statically at the end of src/index.css instead.
     _tiptapOptions: { injectCSS: false },
-    extensions: [selectBlockExtension(), isolatedDragsExtension(), marginSelectExtension([...MARGIN_SELECT_TYPES])],
+    extensions: [selectBlockExtension(), isolatedDragsExtension(), marginSelectExtension([...MARGIN_SELECT_TYPES]), textDirectionExtension()],
     dropCursor: isolatedDropCursor,
     domAttributes: ariaLabel ? { editor: { 'aria-label': ariaLabel } } : undefined,
     dictionary,
@@ -392,6 +399,13 @@ function PageEditorInner({
       appendBlocks: (blocks) => {
         const last = editor.document.at(-1)
         if (last) editor.insertBlocks(blocks as never, last, 'after')
+      },
+      importDocument: ({ format, text }) => {
+        const blocks = format === 'html' ? editor.tryParseHTMLToBlocks(text) : editor.tryParseMarkdownToBlocks(text)
+        if (blocks.length === 0) return
+        const [only, ...rest] = editor.document
+        if (only && rest.length === 0 && only.type === 'paragraph' && Array.isArray(only.content) && only.content.length === 0 && only.children.length === 0) editor.replaceBlocks([only], blocks)
+        else editor.insertBlocks(blocks, editor.document.at(-1)!, 'after')
       },
       selectBlockBeside: (event) => {
         const view = editor.prosemirrorView
