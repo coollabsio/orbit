@@ -11,6 +11,7 @@ import { guestHome, guestMayOpen } from '../../data/guest'
 import { useLiveUpdates } from '../../live'
 import { usePushNotifications } from '../../push'
 import { useIsGuest } from '../../orbit-context'
+import { useStartPage } from '../../hooks/start-page'
 import { useTheme } from '../../theme'
 
 export default function TabsLayout() {
@@ -19,6 +20,8 @@ export default function TabsLayout() {
   usePushNotifications()
   const guest = useIsGuest()
   const pathname = usePathname()
+  // a guest has no Home: it lands on Chat
+  useStartPage(!guest)
   // a guest only opens Chat and its account settings: any other tab sends it to Chat
   if (guest && !guestMayOpen(pathname)) return <Redirect href={guestHome} />
   return (

@@ -1,8 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { type Href, router } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
+
+import { CustomizeHomeSheet } from '../../components/home/CustomizeHomeSheet'
+import { type HomeSectionId, isHomeSectionId, resolveSections, START_PAGES, startPageOf } from '../../data/home-layout'
+import { setDeviceStartPage, useDeviceStartPage, useHomeLayout } from '../../hooks/home-layout'
 
 import { relativeTime } from '../../data/format'
 import { notificationCopy, notificationTarget } from '../../data/inbox'
@@ -12,7 +16,7 @@ import { dueLabel, identifier } from '../../data/tasks'
 import { useOrbit } from '../../orbit-context'
 import { useCustomPages, usePages, usePeople, useProjects, useStatuses, useUnreadNotifications } from '../../queries'
 import { alpha, useTheme } from '../../theme'
-import { Icon, PullRefresh, SafeAreaView, StatusIcon, Text } from '../../ui'
+import { Icon, IconButton, PullRefresh, SafeAreaView, StatusIcon, Text } from '../../ui'
 
 /** Most rows a card shows: Home is a short brief, the full lists live in Tasks, Activity and Docs. */
 const CARD_LIMIT = 7
@@ -41,10 +45,14 @@ export default function HomeScreen() {
     queryKey: keys.taskView(workspaceId, 'home-overdue'),
     queryFn: () => api.taskPage(client, workspaceId, { view: 'overdue', assignee_id: user.id, sort: 'due_date', order: 'asc', limit: CARD_LIMIT }),
   })
+  const { query: layoutQuery, layout, save: saveLayout } = useHomeLayout()
+  const deviceStart = useDeviceStartPage() ?? null
+  const sections = resolveSections(layout)
+  const [customizing, setCustomizing] = useState(false)
   const now = new Date()
   const firstName = user.display_name.split(' ')[0] ?? user.display_name
 
-  const queries = [week, overdue, unread, pages, projects, statuses, customPages]
+  const queries = [week, overdue, unread, pages, projects, statuses, customPages, layoutQuery]
   const refresh = () => Promise.all(queries.map((query) => query.refetch()))
   const weekTasks = week.data?.items ?? []
   const weekCount = `${weekTasks.length}${week.data?.more ? '+' : ''}`
@@ -67,6 +75,71 @@ export default function HomeScreen() {
     )
   }
 
+  const cards: Record<HomeSectionId, ReactNode> = {
+    overdue: overdue.data && overdue.data.items.length > 0 ? (
+      <HomeCard title="Overdue" href="/tasks?view=overdue">
+        {overdue.data.items.map(taskRow)}
+      </HomeCard>
+    ) : null,
+    week: (
+      <HomeCard title="Due this week" href="/tasks?view=my_week">
+        {weekTasks.length === 0 ? <CardEmpty>Nothing due this week.</CardEmpty> : weekTasks.map(taskRow)}
+      </HomeCard>
+    ),
+    inbox: (
+      <HomeCard title="Unread in Inbox" href="/activity">
+        {unreadItems.length === 0 ? (
+          <CardEmpty>You are all caught up.</CardEmpty>
+        ) : (
+          unreadItems.slice(0, CARD_LIMIT).map((notification, index, list) => {
+            const page = pages.data?.find((item) => item.id === notification.page_id)
+            const actor = people.find((person) => person.id === notification.actor_user_id)
+            return (
+              <CardRow key={notification.id} href={(notificationTarget(notification) ?? '/activity') as Href} last={index === list.length - 1}>
+                <Icon name="directInbox" size={16} color={alpha(colors.mutedForeground, 0.7)} />
+                <Text numberOfLines={1} className="text-[13px] flex-1">
+                  {notificationCopy(notification, page?.title, actor?.name).title}
+                </Text>
+                <Meta>{relativeTime(notification.created_at, now)}</Meta>
+              </CardRow>
+            )
+          })
+        )}
+      </HomeCard>
+    ),
+    // the workspace's own dashboards and tools: the web frames them, the app opens them in the in-app browser
+    pages: shownPages.length > 0 ? (
+      <HomeCard title="Pages">
+        {shownPages.map((page, index, list) => (
+          <CardRow key={page.id} onPress={() => void WebBrowser.openBrowserAsync(page.url).catch(() => undefined)} last={index === list.length - 1}>
+            {page.icon ? <Text className="text-[16px]">{page.icon}</Text> : <Icon name="monitor" size={16} color={alpha(colors.mutedForeground, 0.7)} />}
+            <Text numberOfLines={1} className="text-[13px] flex-1">
+              {page.name}
+            </Text>
+            <Icon name="arrowUpRight" size={14} color={alpha(colors.mutedForeground, 0.7)} />
+          </CardRow>
+        ))}
+      </HomeCard>
+    ) : null,
+    docs: (
+      <HomeCard title="Recently updated docs" href="/docs">
+        {recentDocs.length === 0 ? (
+          <CardEmpty>No docs yet.</CardEmpty>
+        ) : (
+          recentDocs.map((page, index) => (
+            <CardRow key={page.id} href={`/docs/${page.id}`} last={index === recentDocs.length - 1}>
+              {page.icon ? <Text className="text-[16px]">{page.icon}</Text> : <Icon name="docs" size={16} color={alpha(colors.mutedForeground, 0.7)} />}
+              <Text numberOfLines={1} className="text-[13px] flex-1">
+                {page.title.trim() || 'Untitled'}
+              </Text>
+              <Meta>{relativeTime(page.updated_at, now)}</Meta>
+            </CardRow>
+          ))
+        )}
+      </HomeCard>
+    ),
+  }
+
   return (
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
       <ScrollView
@@ -74,9 +147,12 @@ export default function HomeScreen() {
         refreshControl={<PullRefresh onRefresh={() => refresh()} />}
       >
         <View>
-          <Text className="font-noto-semibold text-[24px] leading-[28px] tracking-[-0.6px] mb-1.5">
-            {greetingFor(now.getHours())}, {firstName}
-          </Text>
+          <View className="flex-row items-start gap-2 mb-1.5">
+            <Text className="font-noto-semibold text-[24px] leading-[28px] tracking-[-0.6px] flex-1">
+              {greetingFor(now.getHours())}, {firstName}
+            </Text>
+            <IconButton icon="settings" label="Customize Home" size={32} iconSize={18} onPress={() => setCustomizing(true)} />
+          </View>
           <Text className="text-[13px] text-muted-foreground">
             <Text onPress={() => router.navigate('/tasks?view=my_week')} className="text-[13px] text-muted-foreground">
               {weekCount} {weekCount === '1' ? 'task' : 'tasks'} due this week
@@ -89,68 +165,19 @@ export default function HomeScreen() {
         </View>
 
         <View className="gap-4">
-          {overdue.data && overdue.data.items.length > 0 ? (
-            <HomeCard title="Overdue" href="/tasks?view=overdue">
-              {overdue.data.items.map(taskRow)}
-            </HomeCard>
-          ) : null}
-
-          <HomeCard title="Due this week" href="/tasks?view=my_week">
-            {weekTasks.length === 0 ? <CardEmpty>Nothing due this week.</CardEmpty> : weekTasks.map(taskRow)}
-          </HomeCard>
-
-          <HomeCard title="Unread in Inbox" href="/activity">
-            {unreadItems.length === 0 ? (
-              <CardEmpty>You are all caught up.</CardEmpty>
-            ) : (
-              unreadItems.slice(0, CARD_LIMIT).map((notification, index, list) => {
-                const page = pages.data?.find((item) => item.id === notification.page_id)
-                const actor = people.find((person) => person.id === notification.actor_user_id)
-                return (
-                  <CardRow key={notification.id} href={(notificationTarget(notification) ?? '/activity') as Href} last={index === list.length - 1}>
-                    <Icon name="directInbox" size={16} color={alpha(colors.mutedForeground, 0.7)} />
-                    <Text numberOfLines={1} className="text-[13px] flex-1">
-                      {notificationCopy(notification, page?.title, actor?.name).title}
-                    </Text>
-                    <Meta>{relativeTime(notification.created_at, now)}</Meta>
-                  </CardRow>
-                )
-              })
-            )}
-          </HomeCard>
-
-          {/* the workspace's own dashboards and tools: the web frames them, the app opens them in the in-app browser */}
-          {shownPages.length > 0 ? (
-            <HomeCard title="Pages">
-              {shownPages.map((page, index, list) => (
-                <CardRow key={page.id} onPress={() => void WebBrowser.openBrowserAsync(page.url).catch(() => undefined)} last={index === list.length - 1}>
-                  {page.icon ? <Text className="text-[16px]">{page.icon}</Text> : <Icon name="monitor" size={16} color={alpha(colors.mutedForeground, 0.7)} />}
-                  <Text numberOfLines={1} className="text-[13px] flex-1">
-                    {page.name}
-                  </Text>
-                  <Icon name="arrowUpRight" size={14} color={alpha(colors.mutedForeground, 0.7)} />
-                </CardRow>
-              ))}
-            </HomeCard>
-          ) : null}
-
-          <HomeCard title="Recently updated docs" href="/docs">
-            {recentDocs.length === 0 ? (
-              <CardEmpty>No docs yet.</CardEmpty>
-            ) : (
-              recentDocs.map((page, index) => (
-                <CardRow key={page.id} href={`/docs/${page.id}`} last={index === recentDocs.length - 1}>
-                  {page.icon ? <Text className="text-[16px]">{page.icon}</Text> : <Icon name="docs" size={16} color={alpha(colors.mutedForeground, 0.7)} />}
-                  <Text numberOfLines={1} className="text-[13px] flex-1">
-                    {page.title.trim() || 'Untitled'}
-                  </Text>
-                  <Meta>{relativeTime(page.updated_at, now)}</Meta>
-                </CardRow>
-              ))
-            )}
-          </HomeCard>
+          {sections.filter((section) => !section.hidden).map((section) => section.id).filter(isHomeSectionId).map((id) => <Fragment key={id}>{cards[id]}</Fragment>)}
         </View>
       </ScrollView>
+      <CustomizeHomeSheet
+        visible={customizing}
+        onClose={() => setCustomizing(false)}
+        layout={layout}
+        sections={sections}
+        onChange={saveLayout}
+        start={startPageOf(deviceStart, layout, START_PAGES)}
+        deviceStart={deviceStart}
+        onDeviceStartChange={setDeviceStartPage}
+      />
     </SafeAreaView>
   )
 }
