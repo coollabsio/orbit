@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -111,6 +112,38 @@ func split(input string) []string {
 		tokens = append(tokens, current.String())
 	}
 	return tokens
+}
+
+// FilterSpans returns where each `key:value` token of input stands (UTF-16 code units, end exclusive), split as
+// Parse splits: a quoted value (`subject:"last week"`) is one token. A word inside one is part of a filter, not text.
+func FilterSpans(input string) [][2]uint32 {
+	var spans [][2]uint32
+	var at, start uint32
+	quoted, inToken, colon := false, false, false
+	end := func() {
+		if inToken && colon {
+			spans = append(spans, [2]uint32{start, at})
+		}
+		inToken, colon = false, false
+	}
+	for _, character := range input {
+		if isWhitespace(character) && !quoted {
+			end()
+		} else {
+			if !inToken {
+				inToken, start = true, at
+			}
+			switch character {
+			case '"':
+				quoted = !quoted
+			case ':':
+				colon = true
+			}
+		}
+		at += uint32(utf16.RuneLen(character))
+	}
+	end()
+	return spans
 }
 
 // asciiLower is Rust's str::to_ascii_lowercase: only A–Z change.

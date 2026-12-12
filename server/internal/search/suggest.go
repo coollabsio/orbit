@@ -77,9 +77,15 @@ func suggest(ctx context.Context, a asker, input string) []Suggestion {
 		}
 		return true
 	}
-	// a word right after key: is a filter's value
+	// a word inside a key:value token (subject:"last week") is part of a filter
+	spans := searchtext.FilterSpans(input)
 	filtered := func(token searchtext.Token) bool {
-		return token.Start > 0 && int(token.Start) <= len(units) && units[token.Start-1] == ':'
+		for _, span := range spans {
+			if token.Start >= span[0] && token.End <= span[1] {
+				return true
+			}
+		}
+		return false
 	}
 	date := func(at int64) string {
 		return time.UnixMilli(at + a.offset).UTC().Format("2006-01-02")
