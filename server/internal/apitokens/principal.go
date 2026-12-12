@@ -39,6 +39,8 @@ func (p *Principal) Allows(scope Scope) bool {
 		write = DocsWrite
 	case MailRead:
 		write = MailWrite
+	case DriveRead:
+		write = DriveWrite
 	}
 	return slices.Contains(p.Scopes, scope) || (write != "" && slices.Contains(p.Scopes, write))
 }

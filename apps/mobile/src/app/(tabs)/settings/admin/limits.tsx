@@ -66,13 +66,20 @@ function LimitsCard({ limits }: { limits: LimitsView }) {
           onChangeText={(storageGb) => edit({ storageGb })}
         />
         <Input
+          label="Drive file size limit (GB)"
+          help="The largest file Drive accepts, for uploads and for files saved from mail. From 0.001 GB (1 MiB) to 5000 GB. Files already in Drive stay."
+          keyboardType="decimal-pad"
+          value={draft.driveFileGb}
+          onChangeText={(driveFileGb) => edit({ driveFileGb })}
+        />
+        <Input
           label="Chat message length (characters)"
           help={`The most characters a new or edited chat message can have: ${CHAT_CHARS_MIN}–${CHAT_CHARS_MAX}. Existing messages keep their text. A longer message must be shortened to be edited.`}
           keyboardType="number-pad"
           value={draft.chatChars}
           onChangeText={(chatChars) => edit({ chatChars })}
         />
-        {invalid ? <Note error>{`Enter a number, or leave the field empty for no limit. The chat message length is ${CHAT_CHARS_MIN}–${CHAT_CHARS_MAX}.`}</Note> : null}
+        {invalid ? <Note error>{`Enter a number, or leave the field empty for no limit. The Drive file size limit needs 0.001 to 5000 GB. The chat message length is ${CHAT_CHARS_MIN}–${CHAT_CHARS_MAX}.`}</Note> : null}
         {save.isError ? <Note error>{errorMessage(save.error)}</Note> : null}
         {save.isSuccess ? <Note>Limits saved.</Note> : null}
         <View className="flex-row justify-end">

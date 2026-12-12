@@ -237,6 +237,10 @@ func (s *Store) DeleteAccount(ctx context.Context, userID id.ID, requestID strin
 	if len(owned) > 0 {
 		return &ownsWorkspacesError{owned}
 	}
+	// Each workspace the account leaves gets Drive's leaver cleanup, as a removed member does.
+	if err := hooks.DriveAccountCleanup(ctx, tx, userID, now); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM memberships WHERE user_id = $1 AND id NOT IN "+
 		"(SELECT owner_membership_id FROM workspaces WHERE owner_membership_id IS NOT NULL)", userID); err != nil {
 		return err

@@ -17,7 +17,11 @@ import (
 const notificationColumns = "id, workspace_id, recipient_user_id, actor_user_id, kind, task_id, comment_id, " +
 	"page_id, page_thread_id, page_comment_id, page_block_id, chat_conversation_id, chat_message_id, import_source, " +
 	"import_id, import_status, github_repository, github_pull_number, github_actor_login, github_review_state, " +
-	"chat_report_id, read_at, created_at, " +
+	"chat_report_id, drive_item_id, drive_id, " +
+	"(SELECT di.name FROM drive_items di WHERE di.id = notifications.drive_item_id) AS drive_item_name, " +
+	"(SELECT di.kind FROM drive_items di WHERE di.id = notifications.drive_item_id) AS drive_item_kind, " +
+	"(SELECT d.name FROM drives d WHERE d.id = notifications.drive_id) AS drive_name, " +
+	"read_at, created_at, " +
 	"(SELECT s.name FROM tasks t JOIN task_statuses s ON s.id = t.status_id WHERE t.id = notifications.task_id) AS task_status_name, " +
 	"(SELECT s.color FROM tasks t JOIN task_statuses s ON s.id = t.status_id WHERE t.id = notifications.task_id) AS task_status_color, " +
 	"(SELECT s.category FROM tasks t JOIN task_statuses s ON s.id = t.status_id WHERE t.id = notifications.task_id) AS task_status_category"
@@ -35,6 +39,13 @@ const reachableDMSQL = "(c.kind <> 'dm' OR NOT EXISTS (SELECT 1 FROM chat_member
 	"WHERE dm_own.workspace_id = c.workspace_id AND dm_own.user_id = dm_guest.user_id " +
 	"AND dm_theirs.user_id = dm_other.user_id AND dm_shared.kind <> 'dm' " +
 	"AND dm_shared.archived_at IS NULL)))"
+
+// driveNoticeVisibleSQL is the SQL condition that the recipient of a notifications row still sees the Drive item or
+// the shared drive of a drive_shared notice (true for every other notice).
+var driveNoticeVisibleSQL = "(drive_item_id IS NULL OR " +
+	access.UserSeesDriveItemSQL("notifications.drive_item_id", "notifications.recipient_user_id") +
+	") AND (drive_id IS NULL OR " +
+	access.UserInDriveSQL("notifications.drive_id", "notifications.recipient_user_id") + ")"
 
 // Notifications is a page of the caller's notifications, newest first; unreadOnly leaves out read ones.
 func (s *Store) Notifications(ctx context.Context, workspaceID, actorID id.ID, unreadOnly bool, cursorText *string,
@@ -63,7 +74,9 @@ func (s *Store) Notifications(ctx context.Context, workspaceID, actorID id.ID, u
 			"AND chat_members.user_id = notifications.recipient_user_id)) AND ").
 		Push(reachableDMSQL).Push("))").
 		// Task notifications stay hidden once the recipient no longer sees the project.
-		Push(" AND (task_id IS NULL OR ").Push(scope.Task("notifications.task_id")).Push(")")
+		Push(" AND (task_id IS NULL OR ").Push(scope.Task("notifications.task_id")).Push(")").
+		// A Drive notice stays hidden once the recipient lost the item or the shared drive.
+		Push(" AND ").Push(driveNoticeVisibleSQL)
 	if unreadOnly {
 		query.Push(" AND read_at IS NULL")
 	}
@@ -111,8 +124,11 @@ func (s *Store) MarkNotificationRead(ctx context.Context, workspaceID, actorID, 
 		now, notificationID, workspaceID, actorID); err != nil {
 		return NotificationRecord{}, err
 	}
+	// A Drive notice the recipient can no longer see is hidden as in the list, so the current name of an item or
+	// drive they lost does not leak.
 	notification, err := scanNotification(tx.QueryRowContext(ctx, "SELECT "+notificationColumns+" FROM notifications "+
-		"WHERE id = $1 AND workspace_id = $2 AND recipient_user_id = $3", notificationID, workspaceID, actorID).Scan)
+		"WHERE id = $1 AND workspace_id = $2 AND recipient_user_id = $3 AND "+driveNoticeVisibleSQL,
+		notificationID, workspaceID, actorID).Scan)
 	if err != nil {
 		return NotificationRecord{}, noRows(err)
 	}
@@ -139,13 +155,14 @@ func scanNotification(scan func(dest ...any) error) (NotificationRecord, error) 
 		n                                                   NotificationRecord
 		idText, workspaceText, recipientText, actorText     string
 		task, comment, page, thread, pageComment, chat, msg *string
-		importID, report                                    *string
+		importID, report, driveItem, drive                  *string
 		readAt                                              *int64
 		createdAt                                           int64
 	)
 	if err := scan(&idText, &workspaceText, &recipientText, &actorText, &n.Kind, &task, &comment, &page, &thread,
 		&pageComment, &n.PageBlockID, &chat, &msg, &n.ImportSource, &importID, &n.ImportStatus, &n.GithubRepository,
-		&n.GithubPullNumber, &n.GithubActorLogin, &n.GithubReviewState, &report, &readAt, &createdAt,
+		&n.GithubPullNumber, &n.GithubActorLogin, &n.GithubReviewState, &report, &driveItem, &drive,
+		&n.DriveItemName, &n.DriveItemKind, &n.DriveName, &readAt, &createdAt,
 		&n.TaskStatusName, &n.TaskStatusColor, &n.TaskStatusCategory); err != nil {
 		return NotificationRecord{}, err
 	}
@@ -163,7 +180,7 @@ func scanNotification(scan func(dest ...any) error) (NotificationRecord, error) 
 		dst  **id.ID
 	}{{task, &n.TaskID}, {comment, &n.CommentID}, {page, &n.PageID}, {thread, &n.PageThreadID},
 		{pageComment, &n.PageCommentID}, {chat, &n.ChatConversationID}, {msg, &n.ChatMessageID},
-		{importID, &n.ImportID}, {report, &n.ChatReportID}} {
+		{importID, &n.ImportID}, {report, &n.ChatReportID}, {driveItem, &n.DriveItemID}, {drive, &n.DriveID}} {
 		if *field.dst, err = socialOptionalID(field.text); err != nil {
 			return NotificationRecord{}, err
 		}

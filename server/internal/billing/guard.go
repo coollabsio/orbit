@@ -65,6 +65,7 @@ var allowedWrites = []route{
 	{http.MethodPost, "chat/messages/*/unread"},
 	{http.MethodPost, "chat/threads/*/read"},
 	{http.MethodPost, "pages/*/visit"},
+	{http.MethodPost, "drive/items/*/view"},
 	{http.MethodPut, "view-preferences/*"},
 }
 

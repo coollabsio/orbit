@@ -4,6 +4,7 @@ import { createContext, type ReactNode, use, useEffect, useMemo, useState } from
 import { accountKeys, authOptions } from './data/account-api'
 import { billingKey, workspaceBilling } from './data/billing'
 import { isGuestRole } from './data/guest'
+import { cancelAll as cancelAllUploads } from './drive/uploadQueue'
 import { keys } from './data/keys'
 import { type OrbitClient, type User, type WorkspaceRecord, workspaces as listWorkspaces } from './data/orbit'
 import { loadWorkspaceId, saveWorkspaceId, type StoredSession } from './session'
@@ -40,6 +41,10 @@ export function OrbitProvider({ children, noWorkspace }: { children: ReactNode; 
   useEffect(() => {
     void loadWorkspaceId().then(setChosen, () => setChosen(null))
   }, [])
+
+  const workspaceId = list.data?.find((item) => item.id === chosen && !item.deleted_at)?.id ?? list.data?.find((item) => !item.deleted_at)?.id
+  // an upload belongs to the workspace it started in: any change of workspace stops them
+  useEffect(() => () => void cancelAllUploads(), [workspaceId])
 
   const live = useMemo(() => list.data?.filter((workspace) => !workspace.deleted_at), [list.data])
   const workspace = live?.find((item) => item.id === chosen) ?? live?.[0]

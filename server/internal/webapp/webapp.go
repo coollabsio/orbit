@@ -117,13 +117,7 @@ func (a *Assets) serveFile(w http.ResponseWriter, r *http.Request, name string, 
 	if err != nil {
 		return false
 	}
-	cache := "public, max-age=3600"
-	switch {
-	case name == "index.html" || name == "orbit-build.json" || name == "manifest.webmanifest":
-		cache = "no-store"
-	case immutable:
-		cache = "public, max-age=31536000, immutable"
-	}
+	cache := cacheControl(name, immutable)
 	contentType := contentTypeOf(name)
 	if strings.HasPrefix(contentType, "text/html") && a.FrameSources != nil {
 		sources, err := a.FrameSources(r)
@@ -138,6 +132,19 @@ func (a *Assets) serveFile(w http.ResponseWriter, r *http.Request, name string, 
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
 	return true
+}
+
+// cacheControl is the `Cache-Control` of an embedded file. The HTML entry points and the manifests name hashed
+// assets, so a cached copy would load files that a new deploy removed.
+func cacheControl(name string, immutable bool) string {
+	switch {
+	case name == "index.html" || name == "pdf-embed.html" || name == "orbit-build.json" ||
+		name == "manifest.webmanifest":
+		return "no-store"
+	case immutable:
+		return "public, max-age=31536000, immutable"
+	}
+	return "public, max-age=3600"
 }
 
 // contentTypes are the types to send where Go's table differs or has none.

@@ -8,6 +8,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { useAuthOptions } from '../hooks/account'
 import { useGithubSettings } from '../hooks/workspace-settings'
 import { useOrbit } from '../orbit-context'
+import { useDrives, useItem } from '../hooks/drive'
 import { useMailBadge, useMailCounts, useMailEnabled, useMailMe, useOutbound, useStartDraft } from '../hooks/mail'
 import { type MailTab, parseTab, shownTabs, TAB_INFO } from '../data/mail'
 import { useChatBadge, useProjects } from '../queries'
@@ -123,6 +124,8 @@ interface NavLink {
   icon: IconName
   /** A project's colour and icon: its mark replaces the icon tile. */
   project?: { color: string; icon_url?: string | null }
+  /** A shared drive's emoji replaces the icon tile. */
+  emoji?: string | null
   /** A mail label's colour: a dot replaces the icon tile. */
   color?: string
   /** A private project: a lock follows the label. */
@@ -202,7 +205,7 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
   const navs = areaNavs()
   const routeArea = drawerAreaOf(pathname, navs)
   // a guest has no Tasks or Mail; with Mail off, its folders do not show
-  const pageArea = (guest && (routeArea === 'tasks' || routeArea === 'mail')) || (routeArea === 'mail' && !mailEnabled) ? null : routeArea
+  const pageArea = (guest && (routeArea === 'tasks' || routeArea === 'mail' || routeArea === 'drive')) || (routeArea === 'mail' && !mailEnabled) ? null : routeArea
   // the area whose Back was pressed: the app links show until the page moves to another area or the drawer closes
   const [mainMenuFor, setMainMenuFor] = useState<DrawerArea | null>(null)
   if (!mounted && mainMenuFor) setMainMenuFor(null)
@@ -259,6 +262,8 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
             <TasksArea view={view} project={project} onTasks={pathname === '/tasks'} onBack={backToApp} go={go} />
           ) : area === 'mail' ? (
             <MailArea onList={pathname === '/mail'} onBack={backToApp} go={go} />
+          ) : area === 'drive' ? (
+            <DriveArea pathname={pathname} onBack={backToApp} go={go} />
           ) : area ? (
             <>
               <BackRow label={DRAWER_AREA_TITLES[area]} onPress={backToApp} />
@@ -290,6 +295,7 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
                 <NavRow key={link.label} link={link} onPress={() => go(link.href)} />
               ))}
               <NavRow link={{ label: 'Docs', icon: 'docs', href: '/docs', active: pathname.startsWith('/docs') }} onPress={() => go('/docs')} />
+              <NavRow link={{ label: 'Drive', icon: 'folderCloud', href: '/drive', active: pathname.startsWith('/drive') }} onPress={() => go('/drive')} />
               <NavRow link={{ label: 'Chat', icon: 'chat', href: '/chat', active: pathname.startsWith('/chat'), badge: chatBadge.count, dot: chatBadge.unread }} onPress={() => go('/chat')} />
               {mailEnabled ? <NavRow link={{ label: 'Mail', icon: 'mail', href: '/mail', active: pathname.startsWith('/mail'), badge: mailBadge }} onPress={() => go('/mail')} /> : null}
               <Section label="Manage" />
@@ -433,6 +439,34 @@ function MailArea({ onList, onBack, go }: { onList: boolean; onBack: () => void;
   )
 }
 
+/**
+ * The Drive area (the web's `DriveSidebar`): My Drive, Shared with me, Recent, Starred, Trash, then the shared drives.
+ * The row of the open view is active; a folder keeps its drive's row active.
+ */
+function DriveArea({ pathname, onBack, go }: { pathname: string; onBack: () => void; go: (href: Href) => void }) {
+  const drives = useDrives()
+  const open = useItem(pathname.startsWith('/drive/folder/') ? pathname.split('/')[3] : undefined).data?.item.drive_id
+  const personal = drives.data?.find((drive) => drive.kind === 'personal')
+  const shared = (drives.data ?? []).filter((drive) => drive.kind === 'shared')
+  const view = pathname.startsWith('/drive/list/') ? pathname.split('/')[3] : null
+  // `/drive/<driveId>`; the other routes under `/drive` have a fixed second segment
+  const second = pathname.split('/')[2]
+  const driveId = second && !['list', 'file', 'folder', 'settings', 'share'].includes(second) ? second : open
+  const row = (link: NavLink) => <NavRow key={String(link.href)} link={link} onPress={() => go(link.href)} />
+  return (
+    <>
+      <BackRow label={DRAWER_AREA_TITLES.drive} onPress={onBack} />
+      {personal ? row({ label: 'My Drive', icon: 'folderCloud', href: `/drive/${personal.id}`, active: driveId === personal.id }) : null}
+      {row({ label: 'Shared with me', icon: 'people', href: '/drive/list/shared', active: view === 'shared' })}
+      {row({ label: 'Recent', icon: 'clock', href: '/drive/list/recent', active: view === 'recent' })}
+      {row({ label: 'Starred', icon: 'star', href: '/drive/list/starred', active: view === 'starred' })}
+      {row({ label: 'Trash', icon: 'trash', href: '/drive/list/trash', active: view === 'trash' })}
+      {shared.length > 0 ? <Section label="Shared drives" /> : null}
+      {shared.map((drive) => row({ label: drive.name ?? 'Shared drive', icon: 'folder', emoji: drive.icon, href: `/drive/${drive.id}`, active: driveId === drive.id }))}
+    </>
+  )
+}
+
 type SlideFrom = 'left' | 'right'
 
 /** The web's `slide-in-from-left-6` / `slide-in-from-right-6` with a fade, 200ms. Mounted again for each new content. */
@@ -532,6 +566,12 @@ function NavRow({ link, onPress, onLongPress, tone = 'brand', accent = false, wa
           ) : warning ? (
             <View className={`items-center justify-center ${flat ? 'w-[18px]' : 'w-[30px]'}`}>
               <Icon name="warning" size={18} color={presenceColors.idle} />
+            </View>
+          ) : link.emoji ? (
+            <View className={`max-w-14 items-center justify-center ${flat ? 'min-w-[18px]' : 'min-w-[30px]'}`}>
+              <RNText numberOfLines={1} className="text-[15px] text-sidebar-nav">
+                {link.emoji}
+              </RNText>
             </View>
           ) : flat && !accent ? (
             <Icon name={link.icon} size={18} color={alpha(link.active || pressed ? colors.sidebarNavActive : colors.sidebarNav, 0.9)} />

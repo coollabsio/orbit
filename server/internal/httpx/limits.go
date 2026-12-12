@@ -13,6 +13,8 @@ type Limits struct {
 	MaxBodyBytes int64
 	// One upload route that may go above MaxBodyBytes (a whole-workspace archive import).
 	LargeUpload *LargeUpload
+	// Raw resumable-upload chunks (tus PATCH) may go above MaxOtherBodyBytes.
+	RawUpload *RawUpload
 	// The largest body of any other request (JSON, forms, webhooks). MaxBodyBytes caps it too.
 	MaxOtherBodyBytes int64
 	MaxURIBytes       int
@@ -25,6 +27,13 @@ type Limits struct {
 // LargeUpload lets a multipart request whose path ends with PathSuffix send up to MaxBytes.
 type LargeUpload struct {
 	PathSuffix string
+	MaxBytes   int64
+}
+
+// RawUpload lets a request to a path containing PathMarker with a raw `application/offset+octet-stream` body (a
+// tus chunk) send up to MaxBytes, with no request timeout.
+type RawUpload struct {
+	PathMarker string
 	MaxBytes   int64
 }
 
@@ -42,6 +51,9 @@ func DefaultLimits() Limits {
 
 // bodyLimit is the body limit of r: only uploads (multipart) may use the large one.
 func (l Limits) bodyLimit(r *http.Request, path string) int64 {
+	if l.isRawUpload(r, path) {
+		return l.RawUpload.MaxBytes
+	}
 	contentType, ok := headerStr(r.Header, "Content-Type")
 	multipart := ok && strings.HasPrefix(strings.ToLower(strings.TrimLeftFunc(contentType, unicode.IsSpace)),
 		"multipart/form-data")
@@ -54,21 +66,46 @@ func (l Limits) bodyLimit(r *http.Request, path string) int64 {
 	return l.MaxBodyBytes
 }
 
-// requestTimeout is the timeout of r, 0 for none: WebSockets, uploads, downloads and exports (which can take long
-// by design), and the admin routes (backups, storage moves, image compression) have none.
+// requestTimeout is the timeout of r, 0 for none: WebSockets, uploads, downloads (files and Drive folder ZIPs) and
+// exports (which can take long by design), and the admin routes (backups, storage moves, image compression) have
+// none.
 func (l Limits) requestTimeout(r *http.Request, path string) time.Duration {
 	contentType, ok := headerStr(r.Header, "Content-Type")
 	multipart := ok && strings.HasPrefix(strings.ToLower(contentType), "multipart/")
 	long := len(r.Header.Values("Upgrade")) > 0 ||
 		r.Method == http.MethodConnect ||
 		multipart ||
+		l.isRawUpload(r, path) ||
 		strings.HasPrefix(path, "/api/v1/admin/") ||
 		strings.HasSuffix(path, "/download") ||
+		isDriveZip(r, path) ||
 		strings.HasSuffix(path, "/export")
 	if long {
 		return 0
 	}
 	return l.RequestTimeout
+}
+
+// isRawUpload is a tus chunk: the configured path marker and the raw offset content type.
+func (l Limits) isRawUpload(r *http.Request, path string) bool {
+	if l.RawUpload == nil || !strings.Contains(path, l.RawUpload.PathMarker) {
+		return false
+	}
+	contentType, ok := headerStr(r.Header, "Content-Type")
+	return ok && strings.HasPrefix(strings.ToLower(strings.TrimLeftFunc(contentType, unicode.IsSpace)),
+		"application/offset+octet-stream")
+}
+
+// isDriveZip is `GET /api/v1/workspaces/{workspace}/drive/items/{item}/zip`: a folder ZIP streams for as long as it
+// takes.
+func isDriveZip(r *http.Request, path string) bool {
+	if r.Method != http.MethodGet {
+		return false
+	}
+	segments := strings.Split(path, "/")
+	return len(segments) == 9 && segments[0] == "" && segments[1] == "api" && segments[2] == "v1" &&
+		segments[3] == "workspaces" && segments[4] != "" && segments[5] == "drive" && segments[6] == "items" &&
+		segments[7] != "" && segments[8] == "zip"
 }
 
 func (l Limits) requestIsTooLarge(r *http.Request, path string) bool {

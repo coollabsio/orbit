@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -30,8 +31,8 @@ const (
 var shrinking = make(chan struct{}, 2)
 
 // BlobReferenceCount counts the references to one blob (bind its id twice): task/comment attachments, docs page
-// files, chat files, profile pictures, project icons, custom emoji, stickers, received mail and the files of
-// outgoing mail. The second parameter is used for all of the newer tables.
+// files, chat files, profile pictures, project icons, custom emoji, stickers, received mail, the files of outgoing
+// mail and Drive files. The second parameter is used for all of the newer tables.
 const BlobReferenceCount = "SELECT (SELECT COUNT(*) FROM attachment_references WHERE blob_id = $1) " +
 	"+ (SELECT COUNT(*) FROM page_files WHERE blob_id = $2) " +
 	"+ (SELECT COUNT(*) FROM chat_message_files WHERE blob_id = $2) " +
@@ -41,12 +42,13 @@ const BlobReferenceCount = "SELECT (SELECT COUNT(*) FROM attachment_references W
 	"+ (SELECT COUNT(*) FROM custom_stickers WHERE blob_id = $2) " +
 	"+ (SELECT COUNT(*) FROM mail_receipts WHERE blob_id = $2) " +
 	"+ (SELECT COUNT(*) FROM mail_file_links WHERE blob_id = $2) " +
-	"+ (SELECT COUNT(*) FROM mail_draft_files WHERE blob_id = $2)"
+	"+ (SELECT COUNT(*) FROM mail_draft_files WHERE blob_id = $2) " +
+	"+ (SELECT COUNT(*) FROM drive_items WHERE blob_id = $2)"
 
 // blobReferenceTables is every table that references blobs by `blob_id`.
 var blobReferenceTables = [...]string{
 	"attachment_references", "page_files", "chat_message_files", "user_avatars", "project_icons",
-	"custom_emoji", "custom_stickers", "mail_receipts", "mail_file_links", "mail_draft_files",
+	"custom_emoji", "custom_stickers", "mail_receipts", "mail_file_links", "mail_draft_files", "drive_items",
 }
 
 // InlineImageTypes are raster image types that are served inline. Video, audio and plain text are inline too
@@ -145,6 +147,18 @@ type PreparedUpload struct {
 // make one.
 type PreparedBlob struct {
 	claimed claimedBlob
+}
+
+// AdoptedObject is an object staged in a bucket (a finished resumable upload), hashed for adoption as a blob of
+// WorkspaceID. Only UploadService.AdoptS3Object makes one; PrepareAdopted copies it into the blob store.
+type AdoptedObject struct {
+	WorkspaceID id.ID
+	SHA256      string
+	SizeBytes   uint64
+	// DetectedMediaType is sniffed from the first bytes, as for an upload.
+	DetectedMediaType string
+	bucket            *S3Bucket
+	key               string
 }
 
 // claimedBlob is a committed `attachment_blobs` row from claimBlob.
@@ -318,6 +332,47 @@ func (f *UploadFinalization) PrepareUnmeteredBytes(ctx context.Context, scopeID 
 		return nil, err
 	}
 	return &PreparedBlob{claimed: claimed}, nil
+}
+
+// PrepareAdopted is PrepareBytes for an object staged in a bucket: it records the blob (within the workspace's
+// storage quota), then copies the object to the blob's key on the bucket's server, unless the bucket already has it
+// (checked with a HEAD). The staging object stays; the caller deletes it once the reference is committed. Files
+// never pass through this server, and nothing is shrunk. Finalize the result with FinalizeBytesInTransaction.
+func (f *UploadFinalization) PrepareAdopted(ctx context.Context, object *AdoptedObject) (*PreparedBlob, error) {
+	claimed, err := f.service.claimBlob(ctx, adoptedUpload(object), claimMeteredBytes)
+	if err != nil {
+		return nil, err
+	}
+	if err := copyAdopted(ctx, object, claimed); err != nil {
+		f.service.unclaim(ctx, claimed)
+		return nil, err
+	}
+	return &PreparedBlob{claimed: claimed}, nil
+}
+
+// AbandonUpload is Abandon for a prepared upload whose reference was not committed.
+func (f *UploadFinalization) AbandonUpload(ctx context.Context, prepared *PreparedUpload) {
+	f.service.unclaim(ctx, prepared.claimed)
+}
+
+// adoptedUpload is the blob claim of an adopted object: its hash and size, with no pending upload behind it.
+func adoptedUpload(object *AdoptedObject) *StagedUpload {
+	return &StagedUpload{ID: id.New(), WorkspaceID: object.WorkspaceID, OwnerID: id.New(), SHA256: object.SHA256,
+		SizeBytes: object.SizeBytes, DetectedMediaType: object.DetectedMediaType}
+}
+
+// copyAdopted copies an adopted object to the key of its claimed blob on the bucket's server, unless the bucket
+// already has it (checked with a HEAD).
+func copyAdopted(ctx context.Context, object *AdoptedObject, claimed claimedBlob) error {
+	storageKey := claimed.blob.StorageKey
+	// Not a self-copy as in an install (Touch): S3 refuses copy sources over 5 GiB, and the request has a short
+	// timeout. The claim refreshed the row's quarantine, so reconcile keeps the object, and the row tracks it, so
+	// the untracked-object sweep does not delete it.
+	_, found, err := object.bucket.LastModified(ctx, storageKey)
+	if err != nil || found {
+		return err
+	}
+	return object.bucket.Copy(ctx, object.key, storageKey, object.SizeBytes)
 }
 
 // Abandon gives up a prepared blob that gets no reference, so its bytes stop counting toward the workspace's
@@ -643,6 +698,180 @@ func (s *UploadService) stageInto(ctx context.Context, temporaryPath string, wor
 		DetectedMediaType: detectedMediaType, DisplayName: displayName, temporaryPath: temporaryPath}, nil
 }
 
+// StageExistingFile stages a file of the store's temporary directory as it is (a finished resumable upload): no
+// image shrink and no limit of UploadLimits (the caller has its own). The file is neither copied nor changed: a hard
+// link to it is staged, which finalizing consumes, so the file itself stays until the caller deletes it, and a
+// failed finalize can be run again. A missing file fails with an *IOError that errors.Is fs.ErrNotExist. The
+// store must have a temporary directory (ErrInvalidState otherwise).
+func (s *UploadService) StageExistingFile(ctx context.Context, workspaceID, ownerID id.ID, displayName, path string) (*StagedUpload, error) {
+	displayName, err := safeDisplayName(displayName)
+	if err != nil {
+		return nil, err
+	}
+	release, err := s.mutations.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	directory, ok := s.store.TemporaryDirectory()
+	if !ok {
+		return nil, ErrInvalidState
+	}
+	temporaryPath := filepath.Join(directory, "upload-"+id.New().String())
+	if err := os.Link(path, temporaryPath); err != nil {
+		return nil, ioError(path, err)
+	}
+	staged, err := s.stageLinked(ctx, temporaryPath, workspaceID, ownerID, displayName)
+	if err != nil {
+		// Best effort: reconcile removes what stays.
+		s.store.DeleteTemporary(context.WithoutCancel(ctx), temporaryPath)
+		return nil, err
+	}
+	return staged, nil
+}
+
+func (s *UploadService) stageLinked(ctx context.Context, temporaryPath string, workspaceID, ownerID id.ID, displayName string) (*StagedUpload, error) {
+	input, err := os.Open(temporaryPath)
+	if err != nil {
+		return nil, ioError(temporaryPath, err)
+	}
+	sha, sizeBytes, sniffed, err := digestReader(input)
+	input.Close()
+	if err != nil {
+		return nil, ioError(temporaryPath, err)
+	}
+	detectedMediaType := detectMediaType(sniffed)
+	size, err := sizeI64(sizeBytes)
+	if err != nil {
+		return nil, err
+	}
+	now, err := databaseNow(ctx, s.database)
+	if err != nil {
+		return nil, dbError(err)
+	}
+	uploadID := id.New()
+	_, err = s.database.Pool().ExecContext(ctx, "INSERT INTO pending_uploads ("+
+		"id, workspace_id, user_id, temporary_path, original_name, media_type,"+
+		"byte_size, sha256, state, created_at, expires_at"+
+		") VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'staged', $9, $10)",
+		uploadID.String(), workspaceID.String(), ownerID.String(), temporaryPath, displayName, detectedMediaType,
+		size, sha, int64(now), saturatingAdd(int64(now), quarantineMillis))
+	if err != nil {
+		return nil, dbError(err)
+	}
+	return &StagedUpload{ID: uploadID, WorkspaceID: workspaceID, OwnerID: ownerID, SHA256: sha, SizeBytes: sizeBytes,
+		DetectedMediaType: detectedMediaType, DisplayName: displayName, temporaryPath: temporaryPath}, nil
+}
+
+// AdoptS3Object hashes the object key of bucket (streaming it; nothing is kept) for adoption as a blob of
+// workspaceID with PrepareAdopted or PrepareAdoptedUnlocked. False when the object does not exist.
+func (s *UploadService) AdoptS3Object(ctx context.Context, workspaceID id.ID, bucket *S3Bucket, key string) (*AdoptedObject, bool, error) {
+	reader, found, err := bucket.Get(ctx, key)
+	if err != nil || !found {
+		return nil, false, err
+	}
+	defer reader.Close()
+	sha, sizeBytes, sniffed, err := digestReader(reader)
+	if err != nil {
+		return nil, false, ioError(key, err)
+	}
+	return &AdoptedObject{WorkspaceID: workspaceID, SHA256: sha, SizeBytes: sizeBytes,
+		DetectedMediaType: detectMediaType(sniffed), bucket: bucket, key: key}, true, nil
+}
+
+// PrepareAdoptedUnlocked is UploadFinalization.PrepareAdopted that holds this process's blob operation lock only
+// for the claim, not for the copy: an S3 server-side copy of a large file takes minutes, and every other upload of
+// this server waits for that lock. The copy needs no lock. The claim committed the blob row with a fresh
+// quarantine, so reconcile (on this server or another, which never held this lock) keeps the row and its object,
+// and the untracked-object sweep leaves the tracked key alone. A row that was still reclaimed or changed meanwhile
+// fails FinalizeBytesInTransaction, which checks it. Finalize the result under a new BeginFinalization.
+func (s *UploadService) PrepareAdoptedUnlocked(ctx context.Context, object *AdoptedObject) (*PreparedBlob, error) {
+	claimed, err := func() (claimedBlob, error) {
+		release, err := s.mutations.BeginOperation(ctx)
+		if err != nil {
+			return claimedBlob{}, err
+		}
+		defer release()
+		return s.claimBlob(ctx, adoptedUpload(object), claimMeteredBytes)
+	}()
+	if err != nil {
+		return nil, err
+	}
+	if err := copyAdopted(ctx, object, claimed); err != nil {
+		if release, lockErr := s.mutations.BeginOperation(context.WithoutCancel(ctx)); lockErr == nil {
+			s.unclaim(context.WithoutCancel(ctx), claimed)
+			release()
+		}
+		return nil, err
+	}
+	return &PreparedBlob{claimed: claimed}, nil
+}
+
+// TemporaryPathFor is the staging file of the resumable upload uploadID: a fixed name in the store's temporary
+// directory (created if missing), so every request of the upload finds it. The file is not created. Reconcile
+// deletes a temporary file a day after its last change, so the upload must append to it (or expire) within a day.
+func (s *UploadService) TemporaryPathFor(uploadID id.ID) (string, error) {
+	directory, ok := s.store.TemporaryDirectory()
+	if !ok {
+		return "", ErrInvalidState
+	}
+	if err := os.MkdirAll(directory, 0o777); err != nil {
+		return "", ioError(directory, err)
+	}
+	return filepath.Join(directory, "upload-drive-"+uploadID.String()), nil
+}
+
+// CreateTemporary is a new empty file in the store's temporary directory, for bytes on their way in.
+func (s *UploadService) CreateTemporary() (string, error) { return s.store.CreateTemporary() }
+
+// DeleteTemporary deletes a file of the store's temporary directory; a missing file is not an error.
+func (s *UploadService) DeleteTemporary(ctx context.Context, path string) error {
+	return s.store.DeleteTemporary(ctx, path)
+}
+
+// QuotaAllows reports whether extraBytes more still fit in the workspace's storage quota (0 is unlimited). An early
+// check for a large upload; the write transaction that records the blob checks again.
+func (s *UploadService) QuotaAllows(ctx context.Context, workspaceID id.ID, extraBytes uint64) (bool, error) {
+	extra, err := sizeI64(extraBytes)
+	if err != nil {
+		return false, err
+	}
+	var quota, used int64
+	if err := s.database.Pool().QueryRowContext(ctx, "SELECT workspace_storage_quota_bytes AS quota, ("+
+		WorkspaceStorageUsed+") AS used FROM instance_settings WHERE id = 1", workspaceID.String()).
+		Scan(&quota, &used); err != nil {
+		return false, dbError(err)
+	}
+	return quota <= 0 || saturatingAdd(used, extra) <= quota, nil
+}
+
+// OpenBlobRange is a reader of the bytes start..=endInclusive of a blob (fewer when the blob ends earlier).
+func (s *UploadService) OpenBlobRange(ctx context.Context, storageKey string, start, endInclusive uint64) (io.ReadCloser, error) {
+	return s.store.OpenRange(ctx, storageKey, start, endInclusive)
+}
+
+// digestReader is the SHA-256 (hex), the length and the first sniffBytes of everything reader gives.
+func digestReader(reader io.Reader) (string, uint64, []byte, error) {
+	digest := sha256.New()
+	var sizeBytes uint64
+	sniffed := make([]byte, 0, sniffBytes)
+	buffer := make([]byte, 64*1024)
+	for {
+		count, err := reader.Read(buffer)
+		if count > 0 {
+			sizeBytes += uint64(count)
+			sniffed = append(sniffed, buffer[:min(count, sniffBytes-len(sniffed))]...)
+			digest.Write(buffer[:count])
+		}
+		if err == io.EOF {
+			return hex.EncodeToString(digest.Sum(nil)), sizeBytes, sniffed, nil
+		}
+		if err != nil {
+			return "", 0, nil, err
+		}
+	}
+}
+
 // BeginFinalization holds upload/reconciliation coordination while a server-owned transaction performs domain
 // authorization and attachment finalization. Close it when done.
 func (s *UploadService) BeginFinalization(ctx context.Context) (*UploadFinalization, error) {
@@ -703,7 +932,8 @@ func (s *UploadService) Discard(ctx context.Context, upload *StagedUpload) error
 // that use it then get the "Deleted file" image, and it stops counting toward the workspace's storage at once. Its
 // row gets a `deleted:<id>` hash and key, so the same bytes can be uploaded again as a new blob, and reconcile
 // removes the stored object as untracked. Returns false when there is no such live blob, or a profile picture,
-// project icon, custom emoji or sticker uses it (those are deleted where they are managed).
+// project icon, custom emoji or sticker uses it (those are deleted where they are managed), or a Drive file does
+// (Drive stores exact bytes; the file is deleted in Drive).
 func (s *UploadService) DeleteBlob(ctx context.Context, workspaceID, blobID id.ID) (bool, error) {
 	release, err := s.mutations.BeginOperation(ctx)
 	if err != nil {
@@ -725,7 +955,8 @@ func (s *UploadService) DeleteBlob(ctx context.Context, workspaceID, blobID id.I
 		"AND NOT EXISTS (SELECT 1 FROM user_avatars WHERE blob_id = $3) "+
 		"AND NOT EXISTS (SELECT 1 FROM project_icons WHERE blob_id = $3) "+
 		"AND NOT EXISTS (SELECT 1 FROM custom_emoji WHERE blob_id = $3) "+
-		"AND NOT EXISTS (SELECT 1 FROM custom_stickers WHERE blob_id = $3)",
+		"AND NOT EXISTS (SELECT 1 FROM custom_stickers WHERE blob_id = $3) "+
+		"AND NOT EXISTS (SELECT 1 FROM drive_items WHERE blob_id = $3)",
 		int64(now), tombstone, blobID.String(), workspaceID.String())
 	if err != nil {
 		return false, dbError(err)
@@ -817,6 +1048,15 @@ func (s *UploadService) ReplaceBlob(ctx context.Context, blobID, expectedKey str
 	}
 	if claimedReferences > 0 {
 		// An upload of the same bytes took the claimed row meanwhile.
+		return false, nil
+	}
+	// Drive stores exact bytes: a Drive file that took this blob meanwhile keeps it as it is.
+	var driveReferences int64
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM drive_items WHERE blob_id = $1", blobID).
+		Scan(&driveReferences); err != nil {
+		return false, dbError(err)
+	}
+	if driveReferences > 0 {
 		return false, nil
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM attachment_blobs WHERE id = $1", claimedID); err != nil {
@@ -1089,8 +1329,10 @@ func (s *UploadService) Reconcile(ctx context.Context, nowMillis int64) (Reconci
 			// Only after the row is gone, and outside the transaction. An upload of the same bytes on another
 			// server may already have a new row for this key: in S3 a release only refreshes the object, and
 			// without S3 there is one server, where the operation lock keeps uploads out of a reconcile.
+			// A release that fails leaves an untracked file, which a later reconcile deletes.
 			if err := s.store.Release(ctx, blob.storageKey); err != nil {
-				return result, err
+				slog.Warn("a file that nothing uses could not be released", "storage_key", blob.storageKey,
+					"error", err)
 			}
 		}
 	}

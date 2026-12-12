@@ -10,6 +10,10 @@ import (
 // sniffBytes is how much of a file detectMediaType sees.
 const sniffBytes = 8 * 1024
 
+// DetectMediaType is the type of a file by its first bytes (the allowed image types, PDF, SVG, HTML), else
+// `application/octet-stream`. Give it at least the first 8 KiB when the file has them.
+func DetectMediaType(data []byte) string { return detectMediaType(data) }
+
 // detectMediaType is the type of a file from its first bytes.
 func detectMediaType(data []byte) string {
 	switch {

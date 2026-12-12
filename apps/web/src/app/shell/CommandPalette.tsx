@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router'
 import { cn } from 'cn'
 import { useAppSidebarTheme } from '@/lib/customTheme'
-import { DocumentText as FileText, Hashtag, Home2 as Home, Message as MessageSquare, Notification as Bell, People as Users, Setting2 as Settings, ShieldTick as ShieldCheck, Sms as Mail, TaskSquare as SquareCheck, Trash as Trash2, User as Person } from 'reicon-react'
+import { DocumentText as FileText, FolderCloud as Folder, Hashtag, Home2 as Home, Message as MessageSquare, Notification as Bell, People as Users, Setting2 as Settings, ShieldTick as ShieldCheck, Sms as Mail, TaskSquare as SquareCheck, Trash as Trash2, User as Person } from 'reicon-react'
 import type { IconComponent as LucideIcon } from 'reicon-react'
 import { RobotIcon } from '@/components/common/icons/RobotIcon'
 import { Emoji } from '@/components/common/Emoji'
@@ -196,6 +196,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       go({ id: 'nav_home', icon: Home, title: 'Go to Home', to: '/', keywords: 'home' }),
       go({ id: 'nav_tasks', icon: SquareCheck, title: 'Go to Tasks', to: '/tasks', command: 'nav.tasks', keywords: 'tasks all', area: 'tasks' }),
       go({ id: 'nav_docs', icon: FileText, title: 'Go to Docs', to: '/docs', command: 'nav.docs', keywords: 'docs pages wiki documents', area: 'docs' }),
+      go({ id: 'nav_drive', icon: Folder, title: 'Go to Drive', to: '/drive', command: 'nav.drive', keywords: 'drive files folders storage my drive shared' }),
       ...(mailEnabled ? [go({ id: 'nav_mail', icon: Mail, title: 'Go to Mail', to: '/mail', command: 'nav.mail', keywords: 'mail email inbox messages' })] : []),
       ...(chatEnabled ? [go({ id: 'nav_chat', icon: MessageSquare, title: 'Go to Chat', to: '/chat', command: 'nav.chat', keywords: 'chat messages channels', area: 'chat' })] : []),
       go({ id: 'nav_inbox', icon: Bell, title: 'Go to Activity', to: '/activity', command: 'nav.inbox', keywords: 'activity notifications mentions inbox' }),

@@ -70,6 +70,8 @@ const (
 	UseSticker StorageFileUseKind = "sticker"
 	// A personal page, a private channel, a direct message or an unsent chat upload. Its names stay hidden.
 	UsePrivate StorageFileUseKind = "private"
+	// A Drive file. Its name stays hidden, and the file is deleted in Drive (an admin cannot delete it here).
+	UseDrive StorageFileUseKind = "drive"
 )
 
 // largestFileUses is every use of the largest blobs of workspace $1, largest blob first. Names in private places
@@ -87,6 +89,7 @@ const largestFileUses = "SELECT b.id AS blob_id, b.byte_size, u.kind, u.file_nam
 	"WHERE f.workspace_id = $1 " +
 	"UNION ALL SELECT blob_id, 'emoji', name, NULL FROM custom_emoji WHERE workspace_id = $1 AND blob_id IS NOT NULL " +
 	"UNION ALL SELECT blob_id, 'sticker', name, NULL FROM custom_stickers WHERE workspace_id = $1 AND blob_id IS NOT NULL " +
+	"UNION ALL SELECT blob_id, 'drive', NULL, NULL FROM drive_items WHERE workspace_id = $1 AND blob_id IS NOT NULL " +
 	") u ON u.blob_id = b.id " +
 	"WHERE b.id IN (SELECT id FROM attachment_blobs WHERE workspace_id = $1 AND deleted_at IS NULL " +
 	"ORDER BY byte_size DESC, id LIMIT $2 OFFSET $3) " +
@@ -176,7 +179,7 @@ func (s *Store) largestFiles(ctx context.Context, workspaceID id.ID, limit, offs
 		file := &blobs[len(blobs)-1].file
 		use := StorageFileUse{Kind: UsePrivate, Title: title}
 		switch StorageFileUseKind(*kind) {
-		case UseTask, UsePage, UseChannel, UseEmoji, UseSticker:
+		case UseTask, UsePage, UseChannel, UseEmoji, UseSticker, UseDrive:
 			use.Kind = StorageFileUseKind(*kind)
 		}
 		if file.Name == nil {

@@ -306,3 +306,33 @@ body {
 .orbit-page-editor-loading span:nth-child(3) {
   width: 60%;
 }
+
+/* "Save to Drive" on an uploaded file, and as a round icon over an uploaded image. */
+.orbit-save-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--orbit-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--orbit-foreground);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  user-select: none;
+}
+.orbit-save-file:active {
+  background: var(--orbit-muted);
+}
+.orbit-save-file-image,
+.orbit-save-file-image:active {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  border-radius: 18px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+}

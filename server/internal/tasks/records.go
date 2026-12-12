@@ -200,24 +200,35 @@ type NotificationRecord struct {
 	RecipientUserID id.ID `json:"recipient_user_id"`
 	ActorUserID     id.ID `json:"actor_user_id"`
 	// task_assigned, comment_mentioned, description_mentioned, page_comment_mentioned, page_mentioned,
-	// chat_mentioned, import_finished, chat_reported, github_review_requested, github_review, github_merged.
-	Kind               string            `json:"kind"`
-	TaskID             *id.ID            `json:"task_id"`
-	CommentID          *id.ID            `json:"comment_id"`
-	PageID             *id.ID            `json:"page_id"`
-	PageThreadID       *id.ID            `json:"page_thread_id"`
-	PageCommentID      *id.ID            `json:"page_comment_id"`
-	PageBlockID        *string           `json:"page_block_id"`
-	ChatConversationID *id.ID            `json:"chat_conversation_id"`
-	ChatMessageID      *id.ID            `json:"chat_message_id"`
-	ImportSource       *string           `json:"import_source"`
-	ImportID           *id.ID            `json:"import_id"`
-	ImportStatus       *string           `json:"import_status"`
-	GithubRepository   *string           `json:"github_repository"`
-	GithubPullNumber   *int64            `json:"github_pull_number"`
-	GithubActorLogin   *string           `json:"github_actor_login"`
-	GithubReviewState  *string           `json:"github_review_state"`
-	ChatReportID       *id.ID            `json:"chat_report_id"`
+	// chat_mentioned, import_finished, chat_reported, github_review_requested, github_review, github_merged, or
+	// drive_shared (a Drive item shared with the recipient, or a shared drive they were added to).
+	Kind               string  `json:"kind"`
+	TaskID             *id.ID  `json:"task_id"`
+	CommentID          *id.ID  `json:"comment_id"`
+	PageID             *id.ID  `json:"page_id"`
+	PageThreadID       *id.ID  `json:"page_thread_id"`
+	PageCommentID      *id.ID  `json:"page_comment_id"`
+	PageBlockID        *string `json:"page_block_id"`
+	ChatConversationID *id.ID  `json:"chat_conversation_id"`
+	ChatMessageID      *id.ID  `json:"chat_message_id"`
+	ImportSource       *string `json:"import_source"`
+	ImportID           *id.ID  `json:"import_id"`
+	ImportStatus       *string `json:"import_status"`
+	GithubRepository   *string `json:"github_repository"`
+	GithubPullNumber   *int64  `json:"github_pull_number"`
+	GithubActorLogin   *string `json:"github_actor_login"`
+	GithubReviewState  *string `json:"github_review_state"`
+	ChatReportID       *id.ID  `json:"chat_report_id"`
+	// The item of a drive_shared notification for an item shared with the recipient.
+	DriveItemID *id.ID `json:"drive_item_id"`
+	// The shared drive of a drive_shared notification for a drive the recipient was added to.
+	DriveID *id.ID `json:"drive_id"`
+	// The name of the item of a drive_shared notification.
+	DriveItemName *string `json:"drive_item_name"`
+	// file or folder: the kind of the item of a drive_shared notification.
+	DriveItemKind *string `json:"drive_item_kind"`
+	// The name of the shared drive of a drive_shared notification for a drive the recipient was added to.
+	DriveName          *string           `json:"drive_name"`
 	TaskStatusName     *string           `json:"task_status_name"`
 	TaskStatusColor    *string           `json:"task_status_color"`
 	TaskStatusCategory *string           `json:"task_status_category"`

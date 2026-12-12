@@ -463,6 +463,9 @@ func (s *Service) runImport(jobCtx context.Context, importID id.ID) error {
 	if err := s.importChannels(ctx, r); err != nil {
 		return err
 	}
+	if err := s.importDrives(ctx, r); err != nil {
+		return err
+	}
 	if err := s.saveReport(ctx, r); err != nil {
 		return err
 	}
@@ -645,7 +648,9 @@ func (s *Service) plan(ctx context.Context, r *run, workspace *Workspace) error 
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE orbit_imports SET total = $1, updated_at = $2 WHERE id = $3",
+	// Added, not set: a plan without items runs again after a restart, and the Drive step adds its items to the
+	// total once (Start sets it to 0).
+	if _, err := tx.ExecContext(ctx, "UPDATE orbit_imports SET total = total + $1, updated_at = $2 WHERE id = $3",
 		int64(len(items)), timestamp.Now(), r.importID); err != nil {
 		return err
 	}
@@ -768,6 +773,8 @@ var rowTables = map[string]string{
 	"page_thread":  "page_threads",
 	"page_comment": "page_comments",
 	"channel":      "chat_conversations",
+	"drive":        "drives",
+	"drive_item":   "drive_items",
 	"message":      "chat_messages",
 	"message_file": "chat_message_files",
 }
@@ -1074,6 +1081,9 @@ func buildTree(archive *Archive) (Tree, error) {
 		}
 		tree.Channels = append(tree.Channels, TreeChannel{ID: conversation.ID, Kind: conversation.Kind,
 			Name: conversationTitle(&conversation), MessageCount: count})
+	}
+	if tree.Drives, err = driveTree(archive, manifest.Mode); err != nil {
+		return Tree{}, err
 	}
 	return tree, nil
 }

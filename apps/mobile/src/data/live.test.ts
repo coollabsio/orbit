@@ -29,6 +29,7 @@ test('a workspace event refreshes the workspace data; a resync also the workspac
     ['page', 'w'],
     ['teamspaces', 'w'],
     ['database', 'w'],
+    ['drive', 'w'],
   ])
   const resync = parseWorkspaceEvent('{"version":1,"kind":"resync_required","sequence":"0"}')
   expect(workspaceEventKeys(resync!, 'w').at(-1)).toEqual(['workspaces'])

@@ -8,6 +8,7 @@ import { Alert, Pressable, ScrollView, View } from 'react-native'
 import { TextInput } from '../../../ui/scaled'
 
 import { MentionSuggestions, useMentionField } from '../../../components/MentionSuggestions'
+import { inlineFileSource, taskAttachmentSource } from '../../../drive/shareLib'
 import { Attachments, type ShownFile } from '../../../components/tasks/Attachments'
 import { type FileSource, pickFiles } from '../../../components/tasks/files'
 import {
@@ -305,8 +306,8 @@ export default function TaskScreen() {
   const description = splitInlineFiles(current.description)
   const descriptionText = markdownToText(description.text)
   const taskFiles: ShownFile[] = [
-    ...description.files.map((file) => ({ key: file.path, ...file })),
-    ...(attachments.data ?? []).map((record) => ({ key: record.id, name: record.display_name, path: attachmentPath(record), image: isImageType(record.media_type), size: record.byte_size, deleted: record.deleted })),
+    ...description.files.map((file) => ({ key: file.path, ...file, saveSource: inlineFileSource(file.path) })),
+    ...(attachments.data ?? []).map((record) => ({ key: record.id, name: record.display_name, path: attachmentPath(record), image: isImageType(record.media_type), size: record.byte_size, deleted: record.deleted, saveSource: taskAttachmentSource(record.id) })),
   ]
   const taskLabels = (labels.data ?? []).filter((label) => current.label_ids.includes(label.id))
   const milestone = milestones.data?.find((item) => item.id === current.milestone_id)
@@ -329,8 +330,8 @@ export default function TaskScreen() {
     else relationWrites.add.mutate({ type: purpose, task_id: target.id })
   }
   const filesOf = (comment: api.CommentRecord): ShownFile[] => [
-    ...splitInlineFiles(comment.body).files.map((file) => ({ key: file.path, ...file })),
-    ...(commentFiles.get(comment.id) ?? []).map((record) => ({ key: record.id, name: record.display_name, path: attachmentPath(record), image: isImageType(record.media_type), size: record.byte_size, deleted: record.deleted })),
+    ...splitInlineFiles(comment.body).files.map((file) => ({ key: file.path, ...file, saveSource: inlineFileSource(file.path) })),
+    ...(commentFiles.get(comment.id) ?? []).map((record) => ({ key: record.id, name: record.display_name, path: attachmentPath(record), image: isImageType(record.media_type), size: record.byte_size, deleted: record.deleted, saveSource: taskAttachmentSource(record.id) })),
   ]
   const uploading = draftFiles.some((file) => !file.path)
   const readyFiles = draftFiles.flatMap((file) => (file.path ? [{ name: file.name, path: file.path, image: file.image }] : []))

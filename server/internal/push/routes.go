@@ -298,7 +298,7 @@ func (h *routes) getNotificationPreferences(c *httpx.Ctx) error {
 }
 
 func (h *routes) putNotificationPreferences(c *httpx.Ctx) error {
-	body := NotificationPrefs{Github: true}
+	body := NotificationPrefs{Github: true, Drive: true}
 	if err := c.DecodeJSON(&body); err != nil {
 		return err
 	}

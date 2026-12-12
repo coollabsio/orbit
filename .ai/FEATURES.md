@@ -693,6 +693,50 @@ Not supported yet: video and audio blocks, offline storage of co-edited content 
 tab while disconnected), presence dots in the page tree, teamspace membership or per-page sharing, comment reactions, templates, export and ZIP import. The production CSP allows external https images (`img-src 'self' data: blob: https:`), so external image
 blocks and cover URLs load; the image host then sees the viewer's IP. Plain http images stay blocked.
 
+## Drive
+
+Core files (web): `features/drive/pages/*` (browser, shared drive settings), `features/drive/components/*`
+(`DriveBrowser`, `DriveSidebar`, `ShareDialog`, `FolderPicker`, `UploadTray`), `features/drive/api/*`
+(query hooks), `features/drive/viewers/*`, the upload queue in `features/drive/upload*`. Mobile: `apps/mobile/src/drive/*` and `app/drive/*`.
+Server: `apps/server/src/drive/*` (`access.rs` is the only place that decides who sees an item).
+
+- Drives: each member has a personal "My Drive" (made on first use, one for each workspace) and can create shared
+  drives. A shared drive has members with the roles manager, editor and viewer, and can be linked to one project.
+  Guests have no Drive access. Sharing with a guest answers 422.
+- Items: files and folders, at most 100 levels deep. A move takes at most 100 items, a copy at most 500 items
+  (422 `too_many_items`, `copy_too_large`). Names are unique in a folder: a clash adds a suffix such as `(1)`.
+- Sharing: a folder or file can be shared with a member as viewer or editor; the share covers everything below it.
+  An item without access answers 404. A new share, or being added to a shared drive, sends a `drive` notification
+  (the Drive toggle in notification preferences, an Inbox row and a push). The last manager of a shared drive
+  cannot be removed or downgraded (409 `last_manager`).
+- Views: My Drive, shared drives, Shared with me, Recent, Starred, Trash and search. List and grid in the web app.
+- Trash: trashed items stay 30 days (`WORKSPACE_TRASH_RETENTION_MILLIS`), then a job purges them in chunks of 500.
+  Restore, delete forever and empty trash work on trash roots. A deleted shared drive has no restore: it frees its
+  project link at once and is purged with its files after 30 days.
+- Leavers: removal, account deletion and a demotion to guest run `drive::leaver_cleanup` (drive memberships and
+  shares granted to the user go, their uploads expire); their My Drive is an orphan until they are a member again.
+- Audit: Drive audit events carry ids only, never file, folder or drive names.
+- Uploads: resumable uploads with the tus protocol (`tus-v1`) at `/api/v1/workspaces/{ws}/drive/uploads` (API tokens
+  use `/api/public/v1/…`). The client sends 32 MiB chunks, three files at once, and retries after a network drop.
+  A file is `processing` until the `drive.finalize` job sniffs its type and stores the blob; then it is `ready`. An
+  upload that stops expires 24 hours after its last chunk (job `drive.uploads.expire`). The limit for one file is
+  **Admin → Limits** `drive_max_file_bytes` (default 5 GB).
+- Web upload: choose files or folders, or drop them on the browser; the upload tray shows progress, cancel and retry.
+  Mobile uploads the same way from the photo library or the document picker; its queue is in memory, so an upload
+  does not resume after the app is closed.
+- Download: byte ranges are supported (video and audio seek). Only safe media types show inline, the rest download
+  with `nosniff`. A folder downloads as a ZIP on the web (at most 8 at once, then 503 `zip_busy`).
+- Viewers: a file opens over the page it came from (web: `DriveFileOverlay`, `?file=<id>`; `/drive/file/<id>` redirects to
+  its folder with the file open; mobile: a full-screen modal, `app/drive/file`). Image, video, audio, PDF (an embedded viewer page `/pdf-embed.html`; on mobile a WebView) and text up to 2 MB.
+  Markdown renders on the web and shows as text on mobile. Other files download.
+- Save to Drive: attachments of tasks, chat files, page files and mail attachments (`/drive/save`). Mobile saves from
+  the long-press sheet of task, chat and mail attachments.
+- Admin: a workspace owner or admin lists all drives, repairs orphans (transfer or delete the drive of a member who
+  left) in **Workspace settings → Drives**. Files count in the workspace storage quota.
+- Export and import: a full workspace export holds My Drive and the shared drives of the exporter's access; a personal
+  export holds My Drive only. An Orbit import can bring drives back (members and shares are matched by email).
+- Not in Drive core: native docs and sheets inside Drive, MCP tools, and version history of files.
+
 ## Mail
 
 Core files: server `internal/mail` (SMTP, SPF/DKIM/DMARC, MIME, HTML sanitizing),

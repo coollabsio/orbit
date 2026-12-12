@@ -135,7 +135,7 @@ export function MessageBody({ message }: { message: Message }) {
           Sticker was deleted
         </p>
       ) : null}
-      <Attachments attachments={message.attachments} hasTextContent={text !== ''} />
+      <Attachments attachments={message.attachments} hasTextContent={text !== ''} saveSource={(att) => ({ kind: 'chat_file', id: att.id })} />
       <LinkCards body={linkBody} />
     </div>
   )

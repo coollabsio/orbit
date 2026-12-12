@@ -20,7 +20,9 @@ const (
 	// the transaction holds every writer of the cluster.
 	purgeBatch int64 = 200
 	// purgeRowBatch is the same for rows that go with one plain delete each.
-	purgeRowBatch  int64 = 2000
+	purgeRowBatch int64 = 2000
+	// purgeDriveRows is the Drive rows per retention transaction.
+	purgeDriveRows int64 = 500
 	liveWorkspaces       = "SELECT id FROM workspaces WHERE deleted_at IS NULL"
 )
 
@@ -231,6 +233,27 @@ func (s *Store) purgeWorkspace(ctx context.Context, workspaceID string, now time
 		}
 		summary.AttachmentReferencesPurged += purged
 	}
+	// Drive files hold their blobs with ON DELETE RESTRICT too. The items without children go first: the cascade
+	// of a folder is not in the row count (SQLite), and has no limit.
+	for {
+		var rows int64
+		if _, err := s.inGlobalTx(ctx, func(tx *sql.Tx) (bool, error) {
+			result, err := tx.ExecContext(ctx, "DELETE FROM drive_items WHERE id IN (SELECT item.id FROM drive_items AS item "+
+				"WHERE item.workspace_id = $1 AND NOT EXISTS (SELECT 1 FROM drive_items AS child "+
+				"WHERE child.parent_id = item.id) LIMIT $2)", workspaceID, purgeDriveRows)
+			if err != nil {
+				return true, err
+			}
+			rows, err = result.RowsAffected()
+			return true, err
+		}); err != nil {
+			return err
+		}
+		summary.AttachmentReferencesPurged += uint64(rows)
+		if rows == 0 {
+			break
+		}
+	}
 	// A blob that something still references stays, so the batches go on from the last id.
 	after := ""
 	for {
@@ -435,13 +458,21 @@ func (r *Retention) purgeAttachmentFiles(ctx context.Context) (uint64, error) {
 			return purged, err
 		}
 		if releaseErr != nil {
-			// The row goes back, so the next run tries again. If that fails too, the file is untracked and
-			// reconcile deletes it.
+			// The row goes back, so the next run tries again (this run read its rows before). If that fails too,
+			// the file is untracked and reconcile deletes it.
 			if err := s.requeueFileDeletion(ctx, d.id, d.pathKind, d.path, d.createdAt); err != nil {
 				slog.Warn("a file deletion was not queued again", "error", err.Error(), "path", d.path)
 			}
-			failure = releaseErr
-			break
+			// One file that fails does not hold up the others; an unreachable bucket fails them all.
+			slog.Warn("a file could not be deleted; retrying on the next run", "error", releaseErr.Error(),
+				"path", d.path)
+			if failure == nil {
+				failure = releaseErr
+			}
+			if files.IsUnreachable(releaseErr) {
+				break
+			}
+			continue
 		}
 		purged += removed
 	}

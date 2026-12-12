@@ -75,7 +75,8 @@ func (m *Mount) MaintenanceStep(kind, failure string, run func(ctx context.Conte
 // fails, so the order decides which steps still run. Mount files register in file-name order, which is not this
 // order.
 var maintenanceOrder = map[string][]string{
-	WorkspaceRetention: {"workspace export cleanup failed", "retention maintenance failed", "OAuth client pruning failed"},
+	WorkspaceRetention: {"workspace export cleanup failed", "retention maintenance failed",
+		"Drive retention maintenance failed", "OAuth client pruning failed"},
 	ImportCleanup: {"Notion import cleanup failed", "Asana import cleanup failed", "Linear import cleanup failed",
 		"Trello import cleanup failed", "Obsidian import cleanup failed", "Orbit import cleanup failed"},
 }

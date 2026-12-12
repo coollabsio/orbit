@@ -15,6 +15,7 @@ export const NAVIGATION: ReadonlyArray<{ id: CommandId; to: string }> = [
   { id: 'nav.overdue', to: '/tasks?view=overdue' },
   { id: 'nav.views', to: '/views' },
   { id: 'nav.docs', to: '/docs' },
+  { id: 'nav.drive', to: '/drive' },
   { id: 'nav.chat', to: '/chat' },
   { id: 'nav.mail', to: '/mail' },
   { id: 'nav.trash', to: '/tasks-trash' },

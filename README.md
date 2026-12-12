@@ -11,6 +11,8 @@ workspace without your data leaving your server.
 - **Docs**: page tree with live collaborative editing, version history, search,
   and Notion import.
 - **Chat**: channels, direct messages, threads, files, and search.
+- **Drive**: personal and shared drives, resumable uploads of large files, folder ZIP, sharing,
+  previews for images, video, audio, PDF and text, and saving attachments to Drive.
 - **Mail**: shared mail client (in progress, mock data).
 - **AI**: [MCP server](docs/mcp.md) with OAuth. Read and write tasks and docs,
   read chat. Set it up in **Account settings → Agentic**.

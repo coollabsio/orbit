@@ -6,11 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fileSize, hasReaction, isImage, type TextPart } from '../../data/chat'
 import type { ChatFileRecord } from '../../data/chat-api'
 import { relativeAgo, timeOfDay } from '../../data/format'
+import { chatFileSource } from '../../drive/shareLib'
 import type { MessageRecord } from '../../data/orbit'
 import { showError, useServerImage } from '../../hooks/chat'
 import { useOrbit } from '../../orbit-context'
 import { cssColors, useTheme } from '../../theme'
 import { Avatar, Icon, IconButton, Spinner, Text } from '../../ui'
+import { useSaveToDriveFlow } from '../drive/SaveToDrive'
+import { ActionSheet } from '../settings/Dialog'
 import { Emoji } from './EmojiPicker'
 import { LinkCards } from './LinkCards'
 
@@ -268,6 +271,10 @@ export function Attachments({ files, hasText }: { files: readonly ChatFileRecord
   const image = useServerImage()
   const { width: screen } = useWindowDimensions()
   const [viewing, setViewing] = useState<ChatFileRecord | null>(null)
+  const [menu, setMenu] = useState<ChatFileRecord | null>(null)
+  const save = useSaveToDriveFlow()
+  const { open } = useOpenFile()
+  const hold = (file: ChatFileRecord) => (save.available && !file.deleted ? () => setMenu(file) : undefined)
   const images = files.filter((file) => isImage(file) && !file.deleted)
   const others = files.filter((file) => !isImage(file) || file.deleted)
   const maxWidth = Math.min(screen - 12 - 30 - 8 - 12, 512)
@@ -281,7 +288,7 @@ export function Attachments({ files, hasText }: { files: readonly ChatFileRecord
       {images.length > 0 ? (
         <View className="flex-row flex-wrap gap-1" style={{ maxWidth }}>
           {images.slice(0, 4).map((file, index) => (
-            <Pressable key={file.id} accessibilityRole="imagebutton" accessibilityLabel={`Open image ${file.file_name}`} onPress={() => setViewing(file)}>
+            <Pressable key={file.id} accessibilityRole="imagebutton" accessibilityLabel={`Open image ${file.file_name}`} onPress={() => setViewing(file)} onLongPress={hold(file)}>
               <Image
                 source={image(file.url)}
                 className="rounded-md bg-muted" style={single ? singleSize : { width: cell, height: cell }}
@@ -297,9 +304,16 @@ export function Attachments({ files, hasText }: { files: readonly ChatFileRecord
         </View>
       ) : null}
       {others.map((file) => (
-        <FileCard key={file.id} file={file} />
+        <FileCard key={file.id} file={file} onLongPress={hold(file)} />
       ))}
       <ImageViewer file={viewing} onClose={() => setViewing(null)} />
+      <ActionSheet
+        visible={menu !== null}
+        title={menu?.file_name}
+        actions={menu ? [{ label: 'Open', icon: 'documentDownload', onPress: () => void open(menu) }, { label: 'Save to Drive', icon: 'folderAdd', onPress: () => save.start(chatFileSource(menu.id)) }] : []}
+        onClose={() => setMenu(null)}
+      />
+      {save.element}
     </View>
   )
 }
@@ -334,7 +348,7 @@ export function useOpenFile() {
   return { open, opening }
 }
 
-function FileCard({ file }: { file: ChatFileRecord }) {
+function FileCard({ file, onLongPress }: { file: ChatFileRecord; onLongPress?: () => void }) {
   const { colors } = useTheme()
   const { open, opening } = useOpenFile()
   if (file.deleted) {
@@ -353,6 +367,7 @@ function FileCard({ file }: { file: ChatFileRecord }) {
       accessibilityRole="button"
       accessibilityLabel={`Open ${file.file_name}, ${fileSize(file.size_bytes)}`}
       onPress={() => void open(file)}
+      onLongPress={onLongPress}
       className="max-w-112 flex-row items-center gap-3 p-3 rounded-lg border border-border bg-background active:bg-muted"
     >
       <Icon name="attach" size={28} color={colors.mutedForeground} />

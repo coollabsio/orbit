@@ -223,24 +223,33 @@ const (
 	ImageProxyDefaultFetches = 32
 )
 
+// Drive's per-file limit: at least 1 MiB, at most 5 TB (the S3 object maximum).
+const (
+	DriveMaxFileBytesMin uint64 = 1_048_576
+	DriveMaxFileBytesMax uint64 = 5_000_000_000_000
+)
+
 // Limits is InstanceLimits; nil is unlimited (stored as 0).
 type Limits struct {
 	MaxOwnedWorkspaces         *uint32
 	WorkspaceStorageQuotaBytes *uint64
-	ImageProxyFetches          uint32
-	ChatMessageMaxChars        uint32
+	// DriveMaxFileBytes is the largest file Drive accepts (an upload, a download or a file saved from mail).
+	DriveMaxFileBytes   uint64
+	ImageProxyFetches   uint32
+	ChatMessageMaxChars uint32
 }
 
 // Limits is InstanceSettingsRepository::limits.
 func (s *Store) Limits(ctx context.Context) (Limits, error) {
-	var owned, quota, fetches, chat int64
+	var owned, quota, drive, fetches, chat int64
 	err := s.db.Pool().QueryRowContext(ctx, "SELECT max_owned_workspaces, workspace_storage_quota_bytes, "+
-		"image_proxy_fetches, chat_message_max_chars FROM instance_settings WHERE id = 1").
-		Scan(&owned, &quota, &fetches, &chat)
+		"drive_max_file_bytes, image_proxy_fetches, chat_message_max_chars FROM instance_settings WHERE id = 1").
+		Scan(&owned, &quota, &drive, &fetches, &chat)
 	if err != nil {
 		return Limits{}, err
 	}
 	var l Limits
+	l.DriveMaxFileBytes = uint64(max(drive, 0))
 	if owned > 0 && owned <= 1<<32-1 {
 		v := uint32(owned)
 		l.MaxOwnedWorkspaces = &v
@@ -263,6 +272,17 @@ func (s *Store) Limits(ctx context.Context) (Limits, error) {
 		l.ChatMessageMaxChars = uint32(chat)
 	}
 	return l, nil
+}
+
+// DriveMaxFileBytes is the largest file Drive accepts (`instance_settings.drive_max_file_bytes`, set in Admin →
+// Settings → Limits), read with q (the pool or the caller's transaction).
+func DriveMaxFileBytes(ctx context.Context, q db.Querier) (uint64, error) {
+	var bytes int64
+	if err := q.QueryRowContext(ctx, "SELECT drive_max_file_bytes FROM instance_settings WHERE id = 1").
+		Scan(&bytes); err != nil {
+		return 0, err
+	}
+	return uint64(max(bytes, 0)), nil
 }
 
 // RegistrationOpenIn is whether registration is open, read in the caller's transaction unless

@@ -52,6 +52,8 @@ import { ThemedBlockNoteView } from './ThemedBlockNoteView'
 import { commentsApi, threadsQueryOptions } from '../comments/api'
 import { commentComponents } from '../comments/components'
 import { commentEditorSchema, MentionCandidatesContext, MentionNamesContext, type MentionCandidate } from '../comments/mentions'
+import { FileBlockActionsContext } from '@orbit/editor/fileActions'
+import { pageFileActions } from './pageFileActions'
 import { CommentMembersContext } from '../comments/mentionContext'
 import { COMMENT_PLACEHOLDERS } from '../comments/dictionary'
 import { COMMENT_POPUP_ATTR, FloatingThreadCard, NewCommentCard } from '../comments/ThreadCard'
@@ -535,6 +537,7 @@ function PageEditorInner({
   return (
     <PageEditorContext value={context}>
       <PageMentionNamesContext value={mentionNames}>
+      <FileBlockActionsContext value={pageFileActions}>
       <div className="contents" onClickCapture={onClickCapture} onDoubleClick={onDoubleClick} onKeyDownCapture={onKeyDownCapture}>
         <ThemedBlockNoteView
           editor={editor}
@@ -643,6 +646,7 @@ function PageEditorInner({
         </ThemedBlockNoteView>
         {zoomImage ? <ImageViewer attachment={zoomImage} onClose={() => setZoomImage(null)} /> : null}
       </div>
+      </FileBlockActionsContext>
       </PageMentionNamesContext>
     </PageEditorContext>
   )

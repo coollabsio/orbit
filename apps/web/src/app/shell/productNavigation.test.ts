@@ -27,16 +27,16 @@ test('tasks are the landing page, and docs and mail are enabled', () => {
   expect(primaryProductPath).toBe('/tasks')
   expect(coreSettingsPaths).toEqual(['/settings', '/settings/members', '/settings/sessions', '/settings/danger-zone', '/tasks-trash'])
 
-  for (const path of ['/tasks', '/tasks/one', '/tasks-trash', '/docs', '/docs/one', '/docs/trash', '/mail', '/mail/t/thread', '/settings', '/profile', '/activity']) {
+  for (const path of ['/tasks', '/tasks/one', '/tasks-trash', '/docs', '/docs/one', '/docs/trash', '/drive', '/drive/shared', '/mail', '/mail/t/thread', '/settings', '/profile', '/activity']) {
     expect(isDisabledProductPath(path)).toBeFalse()
   }
 })
 
 test('chat is a product only while it is turned on, and direct messages are not a product of their own', () => {
   expect(disabledProductPathsFor(false)).toEqual(['/chat'])
-  expect(mobileDockPathsFor(false)).toEqual(['/', '/tasks', '/docs', '/mail', '/settings'])
+  expect(mobileDockPathsFor(false)).toEqual(['/', '/tasks', '/docs', '/drive', '/mail', '/settings'])
   expect(disabledProductPathsFor(true)).toEqual([])
-  expect(mobileDockPathsFor(true)).toEqual(['/', '/tasks', '/docs', '/chat', '/mail', '/settings'])
+  expect(mobileDockPathsFor(true)).toEqual(['/', '/tasks', '/docs', '/drive', '/chat', '/mail', '/settings'])
 
   // this build follows its own setting
   expect(disabledProductPaths).toEqual(disabledProductPathsFor(chatEnabled))

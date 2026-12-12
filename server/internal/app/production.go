@@ -52,6 +52,7 @@ var schedules = []struct {
 	{cellKeysFill, time.Hour},
 	{computedFill, time.Hour},
 	{statisticsRefresh, time.Hour},
+	{"drive.uploads.expire", time.Hour},
 }
 
 // maintenanceKind is the policy of every scheduled maintenance job: one at a time on the cluster.

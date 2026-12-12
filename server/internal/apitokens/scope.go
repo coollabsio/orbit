@@ -5,7 +5,8 @@ package apitokens
 import "strings"
 
 // Scope is ApiTokenScope: what a credential may do. API tokens and OAuth grants use the same names; tasks:write
-// includes tasks:read, docs:write includes docs:read, and mail:write includes mail:read.
+// includes tasks:read, docs:write includes docs:read, mail:write includes mail:read, and drive:write includes
+// drive:read.
 type Scope string
 
 const (
@@ -20,11 +21,15 @@ const (
 	WorkspaceExport         Scope = "workspace:export"
 	WorkspaceExportPersonal Scope = "workspace:export:personal"
 	WebhooksManage          Scope = "webhooks:manage"
+	// DriveRead is the creator's Drive: the drives and files the creator can open, and downloads.
+	DriveRead Scope = "drive:read"
+	// DriveWrite is, with drive:read, create folders, upload, rename, move, copy, trash and restore as the creator.
+	DriveWrite Scope = "drive:write"
 )
 
 // AllScopes is ApiTokenScope::ALL, the canonical order.
 var AllScopes = [...]Scope{TasksRead, TasksWrite, TasksImport, DocsRead, DocsWrite, ChatRead, MailRead, MailWrite,
-	WorkspaceExport, WorkspaceExportPersonal, WebhooksManage}
+	WorkspaceExport, WorkspaceExportPersonal, WebhooksManage, DriveRead, DriveWrite}
 
 func (s Scope) String() string { return string(s) }
 

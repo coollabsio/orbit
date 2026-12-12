@@ -256,8 +256,9 @@ func (s *Store) Delete(ctx context.Context, caller Caller, workspaceID, taskID i
 		"AND NOT EXISTS (SELECT 1 FROM chat_message_files WHERE blob_id = $5) "+
 		"AND NOT EXISTS (SELECT 1 FROM mail_receipts WHERE blob_id = $6) "+
 		"AND NOT EXISTS (SELECT 1 FROM mail_file_links WHERE blob_id = $7) "+
-		"AND NOT EXISTS (SELECT 1 FROM mail_draft_files WHERE blob_id = $8)",
-		now.Int64()+dayMillis, blobID, blobID, blobID, blobID, blobID, blobID, blobID); err != nil {
+		"AND NOT EXISTS (SELECT 1 FROM mail_draft_files WHERE blob_id = $8) "+
+		"AND NOT EXISTS (SELECT 1 FROM drive_items WHERE blob_id = $9)",
+		now.Int64()+dayMillis, blobID, blobID, blobID, blobID, blobID, blobID, blobID, blobID); err != nil {
 		return err
 	}
 	userID := caller.userID()

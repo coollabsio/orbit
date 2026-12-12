@@ -54,6 +54,9 @@ function parseLimit(value: string, scale = 1): number | null | undefined {
   return number === 0 ? null : Math.round(number * scale)
 }
 
+/** Drive's per-file limit: 1 MiB to 5 TB, as the server checks it. */
+const DRIVE_MIN_BYTES = 1_048_576
+const DRIVE_MAX_BYTES = 5_000_000_000_000
 const CHAT_CHARS_MIN = 100
 const CHAT_CHARS_MAX = 40_000
 
@@ -69,6 +72,8 @@ function LimitsCard({ limits }: { limits: LimitsView }) {
   const [storage, setStorage] = useState(limits.workspace_storage_quota_bytes ? String(limits.workspace_storage_quota_bytes / BYTES_PER_GB) : '')
   const [chatChars, setChatChars] = useState(String(limits.chat_message_max_chars))
 
+  const [drive, setDrive] = useState(String((limits.drive_max_file_bytes ?? 5_000_000_000) / BYTES_PER_GB))
+
   function submit(event: React.FormEvent) {
     event.preventDefault()
     const maxOwnedWorkspaces = parseLimit(workspaces)
@@ -77,12 +82,17 @@ function LimitsCard({ limits }: { limits: LimitsView }) {
       toast.error('Enter a number, or leave the field empty for no limit.')
       return
     }
+    const driveBytes = parseLimit(drive, BYTES_PER_GB)
+    if (!driveBytes || driveBytes < DRIVE_MIN_BYTES || driveBytes > DRIVE_MAX_BYTES) {
+      toast.error('The Drive file size limit must be between 0.001 GB (1 MiB) and 5000 GB.')
+      return
+    }
     const chatMessageMaxChars = parseChatLimit(chatChars)
     if (chatMessageMaxChars === undefined) {
       toast.error(`Enter a chat message length from ${CHAT_CHARS_MIN} to ${CHAT_CHARS_MAX}.`)
       return
     }
-    save.mutate({ max_owned_workspaces: maxOwnedWorkspaces, workspace_storage_quota_bytes: storageQuota, chat_message_max_chars: chatMessageMaxChars }, {
+    save.mutate({ max_owned_workspaces: maxOwnedWorkspaces, workspace_storage_quota_bytes: storageQuota, chat_message_max_chars: chatMessageMaxChars, drive_max_file_bytes: driveBytes }, {
       onSuccess: () => toast('Limits saved'),
       onError: (error) => toast.error(problemText(error, 'The limits could not be saved.')),
     })
@@ -99,6 +109,10 @@ function LimitsCard({ limits }: { limits: LimitsView }) {
           <Field>
             <FieldLabel htmlFor="limit-storage">Storage per workspace (GB) <InfoTip text="Files, emoji and stickers of one workspace, each file counted once." /></FieldLabel>
             <Input id="limit-storage" type="number" min={0} step="any" placeholder="No limit" value={storage} onChange={(event) => setStorage(event.target.value)} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="limit-drive-file">Drive file size limit (GB) <InfoTip text="The largest file Drive accepts, for uploads and for files saved from mail. From 0.001 GB (1 MiB) to 5000 GB. Files already in Drive stay." /></FieldLabel>
+            <Input id="limit-drive-file" type="number" min={0.001} max={5000} step="any" value={drive} onChange={(event) => setDrive(event.target.value)} />
           </Field>
           <Field>
             <FieldLabel htmlFor="limit-chat-chars">Chat message length (characters) <InfoTip text={`The most characters a new or edited chat message can have: ${CHAT_CHARS_MIN}–${CHAT_CHARS_MAX}. Existing messages keep their text. A longer message must be shortened to be edited.`} /></FieldLabel>

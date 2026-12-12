@@ -183,6 +183,20 @@ export const queryKeys = {
   customEmoji: (workspaceId: string) => ['custom-emoji', workspaceId] as const,
   /** Outside the workspace prefix for the same reason: the chat socket says when the list changed (`stickers.changed`). */
   customStickers: (workspaceId: string) => ['custom-stickers', workspaceId] as const,
+  drive: {
+    all: (workspaceId: string) => [...workspace(workspaceId), 'drive'] as const,
+    drives: (workspaceId: string) => [...workspace(workspaceId), 'drive', 'drives'] as const,
+    children: (workspaceId: string, driveId: string, parentId: string | null, sort: object) =>
+      [...workspace(workspaceId), 'drive', 'children', driveId, parentId, sort] as const,
+    item: (workspaceId: string, itemId: string) => [...workspace(workspaceId), 'drive', 'item', itemId] as const,
+    search: (workspaceId: string, q: string) => [...workspace(workspaceId), 'drive', 'search', q] as const,
+    recent: (workspaceId: string) => [...workspace(workspaceId), 'drive', 'recent'] as const,
+    starred: (workspaceId: string) => [...workspace(workspaceId), 'drive', 'starred'] as const,
+    shared: (workspaceId: string) => [...workspace(workspaceId), 'drive', 'shared'] as const,
+    trash: (workspaceId: string, driveId: string) => [...workspace(workspaceId), 'drive', 'trash', driveId] as const,
+    access: (workspaceId: string, itemId: string) => [...workspace(workspaceId), 'drive', 'access', itemId] as const,
+    admin: (workspaceId: string) => [...workspace(workspaceId), 'drive', 'admin'] as const,
+  },
   tasks: {
     all: (workspaceId: string) => [...workspace(workspaceId), 'tasks'] as const,
     list: (workspaceId: string, filters: TaskFilters = {}) =>

@@ -19,6 +19,9 @@ type inboxRow struct {
 	githubRepository               *string
 	githubPullNumber               *int64
 	githubActorLogin, githubReview *string
+	driveItemID, driveID           *string
+	driveItemName, driveItemKind   *string
+	driveName                      *string
 	visible                        int64
 }
 
@@ -26,18 +29,27 @@ type inboxRow struct {
 // there were. Chat mentions are marked only: ChatMessage did them.
 func (s *Service) PushInbox(ctx context.Context) (int, error) {
 	pool := s.database.Pool()
-	// A task notification whose recipient no longer sees the project is claimed and dropped.
+	// A task notification whose recipient no longer sees the project, or a Drive notice whose recipient lost the
+	// item or the shared drive, is claimed and dropped.
 	rows, err := pool.QueryContext(ctx, "SELECT notifications.id, notifications.recipient_user_id, notifications.kind, "+
 		"notifications.actor_user_id, user_avatars.updated_at AS avatar_updated_at, "+
 		"users.display_name AS actor, tasks.title AS task_title, pages.title AS page_title, "+
 		"notifications.github_repository, notifications.github_pull_number, notifications.github_actor_login, "+
-		"notifications.github_review_state, "+
-		"CASE WHEN notifications.task_id IS NULL OR "+
-		access.UserSeesProjectSQL("tasks.project_id", "notifications.recipient_user_id")+" THEN 1 ELSE 0 END AS visible "+
+		"notifications.github_review_state, notifications.drive_item_id, notifications.drive_id, "+
+		"drive_items.name AS drive_item_name, drive_items.kind AS drive_item_kind, drives.name AS drive_name, "+
+		"CASE WHEN (notifications.task_id IS NULL OR "+
+		access.UserSeesProjectSQL("tasks.project_id", "notifications.recipient_user_id")+") "+
+		"AND (notifications.drive_item_id IS NULL OR "+
+		access.UserSeesDriveItemSQL("notifications.drive_item_id", "notifications.recipient_user_id")+") "+
+		"AND (notifications.drive_id IS NULL OR "+
+		access.UserInDriveSQL("notifications.drive_id", "notifications.recipient_user_id")+") "+
+		"THEN 1 ELSE 0 END AS visible "+
 		"FROM notifications JOIN users ON users.id = notifications.actor_user_id "+
 		"LEFT JOIN user_avatars ON user_avatars.user_id = users.id "+
 		"LEFT JOIN tasks ON tasks.id = notifications.task_id "+
 		"LEFT JOIN pages ON pages.id = notifications.page_id "+
+		"LEFT JOIN drive_items ON drive_items.id = notifications.drive_item_id "+
+		"LEFT JOIN drives ON drives.id = notifications.drive_id "+
 		"WHERE notifications.pushed_at IS NULL ORDER BY notifications.id LIMIT 100")
 	if err != nil {
 		return 0, err
@@ -47,7 +59,7 @@ func (s *Service) PushInbox(ctx context.Context) (int, error) {
 		var r inboxRow
 		if err := rows.Scan(&r.id, &r.recipient, &r.kind, &r.actorID, &r.avatarUpdatedAt, &r.actor, &r.taskTitle,
 			&r.pageTitle, &r.githubRepository, &r.githubPullNumber, &r.githubActorLogin, &r.githubReview,
-			&r.visible); err != nil {
+			&r.driveItemID, &r.driveID, &r.driveItemName, &r.driveItemKind, &r.driveName, &r.visible); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -133,12 +145,25 @@ func inboxNotice(r inboxRow) (Kind, Notice, bool) {
 			number = *r.githubPullNumber
 		}
 		kind, body = Github, fmt.Sprintf("%s#%d", text(r.githubRepository), number)
+	case "drive_shared":
+		if r.driveItemName != nil {
+			kind, title, body = Drive, r.actor+" shared \u201c"+*r.driveItemName+"\u201d with you", "Shared in Drive"
+		} else {
+			kind, title, body = Drive, r.actor+" added you to a shared drive", subject(r.driveName)
+		}
 	default:
 		return "", Notice{}, false
 	}
 	url := "/activity"
-	if r.githubRepository != nil && r.githubPullNumber != nil {
+	switch {
+	case r.githubRepository != nil && r.githubPullNumber != nil:
 		url = fmt.Sprintf("/tasks/pulls/%s/%d", *r.githubRepository, *r.githubPullNumber)
+	case r.driveItemID != nil && r.driveItemKind != nil && *r.driveItemKind == "folder":
+		url = "/drive/folder/" + *r.driveItemID
+	case r.driveItemID != nil:
+		url = "/drive/file/" + *r.driveItemID
+	case r.driveID != nil:
+		url = "/drive/" + *r.driveID
 	}
 	notice := Notice{Title: title, Body: body, URL: url, Tag: "inbox:" + r.id, Sound: kind.sound()}
 	// A GitHub notice whose actor has no Orbit account stores the recipient as the actor: no picture then.

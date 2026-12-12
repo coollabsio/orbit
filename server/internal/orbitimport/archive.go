@@ -267,3 +267,56 @@ func (a *Archive) Workspace() (Workspace, error) {
 	err := a.ReadJSON("workspace.json", &workspace)
 	return workspace, err
 }
+
+// Extract copies one entry to the file destination without holding it in memory, refusing more bytes than its
+// header declared or than limit. The file is removed on an error.
+func (a *Archive) Extract(path, destination string, limit uint64) (uint64, error) {
+	entry, ok := a.entries[path]
+	if !ok {
+		return 0, readError(path + " is not in the archive")
+	}
+	if entry.size > limit {
+		return 0, &ArchiveError{errEntryTooLarge, fmt.Sprintf("%s is larger than %d bytes.", path, limit)}
+	}
+	copied, err := a.extract(path, entry, destination)
+	if err != nil {
+		_ = os.Remove(destination)
+	}
+	return copied, err
+}
+
+func (a *Archive) extract(path string, entry archiveEntry, destination string) (uint64, error) {
+	reader, err := entry.file.Open()
+	if err != nil {
+		if errors.Is(err, zip.ErrFormat) || errors.Is(err, zip.ErrAlgorithm) {
+			return 0, notZip()
+		}
+		return 0, readError(err.Error())
+	}
+	defer reader.Close()
+	file, err := os.Create(destination)
+	if err != nil {
+		return 0, readError(err.Error())
+	}
+	written, err := io.Copy(file, io.LimitReader(reader, int64(min(entry.size, uint64(1)<<62))+1))
+	closeErr := file.Close()
+	copied := uint64(written)
+	// Go's reader refuses more bytes than the header declared with ErrFormat, and the code reports it as a bomb.
+	if copied > entry.size || err != nil && copied == entry.size && errors.Is(err, zip.ErrFormat) {
+		return 0, bomb(path)
+	}
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return 0, readError(err.Error())
+	}
+	return copied, nil
+}
+
+// isSkippableArchiveError is whether err is an archive error (too large, unreadable) that leaves one file out
+// instead of failing the import.
+func isSkippableArchiveError(err error) bool {
+	var archiveErr *ArchiveError
+	return errors.As(err, &archiveErr) && (archiveErr.kind == errEntryTooLarge || archiveErr.kind == errRead)
+}

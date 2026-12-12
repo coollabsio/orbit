@@ -235,6 +235,7 @@ func (s *SettingsStore) SaveLimits(ctx context.Context, actorID id.ID, limits in
 	if limits.WorkspaceStorageQuotaBytes != nil {
 		quota = int64(min(*limits.WorkspaceStorageQuotaBytes, 1<<63-1))
 	}
+	driveMaxFileBytes := int64(min(limits.DriveMaxFileBytes, 1<<63-1))
 	// A value that ORBIT_IMAGE_PROXY_FETCHES sets is not saved: the saved one comes back when it goes.
 	var fetches *int64
 	if instance.EnvironmentOf(s.db).ImageProxyFetches == nil {
@@ -248,13 +249,14 @@ func (s *SettingsStore) SaveLimits(ctx context.Context, actorID id.ID, limits in
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, "UPDATE instance_settings SET max_owned_workspaces = $1, "+
 		"workspace_storage_quota_bytes = $2, image_proxy_fetches = COALESCE($3, image_proxy_fetches), "+
-		"chat_message_max_chars = $4, updated_at = $5 WHERE id = 1",
-		maxOwned, quota, fetches, int64(limits.ChatMessageMaxChars), now); err != nil {
+		"chat_message_max_chars = $4, drive_max_file_bytes = $5, updated_at = $6 WHERE id = 1",
+		maxOwned, quota, fetches, int64(limits.ChatMessageMaxChars), driveMaxFileBytes, now); err != nil {
 		return err
 	}
 	if err := recordInstallation(ctx, tx, actorID, "instance.limits_updated", requestID, map[string]any{
 		"max_owned_workspaces":          maxOwned,
 		"workspace_storage_quota_bytes": quota,
+		"drive_max_file_bytes":          driveMaxFileBytes,
 		"image_proxy_fetches":           fetches,
 		"chat_message_max_chars":        limits.ChatMessageMaxChars,
 	}, now); err != nil {

@@ -29,15 +29,15 @@ func (s *Scope) UnmarshalText(text []byte) error {
 	return errors.New("unknown api token scope")
 }
 
-// ValidCombination: an export scope stands alone on a personal token, a service account gets tasks only, and
-// tasks:import comes with tasks:write.
+// ValidCombination: an export scope stands alone on a personal token, a service account gets tasks only (no docs,
+// chat, mail, webhooks or drive), and tasks:import comes with tasks:write.
 func ValidCombination(scopes []Scope, serviceAccount bool) bool {
 	export, content := false, false
 	for _, scope := range scopes {
 		switch scope {
 		case WorkspaceExport, WorkspaceExportPersonal:
 			export = true
-		case DocsRead, DocsWrite, ChatRead, MailRead, MailWrite, WebhooksManage:
+		case DocsRead, DocsWrite, ChatRead, MailRead, MailWrite, WebhooksManage, DriveRead, DriveWrite:
 			content = true
 		}
 	}

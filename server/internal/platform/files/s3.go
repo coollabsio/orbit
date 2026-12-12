@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/netip"
@@ -46,6 +47,10 @@ const (
 	// unknownObjectBytes is the size assumed for a download without a Content-Length: the largest single PUT S3
 	// accepts.
 	unknownObjectBytes = 5 * 1024 * 1024 * 1024
+	// singleCopyBytes is the largest object that one copy request takes.
+	singleCopyBytes = 5 * 1024 * 1024 * 1024
+	// copyPartBytes is the size of one part of CopyLarge.
+	copyPartBytes = 1024 * 1024 * 1024
 	// errorBodyTimeout is for reading an error body of a file transfer.
 	errorBodyTimeout = 10 * time.Second
 	// readTimeout is reqwest's read_timeout: the longest wait for the next bytes of a response.
@@ -218,8 +223,7 @@ func (e *S3Error) Summary() string {
 		if isTimeout(e.Err) {
 			return "the storage endpoint did not answer in time"
 		}
-		var opError *net.OpError
-		if errors.As(e.Err, &opError) && opError.Op == "dial" {
+		if isConnectError(e.Err) {
 			return "the connection to the storage endpoint failed"
 		}
 		return "the request to the storage endpoint failed"
@@ -234,6 +238,21 @@ func (e *S3Error) Summary() string {
 	default:
 		return "object storage returned an invalid response"
 	}
+}
+
+// isConnectError: the connection to the endpoint could not be made (its name did not resolve, or nothing
+// answered on its port), reqwest's is_connect.
+func isConnectError(err error) bool {
+	var opError *net.OpError
+	return errors.As(err, &opError) && opError.Op == "dial"
+}
+
+// IsUnreachable reports whether err is an object storage request that could not connect to the bucket, so every
+// other request to it fails too (BlobStoreError::is_unreachable). A loop over many files stops on it instead of
+// trying each file.
+func IsUnreachable(err error) bool {
+	var s3Error *S3Error
+	return errors.As(err, &s3Error) && s3Error.Kind == S3ErrorRequest && isConnectError(s3Error.Err)
 }
 
 func isTimeout(err error) bool {
@@ -275,6 +294,9 @@ type S3Bucket struct {
 	// authority is `host[:port]` of the endpoint.
 	authority string
 	client    *http.Client
+	// transfers has no wait limit for the response headers, for requests whose time depends on the size of a file:
+	// a PUT or a server-side copy answers only at its end. Its requests are bounded by transferTimeout.
+	transfers *http.Client
 }
 
 type target struct{ url, host, path string }
@@ -314,22 +336,26 @@ func buildBucket(config S3Config, publicOnly bool) (*S3Bucket, error) {
 		return nil, configError("bucket must use lowercase letters, digits, '-' and '.'")
 	}
 	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.ResponseHeaderTimeout = readTimeout
-	transport.DialContext = dialer.DialContext
-	if publicOnly {
-		// A proxy from the environment would resolve the host itself, past the public-address filter.
-		transport.Proxy = nil
-		transport.DialContext = publicDialer(dialer)
+	client := func(responseHeaderTimeout time.Duration) *http.Client {
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.ResponseHeaderTimeout = responseHeaderTimeout
+		transport.DialContext = dialer.DialContext
+		if publicOnly {
+			// A proxy from the environment would resolve the host itself, past the public-address filter.
+			transport.Proxy = nil
+			transport.DialContext = publicDialer(dialer)
+		}
+		return &http.Client{
+			Transport:     transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	}
 	return &S3Bucket{
 		config:    config,
 		scheme:    endpoint.scheme,
 		authority: endpoint.authority(),
-		client: &http.Client{
-			Transport:     transport,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		client:    client(readTimeout),
+		transfers: client(0),
 	}, nil
 }
 
@@ -388,7 +414,7 @@ func (b *S3Bucket) PutFile(ctx context.Context, key, path string) error {
 		request.Body = http.NoBody
 	}
 	request.Header.Set("Content-Type", "application/octet-stream")
-	response, err := b.send(request)
+	response, err := b.sendTransfer(request)
 	if err != nil {
 		return err
 	}
@@ -572,9 +598,26 @@ func parseRFC2822(value string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// Touch copies the object onto itself, which sets its last-modified time to now; false when it does not exist.
+// Touch copies the object onto itself, which sets its last-modified time to now; false when it does not exist. The
+// size (from a HEAD) sets the timeout and, above 5 GiB, makes it a multipart copy.
 func (b *S3Bucket) Touch(ctx context.Context, key string) (bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, smallRequestTimeout)
+	return b.touchInParts(ctx, key, singleCopyBytes, copyPartBytes)
+}
+
+func (b *S3Bucket) touchInParts(ctx context.Context, key string, singleLimit, partSize uint64) (bool, error) {
+	size, found, err := b.size(ctx, key)
+	if err != nil || !found {
+		return false, err
+	}
+	if size > singleLimit {
+		err := b.copyLargeInParts(ctx, key, key, size, partSize)
+		var s3Error *S3Error
+		if errors.As(err, &s3Error) && s3Error.Kind == S3ErrorStatus && s3Error.Code == "NoSuchKey" {
+			return false, nil
+		}
+		return err == nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, transferTimeout(size))
 	defer cancel()
 	source := "/" + b.config.Bucket + "/" + uriEncode(b.fullKey(key), false)
 	request := b.request(ctx, http.MethodPut, key, nil,
@@ -582,7 +625,7 @@ func (b *S3Bucket) Touch(ctx context.Context, key string) (bool, error) {
 	request.Header.Set("Content-Type", "application/octet-stream")
 	request.ContentLength = 0
 	request.Body = http.NoBody
-	response, err := b.send(request)
+	response, err := b.sendTransfer(request)
 	if err != nil {
 		return false, err
 	}
@@ -598,15 +641,353 @@ func (b *S3Bucket) Touch(ctx context.Context, key string) (bool, error) {
 		return false, err
 	}
 	// S3 can report a failed copy with 200 and an <Error> body.
-	if strings.Contains(body, "<Error>") {
-		code, _ := xmlValue(body, "Code")
-		if code == "NoSuchKey" {
+	if err := errorInOKBody(body); err != nil {
+		if err.Code == "NoSuchKey" {
 			return false, nil
 		}
-		message, _ := xmlValue(body, "Message")
-		return false, &S3Error{Kind: S3ErrorStatus, Status: 200, Code: code, Message: message}
+		return false, err
 	}
 	return true, nil
+}
+
+// size is the object's size from a HEAD (unknownObjectBytes without a Content-Length); false when it does not
+// exist.
+func (b *S3Bucket) size(ctx context.Context, key string) (uint64, bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, quickRequestTimeout)
+	defer cancel()
+	response, err := b.send(b.request(ctx, http.MethodHead, key, nil, nil, nil))
+	if err != nil {
+		return 0, false, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusNotFound {
+		return 0, false, nil
+	}
+	if err := expectSuccess(response); err != nil {
+		return 0, false, err
+	}
+	size := uint64(unknownObjectBytes)
+	if value, err := strconv.ParseUint(response.Header.Get("Content-Length"), 10, 64); err == nil {
+		size = value
+	} else if response.ContentLength >= 0 {
+		size = uint64(response.ContentLength)
+	}
+	return size, true, nil
+}
+
+// GetRange is the bytes start..=endInclusive of the object as a stream; false when it does not exist. A range that
+// starts past the end of the object is an S3Error with status 416. A read waits at most two minutes for the next
+// bytes.
+func (b *S3Bucket) GetRange(ctx context.Context, key string, start, endInclusive uint64) (io.ReadCloser, bool, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	request := b.request(ctx, http.MethodGet, key, nil,
+		[][2]string{{"range", fmt.Sprintf("bytes=%d-%d", start, endInclusive)}}, nil)
+	response, err := b.send(request)
+	if err != nil {
+		cancel()
+		return nil, false, err
+	}
+	if response.StatusCode == http.StatusNotFound {
+		response.Body.Close()
+		cancel()
+		return nil, false, nil
+	}
+	if err := expectSuccess(response); err != nil {
+		cancel()
+		return nil, false, err
+	}
+	if response.StatusCode != http.StatusPartialContent {
+		// A server that ignores Range would send the whole object as if it were the range.
+		response.Body.Close()
+		cancel()
+		return nil, false, responseError("the range request was not answered with 206")
+	}
+	return &idleTimeoutBody{body: response.Body, cancel: cancel, timer: time.AfterFunc(readTimeout, cancel)}, true, nil
+}
+
+// Multipart uploads. Every part but the last must be at least 5 MiB (S3's rule; the fake does not check it).
+
+// CompletedPart is one uploaded part of a multipart upload: its number (from 1) and the ETag its upload returned.
+type CompletedPart struct {
+	Number uint32
+	ETag   string
+}
+
+// CreateMultipart starts a multipart upload of key and returns its upload id.
+func (b *S3Bucket) CreateMultipart(ctx context.Context, key string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, smallRequestTimeout)
+	defer cancel()
+	request := b.request(ctx, http.MethodPost, key, [][2]string{{"uploads", ""}},
+		[][2]string{{"content-type", "application/octet-stream"}}, nil)
+	request.ContentLength = 0
+	request.Body = http.NoBody
+	body, err := b.sendForText(request, b.send)
+	if err != nil {
+		return "", err
+	}
+	if err := errorInOKBody(body); err != nil {
+		return "", err
+	}
+	uploadID, _ := xmlValue(body, "UploadId")
+	if uploadID == "" {
+		return "", responseError("multipart upload without an UploadId")
+	}
+	return uploadID, nil
+}
+
+// UploadPart uploads a whole local file as part partNumber (from 1) and returns the part's ETag.
+func (b *S3Bucket) UploadPart(ctx context.Context, key, uploadID string, partNumber uint32, path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", s3IOError(path, err)
+	}
+	return b.UploadPartFromFileRange(ctx, key, uploadID, partNumber, path, 0, uint64(info.Size()))
+}
+
+// UploadPartFromFileRange uploads length bytes of a local file from offset as part partNumber (from 1) and returns
+// the part's ETag. The bytes are streamed, not buffered.
+func (b *S3Bucket) UploadPartFromFileRange(ctx context.Context, key, uploadID string, partNumber uint32, path string,
+	offset, length uint64) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", s3IOError(path, err)
+	}
+	defer file.Close()
+	if _, err := file.Seek(int64(min(offset, math.MaxInt64)), io.SeekStart); err != nil {
+		return "", s3IOError(path, err)
+	}
+	if length > math.MaxInt64 {
+		return "", responseError("part is too large")
+	}
+	ctx, cancel := context.WithTimeout(ctx, transferTimeout(length))
+	defer cancel()
+	request := b.request(ctx, http.MethodPut, key,
+		[][2]string{{"partNumber", strconv.FormatUint(uint64(partNumber), 10)}, {"uploadId", uploadID}}, nil,
+		io.NopCloser(io.LimitReader(file, int64(length))))
+	request.ContentLength = int64(length)
+	if length == 0 {
+		request.Body = http.NoBody
+	}
+	response, err := b.sendTransfer(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if err := expectSuccess(response); err != nil {
+		return "", err
+	}
+	etag := response.Header.Get("ETag")
+	if etag == "" {
+		return "", responseError("part upload without an ETag")
+	}
+	return etag, nil
+}
+
+// PutFileMultipart streams a local file into one object as a multipart upload in partSize parts (a single PUT is
+// limited to 5 GiB). The upload is aborted when a part fails. An empty file is one PUT.
+func (b *S3Bucket) PutFileMultipart(ctx context.Context, key, path string, partSize uint64) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return s3IOError(path, err)
+	}
+	size := uint64(info.Size())
+	if size == 0 {
+		return b.PutBytes(ctx, key, nil)
+	}
+	partSize = max(partSize, 1)
+	uploadID, err := b.CreateMultipart(ctx, key)
+	if err != nil {
+		return err
+	}
+	err = func() error {
+		var parts []CompletedPart
+		for start := uint64(0); start < size; {
+			length := min(partSize, size-start)
+			if len(parts) >= math.MaxUint32 {
+				return responseError("too many parts")
+			}
+			number := uint32(len(parts) + 1)
+			etag, err := b.UploadPartFromFileRange(ctx, key, uploadID, number, path, start, length)
+			if err != nil {
+				return err
+			}
+			parts = append(parts, CompletedPart{Number: number, ETag: etag})
+			start += length
+		}
+		return b.CompleteMultipart(ctx, key, uploadID, parts, size)
+	}()
+	if err != nil {
+		// The upload error is the one to report; a failed abort only leaves parts for the bucket's lifecycle rule.
+		_ = b.AbortMultipart(context.WithoutCancel(ctx), key, uploadID)
+	}
+	return err
+}
+
+// UploadPartCopy copies the bytes start..=endInclusive of sourceKey (in this bucket) into part partNumber and
+// returns the part's ETag.
+func (b *S3Bucket) UploadPartCopy(ctx context.Context, key, uploadID string, partNumber uint32, sourceKey string,
+	start, endInclusive uint64) (string, error) {
+	length := uint64(0)
+	if endInclusive >= start {
+		length = endInclusive - start + 1
+	}
+	ctx, cancel := context.WithTimeout(ctx, transferTimeout(length))
+	defer cancel()
+	source := "/" + b.config.Bucket + "/" + uriEncode(b.fullKey(sourceKey), true)
+	request := b.request(ctx, http.MethodPut, key,
+		[][2]string{{"partNumber", strconv.FormatUint(uint64(partNumber), 10)}, {"uploadId", uploadID}},
+		[][2]string{{"x-amz-copy-source", source},
+			{"x-amz-copy-source-range", fmt.Sprintf("bytes=%d-%d", start, endInclusive)}}, nil)
+	request.ContentLength = 0
+	request.Body = http.NoBody
+	body, err := b.sendForText(request, b.sendTransfer)
+	if err != nil {
+		return "", err
+	}
+	if err := errorInOKBody(body); err != nil {
+		return "", err
+	}
+	etag, _ := xmlValue(body, "ETag")
+	if etag == "" {
+		return "", responseError("part copy without an ETag")
+	}
+	return etag, nil
+}
+
+// CompleteMultipart joins the uploaded parts (in ascending part order) into the object of size bytes. S3 takes
+// longer to join a larger object, so the timeout grows with size as a transfer's does.
+func (b *S3Bucket) CompleteMultipart(ctx context.Context, key, uploadID string, parts []CompletedPart, size uint64) error {
+	var body strings.Builder
+	body.WriteString("<CompleteMultipartUpload>")
+	for _, part := range parts {
+		fmt.Fprintf(&body, "<Part><PartNumber>%d</PartNumber><ETag>%s</ETag></Part>", part.Number, xmlEscape(part.ETag))
+	}
+	body.WriteString("</CompleteMultipartUpload>")
+	ctx, cancel := context.WithTimeout(ctx, transferTimeout(size))
+	defer cancel()
+	request := b.request(ctx, http.MethodPost, key, [][2]string{{"uploadId", uploadID}},
+		[][2]string{{"content-type", "application/xml"}}, strings.NewReader(body.String()))
+	request.ContentLength = int64(body.Len())
+	text, err := b.sendForText(request, b.sendTransfer)
+	if err != nil {
+		return err
+	}
+	// S3 can finish a slow join with 200 and report the failure in the body.
+	if err := errorInOKBody(text); err != nil {
+		return err
+	}
+	return nil
+}
+
+// AbortMultipart cancels a multipart upload and frees its parts. An upload that is already gone is not an error.
+func (b *S3Bucket) AbortMultipart(ctx context.Context, key, uploadID string) error {
+	ctx, cancel := context.WithTimeout(ctx, quickRequestTimeout)
+	defer cancel()
+	response, err := b.send(b.request(ctx, http.MethodDelete, key, [][2]string{{"uploadId", uploadID}}, nil, nil))
+	if err != nil {
+		return err
+	}
+	if response.StatusCode == http.StatusNotFound {
+		response.Body.Close()
+		return nil
+	}
+	return closeSuccess(response)
+}
+
+// Copy copies the object sourceKey of size bytes to destKey inside the bucket, on the server: one copy request up
+// to 5 GiB, a multipart copy (CopyLarge) above.
+func (b *S3Bucket) Copy(ctx context.Context, sourceKey, destKey string, size uint64) error {
+	if size > singleCopyBytes {
+		return b.CopyLarge(ctx, sourceKey, destKey, size)
+	}
+	ctx, cancel := context.WithTimeout(ctx, transferTimeout(size))
+	defer cancel()
+	source := "/" + b.config.Bucket + "/" + uriEncode(b.fullKey(sourceKey), true)
+	request := b.request(ctx, http.MethodPut, destKey, nil, [][2]string{{"x-amz-copy-source", source}}, nil)
+	request.ContentLength = 0
+	request.Body = http.NoBody
+	body, err := b.sendForText(request, b.sendTransfer)
+	if err != nil {
+		return err
+	}
+	// S3 can report a failed copy with 200 and an <Error> body.
+	if err := errorInOKBody(body); err != nil {
+		return err
+	}
+	return nil
+}
+
+// CopyLarge copies an object of size bytes inside the bucket as a multipart copy in 1 GiB parts (a single copy
+// request is limited to 5 GiB).
+func (b *S3Bucket) CopyLarge(ctx context.Context, sourceKey, destKey string, size uint64) error {
+	return b.copyLargeInParts(ctx, sourceKey, destKey, size, copyPartBytes)
+}
+
+func (b *S3Bucket) copyLargeInParts(ctx context.Context, sourceKey, destKey string, size, partSize uint64) error {
+	if size == 0 {
+		return b.PutBytes(ctx, destKey, nil)
+	}
+	partSize = max(partSize, 1)
+	uploadID, err := b.CreateMultipart(ctx, destKey)
+	if err != nil {
+		return err
+	}
+	err = func() error {
+		var parts []CompletedPart
+		for start := uint64(0); start < size; {
+			end := min(saturatingAddUnsigned(start, partSize), size) - 1
+			if len(parts) >= math.MaxUint32 {
+				return responseError("too many parts")
+			}
+			number := uint32(len(parts) + 1)
+			etag, err := b.UploadPartCopy(ctx, destKey, uploadID, number, sourceKey, start, end)
+			if err != nil {
+				return err
+			}
+			parts = append(parts, CompletedPart{Number: number, ETag: etag})
+			start = end + 1
+		}
+		return b.CompleteMultipart(ctx, destKey, uploadID, parts, size)
+	}()
+	if err != nil {
+		// The copy error is the one to report; a failed abort only leaves parts for the bucket's lifecycle rule.
+		_ = b.AbortMultipart(context.WithoutCancel(ctx), destKey, uploadID)
+	}
+	return err
+}
+
+func saturatingAddUnsigned(a, b uint64) uint64 {
+	if a > math.MaxUint64-b {
+		return math.MaxUint64
+	}
+	return a + b
+}
+
+// sendForText sends request with send, checks the status and reads the (small) body.
+func (b *S3Bucket) sendForText(request *http.Request, send func(*http.Request) (*http.Response, error)) (string, error) {
+	response, err := send(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if err := expectSuccess(response); err != nil {
+		return "", err
+	}
+	return readText(response, smallBodyBytes)
+}
+
+// errorInOKBody: S3 can answer 200 with an `<Error>` body; that is a failure.
+func errorInOKBody(body string) *S3Error {
+	if !strings.Contains(body, "<Error>") {
+		return nil
+	}
+	code, _ := xmlValue(body, "Code")
+	message, _ := xmlValue(body, "Message")
+	return &S3Error{Kind: S3ErrorStatus, Status: 200, Code: code, Message: message}
+}
+
+func xmlEscape(value string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(value)
 }
 
 // Delete deletes the object. A missing object is not an error.
@@ -771,6 +1152,15 @@ func (b *S3Bucket) request(ctx context.Context, method, key string, query, heade
 
 func (b *S3Bucket) send(request *http.Request) (*http.Response, error) {
 	response, err := b.client.Do(request)
+	if err != nil {
+		return nil, requestError(err)
+	}
+	return response, nil
+}
+
+// sendTransfer sends a request for the bytes of a file; its context holds the deadline (transferTimeout).
+func (b *S3Bucket) sendTransfer(request *http.Request) (*http.Response, error) {
+	response, err := b.transfers.Do(request)
 	if err != nil {
 		return nil, requestError(err)
 	}

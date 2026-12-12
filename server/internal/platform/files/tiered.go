@@ -28,6 +28,16 @@ import (
 // last day, 7 daily + 4 weekly snapshots).
 const S3DeleteDelayMillis int64 = 40 * 24 * 60 * 60 * 1000
 
+const (
+	// singlePutLimit is the largest object that one S3 PUT takes (5 GiB); bigger files are uploaded in parts.
+	singlePutLimit uint64 = 5 * 1024 * 1024 * 1024
+	// multipartPartSize is the part size of a multipart upload (10,000 parts allowed, so objects up to 10 TB).
+	multipartPartSize uint64 = 1024 * 1024 * 1024
+	// maxMoveFailures ends a pass that moved nothing after this many failures: the bucket refuses everything
+	// (revoked keys).
+	maxMoveFailures = 100
+)
+
 // ObjectStorage is where attachments and backups are stored. Shared by the blob store and the backup service;
 // saving the storage settings swaps it at run time. Safe for concurrent use.
 type ObjectStorage struct {
@@ -142,7 +152,7 @@ func (o *ObjectStorage) BackupBucket() *S3Bucket {
 type BlobMoveStatus struct {
 	// Remaining blobs still wait to move to the active tier.
 	Remaining int
-	// Error stopped the last pass; it is retried on the next pass. nil for none.
+	// Error is the first error of the last pass; its blob is retried on the next pass. nil for none.
 	Error *string
 }
 
@@ -159,6 +169,37 @@ type workspaceMove struct {
 	status BlobMoveStatus
 }
 
+// movePass is one pass of a move. A blob that fails is logged and left for the next pass; the pass goes on and
+// reports the first failure at its end. An unreachable bucket ends the pass.
+type movePass struct {
+	moved, failed int
+	failure       error
+}
+
+// record counts the result of moving storageKey; an error ends the pass.
+func (p *movePass) record(storageKey string, err error) error {
+	if err == nil {
+		p.moved++
+		return nil
+	}
+	slog.Warn("a file could not be moved; retrying on the next pass", "storage_key", storageKey, "error", err)
+	p.failed++
+	if IsUnreachable(err) || (p.moved == 0 && p.failed >= maxMoveFailures) {
+		return err
+	}
+	if p.failure == nil {
+		p.failure = err
+	}
+	return nil
+}
+
+func (p *movePass) finish() (int, error) {
+	if p.failure != nil {
+		return 0, p.failure
+	}
+	return p.moved, nil
+}
+
 // TieredBlobStore is the blob store of the server: the local disk plus the buckets of ObjectStorage.
 type TieredBlobStore struct {
 	local     *LocalBlobStore
@@ -166,11 +207,21 @@ type TieredBlobStore struct {
 	mutations *AttachmentMutationCoordinator
 	mu        sync.Mutex
 	status    moveStatuses
+	// Files above multipartThreshold bytes go to S3 as a multipart upload in multipartPartSize parts.
+	multipartThreshold, multipartPartSize uint64
 }
 
 func NewTieredBlobStore(local *LocalBlobStore, storage *ObjectStorage, mutations *AttachmentMutationCoordinator) *TieredBlobStore {
 	return &TieredBlobStore{local: local, storage: storage, mutations: mutations,
-		status: moveStatuses{workspaces: map[string]workspaceMove{}}}
+		status:             moveStatuses{workspaces: map[string]workspaceMove{}},
+		multipartThreshold: singlePutLimit, multipartPartSize: multipartPartSize}
+}
+
+// withMultipartLimits sends files above threshold bytes to S3 as a multipart upload in partSize parts. For tests;
+// the defaults are S3's single-PUT limit and 1 GiB.
+func (t *TieredBlobStore) withMultipartLimits(threshold, partSize uint64) *TieredBlobStore {
+	t.multipartThreshold, t.multipartPartSize = threshold, partSize
+	return t
 }
 
 // Status is the move between this server's disk and the installation's bucket. False until a pass counted the
@@ -294,19 +345,16 @@ func (t *TieredBlobStore) moveWorkspacePass(ctx context.Context, state *ObjectSt
 			return 0, err
 		}
 		setRemaining(len(objects))
-		for index, object := range objects {
-			err := t.mutate(ctx, func() error {
-				if err := t.download(ctx, own.Bucket, object.Key); err != nil {
-					return err
-				}
-				return own.Bucket.Delete(ctx, object.Key)
-			})
-			if err != nil {
+		var pass movePass
+		for _, object := range objects {
+			if err := t.moveOne(ctx, &pass, object.Key, func() error {
+				return t.moveToLocal(ctx, own.Bucket, object.Key)
+			}); err != nil {
 				return 0, err
 			}
-			setRemaining(len(objects) - index - 1)
+			setRemaining(len(objects) - pass.moved)
 		}
-		return len(objects), nil
+		return pass.finish()
 	}
 	var mine []BlobObject
 	for _, object := range local {
@@ -323,22 +371,20 @@ func (t *TieredBlobStore) moveWorkspacePass(ctx context.Context, state *ObjectSt
 	}
 	total := len(mine) + len(remote)
 	setRemaining(total)
-	for index, object := range mine {
-		if err := t.mutate(ctx, func() error {
+	var pass movePass
+	for _, object := range mine {
+		if err := t.moveOne(ctx, &pass, object.StorageKey, func() error {
 			return t.uploadLocal(ctx, own.Bucket, object.StorageKey, object.Path)
 		}); err != nil {
 			return 0, err
 		}
-		setRemaining(total - index - 1)
+		setRemaining(total - pass.moved)
 	}
-	for index, object := range remote {
-		err := t.mutate(ctx, func() error {
+	for _, object := range remote {
+		if err := t.moveOne(ctx, &pass, object.Key, func() error {
 			// Through this server's disk, a tier that reads find: two endpoint names for one bucket make the source
 			// and the target one object, and the delete from the source removes it from the target too.
-			if err := t.download(ctx, installation, object.Key); err != nil {
-				return err
-			}
-			if err := installation.Delete(ctx, object.Key); err != nil {
+			if err := t.moveToLocal(ctx, installation, object.Key); err != nil {
 				return err
 			}
 			path, err := t.local.Path(object.Key)
@@ -346,23 +392,44 @@ func (t *TieredBlobStore) moveWorkspacePass(ctx context.Context, state *ObjectSt
 				return err
 			}
 			return t.uploadLocal(ctx, own.Bucket, object.Key, path)
-		})
-		if err != nil {
+		}); err != nil {
 			return 0, err
 		}
-		setRemaining(len(remote) - index - 1)
+		setRemaining(total - pass.moved)
 	}
-	return total, nil
+	return pass.finish()
 }
 
-// mutate runs step as one attachment mutation.
-func (t *TieredBlobStore) mutate(ctx context.Context, step func() error) error {
+// moveOne runs step (the move of storageKey) as one attachment mutation and records its result in pass. The error
+// ends the pass: the coordinator's (a cancelled context), an unreachable bucket, or too many failures.
+func (t *TieredBlobStore) moveOne(ctx context.Context, pass *movePass, storageKey string, step func() error) error {
 	release, err := t.mutations.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	defer release()
-	return step()
+	moved := step()
+	release()
+	return pass.record(storageKey, moved)
+}
+
+// moveToLocal moves a blob from bucket to this server's disk.
+func (t *TieredBlobStore) moveToLocal(ctx context.Context, bucket *S3Bucket, storageKey string) error {
+	if err := t.download(ctx, bucket, storageKey); err != nil {
+		return err
+	}
+	return bucket.Delete(ctx, storageKey)
+}
+
+// putFile puts a local file into bucket: a multipart upload above the single-PUT limit, else one PUT.
+func (t *TieredBlobStore) putFile(ctx context.Context, bucket *S3Bucket, storageKey, path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return s3IOError(path, err)
+	}
+	if uint64(info.Size()) > t.multipartThreshold {
+		return bucket.PutFileMultipart(ctx, storageKey, path, t.multipartPartSize)
+	}
+	return bucket.PutFile(ctx, storageKey, path)
 }
 
 // uploadLocal puts a blob from this server's disk into bucket (unless it is there already), then deletes it from
@@ -374,7 +441,7 @@ func (t *TieredBlobStore) uploadLocal(ctx context.Context, bucket *S3Bucket, sto
 	}
 	if !found {
 		// A file that reconcile deleted meanwhile is not an error.
-		if err := bucket.PutFile(ctx, storageKey, path); err != nil {
+		if err := t.putFile(ctx, bucket, storageKey, path); err != nil {
 			var s3Error *S3Error
 			if !(errors.As(err, &s3Error) && s3Error.Kind == S3ErrorIO && errors.Is(err, fs.ErrNotExist)) {
 				return err
@@ -403,15 +470,16 @@ func (t *TieredBlobStore) movePass(ctx context.Context, state *ObjectStorageStat
 			}
 		}
 		t.setCounted(state.Attachments, len(objects))
-		for index, object := range objects {
-			if err := t.mutate(ctx, func() error {
+		var pass movePass
+		for _, object := range objects {
+			if err := t.moveOne(ctx, &pass, object.StorageKey, func() error {
 				return t.uploadLocal(ctx, bucket, object.StorageKey, object.Path)
 			}); err != nil {
 				return 0, err
 			}
-			t.setRemaining(len(objects) - index - 1)
+			t.setRemaining(len(objects) - pass.moved)
 		}
-		return len(objects), nil
+		return pass.finish()
 	}
 	all, err := bucket.List(ctx, "blobs/")
 	if err != nil {
@@ -424,18 +492,16 @@ func (t *TieredBlobStore) movePass(ctx context.Context, state *ObjectStorageStat
 		}
 	}
 	t.setCounted(state.Attachments, len(objects))
-	for index, object := range objects {
-		if err := t.mutate(ctx, func() error {
-			if err := t.download(ctx, bucket, object.Key); err != nil {
-				return err
-			}
-			return bucket.Delete(ctx, object.Key)
+	var pass movePass
+	for _, object := range objects {
+		if err := t.moveOne(ctx, &pass, object.Key, func() error {
+			return t.moveToLocal(ctx, bucket, object.Key)
 		}); err != nil {
 			return 0, err
 		}
-		t.setRemaining(len(objects) - index - 1)
+		t.setRemaining(len(objects) - pass.moved)
 	}
-	return len(objects), nil
+	return pass.finish()
 }
 
 // download copies the object to this server's disk, unless the file is there already.
@@ -496,7 +562,7 @@ func (t *TieredBlobStore) installIn(ctx context.Context, bucket *S3Bucket, uploa
 		return StoredObject{}, err
 	}
 	if !deduplicated {
-		if err := bucket.PutFile(ctx, storageKey, copy); err != nil {
+		if err := t.putFile(ctx, bucket, storageKey, copy); err != nil {
 			return StoredObject{}, err
 		}
 	}
@@ -511,6 +577,9 @@ func (t *TieredBlobStore) installIn(ctx context.Context, bucket *S3Bucket, uploa
 
 func (t *TieredBlobStore) CreateTemporary() (string, error) { return t.local.CreateTemporary() }
 
+// TemporaryDirectory is the local disk's: uploads are always staged there.
+func (t *TieredBlobStore) TemporaryDirectory() (string, bool) { return t.local.TemporaryDirectory() }
+
 func (t *TieredBlobStore) Install(ctx context.Context, upload *StagedUpload) (StoredObject, error) {
 	state := t.storage.Current()
 	if own, found := state.WorkspaceBuckets[upload.WorkspaceID.String()]; found && own.Active {
@@ -523,12 +592,29 @@ func (t *TieredBlobStore) Install(ctx context.Context, upload *StagedUpload) (St
 }
 
 func (t *TieredBlobStore) Open(ctx context.Context, storageKey string) (io.ReadCloser, error) {
+	return t.openInTiers(ctx, storageKey, nil)
+}
+
+// OpenRange opens the bytes start..=endInclusive from the first tier that has the blob: a seek on the local disk, a
+// Range GET in a bucket.
+func (t *TieredBlobStore) OpenRange(ctx context.Context, storageKey string, start, endInclusive uint64) (io.ReadCloser, error) {
+	return t.openInTiers(ctx, storageKey, &[2]uint64{start, endInclusive})
+}
+
+// openInTiers opens the blob, or the byte range of it, from the first tier that has it.
+func (t *TieredBlobStore) openInTiers(ctx context.Context, storageKey string, byteRange *[2]uint64) (io.ReadCloser, error) {
 	state := t.storage.Current()
 	// A tier that fails (a bucket that is down) does not hide a copy on the next one.
 	var failure error
 	for _, bucket := range state.tiers(storageKey) {
 		if bucket == nil {
-			reader, err := t.local.Open(ctx, storageKey)
+			var reader io.ReadCloser
+			var err error
+			if byteRange == nil {
+				reader, err = t.local.Open(ctx, storageKey)
+			} else {
+				reader, err = t.local.OpenRange(ctx, storageKey, byteRange[0], byteRange[1])
+			}
 			var ioErr *IOError
 			if errors.As(err, &ioErr) && errors.Is(err, fs.ErrNotExist) {
 				continue
@@ -541,7 +627,14 @@ func (t *TieredBlobStore) Open(ctx context.Context, storageKey string) (io.ReadC
 			}
 			continue
 		}
-		reader, found, err := bucket.Get(ctx, storageKey)
+		var reader io.ReadCloser
+		var found bool
+		var err error
+		if byteRange == nil {
+			reader, found, err = bucket.Get(ctx, storageKey)
+		} else {
+			reader, found, err = bucket.GetRange(ctx, storageKey, byteRange[0], byteRange[1])
+		}
 		if err != nil {
 			if failure == nil {
 				failure = err
