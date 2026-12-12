@@ -46,6 +46,21 @@ export function resolveSections(layout: HomeLayout): HomeSection[] {
   return [...layout.sections, ...HOME_SECTIONS.filter((id) => !named.has(id)).map((id) => ({ id, hidden: false }))]
 }
 
+/** The sections to save: `sections` without its tail of shown, known sections in default order, which resolveSections
+ *  adds back in the same place. Thus a save does not name the defaults, and stays in the server's section limit. */
+export function sectionsToSave(sections: HomeSection[]): HomeSection[] {
+  let end = sections.length
+  let next: number = HOME_SECTIONS.length
+  while (end > 0) {
+    const section = sections[end - 1]!
+    const at = (HOME_SECTIONS as readonly string[]).indexOf(section.id)
+    if (section.hidden || at < 0 || at >= next) break
+    next = at
+    end -= 1
+  }
+  return sections.slice(0, end)
+}
+
 /** Moves a section one step up (-1) or down (1) among the sections that `listed` keeps (those this app shows). */
 export function moveSection(sections: HomeSection[], id: string, step: -1 | 1, listed: (id: string) => boolean): HomeSection[] {
   const from = sections.findIndex((section) => section.id === id)

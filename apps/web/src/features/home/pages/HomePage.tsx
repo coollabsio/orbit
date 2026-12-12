@@ -108,7 +108,7 @@ export function HomePage() {
   const weekCount = `${weekTasks.length}${thisWeek.data?.pages[0]?.next_cursor ? '+' : ''}`
   const unread = notifications.data ?? []
   const recentDocs = [...(pageTree.data ?? [])].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, CARD_LIMIT)
-  const { layout, isPending: layoutPending, save } = useHomeLayout()
+  const { layout, isPending: layoutPending, loaded, failed, retry, save } = useHomeLayout()
   const [deviceStart, setDeviceStart] = useDeviceStartPage()
   const start = startPageOf(deviceStart, layout, START_CHOICES)
   const navigate = useNavigate()
@@ -191,6 +191,9 @@ export function HomePage() {
                 </h1>
                 <CustomizeHomeDialog
                   layout={layout}
+                  loaded={loaded}
+                  failed={failed}
+                  onRetry={retry}
                   sections={sections}
                   listed={listed}
                   onChange={save}

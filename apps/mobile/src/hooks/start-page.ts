@@ -9,20 +9,24 @@ import { useDeviceStartPage, useHomeLayout } from './home-layout'
 const START_PATHS: Record<StartPage, string> = { home: '/', tasks: '/tasks', docs: '/docs', chat: '/chat', mail: '/mail', inbox: '/activity' }
 let decided = false
 
-export function useStartPage(enabled: boolean) {
+/** Returns true while the launch on Home waits for the start page, or for the move to it: Home must not show then. */
+export function useStartPage(enabled: boolean): boolean {
   const pathname = usePathname()
   const device = useDeviceStartPage()
   const { layout, query } = useHomeLayout()
+  const deciding = !decided && enabled && pathname === '/'
+  // wait for this device's choice, then for the user's when the device has none
+  const waiting = device === undefined || (device === null && query.isPending)
+  const start = deciding && !waiting ? startPageOf(device, layout, START_PAGES) : 'home'
   useEffect(() => {
     if (decided) return
-    if (!enabled || pathname !== '/') {
+    if (!deciding) {
       decided = true
       return
     }
-    // wait for this device's choice, then for the user's when the device has none
-    if (device === undefined || (device === null && query.isPending)) return
+    if (waiting) return
     decided = true
-    const start = startPageOf(device, layout, START_PAGES)
     if (start !== 'home') router.replace(START_PATHS[start] as Parameters<typeof router.replace>[0])
-  }, [enabled, pathname, device, layout, query.isPending])
+  }, [deciding, waiting, start])
+  return deciding && (waiting || start !== 'home')
 }

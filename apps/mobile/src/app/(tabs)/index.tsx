@@ -45,7 +45,7 @@ export default function HomeScreen() {
     queryKey: keys.taskView(workspaceId, 'home-overdue'),
     queryFn: () => api.taskPage(client, workspaceId, { view: 'overdue', assignee_id: user.id, sort: 'due_date', order: 'asc', limit: CARD_LIMIT }),
   })
-  const { query: layoutQuery, layout, save: saveLayout } = useHomeLayout()
+  const { query: layoutQuery, layout, loaded: layoutLoaded, failed: layoutFailed, retry: retryLayout, save: saveLayout } = useHomeLayout()
   const deviceStart = useDeviceStartPage()
   const sections = resolveSections(layout)
   const [customizing, setCustomizing] = useState(false)
@@ -172,6 +172,9 @@ export default function HomeScreen() {
         visible={customizing}
         onClose={() => setCustomizing(false)}
         layout={layout}
+        loaded={layoutLoaded}
+        failed={layoutFailed}
+        onRetry={retryLayout}
         sections={sections}
         onChange={saveLayout}
         start={startPageOf(deviceStart ?? null, layout, START_PAGES)}

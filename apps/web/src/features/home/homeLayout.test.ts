@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { HOME_SECTIONS, START_PAGES, moveSection, resolveSections, startPageOf } from './homeLayout'
+import { HOME_SECTIONS, START_PAGES, moveSection, resolveSections, sectionsToSave, startPageOf } from './homeLayout'
 
 const ids = (sections: { id: string }[]) => sections.map((section) => section.id)
 
@@ -25,4 +25,17 @@ test('the device choice wins over the user choice, and a page the app cannot ope
   expect(startPageOf('chat', layout, ['home', 'tasks'])).toBe('home')
   expect(startPageOf(null, { columns: 2, sections: [] }, START_PAGES)).toBe('home')
   expect(startPageOf('later', layout, START_PAGES)).toBe('home')
+})
+
+test('a save leaves out the default sections at the end, and resolveSections adds them back', () => {
+  const unknown = Array.from({ length: 31 }, (_, index) => ({ id: `later${index}`, hidden: false }))
+  const sections = resolveSections({ columns: 2, sections: [{ id: 'overdue', hidden: false }, ...unknown] })
+  const hidden = sections.map((section) => (section.id === 'overdue' ? { ...section, hidden: true } : section))
+  const saved = sectionsToSave(hidden)
+  expect(saved).toEqual([{ id: 'overdue', hidden: true }, ...unknown])
+  expect(resolveSections({ columns: 2, sections: saved })).toEqual(hidden)
+  expect(sectionsToSave(resolveSections({ columns: 2, sections: [] }))).toEqual([])
+  const moved = moveSection(resolveSections({ columns: 2, sections: [] }), 'docs', -1, () => true)
+  expect(ids(sectionsToSave(moved))).toEqual(['overdue', 'week', 'inbox', 'docs'])
+  expect(resolveSections({ columns: 2, sections: sectionsToSave(moved) })).toEqual(moved)
 })
