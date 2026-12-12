@@ -18,13 +18,15 @@ export function CustomizeHomeSheet({ visible, onClose, layout, sections, onChang
   onChange: (layout: HomeLayout) => void
   /** The page the app opens on here (startPageOf). */
   start: StartPage
-  /** This device's own start page; `null` follows the user's. */
-  deviceStart: string | null
+  /** This device's own start page; `null` follows the user's; `undefined` while the device storage is read. */
+  deviceStart: string | null | undefined
   onDeviceStartChange: (page: string | null) => void
 }) {
   const insets = useSafeAreaInsets()
   const { colors } = useTheme()
-  const deviceOnly = deviceStart !== null
+  // until the device's choice is read, a start-page change could go to the wrong place (shared vs this device)
+  const startKnown = deviceStart !== undefined
+  const deviceOnly = startKnown && deviceStart !== null
   const setStart = (page: StartPage) => (deviceOnly ? onDeviceStartChange(page) : onChange({ ...layout, start_page: page }))
   const rows = sections.filter((section): section is HomeSection & { id: HomeSectionId } => isHomeSectionId(section.id))
   const setSections = (next: HomeSection[]) => onChange({ ...layout, sections: next })
@@ -34,12 +36,13 @@ export function CustomizeHomeSheet({ visible, onClose, layout, sections, onChang
       <ScrollView bounces={false} contentContainerClassName="gap-4">
         <View className="gap-2">
           <LabelTip label="Open Orbit on" text="The page the app shows when you open it. A link or a notification still opens its own page." />
-          <View accessibilityRole="radiogroup" accessibilityLabel="Open Orbit on" className="rounded-lg shadow-[0_0_0_1px_var(--color-border)]">
+          <View accessibilityRole="radiogroup" accessibilityLabel="Open Orbit on" className={`rounded-lg shadow-[0_0_0_1px_var(--color-border)] ${startKnown ? '' : 'opacity-50'}`}>
             {START_PAGES.map((page, index) => (
               <Pressable
                 key={page}
                 accessibilityRole="radio"
-                accessibilityState={{ selected: page === start }}
+                accessibilityState={{ selected: page === start, disabled: !startKnown }}
+                disabled={!startKnown}
                 onPress={() => setStart(page)}
                 className={`min-h-11 flex-row items-center px-3 border-border active:bg-muted ${index === START_PAGES.length - 1 ? 'border-b-0' : 'border-b'}`}
               >
@@ -53,6 +56,7 @@ export function CustomizeHomeSheet({ visible, onClose, layout, sections, onChang
             <Toggle
               label="Only on this device"
               value={deviceOnly}
+              disabled={!startKnown}
               onChange={(on) => {
                 if (on) onDeviceStartChange(start)
                 else {

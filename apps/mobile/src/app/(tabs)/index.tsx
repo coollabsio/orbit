@@ -46,7 +46,7 @@ export default function HomeScreen() {
     queryFn: () => api.taskPage(client, workspaceId, { view: 'overdue', assignee_id: user.id, sort: 'due_date', order: 'asc', limit: CARD_LIMIT }),
   })
   const { query: layoutQuery, layout, save: saveLayout } = useHomeLayout()
-  const deviceStart = useDeviceStartPage() ?? null
+  const deviceStart = useDeviceStartPage()
   const sections = resolveSections(layout)
   const [customizing, setCustomizing] = useState(false)
   const now = new Date()
@@ -174,7 +174,7 @@ export default function HomeScreen() {
         layout={layout}
         sections={sections}
         onChange={saveLayout}
-        start={startPageOf(deviceStart, layout, START_PAGES)}
+        start={startPageOf(deviceStart ?? null, layout, START_PAGES)}
         deviceStart={deviceStart}
         onDeviceStartChange={setDeviceStartPage}
       />
