@@ -112,6 +112,8 @@ type Entry struct {
 	Path string
 	// Text of a Markdown or CSV entry.
 	Text string
+	// The page of a Markdown entry; zero for a CSV or an asset.
+	Page id.ID
 	// An asset: the file of a page.
 	Asset     *FileKey
 	SizeBytes uint64
@@ -345,7 +347,7 @@ func MakePlan(source *Source, workspaceID id.ID, origin string, exportedAt times
 		}
 		total += uint64(text.Len())
 		entries = append(entries, Entry{Path: strings.Join(layout.mdPath(), "/"), Text: text.String(),
-			Compress: true})
+			Page: page.ID, Compress: true})
 		if csvEntry != nil {
 			entries = append(entries, *csvEntry)
 		}

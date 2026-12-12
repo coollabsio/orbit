@@ -545,3 +545,32 @@ func TestAnExportFailsOnItsLastAttemptOrWhenTheRequesterLostTheRight(t *testing.
 		}
 	})
 }
+
+// Regression for issue #201: a database also writes a CSV entry, and the pages after it still get their own
+// .blocknote.json.
+func TestEachPageAfterADatabaseGetsItsOwnBlockNoteFile(t *testing.T) {
+	testdb.EachBackendNamed(t, "go_d10_w_exp_", func(t *testing.T, database *db.Database) {
+		f := setup(t, database)
+		ids := map[string]string{}
+		for _, body := range []string{`{"title":"Alpha"}`, `{"title":"Board","kind":"database"}`,
+			`{"title":"Notes"}`, `{"title":"Zeta"}`} {
+			page := f.json(f.owner, "POST", f.path("/pages"), body, 201)
+			ids[page["title"].(string)] = page["id"].(string)
+		}
+
+		exportID := f.start(f.owner)
+		if err := f.run(exportID, 1); err != nil {
+			t.Fatal(err)
+		}
+		_, entries := f.download(f.owner, exportID)
+		if _, ok := entries["pages/General/Board.csv"]; !ok {
+			t.Fatalf("no database CSV in %v", entries.names())
+		}
+		for title, pageID := range ids {
+			page := entries.json(t, "pages/General/"+title+".blocknote.json")
+			if page["id"] != pageID || page["title"] != title {
+				t.Fatalf("%s.blocknote.json holds %v (%v)", title, page["title"], page["id"])
+			}
+		}
+	})
+}

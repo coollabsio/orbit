@@ -890,14 +890,17 @@ func pageEntries(ctx context.Context, source *source, zip *zipSink, people *peop
 	if err != nil {
 		return pageError(err)
 	}
-	// Known bug (issue #201): the pages are zipped with the plan's entries, which list a database's CSV right after its Markdown: a page
-	// after a database takes the path of the entry before its own.
-	paths := map[string]pagePath{}
-	for i, page := range pages.Pages {
-		if i >= len(plan.Entries) {
-			break
+	markdown := map[id.ID]string{}
+	for _, entry := range plan.Entries {
+		if !entry.Page.IsZero() {
+			markdown[entry.Page] = entry.Path
 		}
-		paths[page.ID.String()] = pagePath{path: plan.Entries[i].Path, title: page.Title}
+	}
+	paths := map[string]pagePath{}
+	for _, page := range pages.Pages {
+		if path, ok := markdown[page.ID]; ok {
+			paths[page.ID.String()] = pagePath{path: path, title: page.Title}
+		}
 	}
 	pageFiles := map[id.ID][]any{}
 	for _, entry := range plan.Entries {
