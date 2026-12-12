@@ -43,7 +43,7 @@ export default function SearchScreen() {
   const channels: Person[] = conversations.filter((item) => item.kind !== 'dm').map((item) => ({ id: item.id, name: item.name }))
 
   const open = (message: MessageRecord) => {
-    if (message.thread_root_id && !message.also_in_channel) return router.push(`/chat/thread/${message.thread_root_id}`)
+    if (message.thread_root_id && !message.also_in_channel) return router.push(`/chat/thread/${message.thread_root_id}?message=${encodeURIComponent(message.id)}`)
     if (message.conversation_id === id) return router.dismissTo(`/chat/${id}?message=${message.id}`)
     router.push(`/chat/${message.conversation_id}?message=${message.id}`)
   }
@@ -54,7 +54,7 @@ export default function SearchScreen() {
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
       onPress={onPress}
-      className={`h-7 flex-row items-center px-2.5 rounded-md border border-input ${on ? 'bg-muted' : 'active:bg-muted'}`}
+      className={`h-7 shrink-0 flex-row items-center px-2.5 rounded-md border border-input ${on ? 'bg-muted' : 'active:bg-muted'}`}
     >
       <Text className="font-noto-medium text-[12.8px] leading-[18px]">{label}</Text>
     </Pressable>
@@ -107,7 +107,7 @@ export default function SearchScreen() {
             accessibilityRole="button"
             accessibilityLabel="From a member"
             onPress={() => setPickAuthor(true)}
-            className={`h-7 max-w-44 flex-row items-center gap-1.5 pl-2.5 pr-2 rounded-md border border-input ${scheme === 'dark' ? 'bg-input/30 active:bg-input/50' : 'active:bg-muted'}`}
+            className={`h-7 max-w-44 shrink min-w-0 flex-row items-center gap-1.5 pl-2.5 pr-2 rounded-md border border-input ${scheme === 'dark' ? 'bg-input/30 active:bg-input/50' : 'active:bg-muted'}`}
           >
             <Text numberOfLines={1} className="shrink text-[14px] leading-[20px]">
               {authorId ? `From ${words.nameOf(authorId)}` : 'From anyone'}
@@ -115,7 +115,7 @@ export default function SearchScreen() {
             <Icon name="chevronDown" size={16} color={colors.mutedForeground} />
           </Pressable>
           {toggle('Has file', hasFile, () => setHasFile(!hasFile))}
-          <View className="ml-auto">
+          <View className="ml-auto shrink-0">
             {/* relevance needs words to weigh: without them the results are newest first */}
             {segments('Order', [['newest', 'Newest'], ['relevant', 'Relevant']] as const, query === '' ? 'newest' : order, setOrder, { disabled: query === '' })}
           </View>

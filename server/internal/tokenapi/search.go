@@ -5,6 +5,7 @@ package tokenapi
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/coollabsio/orbit/server/internal/access"
 	"github.com/coollabsio/orbit/server/internal/apitokens"
@@ -42,7 +43,12 @@ func (api *TokenApi) Search(ctx context.Context, principal *apitokens.Principal,
 		sections = append(sections, search.SectionMail)
 	}
 	if len(sections) == 0 {
-		return search.Results{}, ErrMissingScope
+		if !slices.ContainsFunc(SearchScopes, principal.Allows) {
+			return search.Results{}, ErrMissingScope
+		}
+		// A read scope whose section is not there (mail without an app key, docs or chat for a service account):
+		// nothing to find, as the tool list offers search for any of SearchScopes.
+		return search.Results{Top: []search.Item{}, Sections: []search.Section{}, Suggestions: []search.Suggestion{}}, nil
 	}
 	if api.search == nil {
 		return search.Results{}, errors.New("search is not configured")

@@ -112,6 +112,17 @@ func TestSearchTasksRankedFindsWordsIdentifiersAndNumbers(t *testing.T) {
 				t.Fatalf("%q: %+v", text, found.Items)
 			}
 		}
+		// A task the number and the text both find counts once, also when the scorer's rows leave it out.
+		exec(t, database, "UPDATE tasks SET description = 'Step 3 of the plan' WHERE id IN ($1, $2, $3, $4)",
+			f.a, f.b, f.c, f.d)
+		exec(t, database, "UPDATE tasks SET updated_at = 1 WHERE id = $1", f.c)
+		both, err := store.SearchTasksRanked(ctx, f.ws, f.member, parseQuery("3"), nil, searchtext.ModeAll, false, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(both.Items) != 1 || both.Items[0].Item.ID != f.c || both.Total != 4 {
+			t.Fatalf("number and text: %v, total %d", taskIDs(both), both.Total)
+		}
 		// A corrected query skips the identifier.
 		corrected, err := store.SearchTasksRanked(ctx, f.ws, f.member, parseQuery("ENG-3"), nil, searchtext.ModeAll,
 			true, 10)
@@ -175,6 +186,27 @@ func TestSearchTasksRankedUsesTheTextFilterBeforeTheIndexIsFilled(t *testing.T) 
 		if got := taskIDs(found); !slices.Equal(got, []id.ID{f.c}) {
 			t.Fatalf("phrase: %v", got)
 		}
+		// The total counts every visible match, not only the rows the scorer reads (limit * searchRescore).
+		exec(t, database, "UPDATE tasks SET description = 'A spare capacitor' WHERE id IN ($1, $2, $3)", f.a, f.b, f.d)
+		counted, err := store.SearchTasksRanked(ctx, f.ws, f.member, parseQuery("capacitor"), nil,
+			searchtext.ModeAll, false, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(counted.Items) != 1 || counted.Total != 4 {
+			t.Fatalf("count: %d items, total %d", len(counted.Items), counted.Total)
+		}
+		// A task the number and the phrase both find counts once.
+		exec(t, database, "UPDATE tasks SET description = 'Step 3 of the plan' WHERE id IN ($1, $2, $3, $4)",
+			f.a, f.b, f.c, f.d)
+		exec(t, database, "UPDATE tasks SET updated_at = 1 WHERE id = $1", f.c)
+		both, err := store.SearchTasksRanked(ctx, f.ws, f.member, parseQuery("3"), nil, searchtext.ModeAll, false, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(both.Items) != 1 || both.Items[0].Item.ID != f.c || both.Total != 4 {
+			t.Fatalf("number and phrase: %v, total %d", taskIDs(both), both.Total)
+		}
 		// The words apart are no phrase.
 		found, err = store.SearchTasksRanked(ctx, f.ws, f.member, parseQuery("needs capacitor"), nil,
 			searchtext.ModeAll, false, 10)
@@ -233,29 +265,61 @@ func TestSearchTaskCommentsAndMatchingTaskIDs(t *testing.T) {
 			t.Fatalf("author filter: %+v", other.Items)
 		}
 		// The quick search: tasks by title, then tasks by comment, each once, in that order.
-		ids, err := store.MatchingTaskIDs(ctx, f.ws, f.member, parseQuery("blocker"))
+		ids, complete, err := store.MatchingTaskIDs(ctx, f.ws, f.member, parseQuery("blocker"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(ids, []id.ID{f.d}) {
-			t.Fatalf("blocker: %v", ids)
+		if !slices.Equal(ids, []id.ID{f.d}) || !complete {
+			t.Fatalf("blocker: %v, complete %v", ids, complete)
 		}
-		ids, err = store.MatchingTaskIDs(ctx, f.ws, f.member, parseQuery("gizmo"))
+		ids, _, err = store.MatchingTaskIDs(ctx, f.ws, f.member, parseQuery("gizmo"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !slices.Equal(ids, []id.ID{f.d}) {
 			t.Fatalf("gizmo: %v", ids)
 		}
-		ids, err = store.MatchingTaskIDs(ctx, f.ws, f.member, parseQuery("ENG-1"))
+		ids, _, err = store.MatchingTaskIDs(ctx, f.ws, f.member, parseQuery("ENG-1"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if !slices.Equal(ids, []id.ID{f.a}) {
 			t.Fatalf("identifier: %v", ids)
 		}
-		if _, err := store.MatchingTaskIDs(ctx, f.ws, id.New(), parseQuery("gizmo")); !errors.Is(err, access.ErrNotFound) {
+		if _, _, err := store.MatchingTaskIDs(ctx, f.ws, id.New(), parseQuery("gizmo")); !errors.Is(err, access.ErrNotFound) {
 			t.Fatalf("outsider: %v", err)
+		}
+	})
+}
+
+// More matches than the quick search returns: it says the ids are not complete, so a list keeps the tasks it
+// matches itself (an older task of the view may be one the cut left out).
+func TestMatchingTaskIDsSaysWhenTheMatchesAreCut(t *testing.T) {
+	testdb.EachBackendNamed(t, "go_search_tasks_", func(t *testing.T, database *db.Database) {
+		f := searchSetup(t, database)
+		ctx := context.Background()
+		now := timestamp.Now()
+		for batch := 0; batch*200 <= searchindex.CAP; batch++ {
+			sql := db.NewSqlBuilder("INSERT INTO tasks (id, workspace_id, project_id, status_id, title, creator_id, " +
+				"version, created_at, updated_at) VALUES ")
+			for row := range 200 {
+				if row > 0 {
+					sql.Push(", ")
+				}
+				sql.Push("(").PushBind(id.New().String()).Push(", ").PushBind(f.ws.String()).Push(", ").
+					PushBind(f.project.String()).Push(", ").PushBind(f.open.String()).Push(", 'Launch step', ").
+					PushBind(f.owner.String()).Push(", 0, ").PushBind(now).Push(", ").PushBind(now).Push(")")
+			}
+			if _, err := database.Pool().ExecContext(ctx, sql.SQL(), sql.Args()...); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ids, complete, err := NewStore(database).MatchingTaskIDs(ctx, f.ws, f.member, parseQuery("launch"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ids) != searchindex.CAP || complete {
+			t.Fatalf("%d ids, complete %v", len(ids), complete)
 		}
 	})
 }
@@ -331,6 +395,19 @@ func TestSearchProjectsAndPulls(t *testing.T) {
 			len(projects.Items[0].Item.TitleHighlights) != 1 {
 			t.Fatalf("engin: %+v", projects.Items)
 		}
+		// An exact name leads even when more names that only contain it sort before it.
+		for _, name := range []string{"A Platform", "B Platform", "C Platform", "Platform"} {
+			exec(t, database, "INSERT INTO projects (id, workspace_id, name, project_key, color, private, created_at, "+
+				"updated_at) VALUES ($1, $2, $3, $4, '#445566', 0, 0, 0)", id.New(), f.ws, name,
+				"P"+strings.ToUpper(name[:1]))
+		}
+		projects, err = store.SearchProjects(ctx, f.ws, f.owner, parseQuery("Platform"), searchtext.ModeAll, false, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(projects.Items) != 1 || projects.Items[0].Item.Name != "Platform" || projects.Total != 4 {
+			t.Fatalf("exact project: %+v (total %d)", projects.Items, projects.Total)
+		}
 		// A pull request linked to two tasks shows once, by number (exact) or words.
 		for _, text := range []string{"#482", "482", "launch", "rocket"} {
 			pulls, err := store.SearchPulls(ctx, f.ws, f.member, parseQuery(text), searchtext.ModeAll, false, 10)
@@ -355,6 +432,30 @@ func TestSearchProjectsAndPulls(t *testing.T) {
 		if _, err := store.SearchPulls(ctx, f.ws, id.New(), parseQuery("rocket"), searchtext.ModeAll, false,
 			10); !errors.Is(err, access.ErrNotFound) {
 			t.Fatalf("outsider: %v", err)
+		}
+	})
+}
+
+func TestSearchPullsLimitsDistinctPullRequests(t *testing.T) {
+	testdb.EachBackendNamed(t, "go_search_pulls_", func(t *testing.T, database *db.Database) {
+		f := searchSetup(t, database)
+		now := timestamp.Now()
+		// #482 gets four newer links (more than the shortlist of a limit of one); #100 is older.
+		for _, task := range []id.ID{f.a, f.b} {
+			exec(t, database, "INSERT INTO github_pull_links (workspace_id, repository, pull_number, task_id, title, "+
+				"url, state, updated_at) VALUES ($1, 'acme/rocket', 482, $2, 'Fix the launch sequence', "+
+				"'https://github.com/acme/rocket/pull/482', 'open', $3)", f.ws, task, now)
+		}
+		exec(t, database, "INSERT INTO github_pull_links (workspace_id, repository, pull_number, task_id, title, url, "+
+			"state, updated_at) VALUES ($1, 'acme/rocket', 100, $2, 'Launch checklist', "+
+			"'https://github.com/acme/rocket/pull/100', 'merged', $3)", f.ws, f.c, now-1000)
+		pulls, err := NewStore(database).SearchPulls(context.Background(), f.ws, f.member, parseQuery("launch"),
+			searchtext.ModeAll, false, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(pulls.Items) != 1 || pulls.Total != 2 {
+			t.Fatalf("launch: total %d, %+v", pulls.Total, pulls.Items)
 		}
 	})
 }

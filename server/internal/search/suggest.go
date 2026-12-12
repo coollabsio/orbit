@@ -9,7 +9,6 @@ package search
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -148,17 +147,21 @@ func suggest(ctx context.Context, a asker, input string) []Suggestion {
 				channels, err := a.chat.ChannelsNamed(ctx, a.workspaceID, a.userID, nextWord, perPhrase)
 				if err == nil {
 					for _, channel := range channels {
-						found = append(found, Suggestion{Label: "In #" + channel, Token: "in:" + quoted("#"+channel),
-							Replace: span(*next)})
-						taken = 2
+						if value, ok := quoted("#" + channel); ok {
+							found = append(found, Suggestion{Label: "In #" + channel, Token: "in:" + value,
+								Replace: span(*next)})
+							taken = 2
+						}
 					}
 				}
 			}
 			if !a.guest && a.tasks {
 				for _, project := range suggestProjects(ctx, a, nextWord) {
-					found = append(found, Suggestion{Label: "In " + project[1], Token: "in:" + quoted(project[0]),
-						Replace: span(*next)})
-					taken = 2
+					if value, ok := quoted(project[0]); ok {
+						found = append(found, Suggestion{Label: "In " + project[1], Token: "in:" + value,
+							Replace: span(*next)})
+						taken = 2
+					}
 				}
 			}
 		}
@@ -170,12 +173,16 @@ func suggest(ctx context.Context, a asker, input string) []Suggestion {
 	return found
 }
 
-// quoted is a filter value, quoted when it has a space.
-func quoted(value string) string {
-	if strings.ContainsFunc(value, unicode.IsSpace) {
-		return `"` + value + `"`
+// quoted is a filter value, quoted when it has a space. ok is false for a value with a `"`: the parser has no
+// escape for it, so the filter would take the words after it.
+func quoted(value string) (string, bool) {
+	if strings.Contains(value, `"`) {
+		return "", false
 	}
-	return value
+	if strings.ContainsFunc(value, unicode.IsSpace) {
+		return `"` + value + `"`, true
+	}
+	return value, true
 }
 
 // suggestMembers are the members with a name word starting with prefix (folded): [name, email].
@@ -210,24 +217,35 @@ func suggestProjects(ctx context.Context, a asker, prefix string) [][2]string {
 	if err != nil || actor == nil {
 		return nil
 	}
-	rows, err := a.db.Pool().QueryContext(ctx, "SELECT projects.id AS id, projects.project_key AS project_key, "+
-		"projects.name AS name FROM projects WHERE projects.workspace_id = $1 AND projects.deleted_at IS NULL "+
-		`AND (lower(projects.project_key) LIKE $2 ESCAPE '\' OR lower(projects.name) LIKE $2 ESCAPE '\') AND `+
-		access.ScopeOf(actor).Project("projects.id")+" ORDER BY projects.name LIMIT $3",
-		a.workspaceID, searchindex.EscapeLike(prefix)+"%", int64(perPhrase))
+	pattern := searchindex.EscapeLike(prefix) + "%"
+	query := db.NewSqlBuilder("SELECT projects.project_key AS project_key, projects.name AS name FROM projects " +
+		"WHERE projects.workspace_id = ").PushBind(a.workspaceID).
+		Push(" AND projects.deleted_at IS NULL AND (lower(projects.project_key) LIKE ").PushBind(pattern).
+		Push(` ESCAPE '\' OR lower(projects.name) LIKE `).PushBind(pattern).
+		Push(` ESCAPE '\') AND ` + access.ScopeOf(actor).Project("projects.id"))
+	// an API token's approved projects, before the limit (none approved: none)
+	if a.projects != nil {
+		if len(a.projects) == 0 {
+			return nil
+		}
+		query.Push(" AND projects.id IN (")
+		list := query.Separated(", ")
+		for _, projectID := range a.projects {
+			list.PushBind(projectID)
+		}
+		query.Push(")")
+	}
+	query.Push(" ORDER BY projects.name LIMIT ").PushBind(int64(perPhrase))
+	rows, err := a.db.Pool().QueryContext(ctx, query.SQL(), query.Args()...)
 	if err != nil {
 		return nil
 	}
 	defer rows.Close()
 	var out [][2]string
 	for rows.Next() {
-		var projectID id.ID
 		var pair [2]string
-		if err := rows.Scan(&projectID, &pair[0], &pair[1]); err != nil {
+		if err := rows.Scan(&pair[0], &pair[1]); err != nil {
 			return nil
-		}
-		if a.projects != nil && !slices.Contains(a.projects, projectID) {
-			continue
 		}
 		out = append(out, pair)
 	}

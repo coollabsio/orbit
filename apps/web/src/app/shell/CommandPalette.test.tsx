@@ -31,6 +31,8 @@ function Location() {
 let searches: { q: string; section: string | null }[] = []
 let recentItems: unknown[] = []
 let corrected: string | null = null
+/** A tab's search that has not answered yet: its request waits until the test lets it go. */
+let heldSection: { section: string; release: () => void } | null = null
 /** Filters the server offers for a query that has "from sam". */
 const SAM = { label: 'From Sam Lee', token: 'from:sam@acme.test' }
 
@@ -106,6 +108,10 @@ function setup(onClose = () => {}, target = false, path = '/tasks', mail = true)
       const q = parsed.searchParams.get('q') ?? ''
       const section = parsed.searchParams.get('section')
       searches.push({ q, section })
+      if (heldSection && section === heldSection.section) {
+        const held = heldSection
+        await new Promise<void>((resolve) => { held.release = resolve })
+      }
       return Response.json(answer(q, section))
     }
     if (parsed.pathname.endsWith('/search/recent')) return Response.json({ items: recentItems })
@@ -354,6 +360,25 @@ test('a channel is found by "#name", as messages write it', async () => {
   expect(await view.findByRole('option', { name: /general/ })).toBeTruthy()
 })
 
+test('another tab does not keep the rows of the tab that was left while its search loads', async () => {
+  const view = setup()
+  const input = await view.findByPlaceholderText(PLACEHOLDER)
+  await userEvent.type(input, 'invite')
+  await view.findByRole('option', { name: /Ship the invite flow/ }, { timeout: 2000 })
+  heldSection = { section: 'mail', release: () => {} }
+  try {
+    fireEvent.click(view.getByRole('tab', { name: 'Mail' }))
+    await waitFor(() => expect(searches.at(-1)).toEqual({ q: 'invite', section: 'mail' }))
+    // the task row is gone, so Enter cannot open it under the Mail tab
+    expect(view.queryByRole('option', { name: /Ship the invite flow/ })).toBeNull()
+    heldSection.release()
+    await view.findByRole('option', { name: /Invite for Acme/ }, { timeout: 2000 })
+  } finally {
+    heldSection?.release()
+    heldSection = null
+  }
+})
+
 test('a tab word with a colon becomes a chip that searches that tab only', async () => {
   const view = setup()
   const input = await view.findByPlaceholderText(PLACEHOLDER)
@@ -411,7 +436,7 @@ test('"#gen" offers its channel, and Tab searches that channel only', async () =
   ;(input as HTMLInputElement).setSelectionRange(0, 0)
   fireEvent.keyDown(input, { key: 'Backspace' })
   expect(view.container.ownerDocument.querySelector('[data-scope-chip]')).toBeNull()
-  expect((input as HTMLInputElement).value).toBe('#gendeploy')
+  expect((input as HTMLInputElement).value).toBe('#gen deploy')
 })
 
 test('a filter the words may mean is offered, and taking it puts the filter word in their place', async () => {

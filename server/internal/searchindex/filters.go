@@ -166,7 +166,10 @@ func (f *Filters) Push(sql *db.SqlBuilder, columns Columns) {
 	if task == "" {
 		return
 	}
-	if set(f.Assignees) {
+	if set(f.Assignees) && len(f.Assignees) == 0 {
+		// is:mine with an assignee: that names someone else: no task matches (and `IN ()` is not SQL)
+		sql.Push(" AND 1 = 0")
+	} else if set(f.Assignees) {
 		sql.Push(" AND EXISTS (SELECT 1 FROM task_assignees AS filter_assignee WHERE filter_assignee.task_id = " +
 			task + " AND filter_assignee.user_id IN (")
 		pushIDs(sql, f.Assignees)

@@ -51,25 +51,28 @@ export function nextScope(scope: SearchScope | null, available: readonly SearchS
 /** A tab narrowed to one channel or project: its filter word goes before the typed words. */
 export interface ScopeTarget {
   scope: SearchScope
-  /** The filter word sent with the query: `in:#general`, `in:ENG`. */
+  /** The filter word sent with the query: `in:#general`, `project:<project id>`. */
   token: string
   /** What the chip says: `#general`, `Engineering`. */
   label: string
 }
 
-/** A filter value, quoted when it has a space. */
-const filterValue = (value: string) => (/\s/.test(value) ? `"${value}"` : value)
+/**
+ * A filter value, quoted when it has a space; `null` for a value with a `"`: the search has no escape for it, so the
+ * filter would take the words typed after it.
+ */
+const filterValue = (value: string): string | null => (value.includes('"') ? null : /\s/.test(value) ? `"${value}"` : value)
 
 /**
  * The channel or project a word being typed names, for Tab: `#gen` → the chat tab in `#general`; `eng` or `ENG` →
- * the tasks tab in that project (by its key, or the start of its name). `null` unless exactly one matches, or the
+ * the tasks tab in that project (by its key, or the first two letters or more of its name). `null` unless exactly one matches, or the
  * input is more than one word.
  */
 export function targetHint(
   input: string,
   available: readonly SearchScope[],
   channels: readonly { name: string }[],
-  projects: readonly { key: string; name: string }[],
+  projects: readonly { id: string; key: string; name: string }[],
 ): ScopeTarget | null {
   const word = input.trim().toLowerCase()
   if (!word || /\s/.test(word) || input !== input.trimStart()) return null
@@ -78,16 +81,27 @@ export function targetHint(
     if (!name || !available.includes('chat')) return null
     const named = channels.filter((channel) => channel.name.toLowerCase().startsWith(name))
     const channel = named.find((one) => one.name.toLowerCase() === name) ?? (named.length === 1 ? named[0] : undefined)
-    return channel ? { scope: 'chat', token: `in:${filterValue(`#${channel.name}`)}`, label: `#${channel.name}` } : null
+    const value = channel && filterValue(`#${channel.name}`)
+    return channel && value ? { scope: 'chat', token: `in:${value}`, label: `#${channel.name}` } : null
   }
-  if (word.length < 2 || !available.includes('tasks')) return null
-  const named = projects.filter((project) => project.key.toLowerCase() === word || project.name.toLowerCase().startsWith(word))
+  if (!available.includes('tasks')) return null
+  // a key can be one letter (`X`); a name's start needs two
+  const named = projects.filter((project) => project.key.toLowerCase() === word || (word.length >= 2 && project.name.toLowerCase().startsWith(word)))
   const project = named.find((one) => one.key.toLowerCase() === word) ?? (named.length === 1 ? named[0] : undefined)
-  return project ? { scope: 'tasks', token: `in:${filterValue(project.key)}`, label: project.name } : null
+  // the id, not the key: the server also matches a key filter against names, and another project may be named ENG
+  return project ? { scope: 'tasks', token: `project:${project.id}`, label: project.name } : null
 }
 
 /** The query sent for `typed` in a tab narrowed to `target`. */
 export function targetQuery(target: ScopeTarget | null, typed: string): string {
   const words = typed.trim()
   return target ? `${target.token} ${words}`.trim() : words
+}
+
+/** The longest query the server takes, in code points (`GET /search` and `/search/task-ids`). */
+export const MAX_QUERY_CHARS = 200
+
+/** `typed` trimmed and cut to the server's limit by code point, so a cut never splits an emoji's surrogate pair. */
+export function searchText(typed: string): string {
+  return Array.from(typed.trim()).slice(0, MAX_QUERY_CHARS).join('')
 }

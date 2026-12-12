@@ -1,121 +1,22 @@
-import type { SearchItem, SearchResults, Suggestion, TextRange } from '@orbit/api/generated/types.gen'
-import { SCOPES, SCOPE_LABEL, type ScopeTarget, scopeHint, takeScope, targetHint, targetQuery, type SearchScope } from '@orbit/api/searchScopes'
-import { type Href, router } from 'expo-router'
+import type { SearchItem, SearchResults, Suggestion } from '@orbit/api/generated/types.gen'
+import { SCOPES, SCOPE_LABEL, type ScopeTarget, scopeHint, searchText, takeScope, targetHint, targetQuery, type SearchScope } from '@orbit/api/searchScopes'
+import { router } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, SectionList, View } from 'react-native'
 
 import { PersonSheet } from '../components/chat/Safety'
-import { decodeMentions, leadToFirstMatch, splitByRanges } from '../data/chat'
+import { Highlighted } from '../components/search/Highlighted'
+import { decodeMentions } from '../data/chat'
+import { itemHref, itemKey, itemScope, rowOf } from '../data/search'
 import { useMailEnabled } from '../hooks/mail'
 import { useRecentItems, useSearchEverything } from '../hooks/search'
 import { useIsGuest } from '../orbit-context'
 import { useConversations, usePeople, useProjects } from '../queries'
 import { alpha, useTheme } from '../theme'
-import { EmptyState, ErrorView, Icon, IconButton, type IconName, LoadingView, PaneHeader, SafeAreaView, Text } from '../ui'
+import { Button, EmptyState, ErrorView, Icon, IconButton, LoadingView, PaneHeader, SafeAreaView, Text } from '../ui'
 import { TextInput } from '../ui/scaled'
 
 const SECTION_TITLE: Record<SearchScope, string> = SCOPE_LABEL
-
-/** Where a result opens in the app; `null` for a person (a sheet offers to message them). */
-function itemHref(item: SearchItem): Href | null {
-  switch (item.kind) {
-    case 'task': return `/tasks/${item.id}`
-    case 'task_comment': return `/tasks/${item.task_id}`
-    case 'project': return `/tasks?project=${encodeURIComponent(item.id)}`
-    case 'pull': {
-      const [owner, repo] = item.repository.split('/')
-      return owner && repo ? `/pulls/${owner}/${repo}/${item.number}` : null
-    }
-    case 'page': return `/docs/${item.id}`
-    case 'page_comment': return `/docs/${item.page_id}`
-    case 'conversation': return `/chat/${item.id}`
-    case 'message':
-      return item.message.thread_root_id ? `/chat/thread/${item.message.thread_root_id}` : `/chat/${item.conversation_id}?message=${encodeURIComponent(item.message.id)}`
-    case 'mail': return `/mail/${item.id}`
-    case 'person': return null
-  }
-}
-
-/** The tab a result belongs to. */
-function itemScope(item: SearchItem): SearchScope {
-  switch (item.kind) {
-    case 'task': case 'task_comment': case 'project': case 'pull': return 'tasks'
-    case 'page': case 'page_comment': return 'docs'
-    case 'conversation': case 'message': return 'chat'
-    case 'mail': return 'mail'
-    case 'person': return 'people'
-  }
-}
-
-function itemKey(item: SearchItem): string {
-  switch (item.kind) {
-    case 'message': return `message:${item.message.id}`
-    case 'task_comment': case 'page_comment': return `${item.kind}:${item.comment_id}`
-    case 'pull': return `pull:${item.repository}#${item.number}`
-    default: return `${item.kind}:${item.id}`
-  }
-}
-
-/** One row: the same columns for every kind (icon, title over an optional detail, meta at the right edge). */
-interface Row {
-  icon: IconName
-  title: string
-  titleRanges?: readonly (readonly [number, number])[]
-  detail?: string
-  detailRanges?: readonly (readonly [number, number])[]
-  meta: string
-}
-
-/** A mail passage without the message it replies to (from "On <date>, <name> wrote:" on), as on the web. */
-function withoutQuotedReply(text: string): string {
-  const cut = text.search(/\s(?:On\s.{4,160}?\swrote:|-{3,}\s*Original Message)/)
-  return (cut > 0 ? text.slice(0, cut) : text).trim()
-}
-
-const ranges = (list: readonly TextRange[] | undefined) => (list ?? []).map((range) => [range.start, range.end] as const)
-
-function rowOf(item: SearchItem, names: { person: (id: string | null | undefined) => string; channel: (id: string) => string; decode: (body: string) => string }): Row {
-  switch (item.kind) {
-    case 'task':
-      // the ID names the project too
-      return { icon: 'tasks', title: item.title, titleRanges: ranges(item.title_highlights), detail: item.snippet || undefined, detailRanges: ranges(item.snippet_highlights), meta: item.number ? `${item.project_key}-${item.number}` : item.project_name }
-    case 'task_comment':
-      return { icon: 'comment', title: item.task_title, detail: `${names.person(item.author_id)}: ${item.snippet}`, meta: item.number ? `${item.project_key}-${item.number}` : 'Comment' }
-    case 'project':
-      return { icon: 'kanban', title: item.name, titleRanges: ranges(item.title_highlights), meta: `Project ${item.project_key}` }
-    case 'pull':
-      return { icon: 'code', title: item.title, titleRanges: ranges(item.title_highlights), meta: `${item.repository} #${item.number}` }
-    case 'page':
-      return { icon: 'docs', title: item.title || 'Untitled', titleRanges: item.title ? ranges(item.title_highlights) : [], detail: item.snippet || undefined, detailRanges: ranges(item.snippet_highlights), meta: item.database_title !== null ? `Row · ${item.database_title || 'Untitled'}` : item.private ? 'Private' : '' }
-    case 'page_comment':
-      return { icon: 'comment', title: item.page_title || 'Untitled', detail: `${names.person(item.author_id)}: ${item.snippet}`, meta: 'Comment' }
-    case 'conversation':
-      return { icon: item.name ? 'hashtag' : 'user', title: item.name || item.member_names.join(', '), detail: item.topic || undefined, meta: item.name ? 'Channel' : 'Direct message' }
-    case 'message': {
-      const body = names.decode(item.message.body)
-      return { icon: 'chat', title: body, titleRanges: body === item.message.body ? item.ranges.map(([start = 0, end = 0]) => [start, end] as const) : [], meta: [names.channel(item.conversation_id), names.person(item.message.author_id)].filter(Boolean).join(' · ') }
-    }
-    case 'mail': {
-      // the sender leads the passage, as a comment's author does
-      const sender = item.from[0]?.name || item.from[0]?.address || 'Unknown sender'
-      const passage = withoutQuotedReply(item.snippet)
-      return { icon: 'mail', title: item.subject || '(no subject)', detail: passage ? `${sender}: ${passage}` : sender, meta: new Date(item.last_message_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) }
-    }
-    case 'person':
-      return { icon: 'user', title: item.display_name, titleRanges: ranges(item.title_highlights), detail: item.title ?? undefined, meta: item.email }
-  }
-}
-
-/** One line with the matched words in semibold (Uniwind does not merge classes: a match gets its own set). */
-function Highlighted({ text, marks, className, matchClassName }: { text: string; marks: readonly (readonly [number, number])[] | undefined; className: string; matchClassName: string }) {
-  return (
-    <Text numberOfLines={1} className={className}>
-      {leadToFirstMatch(splitByRanges(text, (marks ?? []).map(([start, end]) => [start, end])), 40).map((segment, index) =>
-        segment.match ? <Text key={index} className={matchClassName}>{segment.text}</Text> : segment.text,
-      )}
-    </Text>
-  )
-}
 
 /**
  * The web's ⌘K at phone size: one search over tasks, docs, chat, mail and people, with the same tabs. A tab word with
@@ -136,7 +37,7 @@ export default function SearchScreen() {
   const [target, setTarget] = useState<ScopeTarget | null>(null)
   const [person, setPerson] = useState<{ id: string; name: string } | null>(null)
   const projects = useProjects(!guest).data
-  const { search, sent } = useSearchEverything(targetQuery(target, query), scope)
+  const { search, sent, searchable } = useSearchEverything(targetQuery(target, query), scope, target?.token ?? null)
   const recentItems = useRecentItems()
   const searching = query.trim() !== '' || target !== null
   // before typing: what was opened last (in a tab, of that kind)
@@ -145,7 +46,7 @@ export default function SearchScreen() {
   const hint = scope ? null : scopeHint(query, available)
   const targetHinted = scope || hint ? null : targetHint(query, available, conversations.filter((conversation) => conversation.kind !== 'dm'), projects ?? [])
   // only while the results answer what is typed: their ranges point into it
-  const suggestions = results && !search.isPlaceholderData && sent === targetQuery(target, query).slice(0, 200) ? results.suggestions : []
+  const suggestions = results && !search.isPlaceholderData && sent === searchText(targetQuery(target, query)) ? results.suggestions : []
   const chooseScope = (next: SearchScope | null) => {
     setScope(next)
     setTarget(null)
@@ -186,13 +87,17 @@ export default function SearchScreen() {
   const sections = [
     ...(recent.length ? [{ key: 'recent', title: 'Recent', more: null as SearchScope | null, data: recent }] : []),
     ...(results?.top.length ? [{ key: 'top', title: 'Top results', more: null as SearchScope | null, data: results.top }] : []),
-    ...(results?.sections ?? []).map((section) => ({
-      key: section.kind,
-      // a count only says something when the section holds more than it shows
-      title: `${SECTION_TITLE[section.kind]}${!scope && (section.total > section.items.length || section.more) ? ` · ${section.more ? `${section.total}+` : section.total}` : ''}`,
-      more: !scope && (section.total > section.items.length || section.more) ? section.kind : null,
-      data: section.items,
-    })),
+    ...(results?.sections ?? []).map((section) => {
+      // a count only says something when the section holds more than it shows (its Top results count as shown)
+      const shown = section.items.length + (results?.top.filter((item) => itemScope(item) === section.kind).length ?? 0)
+      const more = !scope && (section.total > shown || section.more)
+      return {
+        key: section.kind,
+        title: `${SECTION_TITLE[section.kind]}${more ? ` · ${section.more ? `${section.total}+` : section.total}` : ''}`,
+        more: more ? section.kind : null,
+        data: section.items,
+      }
+    }),
   ]
 
   const open = (item: SearchItem) => {
@@ -278,12 +183,15 @@ export default function SearchScreen() {
           ))}
         </ScrollView>
       ) : null}
-      {searching && search.isPending ? (
+      {searching && searchable && search.isPending ? (
         <LoadingView />
       ) : searching && search.isError && !results ? (
         <ErrorView error={search.error} onRetry={() => void search.refetch()} />
       ) : !searching && recent.length === 0 ? (
         <EmptyState icon="search" title={scope ? `Search ${SCOPE_LABEL[scope].toLowerCase()}` : 'Search everything'} description="Tasks, docs, chats, mail and people. Type a tab name with a colon, such as mail:, to search one tab." />
+      ) : sections.length === 0 && results?.partial ? (
+        // a source timed out: nothing found is not the same as no matches
+        <EmptyState icon="search" title="The search took too long" description="Some results could not be loaded in time." action={<Button label="Try again" variant="outline" size="sm" loading={search.isFetching} onPress={() => void search.refetch()} />} />
       ) : sections.length === 0 ? (
         <EmptyState icon="search" title={query.trim() ? `No results for "${query.trim()}"` : `Nothing in ${target?.label ?? 'this tab'} yet`} description="Try other words or another tab." />
       ) : (
@@ -298,6 +206,13 @@ export default function SearchScreen() {
               <Text className="px-2 pb-1 text-[12px] text-muted-foreground">
                 Showing results for <Text className="font-noto-semibold text-[12px] text-foreground">{results.corrected}</Text>
               </Text>
+            ) : undefined
+          }
+          ListFooterComponent={
+            results?.partial ? (
+              <Pressable accessibilityRole="button" accessibilityHint="Searches again" disabled={search.isFetching} onPress={() => void search.refetch()} className="px-2.5 py-2 rounded-md active:bg-muted">
+                <Text className="text-[12px] text-muted-foreground">Some results took too long and are left out. <Text className="font-noto-medium text-[12px] text-foreground">Try again</Text></Text>
+              </Pressable>
             ) : undefined
           }
           // in a tab, its one section's heading would only repeat the tab

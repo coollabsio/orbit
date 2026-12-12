@@ -10,7 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"math"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -152,23 +152,25 @@ func advance(ctx context.Context, tx *sql.Tx, source string, cursor *string) err
 	return err
 }
 
-func keyValue(table tableSource, value string) any {
+// keyValue is a key to bind: an integer key parsed, a text key as is. A key that does not parse is an error,
+// so a damaged cursor stops the fill instead of skipping to the end and marking the source done.
+func keyValue(table tableSource, value string) (any, error) {
 	if !table.integerKey {
-		return value
+		return value, nil
 	}
 	parsed, err := strconv.ParseInt(value, 10, 64)
 	if err != nil {
-		return int64(math.MaxInt64)
+		return nil, fmt.Errorf("search fill %s: bad key %q: %w", table.index.Source, value, err)
 	}
-	return parsed
+	return parsed, nil
 }
 
-// pushAfter appends `key > cursor` (nothing before the first batch).
-func pushAfter(sql *db.SqlBuilder, table tableSource, cursor string) {
-	if cursor == "" {
+// pushAfter appends `key > after` (nothing before the first batch, when after is nil).
+func pushAfter(sql *db.SqlBuilder, table tableSource, after any) {
+	if after == nil {
 		return
 	}
-	sql.Push(" AND " + table.key + " > ").PushBind(keyValue(table, cursor))
+	sql.Push(" AND " + table.key + " > ").PushBind(after)
 }
 
 func fillTable(ctx context.Context, database *db.Database, table tableSource) (int, error) {
@@ -182,12 +184,19 @@ func fillTable(ctx context.Context, database *db.Database, table tableSource) (i
 	if err != nil || !ok {
 		return 0, err
 	}
+	// '' is the cursor before the first batch.
+	var after any
+	if cursor != "" {
+		if after, err = keyValue(table, cursor); err != nil {
+			return 0, err
+		}
+	}
 	keyText := table.key
 	if table.integerKey {
 		keyText = "CAST(" + table.key + " AS TEXT)"
 	}
 	keys := db.NewSqlBuilder("SELECT " + keyText + " AS item_key FROM " + table.from + " WHERE " + table.only)
-	pushAfter(keys, table, cursor)
+	pushAfter(keys, table, after)
 	size := table.batch
 	if size == 0 {
 		size = FillBatch
@@ -217,11 +226,15 @@ func fillTable(ctx context.Context, database *db.Database, table tableSource) (i
 		return 0, tx.Commit()
 	}
 	last := batch[len(batch)-1]
+	lastValue, err := keyValue(table, last)
+	if err != nil {
+		return 0, err
+	}
 	// The items of the batch: after the cursor, up to and including last.
 	inRange := func(sql *db.SqlBuilder) {
 		sql.Push(" WHERE " + table.only)
-		pushAfter(sql, table, cursor)
-		sql.Push(" AND " + table.key + " <= ").PushBind(keyValue(table, last))
+		pushAfter(sql, table, after)
+		sql.Push(" AND " + table.key + " <= ").PushBind(lastValue)
 	}
 	exec := func(sql *db.SqlBuilder) error {
 		_, err := tx.ExecContext(ctx, sql.SQL(), sql.Args()...)
@@ -283,12 +296,11 @@ func fillMail(ctx context.Context, database *db.Database) (int, error) {
 	if err != nil || !ok {
 		return 0, err
 	}
+	// '' is the cursor before the first batch; a cursor that does not parse stops the fill (see keyValue).
 	after := int64(0)
 	if cursor != "" {
-		if parsed, err := strconv.ParseInt(cursor, 10, 64); err == nil {
-			after = parsed
-		} else {
-			after = math.MaxInt64
+		if after, err = strconv.ParseInt(cursor, 10, 64); err != nil {
+			return 0, fmt.Errorf("search fill mail: bad key %q: %w", cursor, err)
 		}
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT row_id, id FROM mail_threads WHERE row_id > $1 ORDER BY row_id LIMIT $2",

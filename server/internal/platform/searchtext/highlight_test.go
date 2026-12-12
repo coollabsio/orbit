@@ -22,13 +22,17 @@ func TestHighlightsPhrasesInOrderOnly(t *testing.T) {
 }
 
 func TestCutsASnippetAroundTheMatch(t *testing.T) {
-	text := "one two three four five six seven eight nine ten eleven"
+	// the emoji takes two UTF-16 units: the range counts units, as JavaScript does, not runes
+	text := "one two three four five six🚀 seven eight nine ten eleven"
 	snippet, ranges := Snippet(text, Parse("seven", nil), 4)
-	if want := "…six seven eight nine…"; snippet != want {
+	if want := "…six🚀 seven eight nine…"; snippet != want {
 		t.Fatalf("snippet = %q, want %q", snippet, want)
 	}
 	units := utf16.Encode([]rune(snippet))
 	start, end := ranges[0][0], ranges[0][1]
+	if want := (Range{7, 12}); ranges[0] != want {
+		t.Errorf("range = %v, want %v", ranges[0], want)
+	}
 	if got := string(utf16.Decode(units[start:end])); got != "seven" {
 		t.Errorf("range %v = %q, want %q", ranges[0], got, "seven")
 	}

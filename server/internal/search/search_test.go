@@ -92,6 +92,12 @@ func TestLooserTiersFindAnyWordAndTypos(t *testing.T) {
 			t.Fatalf("typo: %s", show(results))
 		}
 
+		// Any word already found it: the corrected words add nothing, so no correction is named.
+		results = f.search("deployment%20checlist")
+		if !has(results, "task", task) || get(results, "corrected") != nil {
+			t.Fatalf("typo found nothing new: %s", show(results))
+		}
+
 		// Nothing close: nothing, and no correction.
 		results = f.search("xylophone")
 		if len(found(results)) != 0 || get(results, "corrected") != nil {
@@ -212,6 +218,22 @@ func TestFilterWordsNarrowEachKindAndLeaveOutWhatCannotApplyThem(t *testing.T) {
 			t.Fatalf("is:done: %s", show(results))
 		}
 
+		// is:mine and an assignee: of someone else name nobody: an empty result, not a failed (partial) search
+		results = f.search("narwhal%20is:mine%20assignee:mia@example.com")
+		if len(found(results)) != 0 || get(results, "partial") != false {
+			t.Fatalf("is:mine assignee:mia: %s", show(results))
+		}
+
+		// status: a task has one status, so two different ones match nothing; the same one twice still matches
+		results = f.search("narwhal%20status:backlog%20status:backlog")
+		if !has(results, "task", task) {
+			t.Fatalf("status:backlog twice: %s", show(results))
+		}
+		results = f.search("narwhal%20status:todo%20status:backlog")
+		if has(results, "task", task) {
+			t.Fatalf("status:todo status:backlog: %s", show(results))
+		}
+
 		// dates: before the epoch nothing, after it everything
 		results = f.search("narwhal%20before:2000-01-01")
 		if len(found(results)) != 0 {
@@ -228,10 +250,28 @@ func TestFilterWordsNarrowEachKindAndLeaveOutWhatCannotApplyThem(t *testing.T) {
 			t.Fatalf("filters alone: %s", show(results))
 		}
 
+		// an in: that names no channel, project or folder stays text: the task that says it is found
+		quokkalab := f.task("Move to in:quokkalab", "")
+		results = f.search("in:quokkalab")
+		if !has(results, "task", quokkalab) {
+			t.Fatalf("in:quokkalab: %s", show(results))
+		}
+
 		// a value no filter understands stays text: chat is not left out as for a task state
 		results = f.search("narwhal%20is:bogus")
 		if !has(results, "message", message) {
 			t.Fatalf("is:bogus: %s", show(results))
+		}
+
+		// an email names its member even when 20 earlier names hold it
+		for i := range 20 {
+			f.member(fmt.Sprintf("a%02d", i), "member")
+			f.exec("UPDATE users SET display_name = $1 WHERE email = $2",
+				fmt.Sprintf("A%02d owner@example.com", i), fmt.Sprintf("a%02d@example.com", i))
+		}
+		results = f.search("narwhal%20from:owner@example.com")
+		if !has(results, "task", task) || !has(results, "message", message) {
+			t.Fatalf("from:owner@example.com: %s", show(results))
 		}
 	})
 }
@@ -413,13 +453,97 @@ func TestTheQuickSearchFindsTasksByWordsCommentsAndID(t *testing.T) {
 		}
 		expected := []string{login, commented}
 		slices.Sort(expected)
-		if got := ids(matching); !reflect.DeepEqual(got, expected) {
-			t.Fatalf("login: got %v, want %v", got, expected)
+		if got := ids(matching); !reflect.DeepEqual(got, expected) || get(matching, "complete") != true {
+			t.Fatalf("login: got %v (complete %v), want %v", got, get(matching, "complete"), expected)
 		}
 		// words in any order
 		_, matching = f.call(f.owner, "GET", f.uri("/search/task-ids?q=layout%20invoice"), nil)
 		if got := ids(matching); !reflect.DeepEqual(got, []string{other}) {
 			t.Fatalf("layout invoice: got %v, want %v", got, []string{other})
+		}
+	})
+}
+
+// A task picker's `tasks_only`: comments, projects and pull requests leave the Tasks section before its limit, so
+// many matching comments cannot push out a task whose description holds the word once.
+func TestTasksOnlyKeepsTasksBeforeTheSectionLimit(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		chatty := f.task("Alpha", "")
+		for range 31 {
+			status, comment := f.call(f.owner, "POST", f.uri("/tasks/"+chatty+"/comments"), map[string]any{"body": "deploy"})
+			if status < 200 || status > 299 {
+				t.Fatalf("comment: %d %s", status, show(comment))
+			}
+		}
+		quiet := f.task("Beta", strings.Repeat("some other words here ", 40)+"then deploy")
+
+		status, results := f.call(f.owner, "GET", f.uri("/search?q=deploy&section=tasks&tasks_only=true"), nil)
+		if status != http.StatusOK {
+			t.Fatalf("tasks_only: %d %s", status, show(results))
+		}
+		kinds := map[string]bool{}
+		for _, section := range get(results, "sections").([]any) {
+			for _, item := range get(section, "items").([]any) {
+				kinds[get(item, "kind").(string)] = true
+			}
+		}
+		if !reflect.DeepEqual(kinds, map[string]bool{"task": true}) || !has(results, "task", quiet) {
+			t.Fatalf("tasks_only: %s", show(results))
+		}
+	})
+}
+
+// ⌘K's project chip sends `project:<id>`: it names one project even when another project is named as its key.
+func TestProjectFilterByIDNamesOneProject(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		ours := f.task("Narwhal migration", "")
+		key := f.text("SELECT project_key FROM projects WHERE id = $1", f.projectID)
+		status, other := f.call(f.owner, "POST", f.uri("/projects"), map[string]any{"key": "ZZQ", "name": key, "color": "#000000"})
+		if status != http.StatusCreated {
+			t.Fatalf("create project: %d %s", status, show(other))
+		}
+		otherID := get(other, "id").(string)
+		statusID := f.text("SELECT id FROM task_statuses WHERE project_id = $1 ORDER BY position LIMIT 1", otherID)
+		status, theirs := f.call(f.owner, "POST", f.uri("/tasks"), map[string]any{"project_id": otherID, "status_id": statusID, "title": "Narwhal cleanup"})
+		if status != http.StatusCreated {
+			t.Fatalf("create task: %d %s", status, show(theirs))
+		}
+
+		// the key also matches the other project's name
+		results := f.search("narwhal%20in:" + key)
+		if !has(results, "task", ours) || !has(results, "task", get(theirs, "id").(string)) {
+			t.Fatalf("in:%s: %s", key, show(results))
+		}
+		results = f.search("narwhal%20project:" + f.projectID)
+		if !has(results, "task", ours) || has(results, "task", get(theirs, "id").(string)) {
+			t.Fatalf("project:<id>: %s", show(results))
+		}
+	})
+}
+
+func TestPeopleSaysMoreWhenItsCandidatesLeaveMatchesOut(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		// the All tab reads 15 people (3 × its 5 per section)
+		for index := range 15 {
+			f.member(fmt.Sprintf("Zephyr %02d", index), "member")
+		}
+		people := func() any {
+			for _, section := range get(f.search("zephyr"), "sections").([]any) {
+				if get(section, "kind") == "people" {
+					return section
+				}
+			}
+			return nil
+		}
+		if section := people(); get(section, "total") != float64(15) || get(section, "more") != false {
+			t.Fatalf("15 people: %s", show(section))
+		}
+		f.member("Zephyr 15", "member")
+		if section := people(); get(section, "total") != float64(15) || get(section, "more") != true {
+			t.Fatalf("16 people: %s", show(section))
 		}
 	})
 }

@@ -6427,6 +6427,10 @@ export type MatchingTaskIds = {
      * Ids of the live tasks the caller sees that match, at most 1000, in no order.
      */
     ids: Array<string>;
+    /**
+     * False when more tasks matched than `ids` holds (it keeps the newest matches of the workspace): a task that is not in `ids` may still match.
+     */
+    complete: boolean;
 };
 
 export type MemberNoteBody = {
@@ -57591,6 +57595,11 @@ export type ListSearchResultsData = {
          * One tab: more results of that kind only. Without it, every kind (the All tab).
          */
         section?: SearchSectionKind;
+        /**
+         * Tasks only in the Tasks section (no comments, projects or pull requests), kept before the
+         * section's limit. Default false.
+         */
+        tasks_only?: boolean;
         /**
          * The caller's clock in minutes ahead of UTC (`120` in Berlin's summer), for the days of
          * `before:`, `after:`, `due:` and the suggestions. Default 0.

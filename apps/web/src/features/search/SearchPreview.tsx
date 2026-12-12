@@ -77,8 +77,8 @@ function MessagePreview({ item, workspaceId, context }: { item: Extract<SearchIt
         const author = context.members.find((member) => member.id === message.author_id)
         const hit = message.id === item.message.id
         const body = decodeMentions(message.body, people, channels)
-        // decoding mentions moves the text, so the ranges only fit a body without mention tokens
-        const marked = hit && body === message.body ? splitByRanges(body, item.ranges.map(([start = 0, end = 0]) => [start, end] as const)) : null
+        // the ranges point into the body the search found: not into a body edited since, nor one with decoded mentions
+        const marked = hit && message.body === item.message.body && body === message.body ?splitByRanges(body, item.ranges.map(([start = 0, end = 0]) => [start, end] as const)) : null
         return (
           <li key={message.id} className={hit ? '-ml-2.5 border-l-2 border-primary pl-2' : ''} data-hit={hit || undefined}>
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">

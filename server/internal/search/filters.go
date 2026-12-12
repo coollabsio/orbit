@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/coollabsio/orbit/server/internal/access"
+	"github.com/coollabsio/orbit/server/internal/chat"
 	"github.com/coollabsio/orbit/server/internal/mailstore"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
@@ -57,12 +58,13 @@ func day(value string) (time.Time, bool) {
 }
 
 // resolveFilters resolves query's filters for userID in workspaceID at now (ms), with the caller's clock
-// utcOffset minutes ahead of UTC.
-func resolveFilters(ctx context.Context, database *db.Database, workspaceID, userID id.ID, query searchtext.Query,
-	now int64, utcOffset int) (*searchindex.Filters, error) {
+// utcOffset minutes ahead of UTC. unresolved are the `in:` filters that name no channel, project or mail folder:
+// they leave no source out, and the caller searches them as text.
+func resolveFilters(ctx context.Context, database *db.Database, chatStore *chat.Store, workspaceID, userID id.ID,
+	query searchtext.Query, now int64, utcOffset int) (filters *searchindex.Filters, unresolved []searchtext.Filter, err error) {
 	offset := int64(utcOffset) * 60 * 1000
 	today := floorDiv(now+offset, searchindex.DayMS)*searchindex.DayMS - offset
-	filters := &searchindex.Filters{Today: today, Now: now}
+	filters = &searchindex.Filters{Today: today, Now: now}
 	for _, filter := range query.Filters {
 		value := strings.TrimSpace(filter.Value)
 		lower := strings.ToLower(value)
@@ -70,7 +72,7 @@ func resolveFilters(ctx context.Context, database *db.Database, workspaceID, use
 		case "from":
 			ids, err := members(ctx, database, workspaceID, userID, lower)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			filters.Authors = searchindex.Intersect(filters.Authors, ids)
 			filters.Mail.From = &value
@@ -88,11 +90,15 @@ func resolveFilters(ctx context.Context, database *db.Database, workspaceID, use
 		case "assignee":
 			ids, err := members(ctx, database, workspaceID, userID, lower)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			filters.Assignees = searchindex.Intersect(filters.Assignees, ids)
 			filters.LeaveOutBut(searchindex.SourceTasks)
 		case "status":
+			if filters.Status != nil && *filters.Status != lower {
+				// a task has one status: two different ones match nothing
+				filters.LeaveOutBut()
+			}
 			filters.Status = &lower
 			filters.LeaveOutBut(searchindex.SourceTasks)
 		case "due":
@@ -108,16 +114,19 @@ func resolveFilters(ctx context.Context, database *db.Database, workspaceID, use
 		case "project":
 			ids, err := projects(ctx, database, workspaceID, userID, lower)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			filters.Projects = searchindex.Intersect(filters.Projects, ids)
 			filters.LeaveOutBut(searchindex.SourceTasks, searchindex.SourceTaskComments)
 		case "in":
 			name := strings.TrimLeft(lower, "#")
 			var keep []searchindex.Source
-			channels, err := conversations(ctx, database, workspaceID, name)
-			if err != nil {
-				return nil, err
+			channels := []id.ID{}
+			if name != "" {
+				var err error
+				if channels, err = chatStore.ChannelIDsNamed(ctx, workspaceID, userID, name); err != nil {
+					return nil, nil, err
+				}
 			}
 			if len(channels) > 0 {
 				filters.Conversations = searchindex.Intersect(filters.Conversations, channels)
@@ -126,7 +135,7 @@ func resolveFilters(ctx context.Context, database *db.Database, workspaceID, use
 			if !strings.HasPrefix(lower, "#") {
 				ids, err := projects(ctx, database, workspaceID, userID, lower)
 				if err != nil {
-					return nil, err
+					return nil, nil, err
 				}
 				if len(ids) > 0 {
 					filters.Projects = searchindex.Intersect(filters.Projects, ids)
@@ -137,6 +146,10 @@ func resolveFilters(ctx context.Context, database *db.Database, workspaceID, use
 					filters.Mail.Folder = &name
 					keep = append(keep, searchindex.SourceMail)
 				}
+			}
+			if len(keep) == 0 {
+				unresolved = append(unresolved, filter)
+				continue
 			}
 			filters.LeaveOutBut(keep...)
 		case "is":
@@ -187,7 +200,7 @@ func resolveFilters(ctx context.Context, database *db.Database, workspaceID, use
 			filters.LeaveOutBut(searchindex.TextSources...)
 		}
 	}
-	return filters, nil
+	return filters, unresolved, nil
 }
 
 func floorDiv(a, b int64) int64 {
@@ -218,7 +231,8 @@ func scanIDs(ctx context.Context, q db.Querier, sqlText string, args ...any) ([]
 	return ids, rows.Err()
 }
 
-// members are the members value names: me, an email, or words of a name (at most 20).
+// members are the members value names: me, an email, or words of a name (at most 20). The member with that
+// email comes first, so name matches never push it past the limit.
 func members(ctx context.Context, database *db.Database, workspaceID, userID id.ID, value string) ([]id.ID, error) {
 	if value == "me" {
 		return []id.ID{userID}, nil
@@ -226,27 +240,12 @@ func members(ctx context.Context, database *db.Database, workspaceID, userID id.
 	return scanIDs(ctx, database.Pool(), "SELECT users.id AS id FROM memberships "+
 		"JOIN users ON users.id = memberships.user_id WHERE memberships.workspace_id = $1 "+
 		`AND (lower(users.display_name) LIKE $2 ESCAPE '\' OR lower(users.email) = $3) `+
-		"ORDER BY users.display_name, users.id LIMIT 20",
+		"ORDER BY CASE WHEN lower(users.email) = $3 THEN 0 ELSE 1 END, users.display_name, users.id LIMIT 20",
 		workspaceID, "%"+searchindex.EscapeLike(value)+"%", value)
 }
 
-// conversations are the channels named name (any case), else those whose name starts with it. The chat source
-// keeps only those the caller may open.
-func conversations(ctx context.Context, database *db.Database, workspaceID id.ID, name string) ([]id.ID, error) {
-	if name == "" {
-		return []id.ID{}, nil
-	}
-	exact, err := scanIDs(ctx, database.Pool(), "SELECT id FROM chat_conversations WHERE workspace_id = $1 "+
-		"AND kind <> 'dm' AND lower(name) = $2", workspaceID, name)
-	if err != nil || len(exact) > 0 {
-		return exact, err
-	}
-	return scanIDs(ctx, database.Pool(), "SELECT id FROM chat_conversations WHERE workspace_id = $1 "+
-		`AND kind <> 'dm' AND lower(name) LIKE $2 ESCAPE '\' LIMIT 20`,
-		workspaceID, searchindex.EscapeLike(name)+"%")
-}
-
-// projects are the live projects the caller sees whose key or name is value (any case).
+// projects are the live projects the caller sees whose id, key or name is value (any case). ⌘K's project chip
+// sends the id, so it names one project even when another project's name is the same as its key.
 func projects(ctx context.Context, database *db.Database, workspaceID, userID id.ID, value string) ([]id.ID, error) {
 	actor, err := access.Actor(ctx, database.Pool(), workspaceID, userID)
 	if err != nil {
@@ -256,6 +255,6 @@ func projects(ctx context.Context, database *db.Database, workspaceID, userID id
 		return []id.ID{}, nil
 	}
 	return scanIDs(ctx, database.Pool(), "SELECT projects.id AS id FROM projects WHERE projects.workspace_id = $1 "+
-		"AND projects.deleted_at IS NULL AND (lower(projects.project_key) = $2 OR lower(projects.name) = $2) AND "+
+		"AND projects.deleted_at IS NULL AND (projects.id = $2 OR lower(projects.project_key) = $2 OR lower(projects.name) = $2) AND "+
 		access.ScopeOf(actor).Project("projects.id"), workspaceID, value)
 }

@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useNavigate } from 'react-router'
+import { toast } from 'sonner'
 import { cn } from 'cn'
 import { useAppSidebarTheme } from '@/lib/customTheme'
 import { CloseCircle, DocumentText as FileText, Search4 as SearchIcon, Filter, Home2 as Home, Message as MessageSquare, Notification as Bell, People as Users, Setting2 as Settings, ShieldTick as ShieldCheck, Sms as Mail, TaskSquare as SquareCheck, Trash as Trash2 } from 'reicon-react'
@@ -22,6 +23,7 @@ import { ChatContext } from '@/features/chat/api/chatContext'
 import { chatKeys } from '@/features/chat/api/keys'
 import type { Conversation } from '@/features/chat/api/types'
 import { conversationPath } from '@/features/chat/chatRoutes'
+import { dmErrorMessage } from '@/features/chat/components/dialogs/channelLib'
 import { useTeamspaces } from '@/features/docs/api/teamspaces'
 import { useMailEnabled } from '@/features/mail/enabled'
 import { useRecentItems, useUnifiedSearch } from '@/features/search/api'
@@ -150,6 +152,8 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [keptText, setKeptText] = useState<string | null>(null)
   const [selected, setSelected] = useState('')
   const [previewOpen, setPreviewOpen] = useState(readPreviewChoice)
+  // A direct message being opened: a second ↵ waits for it.
+  const [openingDm, setOpeningDm] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
@@ -158,7 +162,14 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const debouncedQuery = useDebouncedValue(query, 150)
   const search = useUnifiedSearch(workspace.id, targetQuery(target, debouncedQuery), scope)
   const searching = query.trim().length > 0 || target !== null
-  const results = searching ? search.data : undefined
+  const found = searching ? search.data : undefined
+  // with Docs hidden, the server still searches pages in All: they leave Top results and their section here
+  const results = useMemo(
+    () => (found && docsHidden
+      ? { ...found, top: found.top.filter((item) => itemSection(item) !== 'docs'), sections: found.sections.filter((section) => section.kind !== 'docs') }
+      : found),
+    [found],
+  )
   const hint = scope ? null : scopeHint(query, available)
 
   const members = useMembers(workspace.id).data ?? []
@@ -244,9 +255,19 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     if (item.kind === 'person') {
       // a person: their direct message
       const client = chat?.client
-      if (!client || !chatEnabled) return
-      onClose()
-      void client.openDm([item.id]).then((conversation) => navigate(conversationPath(conversation.id)))
+      if (!client || !chatEnabled || openingDm) return
+      setOpeningDm(true)
+      // the palette stays open until the conversation exists, so a failure can be tried again
+      client.openDm([item.id]).then(
+        (conversation) => {
+          onClose()
+          navigate(conversationPath(conversation.id))
+        },
+        (error: unknown) => {
+          setOpeningDm(false)
+          toast.error(dmErrorMessage(error, `Could not open the conversation with ${item.display_name}. Try again.`))
+        },
+      )
       return
     }
     const path = itemPath(item, location)
@@ -324,7 +345,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         setTarget(null)
         if (scopeText) {
           setKeptText(scopeText.toLowerCase())
-          setQuery(`${scopeText}${query}`)
+          // a typed `mail:` joins the words as it was; a chip taken with Tab (`mail`, `#gen`) needs a space before them
+          const joined = query === '' || /[:\s]$/.test(scopeText) || /^\s/.test(query)
+          setQuery(`${scopeText}${joined ? '' : ' '}${query}`)
         }
         setScopeText('')
       }
@@ -381,7 +404,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     if (id === 'navigation') return entryGroup('Navigation', navigationShown, { 'data-section': 'navigation' })
     const section = serverSections.get(id)
     if (!section || section.items.length === 0) return null
-    const more = !scope && (section.total > section.items.length || section.more)
+    // Top results hold some of the section's matches: they count as shown
+    const shown = section.items.length + (results?.top.filter((item) => itemSection(item) === id).length ?? 0)
+    const more = !scope && (section.total > shown || section.more)
     // a count only says something when the section holds more than it shows
     const heading = `${SECTION_HEADING[id]}${more ? ` · ${section.more ? `${section.total}+` : section.total}` : ''}`
     return (

@@ -68,7 +68,7 @@ export function MailPage() {
 
 function MailApp({ view, threadId }: { view: MailView; threadId: string | null }) {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const query = view.kind === 'search' ? (searchParams.get('q') ?? '') : ''
   // a search lists the newest first unless `order=relevant`
   const relevant = view.kind === 'search' && searchParams.get('order') === 'relevant'
@@ -132,6 +132,17 @@ function MailApp({ view, threadId }: { view: MailView; threadId: string | null }
     navigate(pathOf(id))
   }
   const close = () => navigate(pathOf(null))
+  // only `order` changes: the path, and with it an open thread, stays
+  const setOrder = (next: boolean) =>
+    setSearchParams(
+      (params) => {
+        const kept = new URLSearchParams(params)
+        if (next) kept.set('order', 'relevant')
+        else kept.delete('order')
+        return kept
+      },
+      { replace: true },
+    )
 
   // Opening a thread reads it; a newer message read again later. "Mark as unread" keeps it unread while it stays open.
   const readKey = useRef<string | null>(null)
@@ -409,7 +420,7 @@ function MailApp({ view, threadId }: { view: MailView; threadId: string | null }
         threads={threads}
         labels={labelsById}
         status={view.kind === 'search' && !query ? 'success' : (sendSource ?? source).status}
-        order={view.kind === 'search' && query ? { relevant, onChange: (next) => navigate(`/mail/search?q=${encodeURIComponent(query)}${next ? '&order=relevant' : ''}`, { replace: true }) } : undefined}
+        order={view.kind === 'search' && query ? { relevant, onChange: setOrder } : undefined}
         onRetry={() => void (sendSource ?? source).refetch()}
         hasMore={!sendView && source.hasNextPage}
         loadingMore={source.isFetchingNextPage}

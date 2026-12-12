@@ -71,11 +71,12 @@ export async function searchTaskReferences(queryClient: QueryClient, workspaceId
 
 /**
  * A typed search goes to the search engine (words in any order, word forms, typos, an ID); its task hits come in
- * its order, an ID that the query starts first (`rankTaskReferences`).
+ * its order, an ID that the query starts first (`rankTaskReferences`). `tasks_only` leaves comments, projects and
+ * pull requests out before the section's limit, so they cannot push every task out.
  */
 async function engineReferences(queryClient: QueryClient, workspaceId: string, search: string): Promise<TaskReference[]> {
   const [results, projects] = await Promise.all([
-    listSearchResults({ client: apiClient, path: { workspace_id: workspaceId }, query: { q: search, section: 'tasks' }, throwOnError: true }).then(({ data }) => data),
+    listSearchResults({ client: apiClient, path: { workspace_id: workspaceId }, query: { q: search, section: 'tasks', tasks_only: true }, throwOnError: true }).then(({ data }) => data),
     queryClient.fetchQuery({ ...projectsQuery(workspaceId), staleTime: REUSE_MS }),
   ])
   const hits = (results?.sections ?? []).flatMap((section) => section.items).flatMap((item) => (item.kind === 'task' ? [item] : []))

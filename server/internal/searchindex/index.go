@@ -143,8 +143,11 @@ func (x Index) PushMatch(sql *db.SqlBuilder, backend db.Backend, workspaceID id.
 	case candidates.Kind == NoMatch:
 		sql.Push("1 = 0")
 	case candidates.Kind == Newest:
+		// The match is checked again: an item edited since the candidates were read may no longer match. Postgres
+		// still reads the rows by their key and checks the match on those few.
 		sql.Push(x.Table + ".rowid = ANY(CAST(string_to_array(").PushBind(candidates.List).
-			Push(", ',') AS BIGINT[]))")
+			Push(", ',') AS BIGINT[])) AND ")
+		x.PushMatch(sql, backend, workspaceID, expression, Candidates{Kind: AllMatches})
 	case backend == db.Sqlite:
 		sql.Push(x.Table + " MATCH ").PushBind(searchtext.FTS5InWorkspace(workspaceID.String(), expression))
 	default:

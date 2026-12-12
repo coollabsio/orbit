@@ -157,7 +157,9 @@ test('an empty search box lists the operators with what each finds', () => {
 })
 
 test('the words of a mail search are marked where a word starts with them', () => {
-  expect(searchTerms('quarterly from:dana "shared folder" -draft is:unread subject:report')).toEqual(['quarterly', 'shared folder', 'report'])
+  expect(searchTerms('quarterly from:dana "shared folder" -draft is:unread subject:report')).toEqual(['quarterly', 'shared folder', 'draft', 'report'])
+  // only a filter the server applies leaves the text
+  expect(searchTerms('foo:report in:nowhere in:archive before:2026-02-30 after:2026-11-30 subject:"weekly sync"')).toEqual(['foo', 'report', 'in', 'nowhere', 'before', '2026', '02', '30', 'weekly sync'])
   expect(markTerms('Reports and the shared folder', ['report', 'shared folder'])).toEqual([
     { text: 'Reports', match: true },
     { text: ' and the ', match: false },
@@ -165,4 +167,20 @@ test('the words of a mail search are marked where a word starts with them', () =
   ])
   // inside a word is no match
   expect(markTerms('misreport', ['report'])).toEqual([{ text: 'misreport', match: false }])
+  // diacritics fold as in the index, both ways, and the original characters are marked
+  expect(markTerms('Le Café ouvre', ['cafe'])).toEqual([
+    { text: 'Le ', match: false },
+    { text: 'Café', match: true },
+    { text: ' ouvre', match: false },
+  ])
+  expect(markTerms('Über cafés', ['uber', 'café'])).toEqual([
+    { text: 'Über', match: true },
+    { text: ' ', match: false },
+    { text: 'cafés', match: true },
+  ])
+  // other word forms of a word, as the server's stemmer finds them; unrelated words stay plain
+  const marked = (text: string, terms: string[]) => markTerms(text, terms).filter((part) => part.match).map((part) => part.text)
+  expect(marked('Quarterly budget for the budgeting team', ['budgets'])).toEqual(['budget', 'budgeting'])
+  expect(marked('You are invited to the invite', ['inviting'])).toEqual(['invited', 'invite'])
+  expect(marked('A busy bus used by us', ['used'])).toEqual(['used'])
 })

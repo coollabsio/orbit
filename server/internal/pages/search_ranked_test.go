@@ -3,7 +3,9 @@ package pages_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/coollabsio/orbit/server/internal/access"
 	"github.com/coollabsio/orbit/server/internal/pages"
@@ -236,6 +238,29 @@ func TestSearchPageCommentsFindsLiveCommentsOnVisiblePages(t *testing.T) {
 		if _, err := store.SearchPageComments(ctx, f.workspaceID, stranger, query, nil, searchtext.ModeAll, false,
 			10); !errors.Is(err, access.ErrNotFound) {
 			t.Fatalf("stranger: %v", err)
+		}
+	})
+}
+
+func TestSearchPagesRankedShowsAMatchAfterTheFirstWindowOfALongBody(t *testing.T) {
+	run(t, func(t *testing.T, f *fixture) {
+		page := f.owner.must(201, "POST", f.base, `{"title":"Long notes"}`)
+		// 150,000 characters before the only match: past the first window of the body
+		text := strings.Repeat("filler ", 150_000/7) + "the zeppelin lands"
+		f.owner.must(200, "PATCH", f.page(page), `{"expected_version":0,"content":`+paragraph(text)+`}`)
+
+		found, err := pages.NewStore(f.database).SearchPagesRanked(context.Background(), f.workspaceID, f.memberID,
+			searchtext.Parse("zeppelin", nil), nil, searchtext.ModeAll, false, 10)
+		if err != nil || len(found.Items) != 1 {
+			t.Fatalf("found: %+v %v", found, err)
+		}
+		hit := found.Items[0].Item
+		if len(hit.SnippetHighlights) != 1 || !strings.HasPrefix(hit.Snippet, "…") {
+			t.Fatalf("snippet: %q %+v", hit.Snippet, hit.SnippetHighlights)
+		}
+		marked := utf16.Encode([]rune(hit.Snippet))[hit.SnippetHighlights[0].Start:hit.SnippetHighlights[0].End]
+		if got := string(utf16.Decode(marked)); got != "zeppelin" {
+			t.Fatalf("highlight: %q in %q", got, hit.Snippet)
 		}
 	})
 }

@@ -218,10 +218,12 @@ function WorkspaceTasksPage() {
   const tasks = useMemo(() => records.map((record) => taskFromRecord(record, projects.find((project) => project.id === record.project_id))), [projects, records])
   // the server matches words in any order, word forms and comments; until it answers, the local filter stands in
   const matchingIds = useMatchingTaskIds(workspace.id, search)
-  const visibleTasks = useMemo(
-    () => (matchingIds ? tasks.filter((task) => matchingIds.has(task.id)) : quickSearchTasks(tasks, search)),
-    [tasks, search, matchingIds],
-  )
+  const visibleTasks = useMemo(() => {
+    if (!matchingIds) return quickSearchTasks(tasks, search)
+    // past the server's cap a loaded task may be left out: the local filter still keeps it
+    const local = matchingIds.complete ? null : new Set(quickSearchTasks(tasks, search).map((task) => task.id))
+    return tasks.filter((task) => matchingIds.ids.has(task.id) || local?.has(task.id))
+  }, [tasks, search, matchingIds])
   // a project page knows its project's milestones and cycles; other pages load those the loaded tasks name
   const milestones = useProjectsMilestones(workspace.id, projectFilter ? [projectFilter] : tasks.flatMap((task) => (task.milestoneId ? [task.projectId] : [])))
   const cycles = useProjectsCycles(workspace.id, projectFilter ? [projectFilter] : tasks.flatMap((task) => (task.cycleId ? [task.projectId] : [])))

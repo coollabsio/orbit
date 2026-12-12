@@ -38,6 +38,9 @@ type searchQuery struct {
 	Q string `json:"q"`
 	// Section is one tab: more results of that kind only. Without it, every kind (the All tab).
 	Section *SectionParam `json:"section"`
+	// TasksOnly keeps tasks only in the Tasks section (no comments, projects or pull requests), before the
+	// section's limit. Default false.
+	TasksOnly *bool `json:"tasks_only"`
 	// UTCOffset is the caller's clock in minutes ahead of UTC, for the days of filters. Default 0.
 	UTCOffset *int32 `json:"utc_offset"`
 }
@@ -75,6 +78,7 @@ func (h *routes) search(c *httpx.Ctx) error {
 	if err != nil {
 		return err
 	}
+	request.TasksOnly = query.TasksOnly != nil && *query.TasksOnly
 	results, err := h.service.Search(c.Context(), workspaceID, userID, request)
 	if err != nil {
 		return problem(err)
@@ -91,6 +95,9 @@ type taskIDsQuery struct {
 // MatchingTaskIDs are the ids of the live tasks the caller sees that match, at most 1000, in no order.
 type MatchingTaskIDs struct {
 	IDs []string `json:"ids"`
+	// Complete is false when more tasks matched than ids holds (it keeps the newest matches of the workspace):
+	// a task that is not in ids may still match.
+	Complete bool `json:"complete"`
 }
 
 // taskIDs is the tasks a task list's quick search keeps: the list shows those of its own tasks, in its own
@@ -108,11 +115,11 @@ func (h *routes) taskIDs(c *httpx.Ctx) error {
 	if err != nil {
 		return err
 	}
-	ids, err := h.service.MatchingTaskIDs(c.Context(), workspaceID, userID, q)
+	ids, complete, err := h.service.MatchingTaskIDs(c.Context(), workspaceID, userID, q)
 	if err != nil {
 		return problem(err)
 	}
-	out := MatchingTaskIDs{IDs: make([]string, 0, len(ids))}
+	out := MatchingTaskIDs{IDs: make([]string, 0, len(ids)), Complete: complete}
 	for _, value := range ids {
 		out.IDs = append(out.IDs, value.String())
 	}

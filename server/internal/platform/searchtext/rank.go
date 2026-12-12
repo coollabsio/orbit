@@ -111,15 +111,21 @@ func inWords(term Term, list []string) (hit, exact bool) {
 // result of a typo-corrected query. It is the Rust crate's `score` function.
 func Rank(q Query, title string, texts []string, corrected bool) Score {
 	titleWords := Words(title)
-	var otherWords []string
-	for _, text := range texts {
-		otherWords = append(otherWords, Words(text)...)
+	// one word list per text: a phrase must not run across two fields (an email's end and a title's start)
+	otherWords := make([][]string, len(texts))
+	for index, text := range texts {
+		otherWords[index] = Words(text)
 	}
 	terms := q.Terms
 	matched, exact, inTitle := 0, 0, 0
 	for _, term := range terms {
 		titleHit, titleExact := inWords(term, titleWords)
-		otherHit, otherExact := inWords(term, otherWords)
+		otherHit, otherExact := false, false
+		for _, list := range otherWords {
+			hit, wordExact := inWords(term, list)
+			otherHit = otherHit || hit
+			otherExact = otherExact || wordExact
+		}
 		if titleHit {
 			inTitle++
 		}

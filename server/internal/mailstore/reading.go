@@ -523,7 +523,8 @@ func (s *Store) SearchThreads(ctx context.Context, workspaceID, userID id.ID, qu
 	}
 	var unified *unifiedSearch
 	if filled {
-		unified = &unifiedSearch{workspaceID: workspaceID, mode: searchtext.ModeAll}
+		unified = &unifiedSearch{workspaceID: workspaceID, words: searchtext.Parse(query.Text, nil),
+			mode: searchtext.ModeAll}
 	}
 	sel := searchSelection(query, s.postgres(), unified)
 	if sel == nil {
@@ -638,22 +639,20 @@ func (s *Store) SearchThreadsRanked(ctx context.Context, workspaceID, userID id.
 	}
 	var unified *unifiedSearch
 	if filled {
-		unified = &unifiedSearch{workspaceID: workspaceID, mode: mode}
+		unified = &unifiedSearch{workspaceID: workspaceID, words: words, mode: mode}
 	}
 	sel := searchSelection(query, s.postgres(), unified)
 	if sel == nil {
 		return none, nil
 	}
-	threads, more, err := selectThreads(ctx, tx, s.postgres(), workspaceID, r.membershipID, sel, nil, limit*3)
+	// the newest CAP matches are the candidates, as for the other kinds: an older subject match must not lose
+	// its place to newer text matches before the ranking
+	threads, _, err := selectThreads(ctx, tx, s.postgres(), workspaceID, r.membershipID, sel, nil, searchindex.CAP)
 	if err != nil {
 		return none, err
 	}
 	if err := tx.Commit(); err != nil {
 		return none, err
-	}
-	total := len(threads)
-	if more {
-		total++
 	}
 	items := make([]searchindex.Ranked[MailThreadSummary], len(threads))
 	for position, thread := range threads {
@@ -664,7 +663,8 @@ func (s *Store) SearchThreadsRanked(ctx context.Context, workspaceID, userID id.
 			UpdatedAt: int64(thread.LastMessageAt),
 		}
 	}
-	return searchindex.Finish(items, total, limit), nil
+	// CAP rows read: Finish marks a full read as Capped
+	return searchindex.Finish(items, len(threads), limit), nil
 }
 
 // ThreadsByIDs is threads_by_ids: the threads of ids the caller reads now (recent items), newest first.

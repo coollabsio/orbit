@@ -105,7 +105,7 @@ func (s *Store) searchLegacy(ctx context.Context, workspaceID, actorID id.ID, qu
 			propertyHits = append(propertyHits, h.id)
 		}
 	}
-	propertyLines, err := databases.RowSearchLines(ctx, s.db, propertyHits)
+	propertyLines, err := databases.RowSearchLines(ctx, s.db, workspaceID, actorID, propertyHits)
 	if err != nil {
 		return Search{}, ErrCorrupt
 	}

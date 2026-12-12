@@ -247,26 +247,28 @@ type selection struct {
 	unified bool
 }
 
-// unifiedSearch is the unified index and mode a search matches in (Rust: Option<(Id, Mode)>).
+// unifiedSearch is the unified index, words and mode a search matches in.
 type unifiedSearch struct {
 	workspaceID id.ID
-	mode        searchtext.Mode
+	// The parsed words, as the caller matches them (typo corrections and the prefix of the last word kept).
+	words searchtext.Query
+	mode  searchtext.Mode
 }
 
 func newSelection(f folders) selection { return selection{folders: f} }
 
 // searchSelection is the selection of a search box query; nil when it names nothing to search
-// for. With unified, the words match in search_mail (word forms too) in its mode.
+// for. With unified, its words match in search_mail (word forms too) in its mode; else query.Text matches
+// in the older mail_search.
 func searchSelection(query MailQuery, postgres bool, unified *unifiedSearch) *selection {
 	var expression *string
 	switch {
 	case unified != nil:
-		words := searchtext.Parse(query.Text, nil)
 		if postgres {
-			if value, ok := searchtext.TSQuery(words, unified.mode); ok {
+			if value, ok := searchtext.TSQuery(unified.words, unified.mode); ok {
 				expression = &value
 			}
-		} else if value, ok := searchtext.FTS5(words, unified.mode, searchindex.Mail.Columns); ok {
+		} else if value, ok := searchtext.FTS5(unified.words, unified.mode, searchindex.Mail.Columns); ok {
 			value = searchtext.FTS5InWorkspace(unified.workspaceID.String(), value)
 			expression = &value
 		}

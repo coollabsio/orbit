@@ -134,7 +134,10 @@ func Parse(input string, keys []string) Query {
 func ParseWith(input string, accept func(key, value string) bool) Query {
 	filters := []Filter{}
 	var words []string
-	for _, token := range split(input) {
+	tokens := split(input)
+	// lastTokenIsWord: the input's last token is text, not a filter.
+	lastTokenIsWord := false
+	for index, token := range tokens {
 		if key, value, ok := strings.Cut(token, ":"); ok {
 			key = asciiLower(key)
 			value = strings.TrimFunc(strings.Trim(value, `"`), isWhitespace)
@@ -144,24 +147,29 @@ func ParseWith(input string, accept func(key, value string) bool) Query {
 			}
 		}
 		words = append(words, token)
+		lastTokenIsWord = index == len(tokens)-1
 	}
 	terms := []Term{}
-	for _, word := range words {
+	// lastTermIsLastWord: the last term comes from the last word.
+	lastTermIsLastWord := false
+	for index, word := range words {
 		quoted := len(word) > 1 && strings.HasPrefix(word, `"`) && strings.HasSuffix(word, `"`)
 		parts := Words(word)
 		if len(parts) == 0 {
 			continue
 		}
 		terms = append(terms, Term{Parts: parts, Exact: quoted})
+		lastTermIsLastWord = index == len(words)-1
 		if len(terms) == MaxTerms {
 			break
 		}
 	}
-	// The word being typed is a prefix, unless the input ends in a space or a quote.
+	// The word being typed is a prefix: the input's last token, unless the input ends in a space or a quote. A
+	// filter typed after the word (`log from:sam`) ends it, as a quoted filter (`log from:"sam"`) does.
 	last, _ := utf8.DecodeLastRuneInString(input)
 	endsInSpace := input != "" && isWhitespace(last)
-	typing := !endsInSpace && !strings.HasSuffix(strings.TrimRightFunc(input, isWhitespace), `"`)
-	if typing && len(terms) > 0 {
+	typing := lastTokenIsWord && lastTermIsLastWord && !endsInSpace && !strings.HasSuffix(input, `"`)
+	if typing {
 		terms[len(terms)-1].Prefix = !terms[len(terms)-1].Exact
 	}
 	return Query{Terms: terms, Filters: filters, Text: strings.Join(words, " ")}

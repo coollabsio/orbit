@@ -312,6 +312,16 @@ func TestSearchIsListedForAReadScopeAndFindsOnlyApprovedProjects(t *testing.T) {
 			t.Errorf("a 201-character query: %v", bad.result)
 		}
 
+		// mail:read lists search; without a mail store (no app key) it finds nothing instead of refusing
+		mailOnly := f.mustToken(apitokens.Projects{All: true}, apitokens.MailRead).Token
+		if !slices.Contains(f.toolNames(mailOnly), "search") {
+			t.Fatal("search is not listed for a mail:read token")
+		}
+		empty, _ := json.Marshal(f.ok(mailOnly, "search", map[string]any{"query": "task"}))
+		if !strings.Contains(string(empty), `"sections":[]`) {
+			t.Errorf("mail:read without mail finds %s", empty)
+		}
+
 		// a token without a read scope has no search
 		if _, err := f.database.Pool().ExecContext(context.Background(),
 			"UPDATE api_tokens SET scopes = 'workspace:export:personal' WHERE id = $1", issued.ID.String()); err != nil {

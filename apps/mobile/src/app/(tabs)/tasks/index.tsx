@@ -108,17 +108,20 @@ export default function TasksScreen() {
   const sections = useMemo(() => {
     if (!tasks.data || !statuses.data) return []
     const needle = search.trim().toLowerCase()
-    // the server matches words in any order, word forms and comments; until it answers, the title filter stands in
+    // the server matches words in any order, word forms and comments; until it answers, the title filter stands in,
+    // and past the server's cap it still keeps a loaded task the server left out
+    const local = (task: { title: string }) => task.title.toLowerCase().includes(needle)
     const visible = matchingIds
-      ? tasks.data.filter((task) => matchingIds.has(task.id))
-      : needle ? tasks.data.filter((task) => task.title.toLowerCase().includes(needle)) : tasks.data
+      ? tasks.data.filter((task) => matchingIds.ids.has(task.id) || (!matchingIds.complete && local(task)))
+      : needle ? tasks.data.filter(local) : tasks.data
     // a chosen ordering is the server's; manual keeps the app's priority order inside each status
     const keepOrder = state.display.order_by !== 'manual'
     const groups: StatusGroup[] = grouping === 'status' ? groupTasksByStatus(visible, statuses.data, { keepOrder }) : [{ key: 'all', name: 'All', status: undefined, tasks: visible }]
     return groups.filter((group) => group.tasks.length > 0).map((group) => ({ ...group, data: collapsed.has(group.key) ? [] : group.tasks }))
   }, [collapsed, grouping, search, matchingIds, state.display.order_by, statuses.data, tasks.data])
 
-  const refresh = () => Promise.all([preference.refetch(), tasks.refetch(), statuses.refetch(), projects.refetch()])
+  const refresh = () =>
+    Promise.all([preference.refetch(), tasks.refetch(), statuses.refetch(), projects.refetch(), queryClient.invalidateQueries({ queryKey: keys.taskSearchIds(workspaceId) })])
   const toggle = (key: string) =>
     setCollapsed((current) => {
       const next = new Set(current)

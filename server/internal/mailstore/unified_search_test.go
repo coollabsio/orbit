@@ -5,6 +5,7 @@ package mailstore
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -148,10 +149,19 @@ func TestUnifiedSearchRankedPutsSubjectFirstAndAppliesFiltersAndAccess(t *testin
 		if got := f.ranked(f.ann, "budget", filters, searchtext.ModeAll, false, 10); len(got) != 0 {
 			t.Fatalf("unknown folder: %v", got)
 		}
+		// Corrected words match as given, not the typed text they replace.
+		typo := searchtext.Parse("budgte", nil)
+		corrected := typo.WithTerms([]searchtext.Term{{Parts: []string{"budget"}}})
+		found, err := f.store.SearchThreadsRanked(f.ctx, f.workspace, f.ann, corrected, nil, searchtext.ModeAll,
+			true, 10)
+		if err != nil || len(found.Items) != 2 {
+			t.Fatalf("corrected: %+v %v", found, err)
+		}
 		// The limit keeps the best; the total counts the matches read.
-		found, err := f.store.SearchThreadsRanked(f.ctx, f.workspace, f.ann, searchtext.Parse("budget", nil), nil,
+		found, err = f.store.SearchThreadsRanked(f.ctx, f.workspace, f.ann, searchtext.Parse("budget", nil), nil,
 			searchtext.ModeAll, false, 1)
-		if err != nil || len(found.Items) != 1 || found.Items[0].Item.ID != subject || found.Total != 2 {
+		if err != nil || len(found.Items) != 1 || found.Items[0].Item.ID != subject || found.Total != 2 ||
+			found.Capped {
 			t.Fatalf("limit: %+v %v", found, err)
 		}
 		// Bob reads no mailbox; an outsider of the workspace is not found.
@@ -175,6 +185,23 @@ func TestUnifiedSearchRankedPutsSubjectFirstAndAppliesFiltersAndAccess(t *testin
 		}
 		if got := f.search(f.ann, "budget"); len(got) != 2 {
 			t.Fatalf("not filled, search box: %v", got)
+		}
+	})
+}
+
+func TestUnifiedSearchRankedReadsCandidatesBeyondTheDisplayLimit(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := rtSetup(t, database)
+		// the oldest thread holds the word in its subject; sixteen newer ones only in their text
+		subject := f.shared(rtMail("Ann <ann@sender.test>", "c0", "Budget", "See inside."))
+		for i := range 16 {
+			f.shared(rtMail("Bob <bob@else.test>", fmt.Sprintf("c%d", i+1), fmt.Sprintf("Note %d", i+1),
+				"The budget is tight."))
+		}
+		found, err := f.store.SearchThreadsRanked(f.ctx, f.workspace, f.ann, searchtext.Parse("budget", nil), nil,
+			searchtext.ModeAll, false, 5)
+		if err != nil || len(found.Items) != 5 || found.Items[0].Item.ID != subject || found.Total != 17 {
+			t.Fatalf("subject match first: %+v %v", found, err)
 		}
 	})
 }
@@ -233,6 +260,21 @@ func TestUnifiedSearchThreadsByIDsKeepsWhatTheCallerReads(t *testing.T) {
 		}
 		if _, err := f.store.ThreadsByIDs(f.ctx, f.workspace, id.New(), []id.ID{newer}); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("outsider: %v", err)
+		}
+	})
+}
+
+func TestUnifiedSearchRankedCountsEveryMatchWithinCap(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f := rtSetup(t, database)
+		for _, key := range []string{"m1", "m2", "m3", "m4"} {
+			f.shared(rtMail("Ann Sender <ann@sender.test>", key, "Budget "+key, "See inside."))
+		}
+		// a small limit still counts every match within CAP, not the rows it ranks
+		found, err := f.store.SearchThreadsRanked(f.ctx, f.workspace, f.ann, searchtext.Parse("budget", nil), nil,
+			searchtext.ModeAll, false, 1)
+		if err != nil || len(found.Items) != 1 || found.Total != 4 || found.Capped {
+			t.Fatalf("partial: %+v %v", found, err)
 		}
 	})
 }

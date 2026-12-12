@@ -65,6 +65,17 @@ func TestATrailingSpaceEndsThePrefix(t *testing.T) {
 	}
 }
 
+func TestAFilterAfterTheLastWordEndsThePrefix(t *testing.T) {
+	for _, input := range []string{"log from:sam", `log from:"sam"`, "log -"} {
+		if Parse(input, testKeys).Terms[0].Prefix {
+			t.Errorf("%q: log is a prefix", input)
+		}
+	}
+	if !Parse("from:sam log", testKeys).Terms[0].Prefix {
+		t.Error(`"from:sam log": log is not a prefix`)
+	}
+}
+
 func TestBuildsFTS5Expressions(t *testing.T) {
 	cases := []struct {
 		input   string

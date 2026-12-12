@@ -198,6 +198,9 @@ func (r Restriction) allowed(section SectionKind) bool {
 type Request struct {
 	Q       string
 	Section SectionKind
+	// TasksOnly keeps the task rows of the Tasks section: no comments, projects or pull requests (a task
+	// picker). The section limit then counts tasks only.
+	TasksOnly bool
 	// UTCOffset is the caller's clock, in minutes ahead of UTC (dates of filters and suggestions).
 	UTCOffset int
 }
@@ -216,9 +219,11 @@ const (
 	// vocabularyTTL is how long a workspace's typo vocabulary is reused, and vocabularyCache how many are kept.
 	vocabularyTTL   = 10 * time.Minute
 	vocabularyCache = 64
-	// vocabularyWait is how long a search waits for a vocabulary that is still being built.
-	vocabularyWait = 400 * time.Millisecond
 )
+
+// vocabularyWait is how long a search waits for a vocabulary that is still being built (a variable: the tests
+// wait for the build, so a slow test machine does not lose the typo corrections).
+var vocabularyWait = 400 * time.Millisecond
 
 // ErrNotFound: the workspace was not found (or the caller is no member).
 var ErrNotFound = errors.New("workspace was not found")
@@ -298,9 +303,15 @@ func (s *Service) SearchRestricted(ctx context.Context, workspaceID, userID id.I
 		return emptyResults(), nil
 	}
 	now := timestamp.Now().Int64()
-	filters, err := resolveFilters(ctx, s.db, workspaceID, userID, query, now, request.UTCOffset)
+	filters, unresolved, err := resolveFilters(ctx, s.db, s.chat, workspaceID, userID, query, now, request.UTCOffset)
 	if err != nil {
 		return Results{}, err
+	}
+	if len(unresolved) > 0 {
+		// an `in:` that names nothing is text (in:quokkalab finds the task that says it)
+		query = searchtext.ParseWith(request.Q, func(key, value string) bool {
+			return Accepts(key, value) && !slices.Contains(unresolved, searchtext.Filter{Key: key, Value: value})
+		})
 	}
 	filters.Grant = restriction.Projects
 	suggestions := suggest(ctx, asker{
@@ -322,26 +333,28 @@ func (s *Service) SearchRestricted(ctx context.Context, workspaceID, userID id.I
 			(!guest || section == SectionChat) && (mail || section != SectionMail)
 	}
 
-	results, partial := s.run(ctx, workspaceID, userID, query, filters, searchtext.ModeAll, false, limit, wanted)
+	results, partial := s.run(ctx, workspaceID, userID, query, filters, searchtext.ModeAll, false, limit, wanted, request.TasksOnly)
 	var corrected *string
 	if count(results) < enough && len(query.Terms) > 1 {
-		looser, late := s.run(ctx, workspaceID, userID, query, filters, searchtext.ModeAny, false, limit, wanted)
+		looser, late := s.run(ctx, workspaceID, userID, query, filters, searchtext.ModeAny, false, limit, wanted, request.TasksOnly)
 		partial = partial || late
 		results = merge(results, looser)
 	}
 	if count(results) < enough {
 		if vocabulary := s.vocabulary(workspaceID, guest); vocabulary != nil {
 			if fixed, ok := vocabulary.CorrectQuery(query); ok {
-				typo, late := s.run(ctx, workspaceID, userID, fixed, filters, searchtext.ModeAll, true, limit, wanted)
+				typo, late := s.run(ctx, workspaceID, userID, fixed, filters, searchtext.ModeAll, true, limit, wanted, request.TasksOnly)
 				partial = partial || late
-				if count(typo) > 0 {
+				// the correction is named only when it adds a result the looser tiers did not find
+				before := count(results)
+				results = merge(results, typo)
+				if count(results) > before {
 					words := make([]string, 0, len(fixed.Terms))
 					for _, term := range fixed.Terms {
 						words = append(words, strings.Join(term.Parts, " "))
 					}
 					text := strings.Join(words, " ")
 					corrected = &text
-					results = merge(results, typo)
 				}
 			}
 		}
@@ -489,17 +502,18 @@ func (s *Service) Recent(ctx context.Context, workspaceID, userID id.ID, limit i
 	return out, nil
 }
 
-// MatchingTaskIDs is the live tasks the caller sees that match q (title, description, comments, identifier).
-func (s *Service) MatchingTaskIDs(ctx context.Context, workspaceID, userID id.ID, q string) ([]id.ID, error) {
+// MatchingTaskIDs is the live tasks the caller sees that match q (title, description, comments, identifier);
+// complete is false when more matched than the ids hold.
+func (s *Service) MatchingTaskIDs(ctx context.Context, workspaceID, userID id.ID, q string) ([]id.ID, bool, error) {
 	query := searchtext.Parse(q, nil)
 	if query.IsEmpty() {
-		return []id.ID{}, nil
+		return []id.ID{}, true, nil
 	}
-	ids, err := s.tasks.MatchingTaskIDs(ctx, workspaceID, userID, query)
+	ids, complete, err := s.tasks.MatchingTaskIDs(ctx, workspaceID, userID, query)
 	if errors.Is(err, access.ErrNotFound) || errors.Is(err, tasks.ErrNotFound) {
-		return nil, ErrNotFound
+		return nil, false, ErrNotFound
 	}
-	return ids, err
+	return ids, complete, err
 }
 
 // source runs one source within sourceBudget; nil when it failed or took too long.
@@ -509,7 +523,8 @@ func source[T any](ctx context.Context, section SectionKind, wrap func(T) Item,
 		budget, cancel := context.WithTimeout(ctx, sourceBudget)
 		defer cancel()
 		found, err := run(budget)
-		if err != nil {
+		// a source that answers after its budget is late too, even when it succeeded
+		if err != nil || budget.Err() != nil {
 			if budget.Err() != nil {
 				slog.Debug("a search source took too long", "section", string(section))
 			} else {
@@ -523,7 +538,7 @@ func source[T any](ctx context.Context, section SectionKind, wrap func(T) Item,
 
 func (s *Service) run(ctx context.Context, workspaceID, userID id.ID, query searchtext.Query,
 	filters *searchindex.Filters, mode searchtext.Mode, corrected bool, limit int,
-	wanted func(SectionKind) bool) ([]sourceResult, bool) {
+	wanted func(SectionKind) bool, tasksOnly bool) ([]sourceResult, bool) {
 	w, u, q, f := workspaceID, userID, query, filters
 	var sources []func() *sourceResult
 	// a source that cannot apply every filter of the query is left out
@@ -535,14 +550,14 @@ func (s *Service) run(ctx context.Context, workspaceID, userID id.ID, query sear
 					return s.tasks.SearchTasksRanked(ctx, w, u, q, f, mode, corrected, limit)
 				}))
 		}
-		if applies(searchindex.SourceTaskComments) {
+		if applies(searchindex.SourceTaskComments) && !tasksOnly {
 			sources = append(sources, source(ctx, SectionTasks, taskCommentItem,
 				func(ctx context.Context) (searchindex.Found[tasks.TaskCommentHit], error) {
 					return s.tasks.SearchTaskComments(ctx, w, u, q, f, mode, corrected, limit)
 				}))
 		}
 		// the project and pull request searches know no grant: a token's search leaves them out
-		if applies(searchindex.SourceOther) && filters.Grant == nil {
+		if applies(searchindex.SourceOther) && filters.Grant == nil && !tasksOnly {
 			sources = append(sources, source(ctx, SectionTasks, projectItem,
 				func(ctx context.Context) (searchindex.Found[tasks.ProjectHit], error) {
 					return s.tasks.SearchProjects(ctx, w, u, q, mode, corrected, limit)
@@ -623,14 +638,21 @@ func (s *Service) searchPeople(ctx context.Context, workspaceID id.ID, query sea
 		"JOIN users ON users.id = memberships.user_id WHERE memberships.workspace_id = ")
 	sql.PushBind(workspaceID).Push(" AND users.suspended_at IS NULL AND ")
 	searchindex.PushWordsLike(sql, []string{"users.display_name", "users.email", "users.title"}, query, mode)
-	sql.Push(" ORDER BY users.display_name LIMIT ").PushBind(int64(limit * 3))
+	// one row more than the candidates says that more people matched than the total counts
+	candidates := limit * 3
+	sql.Push(" ORDER BY users.display_name LIMIT ").PushBind(int64(candidates + 1))
 	rows, err := s.db.Pool().QueryContext(ctx, sql.SQL(), sql.Args()...)
 	if err != nil {
 		return searchindex.Found[PersonHit]{}, err
 	}
 	defer rows.Close()
 	var items []searchindex.Ranked[PersonHit]
+	read := 0
 	for rows.Next() {
+		read++
+		if read > candidates {
+			break
+		}
 		var rawID, name, email string
 		var title *string
 		var updatedAt int64
@@ -655,7 +677,9 @@ func (s *Service) searchPeople(ctx context.Context, workspaceID id.ID, query sea
 	if err := rows.Err(); err != nil {
 		return searchindex.Found[PersonHit]{}, err
 	}
-	return searchindex.Finish(items, len(items), limit), nil
+	found := searchindex.Finish(items, len(items), limit)
+	found.Capped = found.Capped || read > candidates
+	return found, nil
 }
 
 // vocabulary is the workspace's typo vocabulary: the one built last (even an old one, while a new one is

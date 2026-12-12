@@ -116,15 +116,17 @@ func (s *Store) SearchMessagesRanked(ctx context.Context, workspaceID, userID id
 func (s *Store) searchMessagesIn(ctx context.Context, workspaceID, actorID id.ID, query searchtext.Query,
 	input SearchInput, mode searchtext.Mode, corrected bool, limit int,
 ) (SearchPage, error) {
+	// relevance needs words to weigh: a filter alone pages newest first
+	if _, searchable := searchindex.Chat.Expression(s.db.Backend(), query, mode); !searchable {
+		input.Relevant = false
+	}
 	hits, _, err := s.matchingMessages(ctx, workspaceID, actorID, query, input, &searchindex.Filters{}, mode,
 		limit+1)
 	if err != nil {
 		return SearchPage{}, err
 	}
-	more := !input.Relevant && len(hits) > limit
-	hits = hits[:min(len(hits), limit)]
-	items := make([]SearchHitRecord, 0, len(hits))
 	if input.Relevant {
+		// every candidate is scored before the page is cut: a better match may sit past the index's first ones
 		ranked := make([]searchindex.Ranked[SearchHitRecord], 0, len(hits))
 		for _, hit := range hits {
 			ranked = append(ranked, searchindex.Ranked[SearchHitRecord]{
@@ -135,11 +137,15 @@ func (s *Store) searchMessagesIn(ctx context.Context, workspaceID, actorID id.ID
 			})
 		}
 		slices.SortStableFunc(ranked, searchindex.Compare[SearchHitRecord])
-		for _, r := range ranked {
+		items := make([]SearchHitRecord, 0, min(len(ranked), limit))
+		for _, r := range ranked[:min(len(ranked), limit)] {
 			items = append(items, r.Item)
 		}
 		return SearchPage{Items: items}, nil
 	}
+	more := len(hits) > limit
+	hits = hits[:min(len(hits), limit)]
+	items := make([]SearchHitRecord, 0, len(hits))
 	for _, hit := range hits {
 		items = append(items, hit.record)
 	}
@@ -459,6 +465,31 @@ func (s *Store) ChannelsNamed(ctx context.Context, workspaceID, userID id.ID, pr
 	return names, rows.Err()
 }
 
+// ChannelIDsNamed is the channels the caller may open (not DMs) named name (lower case), else those whose name
+// starts with it (at most 20): the channels of ⌘K's `in:#name` filter. A channel the caller cannot open never
+// hides the ones they can.
+func (s *Store) ChannelIDsNamed(ctx context.Context, workspaceID, userID id.ID, name string) ([]id.ID, error) {
+	actor := "'" + userID.String() + "'"
+	for _, prefix := range []bool{false, true} {
+		sql := db.NewSqlBuilder("SELECT c.id AS id FROM chat_conversations c WHERE c.workspace_id = ")
+		sql.PushBind(workspaceID).
+			Push(" AND c.kind <> 'dm' AND (" + publicFor(actor) +
+				" OR EXISTS (SELECT 1 FROM chat_members WHERE chat_members.conversation_id = c.id " +
+				"AND chat_members.user_id = " + actor + ")) AND lower(c.name) ")
+		if prefix {
+			sql.Push("LIKE ").PushBind(searchindex.EscapeLike(name) + "%").Push(` ESCAPE '\'`)
+		} else {
+			sql.Push("= ").PushBind(name)
+		}
+		sql.Push(" ORDER BY c.name, c.id LIMIT 20")
+		ids, err := scanIDs(ctx, s.db.Pool(), sql.SQL(), sql.Args()...)
+		if err != nil || len(ids) > 0 {
+			return ids, err
+		}
+	}
+	return []id.ID{}, nil
+}
+
 const conversationSelect = "SELECT c.id AS id, c.kind AS kind, c.name AS name, c.topic AS topic, " +
 	"c.last_message_at AS last_message_at, c.updated_at AS updated_at FROM chat_conversations c"
 
@@ -536,7 +567,8 @@ func conversationHit(ctx context.Context, q db.Querier, actorID id.ID, row conve
 }
 
 // searchMessagesLegacy is the search of chat_search (migration 0037), until the unified index is filled.
-// Without words to search for, a filter is needed: the result is then the newest messages that pass it.
+// Without words to search for, a filter is needed: the result is then the newest messages that pass it. Relevant
+// ranks the newest CAP matches and gives the best page, without a cursor, as the unified index does.
 func (s *Store) searchMessagesLegacy(ctx context.Context, workspaceID, actorID id.ID, input SearchInput) (SearchPage, error) {
 	tx, err := s.db.Transaction(ctx)
 	if err != nil {
@@ -565,6 +597,13 @@ func (s *Store) searchMessagesLegacy(ctx context.Context, workspaceID, actorID i
 	if !searchable && !filtered {
 		return SearchPage{Items: []SearchHitRecord{}}, nil
 	}
+	relevant := input.Relevant && searchable
+	cursor := input.Cursor
+	fetch := searchPageSize + 1
+	if relevant {
+		cursor = nil
+		fetch = searchindex.CAP
+	}
 
 	// Placeholders follow the bind order: workspace, actor, [expression], [conversation], [author], [cursor],
 	// limit.
@@ -581,13 +620,15 @@ func (s *Store) searchMessagesLegacy(ctx context.Context, workspaceID, actorID i
 	switch {
 	case searchable && postgres:
 		sql.WriteString("SELECT m.id, ts_headline('orbit_search', chat_search.body, to_tsquery('orbit_search', " +
-			expressionParam + "), 'HighlightAll=true, StartSel=' || chr(2) || ', StopSel=' || chr(3)) AS marked " +
+			expressionParam + "), 'HighlightAll=true, StartSel=' || chr(2) || ', StopSel=' || chr(3)) AS marked, " +
+			"CAST(-ts_rank(chat_search.search_vector, to_tsquery('orbit_search', " + expressionParam +
+			")) AS DOUBLE PRECISION) AS rank " +
 			"FROM chat_search JOIN chat_messages m ON m.row_id = chat_search.rowid")
 	case searchable:
-		sql.WriteString("SELECT m.id, highlight(chat_search, 0, char(2), char(3)) AS marked " +
-			"FROM chat_search JOIN chat_messages m ON m.row_id = chat_search.rowid")
+		sql.WriteString("SELECT m.id, highlight(chat_search, 0, char(2), char(3)) AS marked, " +
+			"bm25(chat_search) AS rank FROM chat_search JOIN chat_messages m ON m.row_id = chat_search.rowid")
 	default:
-		sql.WriteString("SELECT m.id, m.body AS marked FROM chat_messages m")
+		sql.WriteString("SELECT m.id, m.body AS marked, CAST(0 AS DOUBLE PRECISION) AS rank FROM chat_messages m")
 	}
 	sql.WriteString(" JOIN chat_conversations c ON c.id = m.conversation_id " +
 		"WHERE c.workspace_id = $1 AND m.kind = 'message' AND m.deleted_at IS NULL " +
@@ -610,7 +651,7 @@ func (s *Store) searchMessagesLegacy(ctx context.Context, workspaceID, actorID i
 	if input.HasFile {
 		sql.WriteString(" AND EXISTS (SELECT 1 FROM chat_message_files WHERE message_id = m.id)")
 	}
-	if input.Cursor != nil {
+	if cursor != nil {
 		sql.WriteString(" AND m.id < " + param())
 	}
 	// row_id grows with the message id, and the index gives its matches in that order.
@@ -624,12 +665,12 @@ func (s *Store) searchMessagesLegacy(ctx context.Context, workspaceID, actorID i
 	if searchable {
 		args = append(args, expression)
 	}
-	for _, value := range []*id.ID{input.ConversationID, input.AuthorID, input.Cursor} {
+	for _, value := range []*id.ID{input.ConversationID, input.AuthorID, cursor} {
 		if value != nil {
 			args = append(args, *value)
 		}
 	}
-	args = append(args, int64(searchPageSize+1))
+	args = append(args, int64(fetch))
 	rows, err := tx.QueryContext(ctx, sql.String(), args...)
 	if err != nil {
 		return SearchPage{}, err
@@ -637,6 +678,8 @@ func (s *Store) searchMessagesLegacy(ctx context.Context, workspaceID, actorID i
 	type hit struct {
 		id     id.ID
 		ranges [][2]uint32
+		// The index rank (BM25 / -ts_rank): lower is better.
+		rank float64
 	}
 	var hits []hit
 	for rows.Next() {
@@ -644,7 +687,7 @@ func (s *Store) searchMessagesLegacy(ctx context.Context, workspaceID, actorID i
 			h      hit
 			marked string
 		)
-		if err := rows.Scan(&h.id, &marked); err != nil {
+		if err := rows.Scan(&h.id, &marked, &h.rank); err != nil {
 			rows.Close()
 			return SearchPage{}, err
 		}
@@ -659,8 +702,10 @@ func (s *Store) searchMessagesLegacy(ctx context.Context, workspaceID, actorID i
 		return SearchPage{}, err
 	}
 	rows.Close()
-	more := len(hits) > searchPageSize
-	hits = hits[:min(len(hits), searchPageSize)]
+	more := !relevant && len(hits) > searchPageSize
+	if !relevant {
+		hits = hits[:min(len(hits), searchPageSize)]
+	}
 
 	ids := make([]id.ID, len(hits))
 	for i, h := range hits {
@@ -670,13 +715,31 @@ func (s *Store) searchMessagesLegacy(ctx context.Context, workspaceID, actorID i
 	if err != nil {
 		return SearchPage{}, err
 	}
+	query := searchtext.Parse(input.Query, nil)
 	items := []SearchHitRecord{}
+	ranked := []searchindex.Ranked[SearchHitRecord]{}
 	for _, h := range hits {
 		message := findMessage(messages, h.id)
 		if message == nil {
 			continue
 		}
-		items = append(items, SearchHitRecord{Message: *message, ConversationID: message.ConversationID, Ranges: h.ranges})
+		item := SearchHitRecord{Message: *message, ConversationID: message.ConversationID, Ranges: h.ranges}
+		items = append(items, item)
+		if relevant {
+			ranked = append(ranked, searchindex.Ranked[SearchHitRecord]{
+				Item:      item,
+				Score:     searchtext.Rank(query, "", []string{message.Body}, false),
+				Rank:      h.rank,
+				UpdatedAt: int64(message.CreatedAt),
+			})
+		}
+	}
+	if relevant {
+		found := searchindex.Finish(ranked, len(ranked), searchPageSize)
+		items = make([]SearchHitRecord, 0, len(found.Items))
+		for _, r := range found.Items {
+			items = append(items, r.Item)
+		}
 	}
 	page := SearchPage{Items: items}
 	if more && len(items) > 0 {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/chat"
@@ -130,6 +131,51 @@ func TestChatSearchRelevantIsOnePageBestFirst(t *testing.T) {
 		page = owner.must(http.StatusOK, "GET", "/chat/search?query=comet&relevant=true", nil)
 		a2Equal(t, "most relevant first", hits(page), []string{strong, weak})
 		a2Equal(t, "no cursor", page["cursor"], nil)
+
+		// Until the index is filled, the older search orders by relevance too.
+		a2Exec(t, database, "UPDATE search_fill SET done = 0 WHERE source = 'chat'")
+		page = owner.must(http.StatusOK, "GET", "/chat/search?query=comet", nil)
+		a2Equal(t, "legacy newest first", hits(page), []string{weak, strong})
+		page = owner.must(http.StatusOK, "GET", "/chat/search?query=comet&relevant=true", nil)
+		a2Equal(t, "legacy most relevant first", hits(page), []string{strong, weak})
+		a2Equal(t, "legacy no cursor", page["cursor"], nil)
+	})
+}
+
+func TestChatSearchRelevantScoresEveryCandidateBeforeThePage(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		w, owner := newWorld(t, database)
+		_ = w
+		general := a2General(owner)
+		exact := owner.send(general, "One rocket in a long message about many other things entirely")["id"].(string)
+		// more word-form matches than a page holds, each ranked higher by the index
+		for i := 0; i < 25; i++ {
+			owner.send(general, "rockets rockets rockets "+strconv.Itoa(i))
+		}
+		page := owner.must(http.StatusOK, "GET", "/chat/search?query=rocket&relevant=true", nil)
+		items := page["items"].([]any)
+		a2Equal(t, "one page", len(items), 20)
+		a2Equal(t, "the exact word first", a2At(items[0], "message", "id").(string), exact)
+	})
+}
+
+func TestChatSearchRelevantWithoutWordsKeepsPaging(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		w, owner := newWorld(t, database)
+		_ = w
+		general := a2General(owner)
+		for i := 0; i < 21; i++ {
+			owner.send(general, "message "+strconv.Itoa(i))
+		}
+		path := "/chat/search?conversation_id=" + general + "&relevant=true"
+		page := owner.must(http.StatusOK, "GET", path, nil)
+		a2Equal(t, "first page", len(page["items"].([]any)), 20)
+		cursor, _ := page["cursor"].(string)
+		if cursor == "" {
+			t.Fatal("a filter without words pages newest first, with a cursor")
+		}
+		page = owner.must(http.StatusOK, "GET", path+"&cursor="+cursor, nil)
+		a2Equal(t, "second page", len(page["items"].([]any)), 1)
 	})
 }
 
@@ -233,5 +279,40 @@ func TestChannelsNamedByPrefix(t *testing.T) {
 		if _, err := store.ChannelsNamed(ctx, w.workspace, id.New(), "de", 10); !errors.Is(err, chat.ErrNotFound) {
 			t.Fatalf("outsider: %v", err)
 		}
+	})
+}
+
+func TestChannelIDsNamedSkipsChannelsTheCallerCannotOpen(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		w, owner := newWorld(t, database)
+		ada, bob := w.join("ada", "member"), w.join("bob", "member")
+		ops := owner.channel("ops", "private", ada)
+		opsHelp := owner.channel("ops-help", "public")
+		owner.channel("design", "public")
+		store := chat.NewStore(database)
+		ctx := context.Background()
+		names := func(ids []id.ID) []string {
+			out := []string{}
+			for _, value := range ids {
+				out = append(out, value.String())
+			}
+			return out
+		}
+
+		got, err := store.ChannelIDsNamed(ctx, w.workspace, ada.id, "ops")
+		if err != nil {
+			t.Fatal(err)
+		}
+		a2Equal(t, "a member: the exact name wins", names(got), []string{ops})
+		got, err = store.ChannelIDsNamed(ctx, w.workspace, bob.id, "ops")
+		if err != nil {
+			t.Fatal(err)
+		}
+		a2Equal(t, "not a member: the prefix match", names(got), []string{opsHelp})
+		got, err = store.ChannelIDsNamed(ctx, w.workspace, id.New(), "ops")
+		if err != nil {
+			t.Fatal(err)
+		}
+		a2Equal(t, "an outsider", names(got), []string{})
 	})
 }

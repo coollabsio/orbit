@@ -7,7 +7,9 @@ package pages
 import (
 	"context"
 	"strconv"
+	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/coollabsio/orbit/server/internal/access"
 	"github.com/coollabsio/orbit/server/internal/databases"
@@ -18,8 +20,12 @@ import (
 )
 
 const (
-	// searchBodyChars is the body text a result reads for its snippet and tier.
+	// searchBodyChars is the body text a result reads for its snippet and tier: one window of the body.
 	searchBodyChars = 100_000
+	// searchBodyOverlap is the text two windows share, so a word at a window's edge is whole in one of them.
+	searchBodyOverlap = 200
+	// searchBodyWindows is the most windows a result reads to find its match in a long body.
+	searchBodyWindows = 20
 	// searchRescore is the rows the index ranks for each kept result: the tiers may reorder them.
 	searchRescore = 3
 )
@@ -176,6 +182,8 @@ func (s *Store) SearchPagesRanked(ctx context.Context, workspaceID, actorID id.I
 		list.PushBind(pageID)
 	}
 	details.Push(")")
+	// checked again: the page may have moved to a private space since the ranked read
+	pushVisible(details, workspaceID, actorID)
 	rows, err := pool.QueryContext(ctx, details.SQL(), details.Args()...)
 	if err != nil {
 		return searchindex.Found[SearchResult]{}, err
@@ -202,6 +210,23 @@ func (s *Store) SearchPagesRanked(ctx context.Context, workspaceID, actorID id.I
 		return searchindex.Found[SearchResult]{}, err
 	}
 
+	// A long body can hold its only match after the first window: read on to the window that has it.
+	shifted := map[id.ID]bool{}
+	for index := range hits {
+		d := &hits[index]
+		if utf8.RuneCountInString(d.body) < searchBodyChars || len(searchtext.Highlight(d.body, query)) > 0 {
+			continue
+		}
+		window, found, err := s.matchWindow(ctx, d.id, query)
+		if err != nil {
+			return searchindex.Found[SearchResult]{}, err
+		}
+		if found {
+			d.body = window
+			shifted[d.id] = true
+		}
+	}
+
 	// A row found by a value and not by its body shows that value, named by its property.
 	var propertyHits []id.ID
 	for _, d := range hits {
@@ -209,7 +234,7 @@ func (s *Store) SearchPagesRanked(ctx context.Context, workspaceID, actorID id.I
 			propertyHits = append(propertyHits, d.id)
 		}
 	}
-	propertyLines, err := databases.RowSearchLines(ctx, s.db, propertyHits)
+	propertyLines, err := databases.RowSearchLines(ctx, s.db, workspaceID, actorID, propertyHits)
 	if err != nil {
 		return searchindex.Found[SearchResult]{}, ErrCorrupt
 	}
@@ -218,6 +243,13 @@ func (s *Store) SearchPagesRanked(ctx context.Context, workspaceID, actorID id.I
 	for _, d := range hits {
 		rank := ranks[d.id]
 		snippetText, snippetRanges := searchtext.Snippet(d.body, query, snippetTokens)
+		if shifted[d.id] && !strings.HasPrefix(snippetText, "…") {
+			// the window starts inside the body: the snippet does too
+			snippetText = "…" + snippetText
+			for i := range snippetRanges {
+				snippetRanges[i] = searchtext.Range{snippetRanges[i][0] + 1, snippetRanges[i][1] + 1}
+			}
+		}
 		for _, line := range propertyLines[d.id] {
 			ranges := searchtext.Highlight(line.Text, query)
 			if len(ranges) == 0 {
@@ -251,6 +283,26 @@ func (s *Store) SearchPagesRanked(ctx context.Context, workspaceID, actorID id.I
 		})
 	}
 	return searchindex.Finish(items, int(total), limit), nil
+}
+
+// matchWindow reads the body of pageID after its first window, one window at a time, until a window holds a match
+// of query (at most searchBodyWindows windows). found is false when none does.
+func (s *Store) matchWindow(ctx context.Context, pageID id.ID, query searchtext.Query) (string, bool, error) {
+	for window := 1; window < searchBodyWindows; window++ {
+		start := window*(searchBodyChars-searchBodyOverlap) + 1
+		var text string
+		if err := s.db.Pool().QueryRowContext(ctx, "SELECT substr(content_text, $1, $2) FROM pages WHERE id = $3",
+			int64(start), int64(searchBodyChars), pageID).Scan(&text); err != nil {
+			return "", false, err
+		}
+		if len(searchtext.Highlight(text, query)) > 0 {
+			return text, true, nil
+		}
+		if utf8.RuneCountInString(text) < searchBodyChars {
+			break
+		}
+	}
+	return "", false, nil
 }
 
 // SearchPageComments is the comments on live pages the caller can see that match query, best first.

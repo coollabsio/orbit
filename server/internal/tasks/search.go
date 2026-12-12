@@ -86,6 +86,8 @@ type taskSearchRow struct {
 	body                    string
 	rank                    float64
 	total                   int64
+	// identified is how many of the total an identifier or number also found.
+	identified int64
 }
 
 // Which extra columns a task search query selects after taskSearchColumns.
@@ -95,7 +97,8 @@ const (
 	withTotal
 )
 
-// queryTaskRows runs sql and scans taskSearchColumns plus the extra columns, in the order body, rank, total.
+// queryTaskRows runs sql and scans taskSearchColumns plus the extra columns, in the order body, rank, total
+// (withTotal scans total and identified, see pushIdentified).
 func (s *Store) queryTaskRows(ctx context.Context, sql *db.SqlBuilder, extra int) ([]taskSearchRow, error) {
 	rows, err := s.db.Pool().QueryContext(ctx, sql.SQL(), sql.Args()...)
 	if err != nil {
@@ -114,7 +117,7 @@ func (s *Store) queryTaskRows(ctx context.Context, sql *db.SqlBuilder, extra int
 			dest = append(dest, &row.rank)
 		}
 		if extra&withTotal != 0 {
-			dest = append(dest, &row.total)
+			dest = append(dest, &row.total, &row.identified)
 		}
 		if err := rows.Scan(dest...); err != nil {
 			return nil, err
@@ -122,6 +125,21 @@ func (s *Store) queryTaskRows(ctx context.Context, sql *db.SqlBuilder, extra int
 		out = append(out, row)
 	}
 	return out, rows.Err()
+}
+
+// pushIdentified appends the window column that counts the rows whose column is in ids (the identifier hits):
+// the total then counts them once.
+func pushIdentified(sql *db.SqlBuilder, column string, ids []id.ID) {
+	if len(ids) == 0 {
+		sql.Push("CAST(0 AS BIGINT)")
+		return
+	}
+	sql.Push("CAST(SUM(CASE WHEN " + column + " IN (")
+	list := sql.Separated(", ")
+	for _, taskID := range ids {
+		list.PushBind(taskID.String())
+	}
+	sql.Push(") THEN 1 ELSE 0 END) OVER () AS BIGINT)")
 }
 
 func taskHit(row taskSearchRow, query searchtext.Query, body string) TaskHit {
@@ -167,6 +185,8 @@ func (s *Store) SearchTasksRanked(ctx context.Context, workspaceID, actorID id.I
 	}
 	var items []searchindex.Ranked[TaskHit]
 	seen := map[id.ID]bool{}
+	// identified is the identifier hits: the total counts the text matches without them, then adds them.
+	var identified []id.ID
 	if !corrected {
 		hits, err := s.tasksByIdentifier(ctx, workspaceID, scope, query, filters)
 		if err != nil {
@@ -174,6 +194,7 @@ func (s *Store) SearchTasksRanked(ctx context.Context, workspaceID, actorID id.I
 		}
 		for _, hit := range hits {
 			seen[hit.ID] = true
+			identified = append(identified, hit.ID)
 			items = append(items, searchindex.Ranked[TaskHit]{
 				Score: searchtext.Score{Tier: searchtext.TierExact, Matched: len(query.Terms),
 					Exact: len(query.Terms)},
@@ -199,7 +220,9 @@ func (s *Store) SearchTasksRanked(ctx context.Context, workspaceID, actorID id.I
 			return searchindex.Found[TaskHit]{}, err
 		}
 		for {
-			sql := db.NewSqlBuilder("SELECT c.*, COUNT(*) OVER () AS total FROM (SELECT " + taskSearchColumns +
+			sql := db.NewSqlBuilder("SELECT c.*, COUNT(*) OVER () AS total, ")
+			pushIdentified(sql, "c.id", identified)
+			sql.Push(" AS identified FROM (SELECT " + taskSearchColumns +
 				", substr(tasks.description, 1, " + strconv.Itoa(searchBodyChars) + ") AS body, ")
 			searchindex.Tasks.PushRank(sql, backend, expression)
 			sql.Push(" AS rank FROM search_tasks " +
@@ -215,33 +238,40 @@ func (s *Store) SearchTasksRanked(ctx context.Context, workspaceID, actorID id.I
 			if err != nil {
 				return searchindex.Found[TaskHit]{}, err
 			}
-			found := 0
+			found, overlap := 0, 0
 			if len(rows) > 0 {
-				found = int(rows[0].total)
+				found, overlap = int(rows[0].total), int(rows[0].identified)
 			}
 			if cands.CutShort(found) {
 				cands = searchindex.Candidates{Kind: searchindex.AllMatches}
 				continue
 			}
-			candidates, total = rows, found
+			candidates, total = rows, found-overlap
 			break
 		}
 	case hasExpression && !filled && mode == searchtext.ModeAll && !corrected:
 		// The older rule: the text as one phrase in the title or description.
 		pattern := "%" + taskfilter.EscapeLike(strings.ToLower(query.Text)) + "%"
 		sql := db.NewSqlBuilder("SELECT " + taskSearchColumns + ", substr(tasks.description, 1, " +
-			strconv.Itoa(searchBodyChars) + ") AS body, CAST(0 AS DOUBLE PRECISION) AS rank FROM tasks " +
+			strconv.Itoa(searchBodyChars) + ") AS body, CAST(0 AS DOUBLE PRECISION) AS rank, " +
+			// every visible match, counted before the LIMIT (as the filled path counts)
+			"COUNT(*) OVER () AS total, ")
+		pushIdentified(sql, "tasks.id", identified)
+		sql.Push(" AS identified FROM tasks " +
 			"JOIN projects ON projects.id = tasks.project_id WHERE (lower(tasks.title) LIKE ")
 		sql.PushBind(pattern).Push(` ESCAPE '\' OR lower(tasks.description) LIKE `).PushBind(pattern).
 			Push(` ESCAPE '\')`)
 		pushVisible(sql, workspaceID, scope)
 		filters.Push(sql, taskSearchFilters)
 		sql.Push(" ORDER BY tasks.updated_at DESC LIMIT ").PushBind(int64(limit * searchRescore))
-		rows, err := s.queryTaskRows(ctx, sql, withBody|withRank)
+		rows, err := s.queryTaskRows(ctx, sql, withBody|withRank|withTotal)
 		if err != nil {
 			return searchindex.Found[TaskHit]{}, err
 		}
-		candidates, total = rows, len(rows)
+		candidates = rows
+		if len(rows) > 0 {
+			total = int(rows[0].total - rows[0].identified)
+		}
 	case !hasExpression && !filters.IsEmpty() && mode == searchtext.ModeAll && !corrected:
 		// Filters without words: the newest tasks that pass them.
 		sql := db.NewSqlBuilder("SELECT " + taskSearchColumns + ", '' AS body, CAST(0 AS DOUBLE PRECISION) AS rank " +
@@ -253,7 +283,11 @@ func (s *Store) SearchTasksRanked(ctx context.Context, workspaceID, actorID id.I
 		if err != nil {
 			return searchindex.Found[TaskHit]{}, err
 		}
-		total = len(rows)
+		for _, row := range rows {
+			if !seen[row.id] {
+				total++
+			}
+		}
 		if len(rows) > limit*searchRescore {
 			rows = rows[:limit*searchRescore]
 		}
@@ -272,7 +306,7 @@ func (s *Store) SearchTasksRanked(ctx context.Context, workspaceID, actorID id.I
 			Item:      hit,
 		})
 	}
-	total += max(len(seen)-len(candidates), 0)
+	total += len(identified)
 	return searchindex.Finish(items, total, limit), nil
 }
 
@@ -428,25 +462,26 @@ func (s *Store) SearchTaskComments(ctx context.Context, workspaceID, actorID id.
 	return searchindex.Finish(items, int(total), limit), nil
 }
 
-// MatchingTaskIDs is the matching task ids (a view's loaded tasks are among them), for the quick search: title,
-// description and comments, every word (word forms, the last as a prefix). The order is the tasks' best first,
-// then the tasks of matching comments, each id once.
+// MatchingTaskIDs is the matching task ids, for the quick search: title, description and comments, every word
+// (word forms, the last as a prefix). The order is the tasks' best first, then the tasks of matching comments,
+// each id once, at most searchindex.CAP. complete is false when more matched than the ids hold (the newest
+// matches of the workspace): a task missing from them may still match.
 func (s *Store) MatchingTaskIDs(ctx context.Context, workspaceID, actorID id.ID,
-	query searchtext.Query) ([]id.ID, error) {
+	query searchtext.Query) (ids []id.ID, complete bool, err error) {
 	found, err := s.SearchTasksRanked(ctx, workspaceID, actorID, query, &searchindex.Filters{}, searchtext.ModeAll,
 		false, searchindex.CAP)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	comments, err := s.SearchTaskComments(ctx, workspaceID, actorID, query, &searchindex.Filters{},
 		searchtext.ModeAll, false, searchindex.CAP)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	ids := []id.ID{}
+	ids = []id.ID{}
 	seen := map[id.ID]bool{}
 	add := func(taskID id.ID) {
-		if !seen[taskID] {
+		if !seen[taskID] && len(ids) < searchindex.CAP {
 			seen[taskID] = true
 			ids = append(ids, taskID)
 		}
@@ -457,7 +492,7 @@ func (s *Store) MatchingTaskIDs(ctx context.Context, workspaceID, actorID id.ID,
 	for _, ranked := range comments.Items {
 		add(ranked.Item.TaskID)
 	}
-	return ids, nil
+	return ids, !found.Capped && !comments.Capped && len(ids) < searchindex.CAP, nil
 }
 
 // ProjectHit is a project whose name or key matched.
@@ -497,7 +532,8 @@ func (s *Store) SearchProjects(ctx context.Context, workspaceID, actorID id.ID, 
 	sql.PushBind(workspaceID.String()).
 		Push(" AND projects.deleted_at IS NULL AND " + scope.Project("projects.id") + " AND ")
 	searchindex.PushWordsLike(sql, []string{"projects.name", "projects.project_key"}, query, mode)
-	sql.Push(" ORDER BY projects.name LIMIT ").PushBind(int64(limit * 3))
+	// Every match up to CAP, not the first by name: the ranking below puts an exact name first before the cut.
+	sql.Push(" ORDER BY projects.name LIMIT ").PushBind(int64(searchindex.CAP))
 	items, err := scanSearchRows(ctx, s.db.Pool(), sql, func(scan func(dest ...any) error) (
 		searchindex.Ranked[ProjectHit], error) {
 		var hit ProjectHit
@@ -527,8 +563,12 @@ func (s *Store) SearchPulls(ctx context.Context, workspaceID, actorID id.ID, que
 	if err != nil {
 		return searchindex.Found[PullHit]{}, err
 	}
-	sql := db.NewSqlBuilder("SELECT pull.repository AS repository, pull.pull_number AS number, pull.title AS title, " +
-		"pull.url AS url, pull.state AS state, pull.task_id AS task_id, pull.updated_at AS updated_at " +
+	// A pull request linked to several tasks shows once: its newest visible link, chosen before the limit.
+	sql := db.NewSqlBuilder("SELECT repository, number, title, url, state, task_id, updated_at FROM (" +
+		"SELECT pull.repository AS repository, pull.pull_number AS number, pull.title AS title, " +
+		"pull.url AS url, pull.state AS state, pull.task_id AS task_id, pull.updated_at AS updated_at, " +
+		"ROW_NUMBER() OVER (PARTITION BY pull.repository, pull.pull_number " +
+		"ORDER BY pull.updated_at DESC, pull.task_id) AS link_rank " +
 		"FROM github_pull_links AS pull JOIN tasks ON tasks.id = pull.task_id " +
 		"JOIN projects ON projects.id = tasks.project_id WHERE pull.workspace_id = ")
 	sql.PushBind(workspaceID.String())
@@ -540,14 +580,8 @@ func (s *Store) SearchPulls(ctx context.Context, workspaceID, actorID id.ID, que
 	if number, err := strconv.ParseInt(numberText, 10, 64); err == nil {
 		sql.Push(" OR pull.pull_number = ").PushBind(number)
 	}
-	sql.Push(") ORDER BY pull.updated_at DESC LIMIT ").PushBind(int64(limit * 3))
-	// A pull request linked to several tasks shows once.
-	type pullKey struct {
-		repository string
-		number     int64
-	}
-	seen := map[pullKey]bool{}
-	ranked, err := scanSearchRows(ctx, s.db.Pool(), sql, func(scan func(dest ...any) error) (
+	sql.Push(")) p WHERE link_rank = 1 ORDER BY updated_at DESC LIMIT ").PushBind(int64(limit * 3))
+	items, err := scanSearchRows(ctx, s.db.Pool(), sql, func(scan func(dest ...any) error) (
 		searchindex.Ranked[PullHit], error) {
 		var hit PullHit
 		if err := scan(&hit.Repository, &hit.Number, &hit.Title, &hit.URL, &hit.State, &hit.TaskID,
@@ -565,15 +599,6 @@ func (s *Store) SearchPulls(ctx context.Context, workspaceID, actorID id.ID, que
 	})
 	if err != nil {
 		return searchindex.Found[PullHit]{}, err
-	}
-	items := make([]searchindex.Ranked[PullHit], 0, len(ranked))
-	for _, item := range ranked {
-		key := pullKey{item.Item.Repository, item.Item.Number}
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		items = append(items, item)
 	}
 	return searchindex.Finish(items, len(items), limit), nil
 }
