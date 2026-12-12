@@ -132,12 +132,13 @@ const STICKER_SIDE = 160
 
 /**
  * The box a GIF or sticker from KLIPY shows in: a GIF at its own aspect ratio, made smaller (never larger) to fit in
- * `MEDIA_MAX` either way; a sticker as a sticker of the workspace. An image without a size is a square.
+ * `MEDIA_MAX` either way, each side at least 1 px; a sticker as a sticker of the workspace. An image without a size is a square.
  */
 export function mediaSize(media: Pick<MessageMedia, 'kind' | 'width' | 'height'>): { width: number; height: number } {
   if (media.kind === 'sticker') return { width: STICKER_SIDE, height: STICKER_SIDE }
   const width = media.width > 0 ? media.width : MEDIA_MAX
   const height = media.height > 0 ? media.height : MEDIA_MAX
   const scale = Math.min(1, MEDIA_MAX / width, MEDIA_MAX / height)
-  return { width: Math.round(width * scale), height: Math.round(height * scale) }
+  // a very thin GIF (1×601) must not round to 0 on its short side
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
 }

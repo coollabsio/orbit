@@ -108,6 +108,20 @@ func TestAStickerPageWithoutMdTakesTheLargestSizeUnderTheCap(t *testing.T) {
 	}
 }
 
+func TestATitleWithControlCharactersStillSends(t *testing.T) {
+	value := map[string]any{"data": map[string]any{"data": []any{map[string]any{
+		"id": "g1", "title": "\tHappy\nDance\x00",
+		"file": map[string]any{"md": map[string]any{"webp": file("https://static.klipy.com/a.webp", 320, 180, 1)}},
+	}}}}
+	page, ok := normalizePage(decoded(t, value), Gif)
+	if !ok || len(page.Items) != 1 {
+		t.Fatalf("%v %+v", ok, page)
+	}
+	if title := page.Items[0].Title; title != "Happy Dance" || !ValidTitle(title) {
+		t.Fatalf("%q", title)
+	}
+}
+
 func TestAnAnswerWithoutAListIsAPayloadError(t *testing.T) {
 	for _, value := range []any{map[string]any{"data": map[string]any{}}, map[string]any{"error": "bad key"}} {
 		if _, ok := normalizePage(decoded(t, value), Gif); ok {

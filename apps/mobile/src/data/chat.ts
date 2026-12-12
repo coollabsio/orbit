@@ -593,7 +593,8 @@ export function fileSize(bytes: number): string {
 export function fitSize(width: number, height: number, maxWidth: number, maxHeight: number): { width: number; height: number } {
   if (width <= 0 || height <= 0) return { width: maxWidth, height: maxHeight }
   const scale = Math.min(1, maxWidth / width, maxHeight / height)
-  return { width: Math.round(width * scale), height: Math.round(height * scale) }
+  // a very thin image keeps at least 1px on each side, or it would not show
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
 }
 
 // ---- GIFs and stickers from KLIPY

@@ -35,7 +35,8 @@ export function KlipyResults({ workspaceId, catalog, search, onPick }: { workspa
       </div>
     )
   }
-  if (results.items.length === 0) {
+  // KLIPY can send an empty page (all its items were ads) that has a next page: the list ends only when no page follows
+  if (results.items.length === 0 && !results.hasNextPage) {
     return <p className="px-1 py-8 text-center text-sm text-muted-foreground">{search.trim() ? `No ${what} match` : `No ${what} to show`}</p>
   }
 

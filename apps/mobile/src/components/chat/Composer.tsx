@@ -170,7 +170,9 @@ export function useComposer(conversationId: string, threadRootId: string | null)
     const replyTo = mode.replyTo
     const media = pick.kind === 'klipy' ? klipyMedia(pick.item) : null
     const item: PendingMessage = { nonce: newNonce(), body: '', files: 0, ...(pick.kind === 'sticker' ? { sticker: { url: pick.sticker.url, name: pick.sticker.name } } : { media: media ?? undefined }) }
-    setMode({ kind: 'new', replyTo: null })
+    // every later reply, cancel, edit or send sets a new mode object: a failure restores the reply only while this one stays
+    const cleared: Mode = { kind: 'new', replyTo: null }
+    setMode(cleared)
     deliver(
       item,
       {
@@ -183,7 +185,7 @@ export function useComposer(conversationId: string, threadRootId: string | null)
         media,
       },
       (error) => {
-        if (replyTo) setMode((current) => (current.kind === 'new' && !current.replyTo ? { kind: 'new', replyTo } : current))
+        if (replyTo) setMode((current) => (current === cleared ? { kind: 'new', replyTo } : current))
         showError(pick.kind === 'klipy' && pick.item.kind === 'gif' ? 'GIF not sent' : 'Sticker not sent', error)
       },
     )

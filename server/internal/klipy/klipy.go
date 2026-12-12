@@ -417,6 +417,13 @@ func normalizeItem(raw any, kind Kind) (Item, bool) {
 		preview = smallest()
 	}
 	title, _ := item["title"].(string)
+	// A control character (a newline, a tab) becomes a space: the title must pass ValidTitle when a message sends it.
+	title = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, title)
 	return Item{ID: itemID, Title: takeChars(strings.TrimSpace(title), maxTitleChars), Kind: kind,
 		Preview: preview.image, Full: full.image}, true
 }

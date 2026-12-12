@@ -109,7 +109,9 @@ export function StickerPicker({
   const placeholder = tab === 'gifs' ? 'Search KLIPY' : klipy ? 'Search stickers and KLIPY' : 'Search stickers'
   // what KLIPY's part of the list says while it has no items
   const klipyState = !klipy ? null : active.isPending ? 'loading' : active.isError && klipyItems.length === 0 ? 'error' : null
-  const empty = sections.length === 0 && klipyState === null
+  // KLIPY can send an empty page (all its items were ads) that has a next page: "Load more" shows then, not "none found"
+  const klipyMore = klipy && klipyItems.length === 0 && active.hasNextPage
+  const empty = sections.length === 0 && klipyState === null && !klipyMore
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
@@ -183,7 +185,7 @@ export function StickerPicker({
                 <Text className="text-[13px] text-center text-muted-foreground">{chat.klipyProblem(active.error)}</Text>
                 <Button label="Try again" variant="outline" onPress={() => void active.refetch()} />
               </View>
-            ) : active.isError && klipyItems.length > 0 ? (
+            ) : (active.isError && klipyItems.length > 0) || klipyMore ? (
               <View className="p-4 items-center">
                 <Button label="Load more" variant="ghost" onPress={() => void active.fetchNextPage()} />
               </View>

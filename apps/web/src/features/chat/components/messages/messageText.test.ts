@@ -135,5 +135,6 @@ test('a GIF keeps its aspect ratio and only gets smaller to fit 300px; a sticker
   expect(mediaSize({ kind: 'gif', width: 600, height: 300 })).toEqual({ width: 300, height: 150 })
   expect(mediaSize({ kind: 'gif', width: 240, height: 720 })).toEqual({ width: 100, height: 300 })
   expect(mediaSize({ kind: 'gif', width: 0, height: 0 })).toEqual({ width: 300, height: 300 })
+  expect(mediaSize({ kind: 'gif', width: 1, height: 601 })).toEqual({ width: 1, height: 300 })
   expect(mediaSize({ kind: 'sticker', width: 512, height: 256 })).toEqual({ width: 160, height: 160 })
 })

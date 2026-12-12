@@ -31,6 +31,8 @@ function KlipyCard({ keySet, locked }: { keySet: boolean; locked: boolean }) {
   const remove = useRemoveKlipy()
   const [apiKey, setApiKey] = useState('')
   const id = useId()
+  // one write at a time: a late answer would put stale settings in the cache
+  const busy = save.isPending || remove.isPending
 
   async function removeKey() {
     const confirmed = await confirmAction({
@@ -94,11 +96,11 @@ function KlipyCard({ keySet, locked }: { keySet: boolean; locked: boolean }) {
             </p>
           )}
           {keySet && !locked ? (
-            <Button type="button" variant="ghost" className="text-destructive" disabled={remove.isPending} onClick={() => void removeKey()}>
+            <Button type="button" variant="ghost" className="text-destructive" disabled={busy} onClick={() => void removeKey()}>
               Remove
             </Button>
           ) : null}
-          <Button type="submit" disabled={locked || save.isPending || apiKey.trim() === ''}>
+          <Button type="submit" disabled={locked || busy || apiKey.trim() === ''}>
             {save.isPending ? 'Saving…' : 'Save key'}
           </Button>
         </div>

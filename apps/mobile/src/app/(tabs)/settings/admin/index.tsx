@@ -121,8 +121,11 @@ function KlipyCard({ keySet, locked }: { keySet: boolean; locked: boolean }) {
   const remove = useRemoveKlipy()
   const [apiKey, setApiKey] = useState('')
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null)
+  // one write at a time: a late answer would put stale settings in the cache
+  const busy = save.isPending || remove.isPending
   const edit = (value: string) => {
-    save.reset()
+    // reset only a settled save: a reset during a save drops its result and its callbacks
+    if (!save.isPending) save.reset()
     setApiKey(value)
   }
 
@@ -135,7 +138,7 @@ function KlipyCard({ keySet, locked }: { keySet: boolean; locked: boolean }) {
           <Button
             label="Remove"
             variant="destructive"
-            disabled={remove.isPending}
+            disabled={busy}
             onPress={() =>
               setConfirm({
                 title: 'Remove the KLIPY key?',
@@ -158,7 +161,7 @@ function KlipyCard({ keySet, locked }: { keySet: boolean; locked: boolean }) {
           autoCorrect={false}
           autoComplete="off"
           placeholder={keySet ? 'Saved. Enter a new key to replace it.' : undefined}
-          editable={!locked}
+          editable={!locked && !save.isPending}
           value={apiKey}
           onChangeText={edit}
         />
@@ -169,7 +172,7 @@ function KlipyCard({ keySet, locked }: { keySet: boolean; locked: boolean }) {
         <View className="flex-row justify-end">
           <Button
             label={save.isPending ? 'Saving…' : 'Save key'}
-            disabled={locked || save.isPending || apiKey.trim() === ''}
+            disabled={locked || busy || apiKey.trim() === ''}
             onPress={() => save.mutate(apiKey, { onSuccess: () => setApiKey('') })}
           />
         </View>

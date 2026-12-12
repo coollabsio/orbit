@@ -475,5 +475,9 @@ describe('GIFs and stickers from KLIPY', () => {
     expect(fitSize(520, 260, 260, 260)).toEqual({ width: 260, height: 130 })
     expect(fitSize(200, 400, 260, 260)).toEqual({ width: 130, height: 260 })
     expect(fitSize(100, 50, 260, 260)).toEqual({ width: 100, height: 50 })
+    expect(fitSize(1, 601, 260, 260)).toEqual({ width: 1, height: 260 })
+    // a very thin image keeps at least 1px on its short side
+    expect(fitSize(1, 4096, 260, 260)).toEqual({ width: 1, height: 260 })
+    expect(fitSize(4096, 1, 260, 260)).toEqual({ width: 260, height: 1 })
   })
 })
