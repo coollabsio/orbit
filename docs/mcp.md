@@ -308,8 +308,10 @@ Administration tools (also mail domains, routes and mailbox members) are not exp
 | `upload_task_attachment` | Required `task_id`, `filename`, `content_base64`; optional `comment_id` | The file. At most 1 MiB. |
 | `delete_task_attachment` | Required `task_id`, `attachment_id`; optional `comment_id` | `{"deleted": true}`. |
 | `download_task_attachment` | Required `task_id`, `attachment_id`; optional `comment_id` | `{content_type, size_bytes, content_base64, download_path, deleted}`. |
+| `read_task_attachment` | Required `task_id`, `attachment_id`; optional `comment_id` | One MCP `image` content block (`data`, `mimeType`) that the model can see. Only PNG, JPEG, GIF and WebP, at most 3 MiB. |
 | `upload_doc_file` | Required `page_id`, `filename`, `content_base64` | The file, with the `url` to put in the doc's Markdown. At most 1 MiB. Refused on a locked doc. |
 | `download_doc_file` | Required `page_id`, `file_id` | As `download_task_attachment`. |
+| `read_doc_file` | Required `page_id`, `file_id` | As `read_task_attachment`. |
 
 These tools act as the connection's user: a service-account token gets an error from the
 notification and view tools and from uploads and deletes. Notifications show only when the
@@ -325,6 +327,16 @@ workspace's storage quota apply. A download returns the bytes only up to 64 KiB,
 does not fill the model's context: otherwise `content_base64` is `null`, and `download_path` is
 the public REST path that streams the file with the same token. Upload larger files through the
 REST API (multipart).
+
+To let the model see an image, such as a screenshot that a task description embeds, use
+`read_task_attachment` (`read_doc_file` for an image in a doc: its `file_id` is the last segment
+of the doc's file URL, and the doc must be readable with docs access). The task's Markdown links the image with a web URL
+(`/api/v1/workspaces/…/tasks/…/attachments/<attachment_id>/download`) that needs a browser
+session; take the `attachment_id` from it, or from `list_task_attachments`. The tool checks the
+same access as `download_task_attachment`: the task must be in an approved project, and the file
+must belong to that task (or to the given comment), or to the given doc. The server detects the type from the bytes.
+It refuses a deleted file, a file that is not a PNG, JPEG, GIF or WebP image, and a file larger
+than 3 MiB (its base64 stays below the 5 MB image limit of common model APIs).
 
 ## Deployment
 
