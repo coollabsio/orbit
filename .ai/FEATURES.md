@@ -328,8 +328,9 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   in the browser (`@orbit/editor/importFile` → `PageEditorHandle.importDocument`, BlockNote's HTML/Markdown parsers), so
   it syncs like typing. Embedded PNG/JPEG/GIF/WebP data images upload as page files first; others are dropped. It
   replaces a lone empty paragraph, else appends; an empty title takes the file name. 25 MB cap.
-- Direction and alignment: `textDirectionExtension` (`@orbit/editor/textDirection`, web + mobile) decorates each block
-  content node with `dir="auto"` (code blocks `ltr`), so RTL blocks align right with no stored prop. The web toolbar
+- Direction and alignment: `textDirectionExtension` (`@orbit/editor/textDirection`, web + mobile) puts `dir="auto"`
+  on each text block (not code) that holds an RTL letter, so RTL blocks align right with no stored prop. Updates diff
+  the old and new doc (Yjs replaces the whole doc per remote edit): a full `DecorationSet.create` is quadratic. The web toolbar
   adds a justify button. File blocks preview `.docx` as mammoth HTML in a `sandbox=""` blob iframe (`FilePreview.tsx`).
 - Export (page header "…" → Export: "Markdown", "Markdown with sub-pages" only when the page has children, "PDF"):
   `GET /pages/{page_id}/export?format=markdown&children=false|true` → `application/zip` (`Content-Disposition` with an
