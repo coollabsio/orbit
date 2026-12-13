@@ -42,15 +42,17 @@ const (
 	oidcDisplayName   = "ORBIT_OIDC_DISPLAY_NAME"
 	oidcProvision     = "ORBIT_OIDC_PROVISION"
 	frameOrigins      = "ORBIT_FRAME_ORIGINS"
+	klipyAPIKey       = "ORBIT_KLIPY_API_KEY"
 )
 
 var (
-	instanceSecrets = []string{smtpPassword, s3SecretAccessKey, googleSecret, githubSecret, oidcClientSecret}
-	smtpKeys        = []string{smtpHost, smtpPort, smtpSecurity, smtpUsername, smtpPassword, smtpFrom, smtpFromName}
-	s3Keys          = []string{s3Endpoint, s3Region, s3Bucket, s3Prefix, s3AccessKeyID, s3SecretAccessKey, s3PathStyle}
-	otherKeys       = []string{openRegistration, automaticBackups, s3Attachments, s3Backups, s3KeepDeletedDays,
+	instanceSecrets = []string{smtpPassword, s3SecretAccessKey, googleSecret, githubSecret, oidcClientSecret,
+		klipyAPIKey}
+	smtpKeys  = []string{smtpHost, smtpPort, smtpSecurity, smtpUsername, smtpPassword, smtpFrom, smtpFromName}
+	s3Keys    = []string{s3Endpoint, s3Region, s3Bucket, s3Prefix, s3AccessKeyID, s3SecretAccessKey, s3PathStyle}
+	otherKeys = []string{openRegistration, automaticBackups, s3Attachments, s3Backups, s3KeepDeletedDays,
 		imageProxyFetches, googleClientID, googleSecret, githubClientID, githubSecret, oidcIssuer, oidcClientID,
-		oidcClientSecret, oidcDisplayName, oidcProvision, frameOrigins}
+		oidcClientSecret, oidcDisplayName, oidcProvision, frameOrigins, klipyAPIKey}
 )
 
 func contains(list []string, value string) bool {
@@ -158,6 +160,8 @@ type InstanceConfig struct {
 	OIDC              *OIDCConfig
 	OIDCProvision     *bool
 	FramePolicy       *FramePolicy
+	// KlipyAPIKey is ORBIT_KLIPY_API_KEY: the KLIPY API key for GIFs and stickers in chat.
+	KlipyAPIKey *Secret
 }
 
 func instanceFromEnvironment(env map[string]string) (InstanceConfig, error) {
@@ -229,6 +233,9 @@ func instanceFromEnvironment(env map[string]string) (InstanceConfig, error) {
 				"%s must be `any`, `off`, or an https origin without a path, query or wildcard", rustQuote(bad)))
 		}
 		config.FramePolicy = &policy
+	}
+	if config.KlipyAPIKey, err = klipyKey(values); err != nil {
+		return config, err
 	}
 	if config.RegistrationOpen != nil && *config.RegistrationOpen && config.SMTP == nil && config.Google == nil &&
 		config.GitHub == nil && config.OIDC == nil {
@@ -439,6 +446,37 @@ func validS3Prefix(prefix string) bool {
 	}
 	for _, part := range strings.Split(prefix, "/") {
 		if part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// klipyAPIKeyMaxBytes is the most bytes of a KLIPY API key, the same limit as a key saved in Admin.
+const klipyAPIKeyMaxBytes = 200
+
+// klipyKey is ORBIT_KLIPY_API_KEY(_FILE). A key goes into the path of KLIPY's URLs, so it has no whitespace and no /.
+func klipyKey(v envValues) (*Secret, error) {
+	key, set, err := v.secret(klipyAPIKey)
+	if err != nil || !set {
+		return nil, err
+	}
+	if !ValidKlipyAPIKey(key) {
+		return nil, invalid(klipyAPIKey, "must be at most 200 bytes without spaces, `/`, `?` or `#`")
+	}
+	secret := Secret(key)
+	return &secret, nil
+}
+
+// ValidKlipyAPIKey reports whether key fits in a URL path segment: 1 to 200 bytes of visible ASCII other than /, ?,
+// # and %.
+func ValidKlipyAPIKey(key string) bool {
+	if len(key) == 0 || len(key) > klipyAPIKeyMaxBytes {
+		return false
+	}
+	for i := 0; i < len(key); i++ {
+		b := key[i]
+		if b <= ' ' || b > '~' || b == '/' || b == '?' || b == '#' || b == '%' {
 			return false
 		}
 	}

@@ -141,6 +141,29 @@ func (s *SettingsStore) SetOIDCProvision(ctx context.Context, actorID id.ID, on 
 	return tx.Commit()
 }
 
+// SaveKlipyAPIKey saves the KLIPY API key, sealed under the app key; nil removes it.
+func (s *SettingsStore) SaveKlipyAPIKey(ctx context.Context, actorID id.ID, sealed []byte, requestID string,
+	now timestamp.Millis) error {
+	tx, err := s.db.ImmediateTransaction(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var value any
+	action := "instance.klipy_removed"
+	if sealed != nil {
+		value, action = sealed, "instance.klipy_updated"
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE instance_settings SET klipy_api_key = $1, updated_at = $2 WHERE id = 1",
+		value, now); err != nil {
+		return err
+	}
+	if err := recordInstallation(ctx, tx, actorID, action, requestID, nil, now); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // SetCustomPagePolicy saves the custom page policy (origins already checked).
 func (s *SettingsStore) SetCustomPagePolicy(ctx context.Context, actorID id.ID, mode string, origins []string,
 	requestID string, now timestamp.Millis) error {
