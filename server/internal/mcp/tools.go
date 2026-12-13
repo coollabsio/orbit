@@ -6,11 +6,13 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/coollabsio/orbit/server/internal/apitokens"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/jsonx"
+	"github.com/coollabsio/orbit/server/internal/tokenapi"
 )
 
 //go:embed tools.json
@@ -92,7 +94,19 @@ func definition(name string) *toolDef {
 	return nil
 }
 
-// requiredScope is the scope a tool needs: nil for get_me; an unknown name needs tasks:read.
+// listed says whether a connection of p may call def: search needs one of tokenapi.SearchScopes.
+func listed(def *toolDef, p *apitokens.Principal) bool {
+	if def.scope != nil {
+		return p.Allows(*def.scope)
+	}
+	if def.name == "search" {
+		return slices.ContainsFunc(tokenapi.SearchScopes, p.Allows)
+	}
+	return true
+}
+
+// requiredScope is the scope a tool needs: nil for get_me and search (which needs one of tokenapi.SearchScopes
+// and searches what they cover); an unknown name needs tasks:read.
 func requiredScope(name string) *apitokens.Scope {
 	if def := definition(name); def != nil {
 		return def.scope
@@ -116,7 +130,7 @@ func (t *Tools) ListTools(principals []*apitokens.Principal) []json.RawMessage {
 		def := &definitions[i]
 		allowed := false
 		for _, p := range principals {
-			if def.scope == nil || p.Allows(*def.scope) {
+			if listed(def, p) {
 				allowed = true
 				break
 			}

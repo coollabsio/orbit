@@ -41,6 +41,9 @@ func (c *calls) execute(ctx context.Context, principals []*apitokens.Principal, 
 	if rpcErr != nil {
 		return nil, rpcErr
 	}
+	if name == "search" {
+		return c.search(ctx, principal, args)
+	}
 	scope := requiredScope(name)
 	if scope == nil {
 		var empty struct{}

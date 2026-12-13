@@ -21,7 +21,8 @@ import { ErrorView, Icon, IconButton, LoadingView, KeyboardSpace, SafeAreaView, 
  * that replies in the thread (and can also send to the conversation). The bell follows or unfollows it.
  */
 export default function ThreadScreen() {
-  const { id: rootId } = useLocalSearchParams<{ id: string }>()
+  // `?message=`: a reply to show (a search result), loaded and highlighted
+  const { id: rootId, message: target } = useLocalSearchParams<{ id: string; message?: string }>()
   const { client, workspaceId, user, session } = useOrbit()
   const [actions, setActions] = useState(false)
   const queryClient = useQueryClient()
@@ -36,6 +37,12 @@ export default function ThreadScreen() {
   const conversationId = root?.conversation_id ?? ''
   const conversation = conversations.data?.find((item) => item.id === conversationId)
   const replies = useMemo(() => thread.data?.pages.flatMap((page) => page.items) ?? [], [thread.data])
+  // the thread loads its newest replies: older pages come until the reply to show is there
+  const targetLoaded = !target || replies.some((reply) => reply.id === target)
+  const seeking = !targetLoaded && thread.hasPreviousPage && !thread.isFetchPreviousPageError
+  useEffect(() => {
+    if (seeking && !thread.isFetchingPreviousPage) void thread.fetchPreviousPage()
+  }, [seeking, thread])
   const composer = useComposer(conversationId, rootId)
   const member = conversation?.member_ids.includes(user.id) ?? false
   const { sheet, handlers } = useMessageSheet({ inThread: true, composer: member && !conversation?.archived ? composer : null, loaded: replies })
@@ -115,7 +122,7 @@ export default function ThreadScreen() {
         <IconButton icon="more" label="Thread actions" size={32} iconSize={20} color={colors.foreground} disabled={!conversationId} onPress={() => setActions(true)} />
       </View>
       <KeyboardSpace className="flex-1">
-        {!thread.data || !root ? (
+        {!thread.data || !root || seeking ? (
           thread.isError ? (
             <ErrorView error={thread.error} onRetry={() => void thread.refetch()} />
           ) : (
@@ -125,6 +132,7 @@ export default function ThreadScreen() {
           <MessageList
             rows={rows}
             handlers={handlers}
+            highlightedId={target}
             fromTop
             loadingOlder={thread.isFetchingPreviousPage}
             onOlder={() => {

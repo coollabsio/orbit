@@ -51,10 +51,14 @@ interface ThreadListProps {
   unreadCount?: number
   /** **All / Unread**; without it there is no switch (send folders, search). */
   unreadOnly?: { value: boolean; onChange: (unreadOnly: boolean) => void }
+  /** Search: **Newest / Relevant**. */
+  order?: { relevant: boolean; onChange: (relevant: boolean) => void }
   /** Marks the unread conversations shown as read; without it the header has no menu. */
   onMarkAllRead?: () => void
   /** A thread's mailbox name when the list mixes mailboxes. */
   mailboxName?: (thread: MailThreadSummary) => string | undefined
+  /** Search: its words, marked in the rows. */
+  terms?: readonly string[]
   onOpen: (threadId: string) => void
   onSelect: (threadId: string) => void
   onStar: (thread: MailThreadSummary) => void
@@ -94,8 +98,10 @@ export function ThreadList({
   rows,
   unreadCount = 0,
   unreadOnly,
+  order,
   onMarkAllRead,
   mailboxName,
+  terms,
   onOpen,
   onSelect,
   onStar,
@@ -151,11 +157,25 @@ export function ThreadList({
               aria-label="Show"
               variant="outline"
               size="sm"
+              spacing={0}
               value={[unreadOnly.value ? 'unread' : 'all']}
               onValueChange={(value: string[]) => { if (value[0]) unreadOnly.onChange(value[0] === 'unread') }}
             >
               <ToggleGroupItem value="all" className="h-7 px-2 text-xs font-normal text-muted-foreground aria-pressed:text-foreground">All</ToggleGroupItem>
               <ToggleGroupItem value="unread" className="h-7 px-2 text-xs font-normal text-muted-foreground aria-pressed:text-foreground">Unread</ToggleGroupItem>
+            </ToggleGroup>
+          ) : null}
+          {order ? (
+            <ToggleGroup
+              aria-label="Order"
+              variant="outline"
+              size="sm"
+              spacing={0}
+              value={[order.relevant ? 'relevant' : 'newest']}
+              onValueChange={(value: string[]) => { if (value[0]) order.onChange(value[0] === 'relevant') }}
+            >
+              <ToggleGroupItem value="newest" className="h-7 px-2 text-xs font-normal text-muted-foreground aria-pressed:text-foreground">Newest</ToggleGroupItem>
+              <ToggleGroupItem value="relevant" className="h-7 px-2 text-xs font-normal text-muted-foreground aria-pressed:text-foreground">Relevant</ToggleGroupItem>
             </ToggleGroup>
           ) : null}
           {onMarkAllRead ? (
@@ -239,6 +259,7 @@ export function ThreadList({
                         draft={draftThreads.has(entry.thread.id)}
                         sentView={sentView}
                         mailboxName={mailboxName?.(entry.thread)}
+                        terms={terms}
                         avatarOf={avatarOf}
                         onOpen={onOpen}
                         onSelect={onSelect}

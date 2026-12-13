@@ -19,6 +19,7 @@ import (
 	"github.com/coollabsio/orbit/server/internal/mail"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
+	"github.com/coollabsio/orbit/server/internal/platform/searchtext"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
 
@@ -89,8 +90,8 @@ func delivered(ctx context.Context, tx *sql.Tx, mailboxID id.ID, rawSHA256 strin
 
 // threadsFile files the message into mailboxID, once: nil when the mailbox already has these bytes
 // (the dedupe key (mailbox_id, raw_sha256)), so a re-run changes nothing.
-func threadsFile(ctx context.Context, tx *sql.Tx, workspaceID, mailboxID id.ID, message *incoming,
-	domains []string, now timestamp.Millis) (*filed, error) {
+func threadsFile(ctx context.Context, tx *sql.Tx, backend db.Backend, workspaceID, mailboxID id.ID,
+	message *incoming, domains []string, now timestamp.Millis) (*filed, error) {
 	if done, err := delivered(ctx, tx, mailboxID, message.rawSHA256); err != nil || done {
 		return nil, err
 	}
@@ -155,7 +156,7 @@ func threadsFile(ctx context.Context, tx *sql.Tx, workspaceID, mailboxID id.ID, 
 			return nil, err
 		}
 	}
-	if err := indexThread(ctx, tx, threadID); err != nil {
+	if err := IndexThread(ctx, tx, backend, threadID); err != nil {
 		return nil, err
 	}
 	users, err := mailboxUsers(ctx, tx, mailboxID)
@@ -389,8 +390,8 @@ func addToThread(ctx context.Context, tx *sql.Tx, threadID id.ID, message *incom
 // thread is still the mailbox's) and leaves the thread in its folder; a new message starts a thread in the
 // archive. The message is marked outgoing; the thread's last_sent_at moves. nil when the mailbox already has
 // these bytes.
-func fileOutgoing(ctx context.Context, tx *sql.Tx, workspaceID, mailboxID id.ID, threadID *id.ID,
-	message *incoming, now timestamp.Millis) (*filed, error) {
+func fileOutgoing(ctx context.Context, tx *sql.Tx, backend db.Backend, workspaceID, mailboxID id.ID,
+	threadID *id.ID, message *incoming, now timestamp.Millis) (*filed, error) {
 	if done, err := delivered(ctx, tx, mailboxID, message.rawSHA256); err != nil || done {
 		return nil, err
 	}
@@ -440,7 +441,7 @@ func fileOutgoing(ctx context.Context, tx *sql.Tx, workspaceID, mailboxID id.ID,
 			return nil, err
 		}
 	}
-	if err := indexThread(ctx, tx, thread); err != nil {
+	if err := IndexThread(ctx, tx, backend, thread); err != nil {
 		return nil, err
 	}
 	users, err := mailboxUsers(ctx, tx, mailboxID)
@@ -450,14 +451,15 @@ func fileOutgoing(ctx context.Context, tx *sql.Tx, workspaceID, mailboxID id.ID,
 	return &filed{threadID: thread, newThread: newThread, users: users}, nil
 }
 
-// indexThread is index_thread: replaces the thread's search row: its subject, the names and addresses of the
+// IndexThread is index_thread: replaces the thread's search row: its subject, the names and addresses of the
 // people, and the first SearchBodyBytes of the bodies, oldest message first. The same statements work on the
-// SQLite FTS5 table and its Postgres twin.
-func indexThread(ctx context.Context, tx *sql.Tx, threadID id.ID) error {
+// SQLite FTS5 table and its Postgres twin. `search_mail` (unified search) gets the same text with the workspace
+// (the token `w` + id on SQLite). backend is the database's (a transaction does not tell it).
+func IndexThread(ctx context.Context, tx *sql.Tx, backend db.Backend, threadID id.ID) error {
 	var rowID int64
-	var subject string
-	if err := tx.QueryRowContext(ctx, "SELECT row_id, subject FROM mail_threads WHERE id = $1",
-		threadID.String()).Scan(&rowID, &subject); err != nil {
+	var subject, workspaceID string
+	if err := tx.QueryRowContext(ctx, "SELECT row_id, subject, workspace_id FROM mail_threads WHERE id = $1",
+		threadID.String()).Scan(&rowID, &subject, &workspaceID); err != nil {
 		return err
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT m.from_name, m.from_addr, m.to_addrs, m.cc_addrs, "+
@@ -518,8 +520,20 @@ func indexThread(ctx context.Context, tx *sql.Tx, threadID id.ID) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM mail_search WHERE rowid = $1", rowID); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "INSERT INTO mail_search (rowid, subject, people, body) VALUES ($1, $2, $3, $4)",
-		rowID, subject, strings.Join(sorted, " "), body.String())
+	peopleText, bodyText := strings.Join(sorted, " "), body.String()
+	if _, err := tx.ExecContext(ctx, "INSERT INTO mail_search (rowid, subject, people, body) VALUES ($1, $2, $3, $4)",
+		rowID, subject, peopleText, bodyText); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM search_mail WHERE rowid = $1", rowID); err != nil {
+		return err
+	}
+	workspace, column := workspaceID, "workspace_id"
+	if backend != db.Postgres {
+		workspace, column = searchtext.WorkspaceToken(workspaceID), "ws"
+	}
+	_, err = tx.ExecContext(ctx, "INSERT INTO search_mail (rowid, "+column+", subject, people, body) "+
+		"VALUES ($1, $2, $3, $4, $5)", rowID, workspace, subject, peopleText, bodyText)
 	return err
 }
 

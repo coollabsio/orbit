@@ -272,6 +272,7 @@ export function useSearchMessages(input: Omit<SearchInput, 'cursor'>) {
     conversationId: input.conversationId,
     authorId: input.authorId,
     hasFile: input.hasFile,
+    relevant: input.relevant,
   }
   return useInfiniteQuery({
     queryKey: chatKeys.search(workspaceId, filters),

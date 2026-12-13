@@ -49,6 +49,7 @@ import { AddRelationMenu, DuplicateBanner, TaskRelationsSection } from './TaskRe
 import { TaskBreadcrumb } from './TaskBreadcrumb'
 import { TaskPullRequests } from '@/features/pulls/components/TaskPullRequests'
 import { SubIssuesSection } from './TaskSubIssues'
+import { useItemVisit } from '@/features/search/api'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { useWorkspaceReadOnly } from '@/features/workspaces/billing'
 import { Attachments } from '@/components/common/Attachments'
@@ -78,6 +79,7 @@ interface TaskDetailProps {
 /** Full-page task view: main column (title, description, activity, comment composer) + properties column. */
 export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenProject }: TaskDetailProps) {
   const { workspace } = useWorkspace()
+  useItemVisit(workspace.id, 'task', task?.id)
   const updateTask = useUpdateTask(workspace.id)
   const deleteAttachment = useDeleteTaskAttachment(workspace.id, task?.id ?? '')
   const timeTracking = useTimeTrackingField(workspace.id, task?.projectId)
