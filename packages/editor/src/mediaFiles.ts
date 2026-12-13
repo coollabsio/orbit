@@ -5,7 +5,7 @@ const VIDEO_EXTENSIONS = new Set(['mp4', 'm4v', 'webm', 'mov', 'ogv'])
 const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'ogg', 'oga', 'm4a', 'flac', 'opus', 'aac'])
 const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'csv', 'json', 'log', 'yaml', 'yml', 'tsv', 'xml'])
 
-export type FilePreviewKind = 'video' | 'audio' | 'pdf' | 'text' | 'file'
+export type FilePreviewKind = 'video' | 'audio' | 'pdf' | 'docx' | 'text' | 'file'
 
 /** `poster`: the video's picture before play (YouTube only; Vimeo has none without its API). */
 export type MediaEmbed = { kind: 'iframe' | 'video' | 'audio'; src: string; title: string; poster?: string }
@@ -24,6 +24,7 @@ export function fileExtension(value: string): string {
 export function filePreviewKind(name: string, url = ''): FilePreviewKind {
   const extension = fileExtension(name) || fileExtension(url)
   if (extension === 'pdf') return 'pdf'
+  if (extension === 'docx') return 'docx'
   if (VIDEO_EXTENSIONS.has(extension)) return 'video'
   if (AUDIO_EXTENSIONS.has(extension)) return 'audio'
   if (TEXT_EXTENSIONS.has(extension)) return 'text'
@@ -37,7 +38,7 @@ export function isAppFileUrl(url: string): boolean {
 
 /**
  * True when the file block should show a player instead of the file row.
- * Text and PDF are read with `fetch`, which only works for our own files. Video and audio can also
+ * Text, PDF and Word files are read with `fetch`, which only works for our own files. Video and audio can also
  * be an `https` URL: the page policy allows `https` media.
  */
 export function showsFilePreview(kind: FilePreviewKind, url: string): boolean {

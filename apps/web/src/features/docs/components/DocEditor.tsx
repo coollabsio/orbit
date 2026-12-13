@@ -4,7 +4,8 @@ import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, u
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, ArrowSwapHorizontal, Check, Copy, Download, MoreH as Ellipsis, FolderMove, Grid, History, Lock, Star, Trash as Trash2, Unlock, People as Users } from 'reicon-react'
+import { ArrowLeft, ArrowSwapHorizontal, Check, Copy, Download, MoreH as Ellipsis, FolderMove, Grid, History, Lock, Star, Trash as Trash2, Unlock, Upload, People as Users } from 'reicon-react'
+import { IMPORT_ACCEPT, ImportError, readImportFile } from '@orbit/editor/importFile'
 import { cn } from 'cn'
 import { apiClient, UNAUTHORIZED_EVENT } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
@@ -603,6 +604,32 @@ export function DocEditor({ workspaceId, page, pages, teamspaces, onRequestTrash
     [workspaceId, pageId],
   )
 
+  const importInputRef = useRef<HTMLInputElement>(null)
+  const [importing, setImporting] = useState(false)
+  /** "Import": a Word, Markdown, HTML or text file becomes blocks of this page; its pictures become page files. */
+  const importFile = async (file: File) => {
+    if (!editorRef.current) {
+      toast.error('The page is still loading. Try again in a moment.')
+      return
+    }
+    setImporting(true)
+    try {
+      const imported = await readImportFile(file, async (image) => (await uploadPageFileRequest(apiClient, workspaceId, pageId, image)).url)
+      // A sync reset during the read can unmount the editor: then nothing was inserted, so keep the title too.
+      const editor = editorRef.current
+      if (!editor) {
+        toast.error('The page reloaded during the import. Import the file again.')
+        return
+      }
+      editor.importDocument(imported)
+      if (!titleRef.current.trim()) changeTitle(file.name.replace(/\.[^.]+$/, ''))
+    } catch (error) {
+      toast.error(error instanceof ImportError ? error.message : 'Could not import the file. Try again.')
+    } finally {
+      setImporting(false)
+    }
+  }
+
   /** Cover uploads show their error inside the cover panel. */
   const uploadCover = useCallback(
     async (file: File) => {
@@ -819,6 +846,7 @@ export function DocEditor({ workspaceId, page, pages, teamspaces, onRequestTrash
         maxLength={500}
         placeholder="Untitled"
         aria-label="Page title"
+        dir="auto"
         onChange={(e) => changeTitle(e.target.value)}
         onBlur={() => void saver.flush()}
         onKeyDown={(e) => {
@@ -942,6 +970,17 @@ export function DocEditor({ workspaceId, page, pages, teamspaces, onRequestTrash
                   </Button>
                 </Tip>
               )}
+              <input
+                ref={importInputRef}
+                type="file"
+                accept={IMPORT_ACCEPT}
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (file) void importFile(file)
+                }}
+              />
               <DropdownMenu>
                 <Tip label="Page options" side="bottom">
                   <DropdownMenuTrigger
@@ -1015,6 +1054,12 @@ export function DocEditor({ workspaceId, page, pages, teamspaces, onRequestTrash
                       Duplicate with sub-pages
                     </DropdownMenuItem>
                   ) : null}
+                  {isDatabase ? null : (
+                    <DropdownMenuItem disabled={readOnly || importing} onClick={() => importInputRef.current?.click()}>
+                      <Upload className="size-[14px]" />
+                      Import
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
                       <Download className="size-[14px]" />
