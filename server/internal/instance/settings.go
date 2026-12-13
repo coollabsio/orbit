@@ -77,8 +77,11 @@ type Environment struct {
 	OIDCProvision     *bool
 	// KlipyAPIKey is ORBIT_KLIPY_API_KEY, sealed under the app key.
 	KlipyAPIKey []byte
-	// The rest of config.InstanceConfig (S3, backups, frame policy) as the environment gave it.
+	// The rest of config.InstanceConfig (S3, backups, frame policy, calls) as the environment gave it, without the
+	// TURN secret: that one is in CallsTurnSecret.
 	Config config.InstanceConfig
+	// ORBIT_CALLS_TURN_SECRET, sealed under the app key.
+	CallsTurnSecret []byte
 }
 
 // SignInProvider is the provider the environment sets, if any.
@@ -142,6 +145,14 @@ func EnvironmentFromConfig(c config.InstanceConfig, appKey *[32]byte) (*Environm
 		env.SignInProviders = append(env.SignInProviders, SavedSignInProvider{Provider: OIDC,
 			ClientID: o.Client.ClientID, ClientSecret: sealed,
 			OIDC: &OIDCSettings{Issuer: o.Issuer, DisplayName: o.DisplayName}})
+	}
+	if secret := c.Calls.TurnSecret; secret != nil {
+		sealed, err := seal(secret.Expose())
+		if err != nil {
+			return nil, err
+		}
+		env.CallsTurnSecret = sealed
+		env.Config.Calls.TurnSecret = nil
 	}
 	return env, nil
 }
@@ -223,6 +234,16 @@ func nullable(s sql.NullString) *string {
 func (s *Store) MailEnabled(ctx context.Context) (bool, error) {
 	var enabled int64
 	err := s.db.Pool().QueryRowContext(ctx, "SELECT mail_enabled FROM instance_settings WHERE id = 1").Scan(&enabled)
+	return enabled == 1, err
+}
+
+// CallsEnabled: calls are on for this installation (Admin → Calls, or ORBIT_CALLS_ENABLED on top).
+func (s *Store) CallsEnabled(ctx context.Context) (bool, error) {
+	if env := EnvironmentOf(s.db).Config.Calls.Enabled; env != nil {
+		return *env, nil
+	}
+	var enabled int64
+	err := s.db.Pool().QueryRowContext(ctx, "SELECT calls_enabled FROM instance_settings WHERE id = 1").Scan(&enabled)
 	return enabled == 1, err
 }
 

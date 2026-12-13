@@ -291,6 +291,20 @@ The `resource_type` of the row sets the frame's flags: `workspace` or `membershi
 cluster. Access ends at once through `live.Hub.RevalidateHere` (`hooks.RevalidateDocs` calls it, and the cluster
 does on the other servers); otherwise every 15 seconds.
 
+## Calls
+
+| Package | Holds |
+|---|---|
+| `calls` | the call settings (`instance_settings` and `ORBIT_CALLS_*`), ICE servers with TURN credentials, Admin → Calls |
+| `calls/turn` | the built-in TURN server (`pion/turn`): REST credentials, relays in the port range, no private peers |
+| `calls/sfu` | the SFU engine (Pion, ICE-lite, one UDP socket): rooms, peers, layers; no chat knowledge. `sfu.Of(db)` is the SFU this server runs, or nil |
+| `chat` (`calls_*.go`) | calls, participants, signals, the sweeper, the `/sfu` route and `RunSfuService` (inbox, takeover, closing devices that left) |
+| `push` (`calls.go`) | rings: VoIP pushes, FCM data messages, Web Push, decline tokens |
+
+Chat rings through hooks that push sets: `chat.RingCall`, `chat.StopRing` and `chat.CheckRingToken`
+(`push.HookCalls()` in `app/mount_push.go`). `app/mount_calls.go` runs the services `call sweeper`, `turn` (only
+with an app key) and `call SFU`; each reads the call settings once at start.
+
 ## Account mail
 
 `internal/mailer` sends account mail and holds its templates. Build one in your mount with

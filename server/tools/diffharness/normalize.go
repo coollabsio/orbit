@@ -96,6 +96,9 @@ func (n *Normalizer) String(key, value string, dbOnly bool) string {
 	if cursor, ok := n.cursor(value, dbOnly); ok {
 		return cursor
 	}
+	if description, ok := sessionDescription(value); ok {
+		return description
+	}
 	if placeholder, ok := n.values[value]; ok {
 		return placeholder
 	}
@@ -145,6 +148,44 @@ func (n *Normalizer) String(key, value string, dbOnly bool) string {
 		out = strings.ReplaceAll(out, id, "<request-id>")
 	}
 	return out
+}
+
+// sessionDescription normalizes the JSON of a WebRTC session description (a call signal's payload): the SFU of each
+// server answers with its own ICE credentials, fingerprint, ports and codec lines, so of the SDP only the type and
+// the mids, in order, are compared. The other keys (the SFU's `connection`) are kept. It becomes
+// "<sdp:TYPE mids=0,1>", followed by the other keys as JSON when there are any.
+func sessionDescription(value string) (string, bool) {
+	if !strings.HasPrefix(value, "{") || !strings.Contains(value, `"sdp"`) {
+		return "", false
+	}
+	var fields map[string]any
+	if json.Unmarshal([]byte(value), &fields) != nil {
+		return "", false
+	}
+	kind, _ := fields["type"].(string)
+	sdp, ok := fields["sdp"].(string)
+	if !ok {
+		return "", false
+	}
+	switch kind {
+	case "offer", "answer", "pranswer":
+	default:
+		return "", false
+	}
+	var mids []string
+	for _, line := range strings.Split(sdp, "\n") {
+		if mid, ok := strings.CutPrefix(strings.TrimRight(line, "\r"), "a=mid:"); ok {
+			mids = append(mids, mid)
+		}
+	}
+	out := "<sdp:" + kind + " mids=" + strings.Join(mids, ",")
+	delete(fields, "type")
+	delete(fields, "sdp")
+	if len(fields) > 0 {
+		rest, _ := json.Marshal(fields) // map keys sorted
+		out += " " + string(rest)
+	}
+	return out + ">", true
 }
 
 // cursor normalizes a page cursor (next_cursor): lowercase hex of a JSON object with a "fingerprint" key, which

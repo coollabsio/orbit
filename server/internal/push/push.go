@@ -90,6 +90,8 @@ const (
 	// Github is the pull request notices: review requested, a review on your pull request, your pull request
 	// merged.
 	Github Kind = "github"
+	// Calls is the rings of DM and group DM calls on phones and browsers (Orbit's own tabs ring anyway).
+	Calls Kind = "calls"
 )
 
 // sound is the sound an open tab plays: mention for what is addressed to the user.
@@ -173,8 +175,39 @@ type NotificationPrefs struct {
 	TaskAssigned    bool `json:"task_assigned"`
 	// Mentions in task comments, pages and page comments.
 	Mentions bool `json:"mentions"`
-	// GitHub pull request notices. Missing in a request from an older app: on (set before decoding).
-	Github bool `json:"github" default:""`
+	// GitHub pull request notices.
+	Github bool `json:"github"`
+	// Calls ring the browsers and phones (Orbit's own tabs ring anyway).
+	Calls bool `json:"calls"`
+}
+
+// NotificationPrefsInput is a change of NotificationPrefs. github and calls are newer than some apps: an app that
+// does not send one keeps the stored value.
+type NotificationPrefsInput struct {
+	DirectMessages  bool  `json:"direct_messages"`
+	ChatMentions    bool  `json:"chat_mentions"`
+	ThreadReplies   bool  `json:"thread_replies"`
+	ChannelMessages bool  `json:"channel_messages"`
+	TaskAssigned    bool  `json:"task_assigned"`
+	Mentions        bool  `json:"mentions"`
+	Github          *bool `json:"github"`
+	Calls           *bool `json:"calls"`
+}
+
+// AppliedTo is the preferences this change makes of the stored ones.
+func (in NotificationPrefsInput) AppliedTo(stored NotificationPrefs) NotificationPrefs {
+	prefs := NotificationPrefs{
+		DirectMessages: in.DirectMessages, ChatMentions: in.ChatMentions, ThreadReplies: in.ThreadReplies,
+		ChannelMessages: in.ChannelMessages, TaskAssigned: in.TaskAssigned, Mentions: in.Mentions,
+		Github: stored.Github, Calls: stored.Calls,
+	}
+	if in.Github != nil {
+		prefs.Github = *in.Github
+	}
+	if in.Calls != nil {
+		prefs.Calls = *in.Calls
+	}
+	return prefs
 }
 
 // SendKind is what a failed send means.
@@ -223,8 +256,18 @@ type Vapid struct {
 
 // Sender sends one Web Push message.
 type Sender interface {
-	Send(ctx context.Context, vapid Vapid, subscription Subscription, payload []byte) error
+	Send(ctx context.Context, vapid Vapid, subscription Subscription, payload []byte, delivery Delivery) error
 }
+
+// Delivery is how long the push service keeps a push for a browser it cannot reach, and whether it wakes the device
+// at once.
+type Delivery struct {
+	TTLSeconds int
+	Urgent     bool
+}
+
+// noticeDelivery is the delivery of a notification: kept a day.
+var noticeDelivery = Delivery{TTLSeconds: ttlSeconds}
 
 // AllowedEndpoint is whether a subscription's endpoint is at a push service of a browser vendor.
 func AllowedEndpoint(endpoint string) bool {
@@ -267,7 +310,8 @@ func NewWebPushSender() *WebPushSender {
 	return &WebPushSender{client: &http.Client{CheckRedirect: noRedirects}, allowed: AllowedEndpoint}
 }
 
-func (w *WebPushSender) Send(ctx context.Context, vapid Vapid, subscription Subscription, payload []byte) error {
+func (w *WebPushSender) Send(ctx context.Context, vapid Vapid, subscription Subscription, payload []byte,
+	delivery Delivery) error {
 	if !w.allowed(subscription.Endpoint) {
 		return gone()
 	}
@@ -300,7 +344,10 @@ func (w *WebPushSender) Send(ctx context.Context, vapid Vapid, subscription Subs
 	if err != nil {
 		return gone()
 	}
-	request.Header.Set("TTL", strconv.Itoa(ttlSeconds))
+	request.Header.Set("TTL", strconv.Itoa(delivery.TTLSeconds))
+	if delivery.Urgent {
+		request.Header.Set("Urgency", "high")
+	}
 	request.Header.Set("Content-Encoding", "aes128gcm")
 	request.Header.Set("Content-Type", "application/octet-stream")
 	request.Header.Set("Authorization", VapidAuthorization(vapid.Key, audience, vapid.Subject, expires))
@@ -336,6 +383,8 @@ type Service struct {
 	apns ApnsSender
 	// Set when the server has an FCM service account (or a test set a fake one); the first one set stays.
 	fcm FcmSender
+	// Set when the server has an app key: Android rings can be declined without a session.
+	decline *callDecline
 }
 
 var services sync.Map // *db.Database → *Service
@@ -550,9 +599,28 @@ func (s *Service) ApnsDevices(ctx context.Context, userID id.ID) ([]ApnsDeviceRe
 // first (ParseApnsToken).
 func (s *Service) RegisterApns(ctx context.Context, userID, sessionID id.ID, token string,
 	environment ApnsEnvironment, label string, now timestamp.Millis) (ApnsDeviceRecord, error) {
+	return s.registerPhone(ctx, "apns_devices", userID, sessionID, token, environment, label, now)
+}
+
+// RegisterVoip is RegisterApns for the phone's VoIP token (calls ring through PushKit and CallKit).
+func (s *Service) RegisterVoip(ctx context.Context, userID, sessionID id.ID, token string,
+	environment ApnsEnvironment, label string, now timestamp.Millis) (ApnsDeviceRecord, error) {
+	return s.registerPhone(ctx, "apns_voip_devices", userID, sessionID, token, environment, label, now)
+}
+
+// UnregisterVoip removes one of the user's VoIP tokens; nothing happens when it is not theirs.
+func (s *Service) UnregisterVoip(ctx context.Context, userID id.ID, rowID string) error {
+	_, err := s.database.Pool().ExecContext(ctx, "DELETE FROM apns_voip_devices WHERE id = $1 AND user_id = $2",
+		rowID, userID)
+	return err
+}
+
+// registerPhone stores an APNs token in table (apns_devices or apns_voip_devices).
+func (s *Service) registerPhone(ctx context.Context, table string, userID, sessionID id.ID, token string,
+	environment ApnsEnvironment, label string, now timestamp.Millis) (ApnsDeviceRecord, error) {
 	record := ApnsDeviceRecord{Label: label, Environment: environment}
-	err := s.upsertNewest(ctx, "apns_devices", userID, &record.ID, &record.CreatedAt,
-		"INSERT INTO apns_devices (id, user_id, session_id, token, environment, label, created_at) "+
+	err := s.upsertNewest(ctx, table, userID, &record.ID, &record.CreatedAt,
+		"INSERT INTO "+table+" (id, user_id, session_id, token, environment, label, created_at) "+
 			"VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (token) DO UPDATE SET "+
 			"user_id = excluded.user_id, session_id = excluded.session_id, "+
 			"environment = excluded.environment, label = excluded.label RETURNING id, created_at",
@@ -588,15 +656,22 @@ func (s *Service) FcmDevices(ctx context.Context, userID id.ID) ([]FcmDeviceReco
 // RegisterFcm stores a phone's registration token for the user and the session. A phone has one token: its row
 // moves to whoever registers it last. A user keeps the newest MaxSubscriptions phones only. Callers check the
 // token first (ParseFcmToken).
-func (s *Service) RegisterFcm(ctx context.Context, userID, sessionID id.ID, token, label string,
+// rings: the app rings for calls (nil keeps what is stored; a new phone does not ring).
+func (s *Service) RegisterFcm(ctx context.Context, userID, sessionID id.ID, token, label string, rings *bool,
 	now timestamp.Millis) (FcmDeviceRecord, error) {
 	record := FcmDeviceRecord{Label: label}
+	var ringsFlag *int64
+	if rings != nil {
+		value := flag(*rings)
+		ringsFlag = &value
+	}
 	err := s.upsertNewest(ctx, "fcm_devices", userID, &record.ID, &record.CreatedAt,
-		"INSERT INTO fcm_devices (id, user_id, session_id, token, label, created_at) "+
-			"VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (token) DO UPDATE SET "+
-			"user_id = excluded.user_id, session_id = excluded.session_id, label = excluded.label "+
+		"INSERT INTO fcm_devices (id, user_id, session_id, token, label, created_at, rings) "+
+			"VALUES ($1, $2, $3, $4, $5, $6, COALESCE(CAST($7 AS BIGINT), 0)) ON CONFLICT (token) DO UPDATE SET "+
+			"user_id = excluded.user_id, session_id = excluded.session_id, label = excluded.label, "+
+			"rings = COALESCE(CAST($7 AS BIGINT), fcm_devices.rings) "+
 			"RETURNING id, created_at",
-		id.New(), userID, sessionID, token, label, now)
+		id.New(), userID, sessionID, token, label, now, ringsFlag)
 	return record, err
 }
 
@@ -608,11 +683,11 @@ func (s *Service) UnregisterFcm(ctx context.Context, userID id.ID, rowID string)
 }
 
 func (s *Service) Prefs(ctx context.Context, userID id.ID) (NotificationPrefs, error) {
-	var values [7]int64
+	var values [8]int64
 	err := s.database.Pool().QueryRowContext(ctx,
 		"SELECT direct_messages, chat_mentions, thread_replies, channel_messages, task_assigned, "+
-			"mentions, github FROM notification_prefs WHERE user_id = $1", userID).
-		Scan(&values[0], &values[1], &values[2], &values[3], &values[4], &values[5], &values[6])
+			"mentions, github, calls FROM notification_prefs WHERE user_id = $1", userID).
+		Scan(&values[0], &values[1], &values[2], &values[3], &values[4], &values[5], &values[6], &values[7])
 	if errors.Is(err, sql.ErrNoRows) {
 		for i := range values {
 			values[i] = 1
@@ -623,20 +698,23 @@ func (s *Service) Prefs(ctx context.Context, userID id.ID) (NotificationPrefs, e
 	return NotificationPrefs{
 		DirectMessages: values[0] == 1, ChatMentions: values[1] == 1, ThreadReplies: values[2] == 1,
 		ChannelMessages: values[3] == 1, TaskAssigned: values[4] == 1, Mentions: values[5] == 1,
-		Github: values[6] == 1,
+		Github: values[6] == 1, Calls: values[7] == 1,
 	}, nil
 }
 
 func (s *Service) SetPrefs(ctx context.Context, userID id.ID, prefs NotificationPrefs, now timestamp.Millis) error {
 	_, err := s.database.Pool().ExecContext(ctx,
 		"INSERT INTO notification_prefs (user_id, direct_messages, chat_mentions, thread_replies, "+
-			"channel_messages, task_assigned, mentions, updated_at, github) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) "+
+			"channel_messages, task_assigned, mentions, calls, updated_at, github) "+
+			"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) "+
 			"ON CONFLICT (user_id) DO UPDATE SET direct_messages = excluded.direct_messages, "+
 			"chat_mentions = excluded.chat_mentions, thread_replies = excluded.thread_replies, "+
 			"channel_messages = excluded.channel_messages, task_assigned = excluded.task_assigned, "+
-			"mentions = excluded.mentions, updated_at = excluded.updated_at, github = excluded.github",
+			"mentions = excluded.mentions, calls = excluded.calls, updated_at = excluded.updated_at, "+
+			"github = excluded.github",
 		userID, flag(prefs.DirectMessages), flag(prefs.ChatMentions), flag(prefs.ThreadReplies),
-		flag(prefs.ChannelMessages), flag(prefs.TaskAssigned), flag(prefs.Mentions), now, flag(prefs.Github))
+		flag(prefs.ChannelMessages), flag(prefs.TaskAssigned), flag(prefs.Mentions), flag(prefs.Calls), now,
+		flag(prefs.Github))
 	return err
 }
 
@@ -711,9 +789,10 @@ func (s *Service) deliver(ctx context.Context, userID id.ID, notice Notice) (int
 }
 
 // liveDevices is the id and the columns of each row of table of the user whose session is still good.
-func (s *Service) liveDevices(ctx context.Context, query string, userID id.ID, scan func(*sql.Rows) error) error {
+func (s *Service) liveDevices(ctx context.Context, query string, userID id.ID, scan func(*sql.Rows) error,
+	extra ...any) error {
 	now := timestamp.Now()
-	rows, err := s.database.Pool().QueryContext(ctx, query, userID, now, now)
+	rows, err := s.database.Pool().QueryContext(ctx, query, append([]any{userID, now, now}, extra...)...)
 	if err != nil {
 		return err
 	}
@@ -754,15 +833,30 @@ func sendAll(n int, send func(i int) error) []error {
 }
 
 func (s *Service) deliverApns(ctx context.Context, userID id.ID, notice Notice) (int, error) {
-	sender := s.apnsSender()
-	if sender == nil {
+	message := apnsMessage(notice)
+	if len(message.Payload) > ApnsMaxPayloadBytes {
+		slog.Warn("APNs push not sent: the notice is too large", "bytes", len(message.Payload))
 		return 0, nil
 	}
+	phones, err := s.phones(ctx, "apns_devices", userID, nil)
+	if err != nil {
+		return 0, err
+	}
+	return s.sendToPhones(ctx, "apns_devices", phones, message)
+}
+
+// phones is the user's phones in table (apns_devices or apns_voip_devices) whose session is still good; not the
+// phone of exceptSession.
+func (s *Service) phones(ctx context.Context, table string, userID id.ID, exceptSession *id.ID) ([]ApnsDevice, error) {
+	if s.apnsSender() == nil {
+		return nil, nil
+	}
 	var devices []ApnsDevice
-	err := s.liveDevices(ctx, "SELECT devices.id, devices.token, devices.environment FROM apns_devices AS devices "+
+	err := s.liveDevices(ctx, "SELECT devices.id, devices.token, devices.environment FROM "+table+" AS devices "+
 		"JOIN sessions ON sessions.id = devices.session_id "+
 		"WHERE devices.user_id = $1 AND sessions.revoked_at IS NULL "+
-		"AND sessions.idle_expires_at > $2 AND sessions.absolute_expires_at > $3", userID,
+		"AND sessions.idle_expires_at > $2 AND sessions.absolute_expires_at > $3 "+
+		"AND devices.session_id IS DISTINCT FROM $4", userID,
 		func(rows *sql.Rows) error {
 			var rowID, token, environment string
 			if err := rows.Scan(&rowID, &token, &environment); err != nil {
@@ -774,13 +868,15 @@ func (s *Service) deliverApns(ctx context.Context, userID id.ID, notice Notice) 
 				devices = append(devices, ApnsDevice{ID: deviceID, Token: token, Environment: env})
 			}
 			return nil
-		})
-	if err != nil || len(devices) == 0 {
-		return 0, err
-	}
-	message := apnsMessage(notice)
-	if len(message.Payload) > ApnsMaxPayloadBytes {
-		slog.Warn("APNs push not sent: the notice is too large", "bytes", len(message.Payload))
+		}, exceptSession)
+	return devices, err
+}
+
+// sendToPhones sends message to each phone (a busy APNs gets it once more); a token APNs no longer takes leaves
+// table.
+func (s *Service) sendToPhones(ctx context.Context, table string, devices []ApnsDevice, message ApnsMessage) (int, error) {
+	sender := s.apnsSender()
+	if sender == nil || len(devices) == 0 {
 		return 0, nil
 	}
 	results := sendAll(len(devices), func(i int) error {
@@ -795,7 +891,7 @@ func (s *Service) deliverApns(ctx context.Context, userID id.ID, notice Notice) 
 		}
 		switch kind, reason := sendKind(result); kind {
 		case Gone:
-			if _, err := s.database.Pool().ExecContext(ctx, "DELETE FROM apns_devices WHERE id = $1", devices[i].ID); err != nil {
+			if _, err := s.database.Pool().ExecContext(ctx, "DELETE FROM "+table+" WHERE id = $1", devices[i].ID); err != nil {
 				return 0, err
 			}
 		default:
@@ -807,15 +903,33 @@ func (s *Service) deliverApns(ctx context.Context, userID id.ID, notice Notice) 
 }
 
 func (s *Service) deliverFcm(ctx context.Context, userID id.ID, notice Notice) (int, error) {
-	sender := s.fcmSender()
-	if sender == nil {
+	if s.fcmSender() == nil {
 		return 0, nil
 	}
+	devices, err := s.fcmDevices(ctx, userID, "")
+	if err != nil {
+		return 0, err
+	}
+	return s.sendFcm(ctx, devices, fcmMessage(notice))
+}
+
+// ringingAndroids is the user's Android phones that ring for calls, with a good session; not the phone of
+// exceptSession.
+func (s *Service) ringingAndroids(ctx context.Context, userID id.ID, exceptSession *id.ID) ([]FcmDevice, error) {
+	if s.fcmSender() == nil {
+		return nil, nil
+	}
+	return s.fcmDevices(ctx, userID, "AND devices.rings = 1 AND devices.session_id IS DISTINCT FROM $4 ",
+		exceptSession)
+}
+
+// fcmDevices is the user's Android phones with a good session that also match where (its arguments from $4).
+func (s *Service) fcmDevices(ctx context.Context, userID id.ID, where string, extra ...any) ([]FcmDevice, error) {
 	var devices []FcmDevice
 	err := s.liveDevices(ctx, "SELECT devices.id, devices.token FROM fcm_devices AS devices "+
 		"JOIN sessions ON sessions.id = devices.session_id "+
 		"WHERE devices.user_id = $1 AND sessions.revoked_at IS NULL "+
-		"AND sessions.idle_expires_at > $2 AND sessions.absolute_expires_at > $3", userID,
+		"AND sessions.idle_expires_at > $2 AND sessions.absolute_expires_at > $3 "+where, userID,
 		func(rows *sql.Rows) error {
 			var rowID, token string
 			if err := rows.Scan(&rowID, &token); err != nil {
@@ -825,13 +939,18 @@ func (s *Service) deliverFcm(ctx context.Context, userID id.ID, notice Notice) (
 				devices = append(devices, FcmDevice{ID: deviceID, Token: token})
 			}
 			return nil
-		})
-	if err != nil || len(devices) == 0 {
-		return 0, err
+		}, extra...)
+	return devices, err
+}
+
+// sendFcm sends message to each phone (a busy FCM gets it once more); a token FCM no longer takes goes.
+func (s *Service) sendFcm(ctx context.Context, devices []FcmDevice, message FcmMessage) (int, error) {
+	sender := s.fcmSender()
+	if sender == nil || len(devices) == 0 {
+		return 0, nil
 	}
-	message := fcmMessage(notice)
 	if encoded, _ := jsonx.Marshal(message.Message); len(encoded) > FcmMaxPayloadBytes {
-		slog.Warn("FCM push not sent: the notice is too large")
+		slog.Warn("FCM push not sent: the message is too large")
 		return 0, nil
 	}
 	results := sendAll(len(devices), func(i int) error {
@@ -857,6 +976,12 @@ func (s *Service) deliverFcm(ctx context.Context, userID id.ID, notice Notice) (
 }
 
 func (s *Service) deliverWeb(ctx context.Context, userID id.ID, notice Notice) (int, error) {
+	payload, _ := jsonx.Marshal(notice)
+	return s.deliverWebPayload(ctx, userID, payload, noticeDelivery)
+}
+
+// deliverWebPayload pushes payload to every browser of the user whose session is still good.
+func (s *Service) deliverWebPayload(ctx context.Context, userID id.ID, payload []byte, delivery Delivery) (int, error) {
 	var subscriptions []Subscription
 	var rowIDs []string
 	err := s.liveDevices(ctx, "SELECT push.id, push.endpoint, push.p256dh, push.auth FROM push_subscriptions AS push "+
@@ -883,7 +1008,6 @@ func (s *Service) deliverWeb(ctx context.Context, userID id.ID, notice Notice) (
 	if err != nil {
 		return 0, err
 	}
-	payload, _ := jsonx.Marshal(notice)
 	if len(payload) > MaxPayloadBytes {
 		// A push service would refuse it. The title and the body are clamped, so this is a URL or a tag that is
 		// far too long.
@@ -892,7 +1016,7 @@ func (s *Service) deliverWeb(ctx context.Context, userID id.ID, notice Notice) (
 	}
 	results := sendAll(len(subscriptions), func(i int) error {
 		// A busy push service gets the push once more.
-		return sendTwice(ctx, func() error { return s.sender.Send(ctx, vapid, subscriptions[i], payload) })
+		return sendTwice(ctx, func() error { return s.sender.Send(ctx, vapid, subscriptions[i], payload, delivery) })
 	})
 	pool := s.database.Pool()
 	sent := 0

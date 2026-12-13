@@ -92,11 +92,23 @@ type ApnsDevice struct {
 	Environment ApnsEnvironment
 }
 
-// ApnsMessage is what goes to every phone of a notice.
+// ApnsMessage is what goes to every phone of a notice, or of a ring.
 type ApnsMessage struct {
 	Payload    []byte
 	CollapseID string
+	PushType   ApnsPushType
+	// When APNs drops the push for a phone it cannot reach (seconds since the epoch); nil: in a day.
+	ExpiresAt *int64
 }
+
+// ApnsPushType is an alert (a notification) or a VoIP push (a call that rings through CallKit, topic
+// <topic>.voip).
+type ApnsPushType string
+
+const (
+	ApnsAlert ApnsPushType = "alert"
+	ApnsVoip  ApnsPushType = "voip"
+)
 
 // ApnsSender sends one push to one phone.
 type ApnsSender interface {
@@ -133,7 +145,7 @@ func apnsMessage(notice Notice) ApnsMessage {
 		},
 		"url": notice.URL,
 	})
-	return ApnsMessage{Payload: payload, CollapseID: truncate(notice.Tag, collapseIDBytes)}
+	return ApnsMessage{Payload: payload, CollapseID: truncate(notice.Tag, collapseIDBytes), PushType: ApnsAlert}
 }
 
 // truncate is the longest start of text of at most n bytes that ends at a character boundary.
@@ -223,6 +235,13 @@ func (a *ApnsClient) Send(ctx context.Context, device ApnsDevice, message ApnsMe
 	credentials := a.credentials
 	token := credentials.currentToken()
 	expiration := timestamp.Now().Int64()/1000 + expirationSeconds
+	if message.ExpiresAt != nil {
+		expiration = *message.ExpiresAt
+	}
+	topic, pushType := credentials.topic, "alert"
+	if message.PushType == ApnsVoip {
+		topic, pushType = credentials.topic+".voip", "voip"
+	}
 	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
@@ -231,8 +250,8 @@ func (a *ApnsClient) Send(ctx context.Context, device ApnsDevice, message ApnsMe
 		return &SendError{Kind: Failed, Reason: "APNs request: " + err.Error()}
 	}
 	request.Header.Set("authorization", "bearer "+token)
-	request.Header.Set("apns-topic", credentials.topic)
-	request.Header.Set("apns-push-type", "alert")
+	request.Header.Set("apns-topic", topic)
+	request.Header.Set("apns-push-type", pushType)
 	request.Header.Set("apns-priority", "10")
 	request.Header.Set("apns-expiration", strconv.FormatInt(expiration, 10))
 	request.Header.Set("content-type", "application/json")

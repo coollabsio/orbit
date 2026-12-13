@@ -187,3 +187,27 @@ test('a link preview comes in chat form, and a URL with nothing to show gives nu
 
   expect(await setup(() => Response.json({ preview: null })).client.getLinkPreview('https://example.com')).toBeNull()
 })
+
+test('call events and call signals go to the call callback only, not to the chat subscribers', () => {
+  let live!: LiveSocketOptions
+  const calls: unknown[] = []
+  const client = createHttpChatClient({
+    workspaceId: 'w1',
+    currentUserId: 'u1',
+    onCallEvent: (event) => calls.push(event),
+    openSocket: (options) => {
+      live = options
+      return { send() {}, seen: () => false, reconnected: () => Promise.resolve(), close() {} }
+    },
+  })
+  const events: ChatEvent[] = []
+  client.subscribe((event) => events.push(event))
+  const updated = { type: 'call.updated', call: { id: 'k1', conversation_id: 'c1' } }
+  const ended = { type: 'call.ended', call_id: 'k1', conversation_id: 'c1' }
+  const ring = { type: 'call.ring', workspace_id: 'w1', call: { id: 'k2' }, from: 'u2' }
+  live.onEvent('chat', updated)
+  live.onEvent('chat', ended)
+  live.onEvent('call', ring)
+  expect(calls).toEqual([updated, ended, ring])
+  expect(events).toEqual([])
+})
