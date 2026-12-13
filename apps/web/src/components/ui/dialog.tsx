@@ -31,7 +31,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-150 ease-out data-instant:animate-none supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-black/10 duration-150 ease-out data-instant:animate-none! supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -60,7 +60,7 @@ function DialogContent({
         data-slot="dialog-content"
         data-instant={instant || undefined}
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(var(--app-height,100dvh)-2rem-2*max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)))] w-full max-w-[calc(100%-2rem)] overflow-y-auto overscroll-contain -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 transition-none duration-200 ease-out data-closed:duration-150 data-instant:animate-none outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(var(--app-height,100dvh)-2rem-2*max(env(safe-area-inset-top,0px),env(safe-area-inset-bottom,0px)))] w-full max-w-[calc(100%-2rem)] overflow-y-auto overscroll-contain -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 transition-none duration-200 ease-out data-closed:duration-150 data-instant:animate-none! outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           // the bottom follows --app-height, so an open keyboard pushes the sheet up instead of covering it
           mobileSheet &&
             "max-sm:top-auto max-sm:right-2 max-sm:bottom-[max(calc(env(safe-area-inset-bottom,0px)+0.5rem),calc(100%-var(--app-height,100%)+0.5rem))] max-sm:left-2 max-sm:max-h-[calc(var(--app-height,100dvh)-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-2.5rem)] max-sm:w-auto max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-2xl max-sm:data-open:zoom-in-100 max-sm:data-open:slide-in-from-bottom-8 max-sm:data-closed:zoom-out-100 max-sm:data-closed:slide-out-to-bottom-8",

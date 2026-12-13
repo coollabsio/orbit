@@ -448,8 +448,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       title="Command palette"
       description={`Search ${describe}, or jump to a task by its ID. Type a tab name and press Tab to search only there.`}
       // the pink tint of the dark shell, like the sidebar menus, with the custom theme (`theme` is empty without one)
-      // no entrance or exit animation: the palette opens many times a day, and keys typed at once must land
-      className={cn('top-[12vh] h-[min(70vh,34rem)] bg-sidebar-popover data-open:animate-none! data-closed:animate-none! dark:ring-sidebar-tint/22', showPreview ? 'sm:max-w-[576px] md:max-w-[880px]' : 'sm:max-w-[576px]')}
+      // no entrance or exit animation (dialog and overlay): the palette opens many times a day, and keys typed at once must land
+      instant
+      className={cn('top-[12vh] h-[min(70vh,34rem)] bg-sidebar-popover dark:ring-sidebar-tint/22', showPreview ? 'sm:max-w-[576px] md:max-w-[880px]' : 'sm:max-w-[576px]')}
       style={theme.style}
     >
       {/* `shouldFilter={false}`: the entry list is already filtered here (results come filtered from the server), so
