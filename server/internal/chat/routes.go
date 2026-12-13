@@ -14,6 +14,7 @@ import (
 
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/imageproxy"
+	"github.com/coollabsio/orbit/server/internal/klipy"
 	"github.com/coollabsio/orbit/server/internal/linkpreview"
 	"github.com/coollabsio/orbit/server/internal/live"
 	"github.com/coollabsio/orbit/server/internal/mailer"
@@ -33,7 +34,8 @@ type routes struct {
 type Services struct {
 	// PublicOrigin is the origin of the webhook URLs that Orbit shows (ORBIT_PUBLIC_ORIGIN).
 	PublicOrigin string
-	// AppKey encrypts the signing secrets of interactive webhooks; nil turns interactivity off.
+	// AppKey encrypts the signing secrets of interactive webhooks and decrypts the KLIPY API key; nil turns
+	// interactivity and GIFs off.
 	AppKey *[32]byte
 	// Development lets request URLs be http and local, for a receiver on the developer's machine.
 	Development bool
@@ -44,6 +46,8 @@ type Services struct {
 	// ImageProxy loads outside images for /api/v1/image (shared with mail, so the fetch limit is global); nil is a
 	// proxy of its own.
 	ImageProxy *imageproxy.ImageProxy
+	// Klipy searches GIFs and stickers on KLIPY with the key that the admin set; nil is the default client.
+	Klipy *klipy.Client
 }
 
 // Register adds the chat routes (chat_router) and the live socket.
@@ -53,6 +57,9 @@ func Register(r *httpx.Router, auth *session.Authenticator, store *Store, servic
 	}
 	if services.ImageProxy == nil {
 		services.ImageProxy = imageproxy.New()
+	}
+	if services.Klipy == nil {
+		services.Klipy = klipy.New()
 	}
 	h := &routes{auth: auth, store: store, hub: live.Of(store.db), services: services,
 		clicks: newClickSender(services.Development)}

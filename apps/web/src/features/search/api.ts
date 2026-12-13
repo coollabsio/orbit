@@ -23,7 +23,7 @@ export function useUnifiedSearch(workspaceId: string, q: string, scope: SearchSc
   return useQuery({
     queryKey: searchKey(workspaceId, query, scope, target),
     enabled: searchable,
-    placeholderData: (previous, previousQuery) =>
+    placeholderData: (previous: SearchResults | undefined, previousQuery) =>
       searchable && previousQuery?.queryKey[3] === (scope ?? 'all') && previousQuery.queryKey[4] === (target ?? '') ? previous : undefined,
     staleTime: 15_000,
     queryFn: async ({ signal }): Promise<SearchResults> => {
