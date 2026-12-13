@@ -78,5 +78,8 @@ func (c InstanceConfig) RedactedLines() []string {
 		}
 	}
 	c.Calls.redactedLines(push)
+	if c.KlipyAPIKey != nil {
+		push(klipyAPIKey, "[REDACTED]")
+	}
 	return lines
 }

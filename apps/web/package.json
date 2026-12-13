@@ -74,6 +74,7 @@
     "babel-plugin-react-compiler": "^1.0.0",
     "emojibase-data": "17.0.0",
     "happy-dom": "^21.0.4",
+    "jszip": "3.10.2",
     "oxlint": "^1.75.0",
     "twemoji-assets": "github:jdecked/twemoji#v17.0.3",
     "typescript": "~6.0.2",
