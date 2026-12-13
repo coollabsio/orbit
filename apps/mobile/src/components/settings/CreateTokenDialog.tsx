@@ -61,6 +61,11 @@ export function CreateTokenDialog({ canManage, agent, projects, projectsLoading,
     )
   }
 
+  // the secret reaches the parent only through this dialog's onSuccess, so the dialog stays open until creation settles
+  const close = () => {
+    if (!create.isPending) onClose()
+  }
+
   const projectPicker = taskScope ? (
     <ProjectPicker
       projects={projects}
@@ -72,7 +77,7 @@ export function CreateTokenDialog({ canManage, agent, projects, projectsLoading,
     />
   ) : null
 
-  const importMode = scopes.includes('tasks:write') ? (
+  const importMode = scopes.includes('tasks:write') && !agent ? (
     <CheckRow
       label="Import mode"
       hint="Keeps original dates, numbers and authors. Sends no notifications."
@@ -86,10 +91,10 @@ export function CreateTokenDialog({ canManage, agent, projects, projectsLoading,
       visible
       title={agent ? `Create token for ${agent.name}` : 'Create API token'}
       description={agent ? `The token acts as ${agent.name}: changes show as made by the agent. The secret is shown only once.` : canManage ? 'Create a personal token, or select a non-login service account for an integration. The secret is shown only once.' : `${kindDescription} Paste it with this workspace's URL in the other instance. The secret is shown only once.`}
-      onClose={onClose}
+      onClose={close}
       footer={
         <>
-          <Button label="Cancel" variant="outline" onPress={onClose} />
+          <Button label="Cancel" variant="outline" disabled={create.isPending} onPress={close} />
           <Button label="Create token" disabled={create.isPending || !ready} onPress={submit} />
         </>
       }

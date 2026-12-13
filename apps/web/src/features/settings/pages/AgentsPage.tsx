@@ -37,6 +37,12 @@ type Editing = { kind: 'new' } | { kind: 'edit'; agent: User; title: string; bio
 /** Workspace settings → Agents: the AI companions that work as members, their profiles and their API tokens. */
 export function AgentsPage() {
   const { workspace } = useWorkspace()
+  // a workspace switch keeps this route mounted: the key drops dialogs and tokens of the previous workspace
+  return <WorkspaceAgents key={workspace.id} />
+}
+
+function WorkspaceAgents() {
+  const { workspace } = useWorkspace()
   const canManage = useCan('members.manage')
   const canManageTokens = useCan('api_tokens.manage')
   const membersQuery = useMembers(workspace.id)

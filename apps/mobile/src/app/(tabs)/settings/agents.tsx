@@ -23,6 +23,12 @@ const BIO_LIMIT = 500
 /** The web's Agents page: the workspace's agents, New agent, and per agent Edit, Create token and Remove. */
 export default function AgentsScreen() {
   const { workspace } = useOrbit()
+  // a workspace switch keeps this screen mounted: the key drops dialogs and tokens of the previous workspace
+  return <WorkspaceAgents key={workspace.id} />
+}
+
+function WorkspaceAgents() {
+  const { workspace } = useOrbit()
   const members = useMembers()
   const canManage = workspace.permissions.includes('members.manage')
   const canCreateToken = workspace.permissions.includes('api_tokens.manage')
@@ -83,7 +89,7 @@ export default function AgentsScreen() {
             <SmallOutlineButton label="Manage" accessibilityLabel={`Manage ${agent.display_name}`} onPress={() => setManaging(agent)} />
           </SettingsRow>
         ))}
-        {issuedToken ? <IssuedToken token={issuedToken} onDismiss={() => setIssuedToken(null)} /> : null}
+        {issuedToken ? <IssuedToken key={issuedToken} token={issuedToken} onDismiss={() => setIssuedToken(null)} /> : null}
         {remove.isError ? <View className="p-4"><Note error>{errorMessage(remove.error)}</Note></View> : null}
       </SettingsCard>
 
@@ -140,11 +146,21 @@ function AgentTokenDialog({ agent, onClose, onCreated }: { agent: MemberRecord; 
 /** New agent (without `agent`) or Edit: name, title and bio, and for an existing agent its picture. */
 function AgentDialog({ agent, onClose }: { agent?: MemberRecord; onClose: () => void }) {
   const profile = useAgentProfile(agent?.user_id)
-  // an existing agent's form waits for its profile, so the title and bio start from what is saved
-  if (agent && profile.isPending) {
+  // an existing agent's form waits for its profile, so the title and bio start from what is saved (a blank form would clear them)
+  if (agent && !profile.data) {
     return (
-      <Dialog visible title={`Edit ${agent.display_name}`} onClose={onClose} footer={<Button label="Cancel" variant="outline" onPress={onClose} />}>
-        <Note loading>Loading the agent…</Note>
+      <Dialog
+        visible
+        title={`Edit ${agent.display_name}`}
+        onClose={onClose}
+        footer={
+          <>
+            <Button label="Cancel" variant="outline" onPress={onClose} />
+            {profile.isError ? <Button label="Retry" loading={profile.isFetching} onPress={() => void profile.refetch()} /> : null}
+          </>
+        }
+      >
+        {profile.isError ? <Note error>{errorMessage(profile.error)}</Note> : <Note loading>Loading the agent…</Note>}
       </Dialog>
     )
   }

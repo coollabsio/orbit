@@ -32,6 +32,9 @@ func TestAgentIsAMemberThatCannotManageOrSignIn(t *testing.T) {
 		if invalid := createAgent(t, e, e.owner, "  "); invalid.status != http.StatusUnprocessableEntity {
 			t.Fatalf("empty name: %d %s", invalid.status, invalid.raw)
 		}
+		general := id.New()
+		e.exec("INSERT INTO chat_conversations (id, workspace_id, kind, name, created_by, created_at, updated_at) "+
+			"VALUES ($1, $2, 'public', 'agents-test', $3, 1, 1)", general, e.workspace, e.owner.userID)
 		created := createAgent(t, e, e.owner, " Triage ")
 		if created.status != http.StatusCreated {
 			t.Fatalf("create agent: %d %s", created.status, created.raw)
@@ -43,6 +46,12 @@ func TestAgentIsAMemberThatCannotManageOrSignIn(t *testing.T) {
 		agentID, err := id.Parse(agent["user_id"].(string))
 		if err != nil {
 			t.Fatal(err)
+		}
+
+		// It joins the public channels, so a mention there reaches it.
+		if n := e.count("SELECT COUNT(*) FROM chat_members WHERE conversation_id = $1 AND user_id = $2",
+			general, agentID); n != 1 {
+			t.Fatalf("agent in #general = %d", n)
 		}
 
 		// The member list shows it as an agent without an address, and nobody may promote it or hand it the
@@ -66,6 +75,15 @@ func TestAgentIsAMemberThatCannotManageOrSignIn(t *testing.T) {
 			"membership_version": row["version"]})
 		if transfer.status != http.StatusForbidden {
 			t.Fatalf("transfer to agent: %d %s", transfer.status, transfer.raw)
+		}
+		role := e.owner.do("POST", e.base+"/roles", map[string]any{"name": "Agents", "permissions": []string{}})
+		if role.status != http.StatusCreated {
+			t.Fatalf("create role: %d %s", role.status, role.raw)
+		}
+		custom := e.owner.do("PUT", e.base+"/members/"+membership+"/custom-role",
+			map[string]any{"role_id": role.obj(t)["id"], "expected_version": row["version"]})
+		if custom.status != http.StatusUnprocessableEntity {
+			t.Fatalf("custom role for agent: %d %s", custom.status, custom.raw)
 		}
 		if owner := e.scalar("SELECT user_id FROM memberships WHERE id = (SELECT owner_membership_id FROM workspaces WHERE id = $1)",
 			e.workspace); owner != e.owner.userID.String() {

@@ -47,10 +47,12 @@ func ValidCombination(scopes []Scope, serviceAccount bool) bool {
 		(!slices.Contains(scopes, TasksImport) || slices.Contains(scopes, TasksWrite))
 }
 
-// ValidAgentScopes: an agent's token holds no export scope and no webhooks:manage.
+// ValidAgentScopes: an agent's token holds no export scope, no webhooks:manage and no tasks:import. An agent
+// stays a member, and import writes need an owner or admin.
 func ValidAgentScopes(scopes []Scope) bool {
 	return !slices.ContainsFunc(scopes, func(scope Scope) bool {
-		return scope == WorkspaceExport || scope == WorkspaceExportPersonal || scope == WebhooksManage
+		return scope == WorkspaceExport || scope == WorkspaceExportPersonal || scope == WebhooksManage ||
+			scope == TasksImport
 	})
 }
 

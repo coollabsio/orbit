@@ -141,7 +141,11 @@ export function MentionSuggestions({
             ) : null}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={suggestion.kind === 'task' ? `${suggestion.detail} ${suggestion.label}` : `${suggestion.kind === 'channel' ? '#' : '@'}${suggestion.label}`}
+              accessibilityLabel={
+                suggestion.kind === 'task'
+                  ? `${suggestion.detail} ${suggestion.label}`
+                  : `${suggestion.kind === 'channel' ? '#' : '@'}${suggestion.label}${suggestion.agent ? ', Agent' : ''}`
+              }
               onPress={() => onPick(suggestion)}
               className="flex-row items-center gap-3 px-3 py-2 active:bg-muted"
             >

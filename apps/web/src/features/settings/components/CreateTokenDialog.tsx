@@ -149,7 +149,7 @@ export function CreateTokenDialog({ canManage, agent, onClose, onCreated }: {
         <div className="min-[900px]:col-span-2">
           <AccessPicker id="api-token-access" resources={tokenResources(serviceAccount, Boolean(agent), taskScope ? <>
             <ProjectPicker id="api-token-projects" projects={projects} selected={projectIds} onChange={setProjectIds} all={allProjects} onAllChange={setAllProjects} empty={projectsQuery.isPending ? 'Loading projects…' : projects.length ? undefined : 'This workspace has no active projects.'} />
-            {scopes.includes('tasks:write') ? <Label className="mt-3 flex items-start gap-2">
+            {scopes.includes('tasks:write') && !agent ? <Label className="mt-3 flex items-start gap-2">
               <Checkbox className="mt-0.5" checked={scopes.includes('tasks:import')} onCheckedChange={(checked) => setScopes(checked ? [...scopes, 'tasks:import'] : scopes.filter((scope) => scope !== 'tasks:import'))} />
               <span className="grid gap-0.5">Import mode<span className="text-xs font-normal text-muted-foreground">Keeps original dates, numbers and authors. Sends no notifications.</span></span>
             </Label> : null}

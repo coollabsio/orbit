@@ -298,7 +298,7 @@ export function MemberPicker({ people, selectedIds, onChange, autoFocus = false 
               key={person.id}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: selected }}
-              accessibilityLabel={person.name}
+              accessibilityLabel={person.agent ? `${person.name}, Agent` : person.name}
               onPress={() => toggle(person.id)}
               className="h-11 flex-row items-center gap-2.5 px-2 rounded-md active:bg-muted/80"
             >

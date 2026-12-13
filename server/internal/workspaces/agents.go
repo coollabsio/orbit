@@ -107,6 +107,9 @@ func (s *Store) CreateAgent(ctx context.Context, workspaceID, actorID id.ID, pro
 		"VALUES ($1, $2, $3, 'member', 0, $4, $5)", agent.MembershipID, workspaceID, agent.UserID, now, now); err != nil {
 		return Agent{}, err
 	}
+	if err := joinPublicChannels(ctx, tx, workspaceID, agent.UserID, now); err != nil {
+		return Agent{}, err
+	}
 	if err := record(ctx, tx, workspaceID, &actorID, "agent.created", audit.Success, "user", &agent.UserID,
 		requestID, map[string]any{"display_name": profile.DisplayName}, now); err != nil {
 		return Agent{}, err

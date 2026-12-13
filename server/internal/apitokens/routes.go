@@ -93,7 +93,7 @@ func (h *routes) create(c *httpx.Ctx) error {
 		!ValidCombination(body.Scopes, body.ServiceAccount) ||
 		(agentID != nil && (body.ServiceAccount || !ValidAgentScopes(body.Scopes))) {
 		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_api_token", "Invalid API token",
-			"Token names must contain 1 to 100 characters, at least one scope is required, a task scope needs at least one project or all projects, an export scope must be the only scope of a personal token, a service account gets task scopes only, and an agent gets no export or webhook scope.")
+			"Token names must contain 1 to 100 characters, at least one scope is required, a task scope needs at least one project or all projects, an export scope must be the only scope of a personal token, a service account gets task scopes only, and an agent gets no export, webhook or import scope.")
 	}
 	now := timestamp.Now()
 	var expiresAt *timestamp.Millis

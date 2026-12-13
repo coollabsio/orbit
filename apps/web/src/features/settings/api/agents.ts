@@ -4,12 +4,15 @@ import { queryKeys } from '@/api/queryKeys'
 import { createAgent, removeAgentAvatar, updateAgent, uploadAgentAvatar } from '@orbit/api/generated/sdk.gen'
 import type { AgentBody } from '@orbit/api/generated/types.gen'
 
-/** The members list and the agent's profile (title, bio) show what these change. */
+/** The members list and the agent's profile (title, bio) show what these change. The returned promise keeps the
+ * mutation pending until the refetch ends, so a reopened form never shows (and saves back) the old profile. */
 function useInvalidateAgent(workspaceId: string) {
   const queryClient = useQueryClient()
   return (userId?: string) => {
-    void queryClient.invalidateQueries({ queryKey: queryKeys.members(workspaceId) })
-    if (userId) void queryClient.invalidateQueries({ queryKey: queryKeys.memberProfile(workspaceId, userId) })
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.members(workspaceId) }),
+      userId ? queryClient.invalidateQueries({ queryKey: queryKeys.memberProfile(workspaceId, userId) }) : undefined,
+    ])
   }
 }
 

@@ -17,10 +17,12 @@ export function useAgentProfile(userId: string | undefined) {
 export function useAgentWrites() {
   const { client, workspaceId } = useOrbit()
   const queryClient = useQueryClient()
-  const changed = (userId: string) => {
-    void queryClient.invalidateQueries({ queryKey: keys.members(workspaceId) })
-    void queryClient.invalidateQueries({ queryKey: api.agentKeys.profile(workspaceId, userId) })
-  }
+  // Returned so the mutation stays pending until the refetch ends: a reopened form never saves back the old profile.
+  const changed = (userId: string) =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.members(workspaceId) }),
+      queryClient.invalidateQueries({ queryKey: api.agentKeys.profile(workspaceId, userId) }),
+    ])
   return {
     create: useMutation({ mutationFn: (body: AgentBody) => api.addAgent(client, workspaceId, body), onSuccess: (agent) => changed(agent.user_id) }),
     update: useMutation({ mutationFn: ({ userId, body }: { userId: string; body: AgentBody }) => api.saveAgent(client, workspaceId, userId, body), onSuccess: (agent) => changed(agent.user_id) }),
