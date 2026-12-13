@@ -95,6 +95,8 @@ func Register(r *httpx.Router, store *Store, options Options) {
 	r.Handle("PUT /api/v1/auth/status", h.putStatus)
 	r.Handle("GET /api/v1/auth/shortcuts", h.getShortcuts)
 	r.Handle("PUT /api/v1/auth/shortcuts", h.putShortcuts)
+	r.Handle("GET /api/v1/auth/home-layout", h.getHomeLayout)
+	r.Handle("PUT /api/v1/auth/home-layout", h.putHomeLayout)
 	r.Handle("POST /api/v1/auth/password", h.changePassword)
 	r.Handle("GET /api/v1/auth/options", h.authOptions)
 	r.Handle("POST /api/v1/auth/register/request", h.registrationRequest)

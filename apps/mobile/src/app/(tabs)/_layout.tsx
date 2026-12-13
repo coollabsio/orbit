@@ -1,4 +1,5 @@
 import { Redirect, usePathname } from 'expo-router'
+import { View } from 'react-native'
 import { Tabs } from 'expo-router/js-tabs'
 
 import { BillingBanner } from '../../components/BillingBanner'
@@ -11,6 +12,7 @@ import { guestHome, guestMayOpen } from '../../data/guest'
 import { useLiveUpdates } from '../../live'
 import { usePushNotifications } from '../../push'
 import { useIsGuest } from '../../orbit-context'
+import { useStartPage } from '../../hooks/start-page'
 import { useTheme } from '../../theme'
 
 export default function TabsLayout() {
@@ -19,6 +21,8 @@ export default function TabsLayout() {
   usePushNotifications()
   const guest = useIsGuest()
   const pathname = usePathname()
+  // a guest has no Home: it lands on Chat
+  const choosingStart = useStartPage(!guest)
   // a guest only opens Chat and its account settings: any other tab sends it to Chat
   if (guest && !guestMayOpen(pathname)) return <Redirect href={guestHome} />
   return (
@@ -43,6 +47,8 @@ export default function TabsLayout() {
         {/* reached from the drawer, like the web's Activity: no dock item */}
         <Tabs.Screen name="activity" />
       </Tabs>
+      {/* Home does not show for a moment before the app moves to the saved start page; the tabs stay mounted for the move */}
+      {choosingStart && <View className="absolute inset-0 bg-background" />}
     </DrawerProvider>
   )
 }

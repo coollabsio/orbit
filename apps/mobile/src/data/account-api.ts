@@ -25,7 +25,9 @@ import {
   deleteStorageFile as deleteStorageFileRequest,
   disableTwoFactor,
   enableTotp,
+  getHomeLayout as getHomeLayoutRequest,
   getNotificationPreferences,
+  putHomeLayout as putHomeLayoutRequest,
   getTwoFactor,
   getWorkspaceBucket,
   getWorkspaceStorage,
@@ -51,6 +53,7 @@ import {
   transferOwnership as transferOwnershipRequest,
   uploadAvatar,
 } from '@orbit/api/generated/sdk.gen'
+import type { HomeLayout } from './home-layout'
 import type {
   AuthOptions,
   OptionalTaskProperty,
@@ -180,6 +183,17 @@ export function ownedWorkspaces(error: unknown): OwnedWorkspace[] | null {
 /** Sets the presence and the custom status; answers with the user. */
 export async function setStatus(client: OrbitClient, status: UserStatus): Promise<User> {
   return (await putStatus({ client, body: status, throwOnError: true })).data
+}
+
+// ---- Home layout
+
+/** The user's Home layout: section order, hidden sections and columns (only the web shows two columns). */
+export async function homeLayout(client: OrbitClient): Promise<HomeLayout> {
+  return (await getHomeLayoutRequest({ client, throwOnError: true })).data
+}
+
+export async function saveHomeLayout(client: OrbitClient, layout: HomeLayout): Promise<HomeLayout> {
+  return (await putHomeLayoutRequest({ client, body: layout, throwOnError: true })).data
 }
 
 // ---- two-factor sign-in
