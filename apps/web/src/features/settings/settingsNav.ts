@@ -21,6 +21,8 @@ export interface SettingsNavItem {
   mail?: boolean
   /** Shown only while calls are on for the server. */
   calls?: boolean
+  /** The feature is in beta: a Beta mark shows after the label. */
+  beta?: boolean
 }
 
 export interface SettingsNavSection {
@@ -118,7 +120,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         items: [
           { to: '/profile/appearance', label: 'Appearance', icon: Brush },
           { to: '/profile/notifications', label: 'Notifications', icon: Bell },
-          { to: '/profile/voice-video', label: 'Voice & video', icon: Microphone2, calls: true },
+          { to: '/profile/voice-video', label: 'Voice & video', icon: Microphone2, calls: true, beta: true },
           { to: '/profile/shortcuts', label: 'Keyboard shortcuts', icon: Keyboard },
         ],
       },
@@ -159,7 +161,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
         label: 'Data',
         items: [
           { to: '/admin/storage', label: 'Storage', icon: CloudConnection },
-          { to: '/admin/calls', label: 'Calls', icon: Call },
+          { to: '/admin/calls', label: 'Calls', icon: Call, beta: true },
           { to: '/admin/backups', label: 'Backups', icon: ArchiveBox },
         ],
       },

@@ -1,3 +1,4 @@
+import { BetaBadge } from '@/components/common/BetaBadge'
 import { Kbd } from '@/components/ui/kbd'
 import { shortcutText } from '@/shortcuts/shortcutText'
 import { useBindings } from '@/shortcuts/useCommand'
@@ -583,7 +584,7 @@ export function SettingsAreaLinks({ area, profileOnly, onNavigate }: { area: Set
     <Fragment key={section.label}>
       <SidebarSection label={section.label} collapsed={collapsed} />
       {section.items.map((item) => (
-        <SidebarNavItem key={item.to} to={phone ? phonePath(item) : item.to} end={item.end} icon={item.icon} label={item.label} onClick={onNavigate} />
+        <SidebarNavItem key={item.to} to={phone ? phonePath(item) : item.to} end={item.end} icon={item.icon} label={item.label} trailing={item.beta ? <BetaBadge /> : undefined} onClick={onNavigate} />
       ))}
     </Fragment>
   ))

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Headphones, Microphone2, MicrophoneSlash, Minimize, Monitor, PhoneHangup, Video, VideoSlash } from 'reicon-react'
 import { cn } from 'cn'
+import { BetaBadge } from '@/components/common/BetaBadge'
 import { Tip } from '@/components/common/Tip'
 import { UserAvatar } from '@/components/common/UserAvatar'
 import type { CallParticipant } from '@orbit/calls/types'
@@ -30,6 +31,7 @@ export function CallView() {
     <div role="dialog" aria-label="Call" className="fixed inset-0 z-50 flex flex-col gap-3 bg-neutral-950 p-3 text-white duration-200 animate-in fade-in motion-reduce:animate-none">
       <header className="flex items-center gap-2 text-sm font-semibold">
         <span className="truncate">{title}</span>
+        <BetaBadge className="font-normal" />
         <span className="ml-auto inline-flex items-center gap-1.5 text-xs font-normal text-white/70">
           <SignalBars level={active.level} route={active.call?.route === 'sfu' ? 'Relay' : 'P2P'} />
           {active.state === 'reconnecting' ? 'Reconnecting…' : active.level === 'good' ? 'Good' : active.level === 'weak' ? 'Weak' : 'Bad'} · {active.call?.route === 'sfu' ? 'Relay' : 'P2P'}

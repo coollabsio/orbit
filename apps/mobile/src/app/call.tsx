@@ -45,9 +45,15 @@ export default function CallScreen() {
         <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => router.back()} className="size-9 items-center justify-center">
           <Icon name="chevronDown" size={22} color={dark.foreground} />
         </Pressable>
-        <Text className="flex-1 text-center font-noto-semibold" style={{ color: dark.foreground }}>
-          {active.state === 'joining' ? 'Joining…' : active.state === 'reconnecting' ? 'Reconnecting…' : `${participants.length} in call · ${active.level === 'good' ? 'Good' : active.level === 'weak' ? 'Weak' : 'Bad'} · ${active.call?.route === 'sfu' ? 'Relay' : 'P2P'}`}
-        </Text>
+        <View className="flex-1 flex-row items-center justify-center gap-2">
+          <Text className="shrink text-center font-noto-semibold" numberOfLines={1} style={{ color: dark.foreground }}>
+            {active.state === 'joining' ? 'Joining…' : active.state === 'reconnecting' ? 'Reconnecting…' : `${participants.length} in call · ${active.level === 'good' ? 'Good' : active.level === 'weak' ? 'Weak' : 'Bad'} · ${active.call?.route === 'sfu' ? 'Relay' : 'P2P'}`}
+          </Text>
+          {/* Calls are in beta */}
+          <View className="rounded-full border px-1.5" style={{ borderColor: dark.mutedForeground }}>
+            <Text className="text-[10px] font-noto-medium uppercase" style={{ color: dark.mutedForeground }}>Beta</Text>
+          </View>
+        </View>
         <View className="size-9" />
       </View>
       {screen ? (
