@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/coollabsio/orbit/server/internal/chat"
+	"github.com/coollabsio/orbit/server/internal/klipy"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 )
@@ -248,8 +249,10 @@ func (s *Service) readable(ctx context.Context, message *chat.MessageRecord, wor
 	switch {
 	case line == "" && len(message.Attachments) > 0:
 		return "Sent a file", nil
-	case line == "" && message.StickerID != nil:
+	case line == "" && (message.StickerID != nil || (message.Media != nil && message.Media.Kind == klipy.Sticker)):
 		return "Sticker", nil
+	case line == "" && message.Media != nil && message.Media.Kind == klipy.Gif:
+		return "Sent a GIF", nil
 	}
 	return short(line, bodyChars), nil
 }

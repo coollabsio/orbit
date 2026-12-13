@@ -22,10 +22,19 @@ Mail persists too (receiving, sending and a web client: domains, mailboxes, thre
 
 ## Home
 
-`features/home/HomePage.tsx`
+`features/home/pages/HomePage.tsx`
 
-- Greets the current user and summarizes assigned tasks, unread mail/chat, and notifications.
-- Shows My tasks, Inbox, Recent mail, and Active channels cards.
+- Greets the current user and summarizes tasks due this week and unread notifications.
+- Shows the Overdue (only when not empty), Due this week, Unread in Inbox and Recently updated docs cards; the mobile app
+  also shows Pages.
+- `Customize` (`features/home/components/CustomizeHomeDialog.tsx`) shows, hides and orders the cards and sets one or two
+  columns. The layout is per user, on the server (`GET/PUT /api/v1/auth/home-layout`, table `user_home_layouts`), so
+  web and mobile share it. Section ids are in `features/home/homeLayout.ts` (copy: `apps/mobile/src/data/home-layout.ts`);
+  each app keeps the ids it does not show, so a save on one app does not lose the other's choice.
+- `Open Orbit on` (Home, Tasks, Docs, Chat, Mail, Activity) is saved in the same layout (`start_page`), so every device
+  opens on it. `Only on this device` keeps a device's own choice instead (web `localStorage` `orbit:start-page`, mobile
+  secure storage `orbit.startPage`). The move happens once per load and only when the app opens on Home: web
+  `features/home/startPage.ts` (AppShell marks any other first page), mobile `hooks/start-page.ts`.
 - Content has extra top breathing room and a restrained staggered entrance.
 - The Home topbar contains search, theme, and settings actions only; the global New menu is intentionally omitted.
 
@@ -315,6 +324,14 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   cover), `page` block `pageId`s and `/docs/<id>` links that point inside the copied pages are rewritten to the copies;
   links elsewhere stay. Any member who can see the page; each copy is audited `page.duplicated`. The open editor is flushed
   first; on success the copy opens with a toast. (`features/docs/pageActions.ts` context from DocsPage.)
+- Import (page header "…" → Import, web only): `.docx` (mammoth, browser build), Markdown, HTML or `.txt` becomes blocks
+  in the browser (`@orbit/editor/importFile` → `PageEditorHandle.importDocument`, BlockNote's HTML/Markdown parsers), so
+  it syncs like typing. Embedded PNG/JPEG/GIF/WebP data images upload as page files first; others are dropped. It
+  replaces a lone empty paragraph, else appends; an empty title takes the file name. 25 MB cap.
+- Direction and alignment: `textDirectionExtension` (`@orbit/editor/textDirection`, web + mobile) puts `dir="auto"`
+  on each text block (not code) that holds an RTL letter, so RTL blocks align right with no stored prop. Updates diff
+  the old and new doc (Yjs replaces the whole doc per remote edit): a full `DecorationSet.create` is quadratic. The web toolbar
+  adds a justify button. File blocks preview `.docx` as mammoth HTML in a `sandbox=""` blob iframe (`FilePreview.tsx`).
 - Export (page header "…" → Export: "Markdown", "Markdown with sub-pages" only when the page has children, "PDF"):
   `GET /pages/{page_id}/export?format=markdown&children=false|true` → `application/zip` (`Content-Disposition` with an
   ASCII `filename` and an RFC 5987 `filename*`, `no-store`). Access = the page's (another member's private page, trashed or

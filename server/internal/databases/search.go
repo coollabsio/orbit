@@ -350,8 +350,10 @@ func (s *Store) FillSearchText(ctx context.Context) (int, error) {
 	return filled, tx.Commit()
 }
 
-// RowSearchLines is the search lines of each row in rows (non-rows have none), for result snippets.
-func RowSearchLines(ctx context.Context, database *db.Database, rows []id.ID) (map[id.ID][]SearchLine, error) {
+// RowSearchLines is the search lines of each row in rows (non-rows have none), for result snippets. A row that is
+// no longer live in workspaceID or that actorID can no longer see (moved to another member's private space) has none.
+func RowSearchLines(ctx context.Context, database *db.Database, workspaceID, actorID id.ID,
+	rows []id.ID) (map[id.ID][]SearchLine, error) {
 	lines := map[id.ID][]SearchLine{}
 	if len(rows) == 0 {
 		return lines, nil
@@ -365,7 +367,8 @@ func RowSearchLines(ctx context.Context, database *db.Database, rows []id.ID) (m
 	for _, rowID := range rows {
 		var databaseText string
 		err := tx.QueryRowContext(ctx, "SELECT parent.id FROM pages JOIN pages AS parent ON parent.id = pages.parent_id "+
-			"AND parent.kind = 'database' WHERE pages.id = $1", rowID).Scan(&databaseText)
+			"AND parent.kind = 'database' WHERE pages.id = $1 AND pages.workspace_id = $2 AND pages.deleted_at IS NULL "+
+			"AND (pages.teamspace_id IS NOT NULL OR pages.owner_id = $3)", rowID, workspaceID, actorID).Scan(&databaseText)
 		if err == sql.ErrNoRows {
 			continue
 		}

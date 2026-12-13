@@ -879,7 +879,7 @@ func (s *Store) releaseWrite(ctx context.Context, finalization *files.UploadFina
 	}
 	parsed := w.content.parsed
 	subject, normalizedSubject, snippet := clean(parsed.Subject), clean(parsed.NormalizedSubject), clean(parsed.Snippet)
-	filed, err := fileOutgoing(ctx, tx, w.workspaceID, w.mailboxID, w.draft.ThreadID, &incoming{
+	filed, err := fileOutgoing(ctx, tx, s.database.Backend(), w.workspaceID, w.mailboxID, w.draft.ThreadID, &incoming{
 		messageID: messageID, rawSHA256: w.rawSHA256, threadIDs: []string{}, subject: subject,
 		normalizedSubject: normalizedSubject, sender: &w.sender.address, senderInside: true, receivedAt: now,
 		snippet: snippet, hasAttachments: w.content.hasAttachments()}, now)

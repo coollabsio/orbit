@@ -20,6 +20,7 @@ import { useUnreadFavicon } from '@/lib/favicon'
 import { chatEnabled } from './productNavigation'
 import { Outlet, useLocation } from 'react-router'
 import { SidebarLeft as PanelLeft } from 'reicon-react'
+import { decideStartPage } from '@/features/home/startPage'
 import { cn } from 'cn'
 import { SideSheet, SideSheetContent } from '@/components/common/SideSheet'
 import { ErrorBoundary } from '@/components/common/ErrorBoundary'
@@ -97,6 +98,10 @@ function Shell() {
   // Collapsed or on a phone, the page keeps its list beside the content.
   const desktop = useSyncExternalStore(subscribeDesktop, isDesktop)
   const { pathname, search } = useLocation()
+  // Orbit opened on another page than Home: it stays there, and Home no longer sends it to the start page
+  useEffect(() => {
+    if (pathname !== '/') decideStartPage()
+  }, [pathname])
   // Any move to another page closes the mobile drawer: sidebar links, the account menu (Appearance…), Back and the rest
   const [drawerPage, setDrawerPage] = useState(pathname + search)
   if (drawerPage !== pathname + search) {
@@ -241,7 +246,7 @@ function Shell() {
       </SideSheet>
 
       {/* a guest has nothing the palette searches (tasks, docs) */}
-      {paletteOpen && !guest ? <CommandPalette onClose={() => setPaletteOpen(false)} /> : null}
+      {paletteOpen && !guest ? <CommandPalette key={workspace.id} onClose={() => setPaletteOpen(false)} /> : null}
       {helpOpen ? <ShortcutHelpDialog onClose={() => setHelpOpen(false)} mailEnabled={mailEnabled} /> : null}
       <NavigationCommands />
       {/* a pull request opens over any page (`?pr=owner/repo/n`) */}

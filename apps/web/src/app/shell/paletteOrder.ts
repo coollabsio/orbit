@@ -2,22 +2,24 @@
 // first, and a query that names a destination ("set" → Settings) puts navigation first.
 import { looksLikeTaskId } from '@/features/tasks/taskReferences'
 
-export type PaletteArea = 'tasks' | 'docs' | 'chat' | 'other'
-export type PaletteSection = 'tasks' | 'docs' | 'chat' | 'navigation'
+export type PaletteArea = 'tasks' | 'docs' | 'chat' | 'mail' | 'other'
+export type PaletteSection = 'tasks' | 'docs' | 'chat' | 'mail' | 'people' | 'navigation'
 
 /** The part of the app a path belongs to. */
 export function paletteArea(pathname: string): PaletteArea {
   if (/^\/(tasks|views|tasks-trash)(\/|$)/.test(pathname)) return 'tasks'
   if (/^\/docs(\/|$)/.test(pathname)) return 'docs'
   if (/^\/chat(\/|$)/.test(pathname)) return 'chat'
+  if (/^\/mail(\/|$)/.test(pathname)) return 'mail'
   return 'other'
 }
 
 const CONTENT_ORDER: Record<PaletteArea, PaletteSection[]> = {
-  tasks: ['tasks', 'docs', 'chat'],
-  docs: ['docs', 'tasks', 'chat'],
-  chat: ['chat', 'tasks', 'docs'],
-  other: ['tasks', 'docs', 'chat'],
+  tasks: ['tasks', 'docs', 'chat', 'mail', 'people'],
+  docs: ['docs', 'tasks', 'chat', 'mail', 'people'],
+  chat: ['chat', 'people', 'tasks', 'docs', 'mail'],
+  mail: ['mail', 'people', 'tasks', 'docs', 'chat'],
+  other: ['tasks', 'docs', 'chat', 'mail', 'people'],
 }
 
 /** A word of a destination's name starts with the query: "set" names Settings, "trash" names Task trash. */

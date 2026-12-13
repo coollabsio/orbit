@@ -233,3 +233,134 @@ export function groupThreads(threads: MailThreadSummary[], options: { sentView?:
   }
   return entries
 }
+
+/** The search operators an empty search box offers (the web's list), with what each finds. */
+export const SEARCH_OPERATORS: readonly (readonly [string, string])[] = [
+  ['from:', 'Sent by a person or address'],
+  ['to:', 'Sent to a person or address'],
+  ['subject:', 'Words in the subject'],
+  ['has:attachment', 'With a file attached'],
+  ['is:unread', 'Not read yet'],
+  ['is:starred', 'Starred'],
+  ['label:', 'With a label'],
+  ['in:', 'In a folder, such as in:archive'],
+  ['after:', 'After a day, as 2026-11-30'],
+  ['before:', 'Before a day, as 2026-11-30'],
+]
+
+/**
+ * The words of a search that the text itself must hold, for marking them in the results: plain words and quoted
+ * phrases, and a `subject:` value. As the server's `ParseQuery`, only a filter it applies (`from:sam`, `is:unread`)
+ * leaves the text (the web's `searchTerms`); an unknown operator (`foo:report`), a value that does not fit (`in:nowhere`) and a `-` stay words.
+ */
+export function searchTerms(query: string): string[] {
+  const terms: string[] = []
+  for (const token of query.match(/(?:"[^"]*"?|[^\s"])+/g) ?? []) {
+    const colon = token.indexOf(':')
+    if (colon >= 0) {
+      const operator = token.slice(0, colon).toLowerCase()
+      const raw = token.slice(colon + 1)
+      if (isMailFilter(operator, raw.replace(/^"+|"+$/g, '').trim())) {
+        if (operator === 'subject') terms.push(...textTerms(raw))
+        continue
+      }
+    }
+    terms.push(...textTerms(token))
+  }
+  return terms
+}
+
+/** Whether the server applies `operator:value` as a filter (its `apply`). */
+function isMailFilter(operator: string, value: string): boolean {
+  if (!value) return false
+  switch (operator) {
+    case 'from': case 'to': case 'subject': case 'label': return true
+    case 'in': return /^(inbox|archive|spam|trash)$/i.test(value)
+    case 'is': return /^(unread|starred)$/i.test(value)
+    case 'has': return /^attachment$/i.test(value)
+    case 'before': case 'after': return isDay(value)
+    default: return false
+  }
+}
+
+/** A real `YYYY-MM-DD` day (month and day of one or two digits). */
+function isDay(value: string): boolean {
+  const parts = /^([+-]?\d+)-(\d{1,2})-(\d{1,2})$/.exec(value)
+  if (!parts) return false
+  const [year, month, day] = parts.slice(1).map(Number)
+  const date = new Date(0)
+  date.setUTCFullYear(year, month - 1, day)
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}
+
+/** The quoted phrases of a text token, and its other words (split at anything not a letter or digit). */
+function textTerms(token: string): string[] {
+  return token
+    .split('"')
+    .flatMap((part, index) => (index % 2 === 1 ? [part.trim()] : part.split(/[^\p{L}\p{N}]+/u)))
+    .filter((term) => term.length >= 2)
+}
+
+/**
+ * A search word cut to its stem, roughly as the server's English stemmer does (`budgets` → `budget`, `invited` →
+ * `invit`), so the marker finds the word forms the search found. A phrase stays as typed.
+ */
+function termStem(term: string): string {
+  if (/\s/.test(term)) return term
+  for (const [suffix, keep] of [['ies', 4], ['ing', 4], ['es', 4], ['ed', 4], ['s', 3], ['e', 3]] as const) {
+    if (term.length - suffix.length >= keep && term.toLowerCase().endsWith(suffix)) return term.slice(0, -suffix.length)
+  }
+  return term
+}
+
+/** One character in lower case without diacritics, as the search index folds it (`É` → `e`). */
+const foldChar = (character: string) => character.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const foldText = (text: string) => Array.from(text, foldChar).join('')
+
+/**
+ * `text` folded as the index folds it, with where in `text` the character of each folded unit starts and ends. A
+ * character that folds to nothing (a separate accent) joins the character before it.
+ */
+function foldWithOffsets(text: string): { folded: string; starts: number[]; ends: number[] } {
+  let folded = ''
+  const starts: number[] = []
+  const ends: number[] = []
+  let at = 0
+  for (const character of text) {
+    const end = at + character.length
+    const part = foldChar(character)
+    if (part === '' && ends.length > 0) ends[ends.length - 1] = end
+    for (let index = 0; index < part.length; index += 1) {
+      starts.push(at)
+      ends.push(end)
+    }
+    folded += part
+    at = end
+  }
+  return { folded, starts, ends }
+}
+
+/** `text` cut into the parts that start with a search term's stem (to the word's end) and the rest. The web's `markTerms`. */
+export function markTerms(text: string, terms: readonly string[]): { text: string; match: boolean }[] {
+  if (terms.length === 0 || !text) return [{ text, match: false }]
+  // the index folds diacritics (`cafe` finds `Café`): match the folded text, then mark the original characters
+  const escaped = terms
+    .map((term) => foldText(termStem(term)))
+    .filter(Boolean)
+    .map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .sort((a, b) => b.length - a.length)
+  if (escaped.length === 0) return [{ text, match: false }]
+  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join('|')})[\\p{L}\\p{N}]*`, 'gu')
+  const { folded, starts, ends } = foldWithOffsets(text)
+  const parts: { text: string; match: boolean }[] = []
+  let last = 0
+  for (const found of folded.matchAll(pattern)) {
+    const at = starts[found.index ?? 0]
+    const end = ends[(found.index ?? 0) + found[0].length - 1]
+    if (at > last) parts.push({ text: text.slice(last, at), match: false })
+    parts.push({ text: text.slice(at, end), match: true })
+    last = end
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), match: false })
+  return parts
+}

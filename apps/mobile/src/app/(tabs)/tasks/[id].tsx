@@ -63,6 +63,7 @@ import {
   splitInlineFiles,
   subIssueBody,
 } from '../../../data/tasks'
+import { useItemVisit } from '../../../hooks/search'
 import { useAdoptSubIssue, useCommentAttachments, useCreateTask, useRelationWrites, useSubIssues, useTaskAttachments, useTaskRelations, useTaskTime, useTaskWrite, useTimeEntryWrites } from '../../../hooks/tasks'
 import { useOrbit } from '../../../orbit-context'
 import { useCycles, useLabels, useMentionPeople, useMilestones, usePeople, useProjects, useSeesProject, useStatuses } from '../../../queries'
@@ -154,6 +155,8 @@ export default function TaskScreen() {
     // the list row the user tapped, until the full task arrives
     placeholderData: () => loadedTasks().find((item) => item.id === id),
   })
+  // the search screen's recent items: a task that opened (not one that failed to load)
+  useItemVisit('task', task.data ? id : null)
   const comments = useQuery({ queryKey: keys.comments(workspaceId, id), queryFn: () => api.comments(client, workspaceId, id) })
   const activity = useQuery({ queryKey: keys.taskActivity(workspaceId, id), queryFn: () => api.taskActivity(client, workspaceId, id) })
   const relations = useTaskRelations(id)

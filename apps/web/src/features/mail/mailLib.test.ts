@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { ApiProblem } from '@orbit/api/problem'
-import { applyDraftConflict, backgroundBehind, frameHeight, frameMessage, frameThemeMessage, mailThreadPath, mailViewPath, parseMailPath, railFolders, searchSuggestions, sendingOutboundId, sentRecipients, threadFilterOf, type MailView } from './mailLib'
+import { applyDraftConflict, backgroundBehind, frameHeight, frameMessage, frameThemeMessage, mailThreadPath, mailViewPath, markTerms, parseMailPath, railFolders, searchSuggestions, searchTerms, sendingOutboundId, sentRecipients, threadFilterOf, type MailView } from './mailLib'
 
 test('a message frame takes only a finite height from its own window, clamped to 80–20,000 px', () => {
   const frame = { name: 'frame' }
@@ -81,7 +81,8 @@ test('mail paths name a view and an open thread, both ways', () => {
 test('search completes the word being typed and keeps the rest of the query', () => {
   const known = { labels: ['Billing', 'Two words'], people: ['ana@example.com', 'bob@example.com'] }
   const queries = (q: string) => searchSuggestions(q, known).map((suggestion) => suggestion.query)
-  expect(queries('')).toEqual([])
+  // an empty box lists every operator (see the test below)
+  expect(queries('')[0]).toBe('from:')
   expect(queries('invoice ')).toEqual([])
   expect(queries('invoice f')).toEqual(['invoice from:'])
   expect(queries('invoice in:ar')).toEqual(['invoice in:archive '])
@@ -145,4 +146,41 @@ test('a reply being sent: the 409 names the message to undo', () => {
   expect(sendingOutboundId(problem('draft_sending'))).toBeNull()
   expect(sendingOutboundId(problem('draft_conflict', { outbound_id: 'ob1' }))).toBeNull()
   expect(sendingOutboundId(new Error('x'))).toBeNull()
+})
+
+test('an empty search box lists the operators with what each finds', () => {
+  const help = searchSuggestions('', { labels: [], people: [] })
+  expect(help[0]).toEqual({ label: 'from:', hint: 'Sent by a person or address', query: 'from:' })
+  expect(help.find((entry) => entry.label === 'has:attachment')?.query).toBe('has:attachment ')
+  // a space after words offers nothing: the user is typing
+  expect(searchSuggestions('report ', { labels: [], people: [] })).toEqual([])
+})
+
+test('the words of a mail search are marked where a word starts with them', () => {
+  expect(searchTerms('quarterly from:dana "shared folder" -draft is:unread subject:report')).toEqual(['quarterly', 'shared folder', 'draft', 'report'])
+  // only a filter the server applies leaves the text
+  expect(searchTerms('foo:report in:nowhere in:archive before:2026-02-30 after:2026-11-30 subject:"weekly sync"')).toEqual(['foo', 'report', 'in', 'nowhere', 'before', '2026', '02', '30', 'weekly sync'])
+  expect(markTerms('Reports and the shared folder', ['report', 'shared folder'])).toEqual([
+    { text: 'Reports', match: true },
+    { text: ' and the ', match: false },
+    { text: 'shared folder', match: true },
+  ])
+  // inside a word is no match
+  expect(markTerms('misreport', ['report'])).toEqual([{ text: 'misreport', match: false }])
+  // diacritics fold as in the index, both ways, and the original characters are marked
+  expect(markTerms('Le Café ouvre', ['cafe'])).toEqual([
+    { text: 'Le ', match: false },
+    { text: 'Café', match: true },
+    { text: ' ouvre', match: false },
+  ])
+  expect(markTerms('Über cafés', ['uber', 'café'])).toEqual([
+    { text: 'Über', match: true },
+    { text: ' ', match: false },
+    { text: 'cafés', match: true },
+  ])
+  // other word forms of a word, as the server's stemmer finds them; unrelated words stay plain
+  const marked = (text: string, terms: string[]) => markTerms(text, terms).filter((part) => part.match).map((part) => part.text)
+  expect(marked('Quarterly budget for the budgeting team', ['budgets'])).toEqual(['budget', 'budgeting'])
+  expect(marked('You are invited to the invite', ['inviting'])).toEqual(['invited', 'invite'])
+  expect(marked('A busy bus used by us', ['used'])).toEqual(['used'])
 })

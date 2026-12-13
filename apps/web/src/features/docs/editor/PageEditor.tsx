@@ -7,7 +7,7 @@ import { QueryClientContext, type QueryClient } from '@tanstack/react-query'
 import { SuggestionMenu } from '@blocknote/core'
 import { CommentsExtension } from '@blocknote/core/comments'
 import { en } from '@blocknote/core/locales'
-import { withCollaboration } from '@blocknote/core/yjs'
+import { blocksToYDoc, withCollaboration } from '@blocknote/core/yjs'
 import {
   ComponentsContext,
   FloatingComposerController,
@@ -15,11 +15,12 @@ import {
   FormattingToolbar,
   FormattingToolbarController,
   getFormattingToolbarItems,
+  TextAlignButton,
   SuggestionMenuController,
   useCreateBlockNote,
 } from '@blocknote/react'
 import type { Awareness } from 'y-protocols/awareness'
-import type * as Y from 'yjs'
+import { encodeStateAsUpdate, type XmlFragment } from 'yjs'
 import { ImageViewer } from '@/components/common/ImageViewer'
 import { Spinner } from '@/components/ui/spinner'
 import type { Attachment } from '@/lib/attachmentLib'
@@ -40,6 +41,8 @@ import type { PageKind } from '@orbit/api/generated/types.gen'
 import { isolatedDragsExtension, isolatedDropCursor } from '@orbit/editor/isolation'
 import { selectBlockExtension } from '@orbit/editor/selectBlock'
 import { marginSelectExtension, selectMarginBlock } from '@orbit/editor/marginSelect'
+import { textDirectionExtension } from '@orbit/editor/textDirection'
+import { IMPORT_SYNC_LIMIT, ImportError, type ImportedDocument } from '@orbit/editor/importFile'
 import { collabUndoExtension } from '@orbit/editor/collab/undo'
 import { EDITOR_BLOCK_TYPES, markdownToTaskBlocks, pageEditorSchema, TASK_EDITOR_BLOCK_TYPES, taskEditorSchema } from './schema'
 import { getPageSlashMenuItems, getTaskSlashMenuItems } from './slashMenu'
@@ -66,6 +69,8 @@ export interface PageEditorHandle {
   focus: () => void
   /** Adds blocks at the end (files picked outside the editor). */
   appendBlocks: (blocks: unknown[]) => void
+  /** Adds an imported document at the end, in place of the empty first line of a new page. Throws `ImportError` (page unchanged) when it is too large to sync. */
+  importDocument: (imported: ImportedDocument) => void
   /** A press on the layout around the editor (the pane padding) beside a database block selects it. Whether it did. */
   selectBlockBeside: (event: globalThis.MouseEvent) => boolean
 }
@@ -76,7 +81,7 @@ const MARGIN_SELECT_TYPES = new Set(['database'])
 /** Real-time co-editing: the document lives in `fragment` (already synced with the server) instead of `initialContent`. */
 export interface PageEditorCollab {
   provider: { awareness?: Awareness }
-  fragment: Y.XmlFragment
+  fragment: XmlFragment
   /** Local caret owner (the server stamps the session's user for everyone else). */
   user: { id?: string; name: string; color: string }
 }
@@ -224,6 +229,8 @@ function PageEditorInner({
     const items = getFormattingToolbarItems()
     const at = items.findIndex((item) => item.key === 'fileDownloadButton') + 1
     items.splice(at, 0, <ImageZoomButton key="imageZoomButton" onZoom={setZoomImage} />)
+    const right = items.findIndex((item) => item.key === 'textAlignRightButton') + 1
+    if (right > 0) items.splice(right, 0, <TextAlignButton key="textAlignJustifyButton" textAlignment="justify" />)
     return <FormattingToolbar>{items}</FormattingToolbar>
   }, [])
   useEffect(() => {
@@ -300,7 +307,7 @@ function PageEditorInner({
     // Tiptap would inject its base stylesheet as a <style> tag, which the production CSP (`style-src 'self'`)
     // blocks. The same rules ship statically at the end of src/index.css instead.
     _tiptapOptions: { injectCSS: false },
-    extensions: [selectBlockExtension(), isolatedDragsExtension(), marginSelectExtension([...MARGIN_SELECT_TYPES])],
+    extensions: [selectBlockExtension(), isolatedDragsExtension(), marginSelectExtension([...MARGIN_SELECT_TYPES]), textDirectionExtension()],
     dropCursor: isolatedDropCursor,
     domAttributes: ariaLabel ? { editor: { 'aria-label': ariaLabel } } : undefined,
     dictionary,
@@ -392,6 +399,15 @@ function PageEditorInner({
       appendBlocks: (blocks) => {
         const last = editor.document.at(-1)
         if (last) editor.insertBlocks(blocks as never, last, 'after')
+      },
+      importDocument: ({ format, text }) => {
+        const blocks = format === 'html' ? editor.tryParseHTMLToBlocks(text) : editor.tryParseMarkdownToBlocks(text)
+        if (blocks.length === 0) return
+        // The insert syncs as one update (one WebSocket frame, or the page save's body): refuse it before it changes the page.
+        if (encodeStateAsUpdate(blocksToYDoc(editor, blocks)).byteLength > IMPORT_SYNC_LIMIT) throw new ImportError('The document is too long to import into one page.')
+        const [only, ...rest] = editor.document
+        if (only && rest.length === 0 && only.type === 'paragraph' && Array.isArray(only.content) && only.content.length === 0 && only.children.length === 0) editor.replaceBlocks([only], blocks)
+        else editor.insertBlocks(blocks, editor.document.at(-1)!, 'after')
       },
       selectBlockBeside: (event) => {
         const view = editor.prosemirrorView
