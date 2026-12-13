@@ -7,6 +7,9 @@ export const IMPORT_ACCEPT = '.docx,.md,.markdown,.txt,.html,.htm'
 /** Larger files are refused before they are read. */
 export const IMPORT_LIMIT = 25_000_000
 
+/** The largest import (its encoded Yjs update): under the server's 1 MiB collab frame and page body limit, with room for the sync header. */
+export const IMPORT_SYNC_LIMIT = 1_000_000
+
 export type ImportKind = 'docx' | 'markdown' | 'html' | 'text'
 
 export interface ImportedDocument {
@@ -38,13 +41,57 @@ export async function readImportFile(file: File, uploadImage: UploadImage): Prom
   return { format: 'html', text: await uploadDataImages(html, uploadImage) }
 }
 
+/** A Word file can expand to at most this many bytes. A small archive can hold gigabytes of repeated XML. */
+export const DOCX_EXPANDED_LIMIT = 100_000_000
+
 /** Word to HTML. Images stay data URLs (`uploadDataImages` uploads them). */
 export async function docxToHtml(data: ArrayBuffer): Promise<string> {
+  await checkExpandedSize(data, DOCX_EXPANDED_LIMIT)
   const { default: mammoth } = await import('mammoth')
   try {
     return (await mammoth.convertToHtml({ arrayBuffer: data })).value
   } catch {
     throw new ImportError('The file is not a Word document Orbit can read.')
+  }
+}
+
+/** The JSZip stream of one entry. `internalStream` is public in JSZip but missing from its types. */
+interface EntryStream {
+  on(event: 'data', callback: (chunk: Uint8Array) => void): EntryStream
+  on(event: 'end', callback: () => void): EntryStream
+  on(event: 'error', callback: (error: Error) => void): EntryStream
+  pause(): EntryStream
+  resume(): EntryStream
+}
+
+/**
+ * Throws an `ImportError` when the archive's entries expand to more than `limit` bytes. It inflates each entry and
+ * counts the bytes, and stops at the limit: the sizes in the archive's directory can lie.
+ */
+export async function checkExpandedSize(data: ArrayBuffer, limit: number): Promise<void> {
+  const { default: JSZip } = await import('jszip')
+  let zip: InstanceType<typeof JSZip>
+  try {
+    zip = await JSZip.loadAsync(data)
+  } catch {
+    throw new ImportError('The file is not a Word document Orbit can read.')
+  }
+  let total = 0
+  for (const entry of Object.values(zip.files)) {
+    if (entry.dir) continue
+    const stream = (entry as unknown as { internalStream(type: 'uint8array'): EntryStream }).internalStream('uint8array')
+    await new Promise<void>((resolve, reject) => {
+      stream
+        .on('data', (chunk) => {
+          total += chunk.byteLength
+          if (total <= limit) return
+          stream.pause()
+          reject(new ImportError('The Word document is too large to open.'))
+        })
+        .on('end', resolve)
+        .on('error', () => reject(new ImportError('The file is not a Word document Orbit can read.')))
+        .resume()
+    })
   }
 }
 

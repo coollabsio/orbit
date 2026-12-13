@@ -151,6 +151,7 @@
       "name": "@orbit/editor",
       "version": "0.0.0",
       "dependencies": {
+        "jszip": "3.10.2",
         "mammoth": "1.13.1",
         "prosemirror-highlight": "0.15.3",
         "sugar-high": "^2.5.0",
