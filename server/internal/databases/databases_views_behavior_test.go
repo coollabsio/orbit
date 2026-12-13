@@ -895,7 +895,7 @@ func TestSearchFindsRowsByTheirPropertyValues(t *testing.T) {
 		}))
 
 		vwWantText(t, f, row, "Reading\nACME-12", "person names and property names are not indexed")
-		lines, err := RowSearchLines(vwCtx, database, []id.ID{row, f.database})
+		lines, err := RowSearchLines(vwCtx, database, f.workspace, f.owner, []id.ID{row, f.database})
 		if err != nil {
 			t.Fatal(err)
 		}

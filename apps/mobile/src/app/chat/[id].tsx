@@ -12,6 +12,7 @@ import * as chat from '../../data/chat-api'
 import { fullDate, timeOfDay } from '../../data/format'
 import type { ConversationRecord } from '../../data/orbit'
 import { useChatWrite, useMessages } from '../../hooks/chat'
+import { useItemVisit } from '../../hooks/search'
 import { useIsGuest, useOrbit } from '../../orbit-context'
 import { useChatStates, useConversations, useMembers, usePeople } from '../../queries'
 import { useTheme } from '../../theme'
@@ -25,6 +26,7 @@ import { useShownPresence } from '../../components/chat/Pane'
 export default function ConversationScreen() {
   const { id, message: around } = useLocalSearchParams<{ id: string; message?: string }>()
   const { client, workspaceId, user } = useOrbit()
+  useItemVisit('conversation', id)
   const queryClient = useQueryClient()
   const { colors } = useTheme()
   const shown = useShownPresence()

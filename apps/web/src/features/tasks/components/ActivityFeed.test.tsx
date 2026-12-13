@@ -2,6 +2,7 @@ import { expect, mock, test } from 'bun:test'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { MemoryRouter } from 'react-router'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
 import type { Task, TaskViewState, TimeEntry } from '@/features/tasks/api/models'
 import { queryKeys } from '@/api/queryKeys'
@@ -11,13 +12,15 @@ import { NO_MEMBER_ABILITIES } from '@/features/workspaces/models'
 
 const workspace = testWorkspace()
 
-function Wrapper({ children }: { children: ReactNode }) {
+function Wrapper({ children, path = '/tasks/ORB-1' }: { children: ReactNode; path?: string }) {
   return (
-    <QueryClientProvider client={new QueryClient()}>
-      <WorkspaceContext.Provider value={{ workspace, workspaces: [workspace], selectWorkspace: mock(() => {}) }}>
-        {children}
-      </WorkspaceContext.Provider>
-    </QueryClientProvider>
+    <MemoryRouter initialEntries={[path]}>
+      <QueryClientProvider client={new QueryClient()}>
+        <WorkspaceContext.Provider value={{ workspace, workspaces: [workspace], selectWorkspace: mock(() => {}) }}>
+          {children}
+        </WorkspaceContext.Provider>
+      </QueryClientProvider>
+    </MemoryRouter>
   )
 }
 
@@ -99,11 +102,13 @@ test('shows logged time between the activities, by when it was logged', () => {
   client.setQueryData(queryKeys.timeEntries(workspace.id, task.id), { items: [entry], total_minutes: 90, sub_issues_minutes: 0 })
   const twoEvents = { ...task, activity: task.activity.slice(0, 3) }
   const view = render(
-    <QueryClientProvider client={client}>
-      <WorkspaceContext.Provider value={{ workspace, workspaces: [workspace], selectWorkspace: mock(() => {}) }}>
-        <ActivityFeed task={twoEvents} state={{ ...state, tasks: [twoEvents] }} />
-      </WorkspaceContext.Provider>
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <WorkspaceContext.Provider value={{ workspace, workspaces: [workspace], selectWorkspace: mock(() => {}) }}>
+          <ActivityFeed task={twoEvents} state={{ ...state, tasks: [twoEvents] }} />
+        </WorkspaceContext.Provider>
+      </QueryClientProvider>
+    </MemoryRouter>,
   )
 
   const card = view.container.querySelector('[data-slot="time-entry"]')!
@@ -127,13 +132,32 @@ test('shows time logged with a comment as a badge on that comment, not as its ow
   client.setQueryData(queryKeys.timeEntries(workspace.id, task.id), { items: [entry], total_minutes: 45, sub_issues_minutes: 0 })
   const withComment = { ...task, comments: [comment] }
   const view = render(
-    <QueryClientProvider client={client}>
-      <WorkspaceContext.Provider value={{ workspace, workspaces: [workspace], selectWorkspace: mock(() => {}) }}>
-        <ActivityFeed task={withComment} state={{ ...state, tasks: [withComment] }} />
-      </WorkspaceContext.Provider>
-    </QueryClientProvider>,
+    <MemoryRouter>
+      <QueryClientProvider client={client}>
+        <WorkspaceContext.Provider value={{ workspace, workspaces: [workspace], selectWorkspace: mock(() => {}) }}>
+          <ActivityFeed task={withComment} state={{ ...state, tasks: [withComment] }} />
+        </WorkspaceContext.Provider>
+      </QueryClientProvider>
+    </MemoryRouter>,
   )
 
   expect(view.container.querySelector('[data-slot="time-entry"]')).toBeNull()
   expect(view.container.querySelector('[data-slot="comment-time"]')?.textContent?.trim()).toBe('45m')
+})
+
+test('a link to one comment (?comment=, from search) scrolls to it and marks it', () => {
+  const comment = (id: string, minute: number) => ({ id, authorId: 'user-1', body: id, bodyJson: null, canEdit: true, canDelete: true, createdAt: `2026-09-17T10:0${minute}:30.000Z`, version: 0 })
+  const withComments = { ...task, comments: [comment('comment-1', 1), comment('comment-2', 2)] }
+  const scrolled: string[] = []
+  const original = HTMLElement.prototype.scrollIntoView
+  HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { scrolled.push(this.dataset.commentId ?? '') }
+  try {
+    const view = render(<ActivityFeed task={withComments} state={{ ...state, tasks: [withComments] }} />, {
+      wrapper: ({ children }) => <Wrapper path="/tasks/ORB-1?comment=comment-2">{children}</Wrapper>,
+    })
+    expect(scrolled).toEqual(['comment-2'])
+    expect([...view.container.querySelectorAll('[data-targeted]')].map((node) => node.getAttribute('data-comment-id'))).toEqual(['comment-2'])
+  } finally {
+    HTMLElement.prototype.scrollIntoView = original
+  }
 })

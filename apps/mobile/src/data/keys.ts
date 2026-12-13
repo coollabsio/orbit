@@ -4,9 +4,13 @@
  */
 export const keys = {
   workspaces: ['workspaces'] as const,
+  /** The user's Home layout: one for every workspace. */
+  homeLayout: ['home-layout'] as const,
   tasks: (workspaceId: string) => ['tasks', workspaceId] as const,
   /** A server view (`mine`, `my_week` …) or a Home card query, under the `tasks` prefix so task changes reach it. */
   taskView: (workspaceId: string, view: string) => ['tasks', workspaceId, view] as const,
+  /** The task list's quick search (ids that match), under the `tasks` prefix so task changes refresh it. */
+  taskSearchIds: (workspaceId: string) => ['tasks', workspaceId, 'search-ids'] as const,
   taskActivity: (workspaceId: string, taskId: string) => ['task-activity', workspaceId, taskId] as const,
   task: (workspaceId: string, taskId: string) => ['task', workspaceId, taskId] as const,
   comments: (workspaceId: string, taskId: string) => ['comments', workspaceId, taskId] as const,

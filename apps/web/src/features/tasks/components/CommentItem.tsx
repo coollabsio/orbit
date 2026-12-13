@@ -37,10 +37,12 @@ interface CommentItemProps {
   spent?: TimeEntry
   comment: TaskComment
   reply?: boolean
+  /** The comment a link opened the task at (`?comment=`): marked. */
+  targeted?: boolean
 }
 
 /** A task comment with author, timestamp, body, and a compact hover action row. */
-export function CommentItem({ state, taskId, task, comment, spent, reply }: CommentItemProps) {
+export function CommentItem({ state, taskId, task, comment, spent, reply, targeted }: CommentItemProps) {
   const { workspace } = useWorkspace()
   const updateComment = useUpdateTaskComment(workspace.id, taskId)
   const deleteComment = useDeleteTaskComment(workspace.id, taskId)
@@ -91,8 +93,11 @@ export function CommentItem({ state, taskId, task, comment, spent, reply }: Comm
         className={cn(
           'group/comment flex gap-2 px-3.5 py-2.5 transition-colors hover:bg-muted/40 focus-within:bg-muted/40',
           reply && 'border-t',
+          targeted && 'bg-primary/10 hover:bg-primary/10 focus-within:bg-primary/10',
         )}
         data-reply={reply || undefined}
+        data-comment-id={comment.id}
+        data-targeted={targeted || undefined}
       >
         <ProfileTrigger userId={author?.id} name={name} kind="avatar" tabIndex={-1} className="flex shrink-0 self-start">
           <UserAvatar user={author} size={20} name={name} />

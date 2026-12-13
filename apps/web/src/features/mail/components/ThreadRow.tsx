@@ -8,7 +8,7 @@ import { UserAvatar } from '@/components/common/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { relativeTime } from '@/lib/format'
-import { personName, sentRecipients, threadSenders } from '@/features/mail/mailLib'
+import { markTerms, personName, sentRecipients, threadSenders } from '@/features/mail/mailLib'
 import type { AvatarOf } from './useMailAvatar'
 
 interface ThreadRowProps {
@@ -26,6 +26,8 @@ interface ThreadRowProps {
   /** The mailbox's name, in a list of several mailboxes (the all-mailbox Inbox, Starred, a label, search). */
   mailboxName?: string
   avatarOf: AvatarOf
+  /** The words of a search, marked where the subject and snippet hold them. */
+  terms?: readonly string[]
   onOpen: (threadId: string) => void
   onSelect: (threadId: string) => void
   onStar: (thread: MailThreadSummary) => void
@@ -33,6 +35,18 @@ interface ThreadRowProps {
   onArchive: (thread: MailThreadSummary) => void
   onToggleRead: (thread: MailThreadSummary) => void
   onTrash: (thread: MailThreadSummary) => void
+}
+
+/** Text with the search's words marked, as chat search marks them. */
+function Marked({ text, terms }: { text: string; terms: readonly string[] | undefined }) {
+  if (!terms?.length) return <>{text}</>
+  return (
+    <>
+      {markTerms(text, terms).map((part, index) =>
+        part.match ? <mark key={index} className="rounded-xs bg-primary/20 text-inherit" data-match>{part.text}</mark> : part.text,
+      )}
+    </>
+  )
 }
 
 /** A small action of a row, shown on hover. */
@@ -50,7 +64,7 @@ function RowAction({ label, onClick, children }: { label: string; onClick: () =>
  * A row of the thread list: sender, subject, snippet, time, label chips, star, unread dot, attachment icon, draft, the
  * mailbox when several show. On hover, Archive, Read and Trash take the time's place.
  */
-export function ThreadRow({ thread, labels, active, focused, selected, selecting, draft = false, sentView = false, mailboxName, avatarOf, onOpen, onSelect, onStar, onArchive, onToggleRead, onTrash }: ThreadRowProps) {
+export function ThreadRow({ thread, labels, active, focused, selected, selecting, draft = false, sentView = false, mailboxName, avatarOf, terms, onOpen, onSelect, onStar, onArchive, onToggleRead, onTrash }: ThreadRowProps) {
   const chips = thread.labels.flatMap((id) => labels.get(id) ?? [])
   const time = (sentView && thread.last_sent_at) || thread.last_message_at
   const who = sentView ? sentRecipients(thread) : threadSenders(thread)
@@ -98,10 +112,10 @@ export function ThreadRow({ thread, labels, active, focused, selected, selecting
           </span>
         </div>
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="min-w-0 truncate text-[0.8125rem] text-foreground group-data-unread/row:font-semibold">{thread.subject || '(no subject)'}</span>
+          <span className="min-w-0 truncate text-[0.8125rem] text-foreground group-data-unread/row:font-semibold">{thread.subject ? <Marked text={thread.subject} terms={terms} /> : '(no subject)'}</span>
           {mailboxName ? <span className="shrink-0 rounded-sm bg-muted px-1.5 py-px text-[0.625rem] font-medium text-muted-foreground">{mailboxName}</span> : null}
         </div>
-        <div className="truncate text-xs text-muted-foreground/70">{thread.snippet}</div>
+        <div className="truncate text-xs text-muted-foreground/70"><Marked text={thread.snippet} terms={terms} /></div>
         {chips.length > 0 ? (
           <div className="mt-1 flex min-w-0 flex-wrap gap-1">
             {chips.map((label) => (
