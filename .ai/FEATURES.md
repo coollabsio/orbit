@@ -22,10 +22,19 @@ Mail persists too (receiving, sending and a web client: domains, mailboxes, thre
 
 ## Home
 
-`features/home/HomePage.tsx`
+`features/home/pages/HomePage.tsx`
 
-- Greets the current user and summarizes assigned tasks, unread mail/chat, and notifications.
-- Shows My tasks, Inbox, Recent mail, and Active channels cards.
+- Greets the current user and summarizes tasks due this week and unread notifications.
+- Shows the Overdue (only when not empty), Due this week, Unread in Inbox and Recently updated docs cards; the mobile app
+  also shows Pages.
+- `Customize` (`features/home/components/CustomizeHomeDialog.tsx`) shows, hides and orders the cards and sets one or two
+  columns. The layout is per user, on the server (`GET/PUT /api/v1/auth/home-layout`, table `user_home_layouts`), so
+  web and mobile share it. Section ids are in `features/home/homeLayout.ts` (copy: `apps/mobile/src/data/home-layout.ts`);
+  each app keeps the ids it does not show, so a save on one app does not lose the other's choice.
+- `Open Orbit on` (Home, Tasks, Docs, Chat, Mail, Activity) is saved in the same layout (`start_page`), so every device
+  opens on it. `Only on this device` keeps a device's own choice instead (web `localStorage` `orbit:start-page`, mobile
+  secure storage `orbit.startPage`). The move happens once per load and only when the app opens on Home: web
+  `features/home/startPage.ts` (AppShell marks any other first page), mobile `hooks/start-page.ts`.
 - Content has extra top breathing room and a restrained staggered entrance.
 - The Home topbar contains search, theme, and settings actions only; the global New menu is intentionally omitted.
 

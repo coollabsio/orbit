@@ -4,6 +4,8 @@
  */
 export const keys = {
   workspaces: ['workspaces'] as const,
+  /** The user's Home layout: one for every workspace. */
+  homeLayout: ['home-layout'] as const,
   tasks: (workspaceId: string) => ['tasks', workspaceId] as const,
   /** A server view (`mine`, `my_week` …) or a Home card query, under the `tasks` prefix so task changes reach it. */
   taskView: (workspaceId: string, view: string) => ['tasks', workspaceId, view] as const,
