@@ -13567,6 +13567,33 @@ export type WorkspaceStorage = {
     used_bytes: number;
 };
 
+/**
+ * The caller's Home page: section order, hidden sections, the number of columns and the page the apps open on.
+ * The apps own the section and page ids; the server only bounds the size.
+ */
+export type HomeLayoutBody = {
+    /**
+     * The page the apps open on (home, tasks, docs, chat, mail, inbox). Absent: home. A device can override it with its own choice.
+     */
+    start_page?: string;
+    /**
+     * 1 or 2.
+     */
+    columns: number;
+    /**
+     * In display order. A section id that is not in the list keeps its default place and is shown.
+     */
+    sections: Array<HomeLayoutSection>;
+};
+
+export type HomeLayoutSection = {
+    /**
+     * 1 to 32 characters: a-z, 0-9 or _.
+     */
+    id: string;
+    hidden: boolean;
+};
+
 export type PublicCreateExportData = {
     body: PublicCreateExportBody;
     headers?: {
@@ -33778,6 +33805,110 @@ export type RevokeSessionResponses = {
 };
 
 export type RevokeSessionResponse = RevokeSessionResponses[keyof RevokeSessionResponses];
+
+export type GetHomeLayoutData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/home-layout';
+};
+
+export type GetHomeLayoutErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: AuthProblem;
+    /**
+     * authentication_required
+     */
+    401: AuthProblem;
+    /**
+     * contract_mismatch
+     */
+    409: AuthProblem;
+    /**
+     * request_too_large
+     */
+    413: AuthProblem;
+    /**
+     * internal_error
+     */
+    500: AuthProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: AuthProblem;
+};
+
+export type GetHomeLayoutError = GetHomeLayoutErrors[keyof GetHomeLayoutErrors];
+
+export type GetHomeLayoutResponses = {
+    200: HomeLayoutBody;
+};
+
+export type GetHomeLayoutResponse = GetHomeLayoutResponses[keyof GetHomeLayoutResponses];
+
+export type PutHomeLayoutData = {
+    body: HomeLayoutBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/home-layout';
+};
+
+export type PutHomeLayoutErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: AuthProblem;
+    /**
+     * authentication_required
+     */
+    401: AuthProblem;
+    /**
+     * origin_forbidden
+     */
+    403: AuthProblem;
+    /**
+     * contract_mismatch
+     */
+    409: AuthProblem;
+    /**
+     * request_too_large
+     */
+    413: AuthProblem;
+    /**
+     * invalid_home_layout
+     */
+    422: AuthProblem;
+    /**
+     * internal_error
+     */
+    500: AuthProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: AuthProblem;
+};
+
+export type PutHomeLayoutError = PutHomeLayoutErrors[keyof PutHomeLayoutErrors];
+
+export type PutHomeLayoutResponses = {
+    200: HomeLayoutBody;
+};
+
+export type PutHomeLayoutResponse = PutHomeLayoutResponses[keyof PutHomeLayoutResponses];
 
 export type GetShortcutsData = {
     body?: never;

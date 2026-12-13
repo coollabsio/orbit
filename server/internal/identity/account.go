@@ -268,6 +268,7 @@ func (s *Store) DeleteAccount(ctx context.Context, userID id.ID, requestID strin
 		"DELETE FROM user_avatars WHERE user_id = $1",
 		"DELETE FROM user_status WHERE user_id = $1",
 		"DELETE FROM user_shortcuts WHERE user_id = $1",
+		"DELETE FROM user_home_layouts WHERE user_id = $1",
 		"DELETE FROM notification_prefs WHERE user_id = $1",
 		"DELETE FROM user_notes WHERE author_id = $1 OR subject_id = $1",
 		"DELETE FROM view_preferences WHERE user_id = $1",
