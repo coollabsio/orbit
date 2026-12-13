@@ -31,8 +31,7 @@ async function docx(): Promise<File> {
       '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Plan</w:t></w:r></w:p>' +
       '<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>مرحبا</w:t></w:r></w:p></w:body></w:document>',
   )
-  const bytes = await zip.generateAsync({ type: 'uint8array' })
-  return new File([bytes], 'Plan.docx')
+  return new File([await zip.generateAsync({ type: 'blob' })], 'Plan.docx')
 }
 
 const noUpload = () => Promise.reject(new Error('no upload expected'))
