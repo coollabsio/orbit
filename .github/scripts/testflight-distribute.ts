@@ -99,8 +99,13 @@ if (localization) {
   })
 }
 
-await call('POST', `/betaGroups/${internalGroup.id}/relationships/builds`, { data: [buildRef] })
-console.log(`Added the build to "${distribution.internalGroup}"`)
+// A group with automatic distribution gets every build, and Apple refuses to add a build to it (422).
+if (internalGroup.attributes?.hasAccessToAllBuilds === true) {
+  console.log(`Skipped "${distribution.internalGroup}": it has automatic distribution, so it gets the build already`)
+} else {
+  await call('POST', `/betaGroups/${internalGroup.id}/relationships/builds`, { data: [buildRef] })
+  console.log(`Added the build to "${distribution.internalGroup}"`)
+}
 
 if (distribution.externalGroup === null) {
   console.log('Skipped the external group and Beta App Review (DISTRIBUTE_EXTERNAL is not true)')
