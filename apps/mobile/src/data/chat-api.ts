@@ -232,10 +232,12 @@ export interface SearchQuery {
   authorId?: string
   hasFile?: boolean
   cursor?: string
+  /** Most relevant first (one page, no cursor) instead of newest first. */
+  relevant?: boolean
 }
 
 export async function search(client: OrbitClient, workspaceId: string, input: SearchQuery): Promise<SearchPage> {
-  const query = { query: input.query || undefined, conversation_id: input.conversationId, author_id: input.authorId, has_file: input.hasFile, cursor: input.cursor }
+  const query = { query: input.query || undefined, conversation_id: input.conversationId, author_id: input.authorId, has_file: input.hasFile, cursor: input.cursor, relevant: input.relevant }
   return (await listChatSearch({ ...at(client, workspaceId), query })).data
 }
 

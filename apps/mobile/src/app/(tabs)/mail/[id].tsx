@@ -7,6 +7,7 @@ import { UndoSendBar } from '../../../components/mail/UndoSendBar'
 import { ActionSheet, type SheetAction } from '../../../components/settings/Dialog'
 import { folderLabel, foldedRange, threadActions, type ThreadChange } from '../../../data/mail'
 import { useMailMe, useStartDraft, useThread, useUpdateThread } from '../../../hooks/mail'
+import { useItemVisit } from '../../../hooks/search'
 import { errorMessage } from '../../../session-context'
 import { alpha, useTheme } from '../../../theme'
 import { Button, EmptyState, IconButton, LoadingView, PaneHeader, SafeAreaView, Text } from '../../../ui'
@@ -16,6 +17,7 @@ export default function MailThreadScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const { colors } = useTheme()
   const detail = useThread(id)
+  useItemVisit('mail', detail.data ? id : null)
   const me = useMailMe()
   const update = useUpdateThread()
   const start = useStartDraft()

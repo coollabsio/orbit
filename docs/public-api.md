@@ -87,6 +87,8 @@ scopes and a webhook scope, which MCP does not use.
 `tasks:write` includes `tasks:read`, `docs:write` includes `docs:read`, and `mail:write` includes
 `mail:read`.
 `GET /me` works with each valid token.
+`GET /search` works with any of `tasks:read`, `docs:read`, `chat:read` and `mail:read`, and
+searches what they cover (see [Search](#search)).
 
 An export scope must be the only scope of a personal token: Orbit refuses a
 service-account token with an export scope, or an export scope together with
@@ -1213,6 +1215,38 @@ newest messages that pass it. Send `cursor` from the response for the next page.
 
 ```bash
 curl -sS "$ORBIT_WS/chat/search?q=deploy" -H "Authorization: Bearer $ORBIT_TOKEN"
+```
+
+### Search
+
+`GET /workspaces/{workspace_id}/search?q&section&utc_offset` searches tasks, docs, chat, mail and
+people at once, as `⌘K` does in the web app, best match first. Each section needs its read scope:
+tasks and people `tasks:read` (tasks of the approved projects only; projects and pull requests
+also need a token for all projects), docs `docs:read`, chat `chat:read`, mail `mail:read`. A
+service account searches tasks and people only. A token with none of these scopes gets `403`.
+
+- `q` (up to 200 characters): the words to find. The last word matches as a prefix, and
+  `"quoted phrases"` match exactly. Orbit tries every word first, then any word, then words with
+  a typo corrected (`corrected` names the corrected query).
+- Filter words narrow the search: `from:` and `to:` (a member's email or name, or `me`),
+  `subject:`, `in:` (a channel such as `in:#general`, a project key or a mail folder),
+  `project:`, `assignee:`, `status:`, `label:`, `is:` (`open`, `done`, `closed`, `mine`,
+  `unread`, `starred`), `has:file`, `due:` (`overdue`, `today`, `week`), and `before:` and
+  `after:` (`YYYY-MM-DD`). A section that cannot apply a filter is left out. With filters, `q`
+  needs no other word.
+- `section` (`tasks`, `docs`, `chat`, `mail`, `people`): one section, up to 30 results. Without
+  it, up to 5 of each section.
+- `utc_offset`: your clock in minutes ahead of UTC (`-840` to `840`, default `0`), for the days
+  of `before:`, `after:` and `due:`.
+
+The response is `{top, sections, corrected, partial, suggestions}`: `top` holds the best results
+of every kind, and each section has its `kind`, `items`, `total` and `more` (`true` when more than
+1,000 matched). `partial` is `true` when a section took too long and is left out. `suggestions`
+are filters that the plain words may mean ("from sam", "last week"), each with the `token` that
+would replace the words in `replace`; none of them is applied.
+
+```bash
+curl -sS "$ORBIT_WS/search?q=deploy%20from:me" -H "Authorization: Bearer $ORBIT_TOKEN"
 ```
 
 ### Mail

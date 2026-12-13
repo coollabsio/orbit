@@ -246,7 +246,7 @@ function Shell() {
       </SideSheet>
 
       {/* a guest has nothing the palette searches (tasks, docs) */}
-      {paletteOpen && !guest ? <CommandPalette onClose={() => setPaletteOpen(false)} /> : null}
+      {paletteOpen && !guest ? <CommandPalette key={workspace.id} onClose={() => setPaletteOpen(false)} /> : null}
       {helpOpen ? <ShortcutHelpDialog onClose={() => setHelpOpen(false)} mailEnabled={mailEnabled} /> : null}
       <NavigationCommands />
       {/* a pull request opens over any page (`?pr=owner/repo/n`) */}

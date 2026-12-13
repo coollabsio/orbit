@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import type { MailThreadSummary } from '@orbit/api/generated/types.gen'
 
 import { mailKeys } from './keys'
-import { changedThread, filterOfKey, groupThreads, listFilter, mailEventKeys, mailRoute, parseTab, patchRows, shownTabs, splitTextQuote, threadActions, threadSenders, sentRecipients } from './mail'
+import { changedThread, filterOfKey, groupThreads, listFilter, mailEventKeys, markTerms, mailRoute, parseTab, patchRows, searchTerms, shownTabs, splitTextQuote, threadActions, threadSenders, sentRecipients } from './mail'
 
 const thread = (fields: Partial<MailThreadSummary> = {}): MailThreadSummary => ({
   id: 't1',
@@ -98,4 +98,26 @@ test('a label or mailbox list keeps only its threads, as on the web', () => {
   expect(patchRows([thread({ labels: ['l1'], folder: 'archive' })], { labelId: 'l1' }, unlabel)).toEqual([])
   expect(patchRows([thread({ labels: ['l1'], folder: 'archive' })], { labelId: 'l1' }, (row) => row)).toHaveLength(1)
   expect(patchRows([thread({ mailbox_id: 'm1' })], { mailboxId: 'm2', folder: 'inbox' }, (row) => row)).toEqual([])
+})
+
+test('the words of a mail search are marked where a word starts with them, as on the web', () => {
+  expect(searchTerms('quarterly from:dana "shared folder" -draft subject:report foo:memo')).toEqual(['quarterly', 'shared folder', 'draft', 'report', 'foo', 'memo'])
+  expect(markTerms('Reports in the shared folder', ['report', 'shared folder']).filter((part) => part.match).map((part) => part.text)).toEqual(['Reports', 'shared folder'])
+  expect(markTerms('misreport', ['report'])).toEqual([{ text: 'misreport', match: false }])
+  // diacritics fold as in the index, both ways, and the original characters are marked
+  expect(markTerms('Le Café ouvre', ['cafe'])).toEqual([
+    { text: 'Le ', match: false },
+    { text: 'Café', match: true },
+    { text: ' ouvre', match: false },
+  ])
+  expect(markTerms('Über cafés', ['uber', 'café'])).toEqual([
+    { text: 'Über', match: true },
+    { text: ' ', match: false },
+    { text: 'cafés', match: true },
+  ])
+  // other word forms of a word, as the server's stemmer finds them; unrelated words stay plain
+  const marked = (text: string, terms: string[]) => markTerms(text, terms).filter((part) => part.match).map((part) => part.text)
+  expect(marked('Quarterly budget for the budgeting team', ['budgets'])).toEqual(['budget', 'budgeting'])
+  expect(marked('You are invited to the invite', ['inviting'])).toEqual(['invited', 'invite'])
+  expect(marked('A busy bus used by us', ['used'])).toEqual(['used'])
 })

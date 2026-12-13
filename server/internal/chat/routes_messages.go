@@ -309,6 +309,8 @@ type searchQuery struct {
 	HasFile bool `json:"has_file" default:""`
 	// The cursor of the page before.
 	Cursor *string `json:"cursor"`
+	// Most relevant first (one page, no cursor) instead of newest first.
+	Relevant bool `json:"relevant" default:""`
 }
 
 // search is the messages in the conversations the caller can read, newest first, 20 for each page.
@@ -321,7 +323,7 @@ func (h *routes) search(c *httpx.Ctx) error {
 	if err != nil {
 		return err
 	}
-	input := SearchInput{Query: query.Query, HasFile: query.HasFile}
+	input := SearchInput{Query: query.Query, HasFile: query.HasFile, Relevant: query.Relevant}
 	if input.ConversationID, err = optionalBodyID(query.ConversationID, "conversation_id"); err != nil {
 		return err
 	}
