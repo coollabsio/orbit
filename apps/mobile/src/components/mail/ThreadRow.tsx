@@ -3,12 +3,24 @@ import { memo } from 'react'
 import { Pressable, View } from 'react-native'
 
 import { relativeTime } from '../../data/format'
-import { personName, senderColor, sentRecipients, threadSenders } from '../../data/mail'
+import { markTerms, personName, senderColor, sentRecipients, threadSenders } from '../../data/mail'
 import type { MailThreadSummary } from '../../data/mail-api'
 import { swipeStep, type SwipeSettings, type SwipeStep } from '../../data/mail-swipe'
 import { alpha, starColor, useTheme } from '../../theme'
 import { Avatar, Icon, Text } from '../../ui'
 import { SwipeRow } from './SwipeRow'
+
+/** Text with the search's words marked (nested `Text`, so the line still truncates as one). */
+function Marked({ text, terms }: { text: string; terms: readonly string[] | undefined }) {
+  if (!terms?.length) return <>{text}</>
+  return (
+    <>
+      {markTerms(text, terms).map((part, index) =>
+        part.match ? <Text key={index} className="bg-primary/20 text-foreground">{part.text}</Text> : part.text,
+      )}
+    </>
+  )
+}
 
 /**
  * A row of the thread list (the web's `ThreadRow` on a touch screen): unread dot, avatar, sender, count, draft, time,
@@ -21,6 +33,7 @@ export const ThreadRow = memo(function ThreadRow({
   sentView,
   draft,
   mailboxName,
+  terms,
   onOpen,
   onStar,
   onLongPress,
@@ -32,6 +45,8 @@ export const ThreadRow = memo(function ThreadRow({
   sentView: boolean
   draft: boolean
   mailboxName?: string
+  /** The words of a search, marked where the subject and snippet hold them. */
+  terms?: readonly string[]
   onOpen: (thread: MailThreadSummary) => void
   onStar: (thread: MailThreadSummary) => void
   onLongPress: (thread: MailThreadSummary) => void
@@ -71,7 +86,7 @@ export const ThreadRow = memo(function ThreadRow({
           </View>
           <View className="flex-row items-center gap-1.5 min-w-0">
             <Text numberOfLines={1} className={`shrink text-[13px] leading-[18px] ${weight}`}>
-              {subject}
+              <Marked text={subject} terms={thread.subject ? terms : undefined} />
             </Text>
             {mailboxName ? (
               <View className="rounded-sm bg-muted px-1.5">
@@ -80,7 +95,7 @@ export const ThreadRow = memo(function ThreadRow({
             ) : null}
           </View>
           <Text numberOfLines={1} className="text-[12px] leading-[16px] text-muted-foreground/70">
-            {thread.snippet}
+            <Marked text={thread.snippet} terms={terms} />
           </Text>
           {chips.length > 0 ? (
             <View className="mt-1 flex-row flex-wrap gap-1">

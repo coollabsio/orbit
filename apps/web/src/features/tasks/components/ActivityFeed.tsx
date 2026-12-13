@@ -1,4 +1,5 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import { ChevronDown } from 'reicon-react'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
@@ -67,6 +68,14 @@ export function ActivityFeed({ task, state, onOpenTask }: ActivityFeedProps) {
   const userById = (id: string) => state.users.find((u) => u.id === id)
   const timeEntries = useTaskTimeEntries(workspace.id, task.id).data?.items
   const feed = buildFeed(task, timeEntries)
+  // a link to one comment (`?comment=`, from search): once it has loaded, it scrolls into view once and stays marked
+  const targetId = useSearchParams()[0].get('comment')
+  const targetLoaded = targetId !== null && task.comments.some((comment) => comment.id === targetId)
+  const feedRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!targetLoaded) return
+    feedRef.current?.querySelector(`[data-comment-id="${CSS.escape(targetId)}"]`)?.scrollIntoView({ block: 'center' })
+  }, [targetId, targetLoaded])
 
   // A run of activity rows between two comments folds on its own: its first and latest rows stay, and
   // "Show N more" takes the place of the rows between them. Comments always show.
@@ -117,9 +126,9 @@ export function ActivityFeed({ task, state, onOpenTask }: ActivityFeedProps) {
   const spentBy = new Map((timeEntries ?? []).flatMap((entry) => (entry.comment_id ? [[entry.comment_id, entry] as const] : [])))
   const renderThread = (thread: CommentThread) => (
     <div key={thread.root.id} className="my-3 overflow-hidden rounded-[10px] border bg-card/50">
-      <CommentItem state={state} taskId={task.id} task={task} comment={thread.root} spent={spentBy.get(thread.root.id)} />
+      <CommentItem state={state} taskId={task.id} task={task} comment={thread.root} spent={spentBy.get(thread.root.id)} targeted={thread.root.id === targetId} />
       {thread.replies.map((reply) => (
-        <CommentItem key={reply.id} state={state} taskId={task.id} task={task} comment={reply} spent={spentBy.get(reply.id)} reply />
+        <CommentItem key={reply.id} state={state} taskId={task.id} task={task} comment={reply} spent={spentBy.get(reply.id)} reply targeted={reply.id === targetId} />
       ))}
       <div className="border-t py-1.5 pr-2 pl-3.5">
         <TaskCommentComposer compact workspaceId={workspace.id} taskId={task.id} pending={createComment.isPending} error={createComment.isError ? 'Reply failed.' : undefined} members={state.users} onSend={(bodyJson) => createComment.mutateAsync({ bodyJson, parentId: thread.root.id })} />
@@ -128,7 +137,7 @@ export function ActivityFeed({ task, state, onOpenTask }: ActivityFeedProps) {
   )
 
   return (
-    <div>
+    <div ref={feedRef}>
       <div className="mt-5 mb-2 flex items-center gap-1 border-t pt-3.5 max-[899px]:mt-0 max-[899px]:border-t-0 max-[899px]:pt-0">
         <h3 className="m-0 text-sm font-semibold text-foreground">Activity</h3>
       </div>

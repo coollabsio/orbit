@@ -276,6 +276,10 @@ func TestThreadRoutesAnswerAsRust(t *testing.T) {
 		if items, _ := search["items"].([]any); len(items) != 1 {
 			t.Fatalf("search: %v", search)
 		}
+		relevant := f.ok(f.ann, "GET", f.base+"/search?relevant=true&limit=1&q=team", "")
+		if items, _ := relevant["items"].([]any); len(items) != 1 || relevant["cursor"] != nil {
+			t.Fatalf("relevant search: %v", relevant)
+		}
 		if empty := f.ok(f.ann, "GET", f.base+"/search", ""); fmt.Sprint(empty) != "map[cursor:<nil> items:[]]" {
 			t.Fatalf("empty search: %v", empty)
 		}

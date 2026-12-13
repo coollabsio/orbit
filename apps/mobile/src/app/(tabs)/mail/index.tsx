@@ -10,7 +10,7 @@ import { ThreadRow } from '../../../components/mail/ThreadRow'
 import { UndoSendBar } from '../../../components/mail/UndoSendBar'
 import { fullDate, relativeTime, timeOfDay } from '../../../data/format'
 import { mailKeys } from '../../../data/keys'
-import { groupThreads, listFilter, type ListEntry, parseTab, shownTabs, TAB_INFO, threadActions, type MailTab, type ThreadChange } from '../../../data/mail'
+import { groupThreads, listFilter, type ListEntry, parseTab, SEARCH_OPERATORS, searchTerms, shownTabs, TAB_INFO, threadActions, type MailTab, type ThreadChange } from '../../../data/mail'
 import * as mail from '../../../data/mail-api'
 import type { MailDraft, MailOutboundItem, MailThreadSummary } from '../../../data/mail-api'
 import { htmlToText, recipientSummary } from '../../../data/mail-compose'
@@ -39,6 +39,8 @@ export default function MailScreen() {
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [typed, setTyped] = useState('')
   const [query, setQuery] = useState('')
+  // the search box has the focus: empty, it lists the operators
+  const [searchFocused, setSearchFocused] = useState(false)
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null)
   const update = useUpdateThread()
   const start = useStartDraft()
@@ -48,7 +50,11 @@ export default function MailScreen() {
   const listed = listFilter(tab, { mailboxId: params.mailbox, labelId: params.label })
   const threadFilter = listed ? (unreadOnly ? { ...listed, unread: true } : listed) : {}
   const list = useThreads(threadFilter, !searching && listed !== null)
-  const search = useMailSearch(query)
+  // a search lists the newest first, or the most relevant
+  const [relevant, setRelevant] = useState(false)
+  const search = useMailSearch(query, relevant)
+  // the words the results hold, marked in each row
+  const terms = useMemo(() => (searching ? searchTerms(query) : undefined), [query, searching])
   const drafts = useDrafts()
   const outbox = useOutbound('outbox')
   const scheduled = useOutbound('scheduled', tab === 'scheduled')
@@ -172,6 +178,8 @@ export default function MailScreen() {
           autoCapitalize="none"
           autoCorrect={false}
           accessibilityLabel="Search mail"
+          onFocus={() => setSearchFocused(true)}
+          onBlur={() => setSearchFocused(false)}
           className="flex-1 h-8 py-0 font-noto text-[16px] text-foreground"
         />
         {typed || query ? (
@@ -185,8 +193,26 @@ export default function MailScreen() {
           />
         ) : null}
       </View>
+      {searchFocused && typed === '' ? (
+        // the web's list of an empty box: a tap starts the query with the operator
+        <View accessibilityLabel="Search operators" className="mt-1.5">
+          {SEARCH_OPERATORS.map(([label, hint]) => (
+            <Pressable key={label} accessibilityRole="button" accessibilityHint={hint} onPress={() => setTyped(label.endsWith(':') ? label : `${label} `)} className="flex-row items-center gap-3 rounded-md px-1 py-1.5 active:bg-muted">
+              <Text className="w-32 font-mono text-[12px] text-foreground">{label}</Text>
+              <Text numberOfLines={1} className="flex-1 text-[12px] text-muted-foreground">{hint}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} className="grow-0 border-b border-border" contentContainerClassName="min-h-10 items-center gap-1.5 px-3 py-1">
+        {searching
+          ? [false, true].map((option) => (
+              <Pressable key={String(option)} accessibilityRole="tab" accessibilityState={{ selected: relevant === option }} onPress={() => setRelevant(option)} className={`h-7 justify-center rounded-md px-2.5 ${relevant === option ? 'bg-primary/10' : 'active:bg-muted'}`}>
+                <Text className={`text-[13px] ${relevant === option ? 'text-primary' : 'text-muted-foreground'}`}>{option ? 'Relevant' : 'Newest'}</Text>
+              </Pressable>
+            ))
+          : null}
         {shownTabs(showOutbox).map((entry) => {
           const active = !searching && !params.label && entry === tab
           return (
@@ -226,6 +252,7 @@ export default function MailScreen() {
                   sentView={tab === 'sent' && !searching}
                   draft={draftThreads.has(item.thread.id)}
                   mailboxName={mailboxName(item.thread.mailbox_id)}
+                  terms={terms}
                   onOpen={(thread) => router.push(`/mail/${thread.id}`)}
                   onStar={(thread) => change(thread, { starred: !thread.starred })}
                   onLongPress={rowMenu}

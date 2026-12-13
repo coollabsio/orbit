@@ -61,6 +61,8 @@ export interface SearchInput {
   authorId?: string
   hasFile?: boolean
   cursor?: string
+  /** Most relevant first (one page, no cursor) instead of newest first. */
+  relevant?: boolean
 }
 
 export interface WebhookInput {
