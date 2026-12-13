@@ -160,7 +160,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   // The search waits for typing to pause and keeps its last results until the new ones arrive, so the list changes
   // once per search instead of flickering on each key.
   const debouncedQuery = useDebouncedValue(query, 150)
-  const search = useUnifiedSearch(workspace.id, targetQuery(target, debouncedQuery), scope)
+  const search = useUnifiedSearch(workspace.id, targetQuery(target, debouncedQuery), scope, target?.token ?? null)
   const searching = query.trim().length > 0 || target !== null
   const found = searching ? search.data : undefined
   // with Docs hidden, the server still searches pages in All: they leave Top results and their section here

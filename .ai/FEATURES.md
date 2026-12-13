@@ -324,6 +324,14 @@ favorites through `/pages/favorites` (list), `/pages/{page_id}/favorite` (PUT/DE
   cover), `page` block `pageId`s and `/docs/<id>` links that point inside the copied pages are rewritten to the copies;
   links elsewhere stay. Any member who can see the page; each copy is audited `page.duplicated`. The open editor is flushed
   first; on success the copy opens with a toast. (`features/docs/pageActions.ts` context from DocsPage.)
+- Import (page header "…" → Import, web only): `.docx` (mammoth, browser build), Markdown, HTML or `.txt` becomes blocks
+  in the browser (`@orbit/editor/importFile` → `PageEditorHandle.importDocument`, BlockNote's HTML/Markdown parsers), so
+  it syncs like typing. Embedded PNG/JPEG/GIF/WebP data images upload as page files first; others are dropped. It
+  replaces a lone empty paragraph, else appends; an empty title takes the file name. 25 MB cap.
+- Direction and alignment: `textDirectionExtension` (`@orbit/editor/textDirection`, web + mobile) puts `dir="auto"`
+  on each text block (not code) that holds an RTL letter, so RTL blocks align right with no stored prop. Updates diff
+  the old and new doc (Yjs replaces the whole doc per remote edit): a full `DecorationSet.create` is quadratic. The web toolbar
+  adds a justify button. File blocks preview `.docx` as mammoth HTML in a `sandbox=""` blob iframe (`FilePreview.tsx`).
 - Export (page header "…" → Export: "Markdown", "Markdown with sub-pages" only when the page has children, "PDF"):
   `GET /pages/{page_id}/export?format=markdown&children=false|true` → `application/zip` (`Content-Disposition` with an
   ASCII `filename` and an RFC 5987 `filename*`, `no-store`). Access = the page's (another member's private page, trashed or

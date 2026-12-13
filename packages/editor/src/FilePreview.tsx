@@ -3,11 +3,14 @@ import type { ReactCustomBlockRenderProps } from '@blocknote/react'
 import { useEffect, useState } from 'react'
 import { filePreviewKind, isPdfBytes, showsFilePreview, type FilePreviewKind } from './mediaFiles'
 import { mediaPreload } from './outsideUrl'
+import { docxToHtml } from './importFile'
 
 /** Text shown in the page. A longer file keeps the file row instead of a cut-off preview. */
 const TEXT_LIMIT = 200_000
 /** A PDF the browser can show from memory. A larger PDF keeps the file row. */
 const PDF_LIMIT = 20_000_000
+/** A Word file converted in the page. A larger one keeps the file row. */
+const DOCX_LIMIT = 20_000_000
 
 type FileBlockProps = ReactCustomBlockRenderProps<
   {
@@ -62,6 +65,7 @@ function Preview({ kind, name, url }: { kind: FilePreviewKind } & FileFields) {
       {kind === 'video' ? <Video url={url} /> : null}
       {kind === 'audio' ? <Audio url={url} /> : null}
       {kind === 'pdf' ? <PdfPreview name={name} url={url} /> : null}
+      {kind === 'docx' ? <DocxPreview name={name} url={url} /> : null}
       {kind === 'text' ? <TextPreview name={name} url={url} /> : null}
     </div>
   )
@@ -120,6 +124,59 @@ function PdfPreview({ name, url }: FileFields) {
     <iframe
       title={name || 'PDF'}
       src={src}
+      className="h-[480px] w-full rounded-md border bg-white"
+      style={{ display: 'block', width: '100%', height: 480, border: 0, borderRadius: 8, background: '#fff' }}
+    />
+  )
+}
+
+/**
+ * A Word file as HTML, in a sandboxed frame: no script runs and no link opens, whatever the file holds. The frame
+ * has the page's CSP, which allows style attributes and data: pictures.
+ */
+function DocxPreview({ name, url }: FileFields) {
+  const [src, setSrc] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    let objectUrl = ''
+    setSrc(null)
+    setFailed(false)
+    void (async () => {
+      try {
+        const bytes = await readBounded(url, DOCX_LIMIT, controller.signal)
+        if (!bytes) throw new Error('too large')
+        const copy = new ArrayBuffer(bytes.byteLength)
+        new Uint8Array(copy).set(bytes)
+        const body = await docxToHtml(copy)
+        if (controller.signal.aborted) return
+        const html =
+          '<!doctype html><html><head><meta charset="utf-8"></head>' +
+          '<body style="margin:0;padding:24px 32px;font:15px/1.6 system-ui,sans-serif;color:#1f2328;background:#fff;overflow-wrap:anywhere">' +
+          body
+            .replace(/<(p|h[1-6]|li|td|th)>/g, '<$1 dir="auto">')
+            .replace(/<img /g, '<img style="max-width:100%;height:auto" ').replace(/<table>/g, '<table style="border-collapse:collapse" border="1" cellpadding="6">') +
+          '</body></html>'
+        objectUrl = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
+        setSrc(objectUrl)
+      } catch {
+        if (!controller.signal.aborted) setFailed(true)
+      }
+    })()
+    return () => {
+      controller.abort()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [url])
+
+  if (failed) return <FileLink name={name} url={url} />
+  if (!src) return <p className="text-sm text-muted-foreground">Loading…</p>
+  return (
+    <iframe
+      title={name || 'Word document'}
+      src={src}
+      sandbox=""
       className="h-[480px] w-full rounded-md border bg-white"
       style={{ display: 'block', width: '100%', height: 480, border: 0, borderRadius: 8, background: '#fff' }}
     />
