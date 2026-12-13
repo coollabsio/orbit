@@ -28,6 +28,9 @@ const (
 	searchTextFill  = databases.SearchTextJob
 	cellKeysFill    = databases.CellKeysJob
 	computedFill    = databases.ComputedValuesJob
+	// searchIndexFill indexes items written before the unified search indexes existed (hourly, and first at
+	// startup), until every source is done.
+	searchIndexFill = "search.index_fill"
 	// SQLite planner statistics of the tables whose size moved (db.Database.RefreshStatistics); nothing on
 	// Postgres.
 	statisticsRefresh = "database.statistics"
@@ -49,6 +52,7 @@ var schedules = []struct {
 	{"mail.purge", 24 * time.Hour},
 	{"mail.certificate.renew", 24 * time.Hour},
 	{searchTextFill, time.Hour},
+	{searchIndexFill, time.Hour},
 	{cellKeysFill, time.Hour},
 	{computedFill, time.Hour},
 	{statisticsRefresh, time.Hour},

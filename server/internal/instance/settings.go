@@ -75,6 +75,8 @@ type Environment struct {
 	ImageProxyFetches *uint32
 	SignInProviders   []SavedSignInProvider
 	OIDCProvision     *bool
+	// KlipyAPIKey is ORBIT_KLIPY_API_KEY, sealed under the app key.
+	KlipyAPIKey []byte
 	// The rest of config.InstanceConfig (S3, backups, frame policy) as the environment gave it.
 	Config config.InstanceConfig
 }
@@ -124,6 +126,13 @@ func EnvironmentFromConfig(c config.InstanceConfig, appKey *[32]byte) (*Environm
 		}
 		env.SignInProviders = append(env.SignInProviders, SavedSignInProvider{Provider: client.provider,
 			ClientID: client.config.ClientID, ClientSecret: sealed})
+	}
+	if c.KlipyAPIKey != nil {
+		sealed, err := seal(c.KlipyAPIKey.Expose())
+		if err != nil {
+			return nil, err
+		}
+		env.KlipyAPIKey = sealed
 	}
 	if o := c.OIDC; o != nil {
 		sealed, err := seal(o.Client.ClientSecret.Expose())
@@ -285,4 +294,15 @@ func OIDCProvisionIn(ctx context.Context, database *db.Database, q db.Querier) (
 	var provision int64
 	err := q.QueryRowContext(ctx, "SELECT oidc_provision FROM instance_settings WHERE id = 1").Scan(&provision)
 	return provision == 1, err
+}
+
+// KlipyAPIKey is the KLIPY API key for GIFs and stickers in chat, sealed under the app key: ORBIT_KLIPY_API_KEY, or
+// the key saved in Admin. nil: GIFs are off.
+func (s *Store) KlipyAPIKey(ctx context.Context) ([]byte, error) {
+	if key := EnvironmentOf(s.db).KlipyAPIKey; key != nil {
+		return key, nil
+	}
+	var sealed []byte
+	err := s.db.Pool().QueryRowContext(ctx, "SELECT klipy_api_key FROM instance_settings WHERE id = 1").Scan(&sealed)
+	return sealed, err
 }

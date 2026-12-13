@@ -7,6 +7,7 @@ describe('filePreviewKind', () => {
   test('uses the file name, then the URL path', () => {
     expect(filePreviewKind('note.txt')).toBe('text')
     expect(filePreviewKind('orbit.PDF')).toBe('pdf')
+    expect(filePreviewKind('Plan.DOCX')).toBe('docx')
     expect(filePreviewKind('beep.wav')).toBe('audio')
     expect(filePreviewKind('flower.mp4')).toBe('video')
     expect(filePreviewKind('archive.tar.gz')).toBe('file')

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/apitokens"
+	"github.com/coollabsio/orbit/server/internal/chat"
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/mailintake"
 	"github.com/coollabsio/orbit/server/internal/mailstore"
@@ -23,6 +24,7 @@ import (
 	"github.com/coollabsio/orbit/server/internal/platform/files"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 	"github.com/coollabsio/orbit/server/internal/publicapi"
+	"github.com/coollabsio/orbit/server/internal/search"
 	"github.com/coollabsio/orbit/server/internal/tokenapi"
 )
 
@@ -41,7 +43,8 @@ func mailSetup(t *testing.T, database *db.Database) *fixture {
 	if err := mailintake.SeedMail(ctx, database, store, f.workspace, f.owner, f.member); err != nil {
 		t.Fatal(err)
 	}
-	f.mount(tokenapi.New(database, "http://orbit.test").WithUploads(uploads).WithMail(store))
+	f.mount(tokenapi.New(database, "http://orbit.test").WithUploads(uploads).WithMail(store).
+		WithSearch(search.NewService(database, chat.NewStore(database).WithUploads(uploads), store)))
 	return f
 }
 

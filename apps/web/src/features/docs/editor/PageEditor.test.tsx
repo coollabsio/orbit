@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createRef } from 'react'
 import { setAppNavigate } from '@/lib/navigateBridge'
 import { emojibaseResponse } from '@/test/emojibase'
+import { ImportError } from '@orbit/editor/importFile'
 import { PageEditor, type PageEditorHandle, type PageEditorProps, type PageRef } from './PageEditor'
 
 beforeAll(() => {
@@ -92,6 +93,15 @@ describe('PageEditor', () => {
     expect(content[0].type).toBe('paragraph')
     expect(content[0].content).toEqual([])
     expect(props.onChange).not.toHaveBeenCalled()
+  })
+
+  test('imports a document in place of the empty first line, and refuses one too large to sync without changing the page', async () => {
+    const { ref } = await renderEditor()
+    act(() => ref.current!.importDocument({ format: 'html', text: '<h1>Plan</h1><p>Ship it</p>' }))
+    expect((ref.current!.getContent() as { type: string }[]).map((block) => block.type)).toEqual(['heading', 'paragraph'])
+    const huge = { format: 'html' as const, text: `<p>${'word '.repeat(300_000)}</p>` }
+    expect(() => act(() => ref.current!.importDocument(huge))).toThrow(ImportError)
+    expect(ref.current!.getContent()).toHaveLength(2)
   })
 
   test('renders page blocks from resolvePage: live pages open, trashed and missing ones are disabled', async () => {
