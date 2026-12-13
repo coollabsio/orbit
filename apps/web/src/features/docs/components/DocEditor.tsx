@@ -615,7 +615,13 @@ export function DocEditor({ workspaceId, page, pages, teamspaces, onRequestTrash
     setImporting(true)
     try {
       const imported = await readImportFile(file, async (image) => (await uploadPageFileRequest(apiClient, workspaceId, pageId, image)).url)
-      editorRef.current?.importDocument(imported)
+      // A sync reset during the read can unmount the editor: then nothing was inserted, so keep the title too.
+      const editor = editorRef.current
+      if (!editor) {
+        toast.error('The page reloaded during the import. Import the file again.')
+        return
+      }
+      editor.importDocument(imported)
       if (!titleRef.current.trim()) changeTitle(file.name.replace(/\.[^.]+$/, ''))
     } catch (error) {
       toast.error(error instanceof ImportError ? error.message : 'Could not import the file. Try again.')
