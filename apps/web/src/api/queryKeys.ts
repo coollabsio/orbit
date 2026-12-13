@@ -17,6 +17,7 @@ export const queryKeys = {
   passkeys: ['passkeys'] as const,
   connectedAccounts: ['connected-accounts'] as const,
   shortcuts: ['shortcuts'] as const,
+  homeLayout: ['home-layout'] as const,
   /** The browsers the user gets notifications on. */
   pushDevices: ['push-devices'] as const,
   /** Whether this browser is one of them: its push endpoint, or `null`. */
