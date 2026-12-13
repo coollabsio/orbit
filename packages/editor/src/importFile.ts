@@ -32,7 +32,7 @@ export async function readImportFile(file: File, uploadImage: UploadImage): Prom
   const kind = importKind(file.name)
   if (!kind) throw new ImportError('Orbit can import Word (.docx), Markdown, HTML and text files.')
   if (file.size > IMPORT_LIMIT) throw new ImportError('The file is larger than 25 MB.')
-  if (kind === 'markdown') return { format: 'markdown', text: await file.text() }
+  if (kind === 'markdown') return { format: 'markdown', text: await uploadMarkdownDataImages(await file.text(), uploadImage) }
   if (kind === 'text') return { format: 'html', text: textToHtml(await file.text()) }
   const html = kind === 'docx' ? await docxToHtml(await file.arrayBuffer()) : await file.text()
   return { format: 'html', text: await uploadDataImages(html, uploadImage) }
@@ -74,6 +74,24 @@ export async function uploadDataImages(html: string, uploadImage: UploadImage): 
     else image.remove()
   }
   return doc.body.innerHTML
+}
+
+/** `uploadDataImages` for Markdown: each `![alt](data:…)` image points at its page file, or is left out. */
+export async function uploadMarkdownDataImages(markdown: string, uploadImage: UploadImage): Promise<string> {
+  const pattern = /!\[[^\]]*\]\(\s*(data:[^)\s]*)(?:\s+"[^"]*")?\s*\)/g
+  const matches = [...markdown.matchAll(pattern)]
+  if (matches.length === 0) return markdown
+  let result = ''
+  let last = 0
+  let index = 0
+  for (const match of matches) {
+    const [image, src = ''] = match
+    const file = dataUrlFile(src, `image-${++index}`)
+    const url = file ? await uploadImage(file).catch(() => null) : null
+    result += markdown.slice(last, match.index) + (url ? image.replace(src, url) : '')
+    last = match.index + image.length
+  }
+  return result + markdown.slice(last)
 }
 
 function dataUrlFile(url: string, name: string): File | null {
