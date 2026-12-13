@@ -102,14 +102,14 @@ export function useThreads(filter: ThreadFilter, enabled = true) {
 }
 
 /** A search with the operators of `parse_query`; idle while `query` is blank. */
-export function useMailSearch(query: string) {
+export function useMailSearch(query: string, relevant = false) {
   const workspaceId = useWorkspaceId()
   const q = query.trim()
   return useInfiniteQuery({
-    queryKey: mailKeys.search(workspaceId, q),
+    queryKey: [...mailKeys.search(workspaceId, q), relevant ? 'relevant' : 'newest'],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) =>
-      required((await searchMail({ client: apiClient, path: { workspace_id: workspaceId }, query: { q, cursor: pageParam }, throwOnError: true })).data),
+      required((await searchMail({ client: apiClient, path: { workspace_id: workspaceId }, query: { q, cursor: pageParam, ...(relevant ? { relevant: true } : {}) }, throwOnError: true })).data),
     getNextPageParam: (last) => last.cursor ?? undefined,
     select: flatten,
     enabled: q !== '',
