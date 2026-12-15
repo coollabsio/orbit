@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import { router } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
 import { Linking, Platform, ScrollView, View } from 'react-native'
 
 import { Select } from '../components/settings/Shell'
 import { accountKeys, authOptions } from '../data/account-api'
+import { accountKey, serverHost } from '../data/accounts'
 import { useDebounced } from '../hooks/debounced'
 import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '../data/legal'
 import { createClient, normalizeServer, type SignIn, signIn as signInWithPassword, signInSecondFactor } from '../data/orbit'
@@ -29,7 +31,9 @@ const SERVER_OPTIONS = [
 const DEV_USER = __DEV__ ? { email: 'test@example.com', password: 'password' } : { email: '', password: '' }
 
 export default function SignInScreen() {
-  const { state, signIn } = useSession()
+  const { state, signIn, accounts, switchAccount } = useSession()
+  // `/add-account`: the same form over the open account, which stays saved
+  const adding = state.status === 'signed_in'
   const { colors } = useTheme()
   const [step, setStep] = useState<Step>({ name: 'credentials' })
   const [serverKind, setServerKind] = useState<ServerKind>(CUSTOM_DEFAULT ? 'custom' : 'cloud')
@@ -129,9 +133,11 @@ export default function SignInScreen() {
 
   const credentials = step.name === 'credentials'
   const linking = step.name === 'password' ? providerLabel(step.challenge.provider, options.data?.oidc_name) : null
-  const title = credentials ? 'Orbit' : linking ? `Connect ${linking}` : 'Two-factor code'
+  const title = credentials ? (adding ? 'Add account' : 'Orbit') : linking ? `Connect ${linking}` : 'Two-factor code'
   const subtitle = credentials
-    ? 'Sign in to your tasks, docs, mail and chat.'
+    ? adding
+      ? 'Sign in to another account, on this server or another one.'
+      : 'Sign in to your tasks, docs, mail and chat.'
     : step.name === 'password'
       ? `An Orbit account for ${step.challenge.email} already exists. Enter its password to connect your ${linking} account. You only do this once.`
       : 'Enter the 6-digit code from your authenticator app, or a recovery code.'
@@ -255,6 +261,23 @@ export default function SignInScreen() {
             )}
           </View>
         </View>
+        {adding ? <Button label="Cancel" variant="ghost" muted disabled={busy !== null} onPress={() => router.back()} /> : null}
+        {/* accounts still saved on this phone (signed out of one, or its session ended): open one without a password */}
+        {!adding && credentials && accounts.length > 0 ? (
+          <View className="mt-4 w-full max-w-115 gap-2 self-center">
+            <Text className="text-center text-[13px] leading-[19.5px] text-muted-foreground">Or continue with a saved account</Text>
+            {accounts.map((account) => (
+              <Button
+                key={accountKey(account)}
+                label={`${account.email ?? 'Account'} · ${serverHost(account.server)}`}
+                variant="outline"
+                block
+                disabled={busy !== null}
+                onPress={() => void switchAccount(accountKey(account))}
+              />
+            ))}
+          </View>
+        ) : null}
         <Text className="mt-4 w-full max-w-115 self-center text-center text-[12px] leading-[18px] text-muted-foreground">
           By signing in, you agree to the{' '}
           <Text accessibilityRole="link" onPress={() => void WebBrowser.openBrowserAsync(TERMS_OF_SERVICE_URL).catch(() => undefined)} className="text-[12px] leading-[18px] text-muted-foreground underline">

@@ -11,13 +11,15 @@ import Constants, { ExecutionEnvironment } from 'expo-constants'
 import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
 import { router } from 'expo-router'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
 
 import * as account from './data/account-api'
 import type { OrbitClient } from './data/orbit'
-import { pushRoute, pushUrl } from './data/push-route'
+import { accountKey } from './data/accounts'
+import { pushRoute, pushUrl, pushUserId } from './data/push-route'
 import { useOrbit } from './orbit-context'
+import { useSession } from './session-context'
 import { storage } from './storage'
 
 /** What the "This device" card shows. */
@@ -146,9 +148,13 @@ export function useRemovePhoneDevice() {
   })
 }
 
+/** The notification a switch to its account started: the next account's tree opens it, or drops it if the switch failed. */
+let switchedFor: string | null = null
+
 /** Opens a tapped notification's screen once, and forgets it so a later sign-in does not open it again. */
-function open(response: Notifications.NotificationResponse) {
+function openHere(response: Notifications.NotificationResponse) {
   Notifications.clearLastNotificationResponse()
+  switchedFor = null
   if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return
   const url = pushUrl(response.notification.request)
   const route = url ? pushRoute(url) : null
@@ -160,8 +166,12 @@ function open(response: Notifications.NotificationResponse) {
  * new token, and opens tapped notifications (also the one that launched the app).
  */
 export function usePushNotifications() {
-  const { workspaceId } = useOrbit()
+  const { workspaceId, session } = useOrbit()
+  const { accounts, switchAccount } = useSession()
   const queryClient = useQueryClient()
+  // read by the listener, which is added once
+  const latest = useRef({ session, accounts, switchAccount })
+  latest.current = { session, accounts, switchAccount }
   const on = useThisDevice().data?.state === 'on'
 
   useEffect(() => {
@@ -172,6 +182,25 @@ export function usePushNotifications() {
 
   useEffect(() => {
     if (unsupported()) return
+    /**
+     * A notification for another saved account opens that account first; it keeps the response, and this hook in the
+     * new account's tree opens it. One for no saved account (signed out of it) opens nothing.
+     */
+    const open = (response: Notifications.NotificationResponse) => {
+      const { session, accounts, switchAccount } = latest.current
+      const userId = pushUserId(response.notification.request)
+      const id = response.notification.request.identifier
+      if (!userId || userId === session.userId) return openHere(response)
+      // the switch to its account did not open it (offline, or that session ended): drop it
+      if (switchedFor === id) {
+        switchedFor = null
+        return void Notifications.clearLastNotificationResponse()
+      }
+      const target = accounts.find((account) => account.userId === userId)
+      if (!target) return void Notifications.clearLastNotificationResponse()
+      switchedFor = id
+      void switchAccount(accountKey(target))
+    }
     const last = Notifications.getLastNotificationResponse()
     if (last) open(last)
     const subscription = Notifications.addNotificationResponseReceivedListener(open)

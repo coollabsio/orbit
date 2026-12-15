@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { pushRoute, pushUrl } from './push-route'
+import { pushRoute, pushUrl, pushUserId } from './push-route'
 
 test('maps the paths the server sends to app routes', () => {
   expect(pushRoute('/chat/c1')).toBe('/chat/c1')
@@ -37,6 +37,12 @@ test('reads the url from the iOS remote payload, then from data', () => {
   // Android: the FCM `data` of the message
   expect(pushUrl({ content: { data: { url: '/chat/c1?thread=m9' } }, trigger: { type: 'push', remoteMessage: { data: { url: '/chat/c1?thread=m9' } } } })).toBe('/chat/c1?thread=m9')
   expect(pushUrl({ content: { data: {} }, trigger: { type: 'push', payload: { aps: {} } } })).toBeNull()
+})
+
+test('reads the user a notification is for', () => {
+  expect(pushUserId({ content: { data: null }, trigger: { type: 'push', payload: { url: '/chat/c1', user_id: 'u1' } } })).toBe('u1')
+  expect(pushUserId({ content: { data: { url: '/activity', user_id: 'u2' } }, trigger: null })).toBe('u2')
+  expect(pushUserId({ content: { data: { url: '/activity' } }, trigger: null })).toBeNull()
 })
 
 test('pull request paths open the pull request screens', () => {

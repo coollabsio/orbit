@@ -123,15 +123,16 @@ func isHexDigit(b byte) bool {
 }
 
 // apnsMessage is the message of a clamped notice. Notices with the same tag replace each other on the phone, as in
-// a browser, and group in one thread.
-func apnsMessage(notice Notice) ApnsMessage {
+// a browser, and group in one thread. user_id is the recipient: a phone with several accounts opens the one it is for.
+func apnsMessage(notice Notice, userID id.ID) ApnsMessage {
 	payload, _ := jsonx.Marshal(map[string]any{
 		"aps": map[string]any{
 			"alert":     map[string]any{"title": notice.Title, "body": notice.Body},
 			"sound":     "default",
 			"thread-id": notice.Tag,
 		},
-		"url": notice.URL,
+		"url":     notice.URL,
+		"user_id": userID.String(),
 	})
 	return ApnsMessage{Payload: payload, CollapseID: truncate(notice.Tag, collapseIDBytes)}
 }

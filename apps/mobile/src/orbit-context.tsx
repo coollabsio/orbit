@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { createContext, type ReactNode, use, useEffect, useMemo, useState } from 'react'
+import { createContext, type ReactNode, use, useMemo, useState } from 'react'
 
 import { accountKeys, authOptions } from './data/account-api'
 import { billingKey, workspaceBilling } from './data/billing'
 import { isGuestRole } from './data/guest'
 import { keys } from './data/keys'
 import { type OrbitClient, type User, type WorkspaceRecord, workspaces as listWorkspaces } from './data/orbit'
-import { loadWorkspaceId, saveWorkspaceId, type StoredSession } from './session'
+import type { StoredSession } from './session'
 import { useSession } from './session-context'
 // not the `./ui` barrel: its `Avatar` reads this context, and the barrel would make a require cycle
 import { ErrorView, LoadingView } from './ui/StateView'
@@ -30,16 +30,12 @@ const OrbitContext = createContext<Orbit | null>(null)
  * only once both are known, so every screen below can rely on `useOrbit()`.
  */
 export function OrbitProvider({ children, noWorkspace }: { children: ReactNode; /** Shown while the user has no workspace. */ noWorkspace: ReactNode }) {
-  const { state, signOut, setUser } = useSession()
+  const { state, signOut, setUser, setWorkspace } = useSession()
   if (state.status !== 'signed_in') throw new Error('OrbitProvider needs a signed-in session')
   const { client, session, user } = state
   const list = useQuery({ queryKey: keys.workspaces, queryFn: () => listWorkspaces(client) })
-  /** `undefined` while the stored choice loads. */
-  const [chosen, setChosen] = useState<string | null | undefined>(undefined)
-
-  useEffect(() => {
-    void loadWorkspaceId().then(setChosen, () => setChosen(null))
-  }, [])
+  // the account's tree mounts again for each account, so this starts from that account's last choice
+  const [chosen, setChosen] = useState(session.workspaceId)
 
   const live = useMemo(() => list.data?.filter((workspace) => !workspace.deleted_at), [list.data])
   const workspace = live?.find((item) => item.id === chosen) ?? live?.[0]
@@ -48,16 +44,15 @@ export function OrbitProvider({ children, noWorkspace }: { children: ReactNode; 
     if (!live || !workspace) return null
     const selectWorkspace = (id: string) => {
       setChosen(id)
-      void saveWorkspaceId(id)
+      setWorkspace(id)
     }
     return { client, session, user, workspace, workspaceId: workspace.id, workspaces: live, selectWorkspace, signOut, setUser }
-  }, [client, session, user, workspace, live, signOut, setUser])
+  }, [client, session, user, workspace, live, signOut, setUser, setWorkspace])
 
   if (!list.data) {
     if (list.isError) return <ErrorView error={list.error} onRetry={() => void list.refetch()} />
     return <LoadingView />
   }
-  if (chosen === undefined) return <LoadingView />
   if (!value) return noWorkspace
 
   return (
