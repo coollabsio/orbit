@@ -692,7 +692,7 @@ func TestPhonesRegisterWithApnsGetPushesAndGoWithTheirTokenOrSession(t *testing.
 		}
 		i := slices.IndexFunc(devices, func(d ApnsDevice) bool { return d.Token == strings.Repeat("ab", 32) })
 		if i < 0 || devices[i].Environment != ApnsProduction || messages[i].CollapseID != "test" ||
-			string(messages[i].Payload) != `{"aps":{"alert":{"body":"Push notifications work on this device.","title":"Orbit"},"sound":"default","thread-id":"test"},"url":"/profile/notifications"}` {
+			string(messages[i].Payload) != `{"aps":{"alert":{"body":"Push notifications work on this device.","title":"Orbit"},"sound":"default","thread-id":"test"},"url":"/profile/notifications","user_id":"`+f.owner.String()+`"}` {
 			t.Fatalf("good phone: %v %s", devices, messages[max(i, 0)].Payload)
 		}
 		if n := len(f.list("/api/v1/push/apns", owner)); n != 2 {
@@ -813,7 +813,7 @@ func TestAndroidPhonesRegisterWithFcmGetPushesAndGoWithTheirTokenOrSession(t *te
 			t.Fatalf("sent to %v", devices)
 		}
 		body, _ := json.Marshal(messages[i].Body(good))
-		if string(body) != `{"message":{"android":{"notification":{"channel_id":"default","sound":"default","tag":"test"},"priority":"high","ttl":"86400s"},"data":{"url":"/profile/notifications"},"notification":{"body":"Push notifications work on this device.","title":"Orbit"},"token":"`+good+`"}}` {
+		if string(body) != `{"message":{"android":{"notification":{"channel_id":"default","sound":"default","tag":"test"},"priority":"high","ttl":"86400s"},"data":{"url":"/profile/notifications","user_id":"`+f.owner.String()+`"},"notification":{"body":"Push notifications work on this device.","title":"Orbit"},"token":"`+good+`"}}` {
 			t.Fatalf("body %s", body)
 		}
 		if n := len(f.list("/api/v1/push/fcm", owner)); n != 2 {

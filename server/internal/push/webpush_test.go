@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/coollabsio/orbit/server/internal/platform/config"
+	"github.com/coollabsio/orbit/server/internal/platform/id"
 )
 
 func mustDecode(t *testing.T, value string) []byte {
@@ -201,9 +202,10 @@ func TestApnsTokensAreHexOfASaneLength(t *testing.T) {
 func TestTheApnsPayloadShowsTheNoticeAndTheCollapseIDFits(t *testing.T) {
 	notice := Notice{Title: "Ada in #general", Body: "Hello <b>", URL: "/chat/1", Tag: "chat:" + strings.Repeat("x", 62) + "é",
 		Sound: "message"}
-	message := apnsMessage(notice)
+	user := id.New()
+	message := apnsMessage(notice, user)
 	want := `{"aps":{"alert":{"body":"Hello <b>","title":"Ada in #general"},"sound":"default","thread-id":"` + notice.Tag +
-		`"},"url":"/chat/1"}`
+		`"},"url":"/chat/1","user_id":"` + user.String() + `"}`
 	if string(message.Payload) != want {
 		t.Fatalf("payload\n got %s\nwant %s", message.Payload, want)
 	}

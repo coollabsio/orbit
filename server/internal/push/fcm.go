@@ -98,11 +98,11 @@ func ParseFcmToken(token string) (string, bool) {
 }
 
 // fcmMessage is the message of a clamped notice: the same title, body and url as an APNs push. Notices with the
-// same tag replace each other on the phone.
-func fcmMessage(notice Notice) FcmMessage {
+// same tag replace each other on the phone. user_id is the recipient, as in an APNs push.
+func fcmMessage(notice Notice, userID id.ID) FcmMessage {
 	return FcmMessage{Message: map[string]any{
 		"notification": map[string]any{"title": notice.Title, "body": notice.Body},
-		"data":         map[string]any{"url": notice.URL},
+		"data":         map[string]any{"url": notice.URL, "user_id": userID.String()},
 		"android": map[string]any{
 			"priority":     "high",
 			"ttl":          fcmTTL,

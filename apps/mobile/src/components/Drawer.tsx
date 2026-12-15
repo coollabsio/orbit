@@ -10,7 +10,8 @@ import { useGithubSettings } from '../hooks/workspace-settings'
 import { useOrbit } from '../orbit-context'
 import { useMailBadge, useMailCounts, useMailEnabled, useMailMe, useOutbound, useStartDraft } from '../hooks/mail'
 import { type MailTab, parseTab, shownTabs, TAB_INFO } from '../data/mail'
-import { useChatBadge, useProjects } from '../queries'
+import { useChatBadge, useProjects, useSavedViews } from '../queries'
+import { favoriteViews } from '../data/saved-views'
 import { splitAlpha } from '../data/color'
 import { customSidebarTheme } from '../data/custom-theme'
 import { alpha, cssColors, mix, presenceColors, useButtonStyle, useCustomTheme, useTheme } from '../theme'
@@ -315,13 +316,15 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
 }
 
 /**
- * The Tasks area (the web's `TasksAreaNav`): All tasks, Views, the task presets and the projects. A preset
- * keeps the project and a project keeps the preset. The web's Favorite views are left out: the app has no saved views.
+ * The Tasks area (the web's `TasksAreaNav`): All tasks, Views, the favorite views, the task presets and the projects. A
+ * preset keeps the project and a project keeps the preset.
  */
 function TasksArea({ view, project, onTasks, onBack, go }: { view?: string; project?: string; onTasks: boolean; onBack: () => void; go: (href: Href) => void }) {
   const { order, save } = useProjectOrder()
   const projects = orderProjects(useProjects().data ?? [], order)
   const connected = useGithubSettings(projects.length > 0).data?.connected_projects ?? []
+  const favorites = favoriteViews(useSavedViews().data ?? [])
+  const pathname = usePathname()
   const [creating, setCreating] = useState(false)
   // the project whose Move up / Move down sheet is open (long press, as the Docs teamspaces)
   const [moving, setMoving] = useState<{ id: string; name: string } | null>(null)
@@ -337,8 +340,13 @@ function TasksArea({ view, project, onTasks, onBack, go }: { view?: string; proj
     <>
       <BackRow label={DRAWER_AREA_TITLES.tasks} onPress={onBack} />
       {row({ label: 'All tasks', icon: 'tasks', href: tasksHref(current, { view: null }), active: onTasks && !view })}
-      {/* the app's task list is its views page, like the main menu's Views row */}
-      <NavRow link={{ label: 'Views', icon: 'layer', href: '/tasks', active: false }} onPress={() => go('/tasks')} />
+      {row({ label: 'Views', icon: 'layer', href: '/tasks/views', active: pathname === '/tasks/views' })}
+      {favorites.length > 0 ? (
+        <>
+          <Section label="Favorite views" />
+          {favorites.map((item) => row({ label: item.name, icon: 'layer', href: `/tasks/view/${item.id}`, active: pathname === `/tasks/view/${item.id}` }))}
+        </>
+      ) : null}
       <Section label="My work" />
       {TASK_PRESETS.map((preset) => row({ label: preset.label, icon: preset.icon, href: tasksHref(current, { view: preset.view }), active: onTasks && view === preset.view }))}
       {projects.length > 0 ? (

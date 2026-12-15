@@ -778,7 +778,7 @@ func (s *Service) deliverApns(ctx context.Context, userID id.ID, notice Notice) 
 	if err != nil || len(devices) == 0 {
 		return 0, err
 	}
-	message := apnsMessage(notice)
+	message := apnsMessage(notice, userID)
 	if len(message.Payload) > ApnsMaxPayloadBytes {
 		slog.Warn("APNs push not sent: the notice is too large", "bytes", len(message.Payload))
 		return 0, nil
@@ -829,7 +829,7 @@ func (s *Service) deliverFcm(ctx context.Context, userID id.ID, notice Notice) (
 	if err != nil || len(devices) == 0 {
 		return 0, err
 	}
-	message := fcmMessage(notice)
+	message := fcmMessage(notice, userID)
 	if encoded, _ := jsonx.Marshal(message.Message); len(encoded) > FcmMaxPayloadBytes {
 		slog.Warn("FCM push not sent: the notice is too large")
 		return 0, nil

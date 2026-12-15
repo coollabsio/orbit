@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { pushRoute, pushUrl } from './push-route'
+import { pushRoute, pushUrl, pushUserId } from './push-route'
 
 test('maps the paths the server sends to app routes', () => {
   expect(pushRoute('/chat/c1')).toBe('/chat/c1')
@@ -17,6 +17,8 @@ test('maps tasks, views and docs', () => {
   expect(pushRoute('/tasks/t1')).toBe('/tasks/t1')
   expect(pushRoute('/tasks/projects/p1/settings')).toBe('/tasks')
   expect(pushRoute('/views/v1/t1')).toBe('/tasks/t1')
+  expect(pushRoute('/views/v1')).toBe('/tasks/view/v1')
+  expect(pushRoute('/views')).toBe('/tasks/views')
   expect(pushRoute('/docs/p1')).toBe('/docs/p1')
   expect(pushRoute('/docs/trash')).toBe('/docs/trash')
   expect(pushRoute('/docs')).toBe('/docs')
@@ -35,6 +37,12 @@ test('reads the url from the iOS remote payload, then from data', () => {
   // Android: the FCM `data` of the message
   expect(pushUrl({ content: { data: { url: '/chat/c1?thread=m9' } }, trigger: { type: 'push', remoteMessage: { data: { url: '/chat/c1?thread=m9' } } } })).toBe('/chat/c1?thread=m9')
   expect(pushUrl({ content: { data: {} }, trigger: { type: 'push', payload: { aps: {} } } })).toBeNull()
+})
+
+test('reads the user a notification is for', () => {
+  expect(pushUserId({ content: { data: null }, trigger: { type: 'push', payload: { url: '/chat/c1', user_id: 'u1' } } })).toBe('u1')
+  expect(pushUserId({ content: { data: { url: '/activity', user_id: 'u2' } }, trigger: null })).toBe('u2')
+  expect(pushUserId({ content: { data: { url: '/activity' } }, trigger: null })).toBeNull()
 })
 
 test('pull request paths open the pull request screens', () => {

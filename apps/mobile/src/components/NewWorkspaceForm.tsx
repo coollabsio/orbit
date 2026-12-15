@@ -7,8 +7,7 @@ import { accountTrial, accountTrialKey, newWorkspaceTrialNote } from '../data/bi
 import { keys } from '../data/keys'
 import { createWorkspace, type WorkspaceRecord } from '../data/orbit'
 import { useAuthOptions } from '../hooks/account'
-import { saveWorkspaceId } from '../session'
-import { useSignedIn } from '../session-context'
+import { useSession, useSignedIn } from '../session-context'
 import { Button, Input } from '../ui'
 
 /**
@@ -19,6 +18,7 @@ import { Button, Input } from '../ui'
  */
 export function NewWorkspaceForm({ onCreated, onCancel }: { /** Inside a workspace: `selectWorkspace`. */ onCreated?: (workspace: WorkspaceRecord) => void; /** Shows Cancel. */ onCancel?: () => void }) {
   const { client } = useSignedIn()
+  const { setWorkspace } = useSession()
   const queryClient = useQueryClient()
   const [name, setName] = useState('')
   const billing = useAuthOptions().data?.billing_enabled ?? false
@@ -29,7 +29,7 @@ export function NewWorkspaceForm({ onCreated, onCancel }: { /** Inside a workspa
     onSuccess: (workspace) => {
       // Here, not in `onCreated`: without a workspace the new list replaces this form, and a call's own callback does
       // not run once its component is gone.
-      void saveWorkspaceId(workspace.id)
+      setWorkspace(workspace.id)
       queryClient.setQueryData<WorkspaceRecord[]>(keys.workspaces, (items) => (items ? [...items, workspace] : [workspace]))
       // The first workspace starts the account's trial.
       void queryClient.invalidateQueries({ queryKey: accountTrialKey })

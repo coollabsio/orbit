@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/tokenapi"
@@ -60,6 +62,57 @@ func inline(download *tokenapi.FileDownload) (any, error) {
 		out["content_base64"] = base64.StdEncoding.EncodeToString(data)
 	}
 	return out, nil
+}
+
+// maxImageBytes is the largest image that read_task_attachment and read_doc_file return: its base64 stays under the 5 MB image limit
+// of common model APIs.
+var maxImageBytes = 3 * 1024 * 1024
+
+// imageTypes are the image types that models read, as http.DetectContentType names them.
+var imageTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
+
+// image is a tool result that is one MCP image content block.
+type image struct {
+	data     []byte
+	mimeType string
+}
+
+// readImage reads the download as an image: the type comes from the bytes, not from the stored metadata. fallback is
+// the download tool to name for a file that is not shown.
+func readImage(download *tokenapi.FileDownload, fallback string) (image, error) {
+	if download.Blob.Deleted {
+		download.Blob.Reader.Close()
+		return image{}, refusal("The file was deleted")
+	}
+	data, err := download.ReadCapped(maxImageBytes)
+	if err != nil {
+		return image{}, err
+	}
+	if data == nil {
+		return image{}, refusal(fmt.Sprintf("The file is larger than %d MiB; use %s for its download_path",
+			maxImageBytes/(1024*1024), fallback))
+	}
+	mimeType := http.DetectContentType(data)
+	if !imageTypes[mimeType] {
+		return image{}, refusal("The file is not a PNG, JPEG, GIF or WebP image; use " + fallback)
+	}
+	return image{data: data, mimeType: mimeType}, nil
+}
+
+// docFile is the doc file that the page_id and file_id arguments name.
+func docFile(ctx context.Context, api *tokenapi.Authorized, args map[string]json.RawMessage) (*tokenapi.FileDownload, error) {
+	var a struct {
+		PageID string `json:"page_id"`
+		FileID string `json:"file_id"`
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	pageID, fileID, err := two(a.PageID, a.FileID)
+	if err != nil {
+		return nil, err
+	}
+	return api.DownloadDocFile(ctx, pageID, fileID)
 }
 
 func init() {
@@ -136,6 +189,25 @@ func init() {
 		}
 		return inline(download)
 	})
+	register("read_task_attachment", func(ctx context.Context, api *tokenapi.Authorized, args map[string]json.RawMessage) (any, error) {
+		var a attachmentArgs
+		if err := decode(args, &a); err != nil {
+			return nil, err
+		}
+		commentID, err := optionalID(a.CommentID)
+		if err != nil {
+			return nil, err
+		}
+		attachmentID, err := id1(a.AttachmentID)
+		if err != nil {
+			return nil, err
+		}
+		download, err := api.DownloadAttachment(ctx, a.TaskID, commentID, attachmentID)
+		if err != nil {
+			return nil, err
+		}
+		return readImage(download, "download_task_attachment")
+	})
 	register("upload_doc_file", func(ctx context.Context, api *tokenapi.Authorized, args map[string]json.RawMessage) (any, error) {
 		var a struct {
 			PageID        string `json:"page_id"`
@@ -156,21 +228,17 @@ func init() {
 		return api.UploadDocFile(ctx, pageID, a.Filename, data)
 	})
 	register("download_doc_file", func(ctx context.Context, api *tokenapi.Authorized, args map[string]json.RawMessage) (any, error) {
-		var a struct {
-			PageID string `json:"page_id"`
-			FileID string `json:"file_id"`
-		}
-		if err := decode(args, &a); err != nil {
-			return nil, err
-		}
-		pageID, fileID, err := two(a.PageID, a.FileID)
-		if err != nil {
-			return nil, err
-		}
-		download, err := api.DownloadDocFile(ctx, pageID, fileID)
+		download, err := docFile(ctx, api, args)
 		if err != nil {
 			return nil, err
 		}
 		return inline(download)
+	})
+	register("read_doc_file", func(ctx context.Context, api *tokenapi.Authorized, args map[string]json.RawMessage) (any, error) {
+		download, err := docFile(ctx, api, args)
+		if err != nil {
+			return nil, err
+		}
+		return readImage(download, "download_doc_file")
 	})
 }
