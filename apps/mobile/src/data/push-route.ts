@@ -10,8 +10,8 @@ import { pullRoute } from './pull-route'
 const ACCOUNT_PAGES = new Set(['notifications', 'security', 'sessions', 'appearance', 'agentic'])
 
 /**
- * The app route for a web path: `/chat/<id>?thread=<root>` → `/chat/thread/<root>`, `/views/<view>/<task>` →
- * `/tasks/<task>`, `/profile/notifications` → `/settings/notifications`, `/mail/…/t/<thread>` → `/mail/<thread>`. `null` for a path the app has no screen for.
+ * The app route for a web path: `/chat/<id>?thread=<root>` → `/chat/thread/<root>`, `/views/<view>` →
+ * `/tasks/view/<view>`, `/views/<view>/<task>` → `/tasks/<task>`, `/profile/notifications` → `/settings/notifications`, `/mail/…/t/<thread>` → `/mail/<thread>`. `null` for a path the app has no screen for.
  */
 export function pushRoute(url: string): string | null {
   const match = /^(?:[a-z]+:\/\/[^/]+)?(\/[^?#]*)?(?:\?([^#]*))?/i.exec(url.trim())
@@ -43,7 +43,7 @@ export function pushRoute(url: string): string | null {
       return first ? `/tasks/${first}` : '/tasks'
     }
     case 'views':
-      return second ? `/tasks/${second}` : '/tasks'
+      return second ? `/tasks/${second}` : first ? `/tasks/view/${first}` : '/tasks/views'
     case 'docs':
       return first && first !== 'import' ? (first === 'trash' ? '/docs/trash' : `/docs/${first}`) : '/docs'
     case 'mail':

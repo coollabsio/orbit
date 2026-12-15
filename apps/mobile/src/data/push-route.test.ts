@@ -17,6 +17,8 @@ test('maps tasks, views and docs', () => {
   expect(pushRoute('/tasks/t1')).toBe('/tasks/t1')
   expect(pushRoute('/tasks/projects/p1/settings')).toBe('/tasks')
   expect(pushRoute('/views/v1/t1')).toBe('/tasks/t1')
+  expect(pushRoute('/views/v1')).toBe('/tasks/view/v1')
+  expect(pushRoute('/views')).toBe('/tasks/views')
   expect(pushRoute('/docs/p1')).toBe('/docs/p1')
   expect(pushRoute('/docs/trash')).toBe('/docs/trash')
   expect(pushRoute('/docs')).toBe('/docs')

@@ -33,8 +33,9 @@ import {
 import { useTaskFieldGallery } from '../../../hooks/task-fields'
 import { useMatchingTaskIds } from '../../../hooks/search'
 import { useOrbit } from '../../../orbit-context'
-import { useCycles, useLabels, useMilestones, usePeople, useProjects, useStatuses } from '../../../queries'
-import { useTheme } from '../../../theme'
+import { useCycles, useLabels, useMilestones, usePeople, useProjects, useSavedView, useStatuses } from '../../../queries'
+import { savedViewState } from '../../../data/saved-views'
+import { alpha, useTheme } from '../../../theme'
 import { EmptyState, ErrorView, HeaderTitle, Icon, IconButton, LoadingView, PaneHeader, PullRefresh, PickerSheet, SafeAreaView, StatusIcon, Text } from '../../../ui'
 import { ProjectMark } from '../../../ui/ProjectMark'
 
@@ -42,8 +43,18 @@ type Sheet = 'project' | 'display'
 type Grouping = 'status' | 'none'
 
 export default function TasksScreen() {
+  return <TaskList />
+}
+
+/**
+ * The task list of a page (All tasks, a preset, a project), or of a saved view (`savedViewId`, the web's
+ * `/views/<id>`). A page keeps its filter and display on the server; a saved view shows its own, and changes made here
+ * last only while the screen is open (views are saved on the web).
+ */
+export function TaskList({ savedViewId }: { savedViewId?: string }) {
   const { view: viewParam, search: searchParam, project: projectParam } = useLocalSearchParams<{ view?: string; search?: string; project?: string }>()
-  const preset = isTaskPreset(viewParam) ? viewParam : undefined
+  const savedView = useSavedView(savedViewId)
+  const preset = !savedViewId && isTaskPreset(viewParam) ? viewParam : undefined
   const { client, workspace, workspaceId, user } = useOrbit()
   const { colors } = useTheme()
   const { width: windowWidth } = useWindowDimensions()
@@ -53,7 +64,7 @@ export default function TasksScreen() {
   const labels = useLabels()
   const people = usePeople()
   // in the URL, so the drawer's project links can pick it
-  const projectId = projectParam || null
+  const projectId = (!savedViewId && projectParam) || null
   const setProjectId = (id: string | null) => router.setParams({ project: id ?? undefined })
   const milestones = useMilestones(projectId)
   const cycles = useCycles(projectId)
@@ -64,10 +75,15 @@ export default function TasksScreen() {
   // the filter and display are stored per page on the server, as the web stores them, so both apps show the same filter
   const pageKey = pageKeyFor(preset, projectId)
   const preferenceKey = ['view-preference', workspaceId, pageKey] as const
-  const preference = useQuery({ queryKey: preferenceKey, queryFn: () => viewPreference(client, workspaceId, pageKey) })
+  const preference = useQuery({ queryKey: preferenceKey, queryFn: () => viewPreference(client, workspaceId, pageKey), enabled: !savedViewId })
+  // a saved view: its own state, with this screen's changes on top
+  const [viewEdit, setViewEdit] = useState<ViewState | null>(null)
+  const loaded = savedViewId ? savedView : preference
+  const stored = savedViewId ? (viewEdit ?? (savedView.data ? savedViewState(savedView.data) : null)) : preference.data
   // a built-in property the workspace hides (Settings, Task fields): its saved conditions and ordering read as unset
-  const state: ViewState = shownViewState(preference.data ?? { filter: emptyFilter(), display: DEFAULT_DISPLAY }, workspace)
+  const state: ViewState = shownViewState(stored ?? { filter: emptyFilter(), display: DEFAULT_DISPLAY }, workspace)
   const saveState = (next: ViewState) => {
+    if (savedViewId) return setViewEdit(next)
     queryClient.setQueryData(preferenceKey, next)
     saveViewPreference(client, workspaceId, pageKey, next).catch(() => void queryClient.invalidateQueries({ queryKey: preferenceKey }))
   }
@@ -80,7 +96,7 @@ export default function TasksScreen() {
   const tasks = useQuery({
     queryKey: [...keys.tasks(workspaceId), 'query', body],
     queryFn: () => queryAllTasks(client, workspaceId, body),
-    enabled: preference.isSuccess,
+    enabled: loaded.isSuccess,
     placeholderData: keepPreviousData,
   })
   const grouping: Grouping = state.display.group_by === 'none' ? 'none' : 'status'
@@ -121,7 +137,7 @@ export default function TasksScreen() {
   }, [collapsed, grouping, search, matchingIds, state.display.order_by, statuses.data, tasks.data])
 
   const refresh = () =>
-    Promise.all([preference.refetch(), tasks.refetch(), statuses.refetch(), projects.refetch(), queryClient.invalidateQueries({ queryKey: keys.taskSearchIds(workspaceId) })])
+    Promise.all([loaded.refetch(), tasks.refetch(), statuses.refetch(), projects.refetch(), queryClient.invalidateQueries({ queryKey: keys.taskSearchIds(workspaceId) })])
   const toggle = (key: string) =>
     setCollapsed((current) => {
       const next = new Set(current)
@@ -134,7 +150,9 @@ export default function TasksScreen() {
   const header = (
     <>
       <PaneHeader className="flex-wrap">
-        <Pressable
+        {savedViewId ? (
+          <IconButton icon="back" label="Back to views" size={32} color={alpha(colors.mutedForeground, 0.7)} onPress={() => (router.canGoBack() ? router.back() : router.navigate('/tasks/views'))} />
+        ) : <Pressable
           accessibilityRole="button"
           accessibilityLabel="Select project"
           onPress={() => setSheet('project')}
@@ -148,9 +166,9 @@ export default function TasksScreen() {
           </Text>
           {project?.private ? <Icon name="lock" size={12} color={colors.mutedForeground} /> : null}
           <Icon name="chevronDown" size={14} color={colors.mutedForeground} />
-        </Pressable>
+        </Pressable>}
         <View className="flex-1 min-w-0">
-          <HeaderTitle>{preset ? PRESET_LABEL[preset] : 'All tasks'}</HeaderTitle>
+          <HeaderTitle>{savedViewId ? (savedView.data?.name ?? 'View') : preset ? PRESET_LABEL[preset] : 'All tasks'}</HeaderTitle>
         </View>
         <Pressable
           accessibilityRole="button"
@@ -200,8 +218,8 @@ export default function TasksScreen() {
     <SafeAreaView edges={['left', 'right']} className="flex-1 bg-background">
       {header}
       {!tasks.data || !statuses.data ? (
-        preference.error || tasks.error || statuses.error ? (
-          <ErrorView error={preference.error ?? tasks.error ?? statuses.error} onRetry={() => void refresh()} />
+        loaded.error || tasks.error || statuses.error ? (
+          <ErrorView error={loaded.error ?? tasks.error ?? statuses.error} onRetry={() => void refresh()} />
         ) : (
           <LoadingView />
         )
