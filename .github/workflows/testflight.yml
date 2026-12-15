@@ -36,7 +36,9 @@ permissions:
 
 jobs:
   ios:
-    runs-on: macos-latest
+    # The iPhone Duo shows an app on the full unfolded screen only when the iOS 27.1 SDK or later built it; an older SDK
+    # gives black bars. `macos-latest` has only Xcode 26, so the job uses GitHub's Xcode 27 image (Apple Silicon).
+    runs-on: xcode-27
     timeout-minutes: 60
     defaults:
       run:
@@ -47,7 +49,7 @@ jobs:
       BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v5
-      # React Native needs Xcode 16.1+; App Store uploads need the iOS 26 SDK or later.
+      # The newest stable Xcode of the image; the Archive step refuses an SDK older than iOS 27.1.
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
@@ -112,6 +114,10 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Orbit.xcarchive"
+          sdk="$(plutil -extract DTSDKName raw "$(ls -d "$RUNNER_TEMP"/Orbit.xcarchive/Products/Applications/*.app)/Info.plist")"
+          echo "Built with $sdk"
+          # iphoneos27.1 or later: an older SDK letterboxes the app on the unfolded iPhone Duo
+          [ "$(printf '%s\n' iphoneos27.1 "$sdk" | sort -V | head -1)" = iphoneos27.1 ] || { echo "$sdk is older than iphoneos27.1"; exit 1; }
 
       - name: Export the .ipa
         run: |
