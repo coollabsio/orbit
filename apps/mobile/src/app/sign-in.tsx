@@ -6,10 +6,11 @@ import { Linking, Platform, ScrollView, View } from 'react-native'
 
 import { Select } from '../components/settings/Shell'
 import { accountKeys, authOptions } from '../data/account-api'
-import { accountKey, serverHost } from '../data/accounts'
+import { accountKey, type ProxyAccess, serverHost } from '../data/accounts'
 import { useDebounced } from '../hooks/debounced'
 import { PRIVACY_POLICY_URL, TERMS_OF_SERVICE_URL } from '../data/legal'
 import { createClient, normalizeServer, type SignIn, signIn as signInWithPassword, signInSecondFactor } from '../data/orbit'
+import { ApiProblem } from '@orbit/api/problem'
 import { isPasswordTokenSpent, linkProviderAccount, looksLikeServer, offeredProviders, type PasswordStep, type Provider, providerErrorMessage, providerLabel, startPasskeySignIn, startProviderSignIn } from '../data/sign-in-provider'
 import { useSession } from '../session-context'
 import { providerDevice } from '../sign-in-provider'
@@ -39,6 +40,14 @@ export default function SignInScreen() {
   const [serverKind, setServerKind] = useState<ServerKind>(CUSTOM_DEFAULT ? 'custom' : 'cloud')
   const [customServer, setCustomServer] = useState(CUSTOM_DEFAULT)
   const server = serverKind === 'cloud' ? CLOUD_SERVER : customServer
+  // a Cloudflare Access service token for a custom server behind Cloudflare Access; saved with the account
+  const [showAccess, setShowAccess] = useState(false)
+  const [accessId, setAccessId] = useState('')
+  const [accessSecret, setAccessSecret] = useState('')
+  const access: ProxyAccess | undefined =
+    serverKind === 'custom' && showAccess && accessId.trim() && accessSecret.trim() ? { clientId: accessId.trim(), clientSecret: accessSecret.trim() } : undefined
+  /** A client without a session, for the sign-in requests. */
+  const anonymous = (target: string) => createClient(target, () => null, { access })
   const [email, setEmail] = useState(DEV_USER.email)
   const [password, setPassword] = useState(DEV_USER.password)
   const [code, setCode] = useState('')
@@ -51,8 +60,8 @@ export default function SignInScreen() {
   // asks the typed server which providers it offers once typing pauses
   const typedServer = useDebounced(current, 600)
   const options = useQuery({
-    queryKey: [...accountKeys.authOptions, typedServer],
-    queryFn: () => authOptions(createClient(typedServer!, () => null)),
+    queryKey: [...accountKeys.authOptions, typedServer, access?.clientId],
+    queryFn: () => authOptions(anonymous(typedServer!)),
     enabled: typedServer !== null,
     retry: false,
     staleTime: 60_000,
@@ -69,6 +78,8 @@ export default function SignInScreen() {
     try {
       await action()
     } catch (cause) {
+      // Cloudflare Access sent the request to its sign-in page: the fields for its service token open
+      if (cause instanceof ApiProblem && cause.code === 'proxy_redirect' && serverKind === 'custom') setShowAccess(true)
       setError(providerErrorMessage(cause))
     } finally {
       setBusy(null)
@@ -77,19 +88,19 @@ export default function SignInScreen() {
 
   const finish = async (normalized: string, result: SignIn) => {
     if (result.kind === 'two_factor') setStep({ name: 'two_factor', server: normalized, twoFactorToken: result.twoFactorToken })
-    else await signIn({ server: normalized, token: result.token }, result.user)
+    else await signIn({ server: normalized, token: result.token, ...(access ? { access } : {}) }, result.user)
   }
 
   const submitCredentials = () =>
     run('password', async () => {
       const normalized = normalizeServer(server)
-      await finish(normalized, await signInWithPassword(createClient(normalized, () => null), email.trim(), password))
+      await finish(normalized, await signInWithPassword(anonymous(normalized), email.trim(), password))
     })
 
   const continueWith = (provider: Provider) =>
     run(provider, async () => {
       const normalized = normalizeServer(server)
-      const result = await startProviderSignIn(createClient(normalized, () => null), provider, 'sign_in', providerDevice)
+      const result = await startProviderSignIn(anonymous(normalized), provider, 'sign_in', providerDevice)
       if (result.kind === 'signed_in' || result.kind === 'two_factor') await finish(normalized, result)
       else if (result.kind === 'password') {
         setLinkPassword('')
@@ -101,7 +112,7 @@ export default function SignInScreen() {
   const continueWithPasskey = () =>
     run('passkey', async () => {
       const normalized = normalizeServer(server)
-      const result = await startPasskeySignIn(createClient(normalized, () => null), providerDevice)
+      const result = await startPasskeySignIn(anonymous(normalized), providerDevice)
       if (result.kind === 'signed_in' || result.kind === 'two_factor') await finish(normalized, result)
     })
 
@@ -117,7 +128,7 @@ export default function SignInScreen() {
   const submitLink = (current: Extract<Step, { name: 'password' }>) =>
     run('password', async () => {
       try {
-        await finish(current.server, await linkProviderAccount(createClient(current.server, () => null), current.challenge.token, linkPassword))
+        await finish(current.server, await linkProviderAccount(anonymous(current.server), current.challenge.token, linkPassword))
       } catch (cause) {
         // an expired or used token: the provider sign-in starts over
         if (!isPasswordTokenSpent(cause)) throw cause
@@ -127,8 +138,8 @@ export default function SignInScreen() {
 
   const submitCode = (current: Extract<Step, { name: 'two_factor' }>) =>
     run('password', async () => {
-      const result = await signInSecondFactor(createClient(current.server, () => null), current.twoFactorToken, code.trim())
-      if (result.kind === 'signed_in') await signIn({ server: current.server, token: result.token }, result.user)
+      const result = await signInSecondFactor(anonymous(current.server), current.twoFactorToken, code.trim())
+      if (result.kind === 'signed_in') await signIn({ server: current.server, token: result.token, ...(access ? { access } : {}) }, result.user)
     })
 
   const credentials = step.name === 'credentials'
@@ -165,6 +176,25 @@ export default function SignInScreen() {
                 </View>
                 {serverKind === 'custom' ? (
                   <Input label="Server address" required placeholder="orbit.example.com" autoCapitalize="none" autoCorrect={false} keyboardType="url" textContentType="URL" value={customServer} onChangeText={setCustomServer} />
+                ) : null}
+                {serverKind === 'custom' && !showAccess ? (
+                  <Text accessibilityRole="button" onPress={() => setShowAccess(true)} className="self-start text-[13px] text-muted-foreground">
+                    Server behind Cloudflare Access?
+                  </Text>
+                ) : null}
+                {serverKind === 'custom' && showAccess ? (
+                  <>
+                    <Input
+                      label="Access client ID"
+                      help="Create a service token in Cloudflare Zero Trust (Access → Service credentials) and allow it with a Service Auth policy on this server's Access application. The app sends it on every request to this server."
+                      placeholder="xxxxxxxx.access"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      value={accessId}
+                      onChangeText={setAccessId}
+                    />
+                    <Input label="Access client secret" secureTextEntry autoCapitalize="none" autoCorrect={false} value={accessSecret} onChangeText={setAccessSecret} />
+                  </>
                 ) : null}
                 <Input label="Email" required placeholder="you@example.com" autoCapitalize="none" autoComplete="email" keyboardType="email-address" textContentType="username" value={email} onChangeText={setEmail} />
                 <Input

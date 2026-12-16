@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { proxyHeaders } from '../../data/accounts'
 import { applyChatActions, applyChatEvents, chatQueryKeys } from '../../chat-cache'
 import { router } from 'expo-router'
 import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react'
@@ -30,7 +31,7 @@ function useEmojiNames() {
   const { session } = useOrbit()
   const seen = useRef(false)
   const [wanted, setWanted] = useState(false)
-  const query = useQuery({ queryKey: chatQueryKeys.emojibase(session.server), queryFn: () => chat.emojibase(session.server), staleTime: Infinity, gcTime: Infinity, retry: 1, enabled: wanted })
+  const query = useQuery({ queryKey: chatQueryKeys.emojibase(session.server), queryFn: () => chat.emojibase(session.server, proxyHeaders(session.access)), staleTime: Infinity, gcTime: Infinity, retry: 1, enabled: wanted })
   useEffect(() => {
     if (seen.current && !wanted) setWanted(true)
   })

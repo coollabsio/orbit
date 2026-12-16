@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import * as DocumentPicker from 'expo-document-picker'
 import * as ImagePicker from 'expo-image-picker'
 
+import { proxyHeaders } from '../data/accounts'
 import { chatQueryKeys } from '../chat-cache'
 import { emojiNames } from '../data/chat'
 import * as chat from '../data/chat-api'
@@ -21,7 +22,7 @@ export function useCustomEmojiList(enabled: boolean) {
 /** The standard emoji names (`joy`), from the server's emojibase copy; `null` while it loads or when it cannot. */
 export function useStandardEmojiNames(enabled: boolean): ReadonlyMap<string, string> | null {
   const { session } = useOrbit()
-  const query = useQuery({ queryKey: chatQueryKeys.emojibase(session.server), queryFn: () => chat.emojibase(session.server), staleTime: Infinity, gcTime: Infinity, retry: 1, enabled, select: emojiNames })
+  const query = useQuery({ queryKey: chatQueryKeys.emojibase(session.server), queryFn: () => chat.emojibase(session.server, proxyHeaders(session.access)), staleTime: Infinity, gcTime: Infinity, retry: 1, enabled, select: emojiNames })
   return query.data ?? null
 }
 

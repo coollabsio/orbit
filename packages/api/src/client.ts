@@ -5,6 +5,8 @@ import { ApiProblem, isPaymentRequired, parseProblem } from './problem'
 export interface OrbitClientOptions {
   baseUrl: string
   credentials?: RequestCredentials
+  /** Sent on every request, as a proxy in front of the server needs them (a Cloudflare Access service token). */
+  headers?: Record<string, string>
   /** Read on every request, so a token that changes after sign-in is picked up. */
   token?: () => string | null | undefined
   fetch?: (request: Request) => Promise<Response>
@@ -18,7 +20,7 @@ export function createOrbitClient(options: OrbitClientOptions) {
     baseUrl: options.baseUrl,
     credentials: options.credentials,
     fetch: options.fetch as typeof globalThis.fetch,
-    headers: { 'X-Orbit-Contract': CONTRACT_ID },
+    headers: { ...options.headers, 'X-Orbit-Contract': CONTRACT_ID },
   })
 
   const { token } = options
@@ -59,7 +61,7 @@ function proxyProblem(request: Request): ApiProblem {
     status: 502,
     code: 'proxy_redirect',
     detail:
-      'A proxy in front of this server (for example Cloudflare Access) sent the request to its own sign-in page. Let the app reach /api/ on this server without the proxy sign-in.',
+      'A proxy in front of this server (for example Cloudflare Access) sent the request to its own sign-in page. Add a Cloudflare Access service token for this server, or let /api/ through without the proxy sign-in.',
     instance: new URL(request.url).pathname,
     request_id: 'unknown',
   })

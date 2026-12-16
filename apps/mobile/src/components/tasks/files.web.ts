@@ -22,9 +22,9 @@ export async function pickFiles(source: FileSource): Promise<PickedFile[]> {
   return withParts(result.assets.map((asset) => ({ name: asset.name, mimeType: asset.mimeType ?? 'application/octet-stream', uri: asset.uri })))
 }
 
-/** Fetches the file with the session token and opens it in a new tab. */
-export async function openFile(url: string, _name: string, token: string): Promise<void> {
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+/** Fetches the file with the session headers and opens it in a new tab. */
+export async function openFile(url: string, _name: string, headers: Record<string, string>): Promise<void> {
+  const response = await fetch(url, { headers })
   if (!response.ok) throw new Error(`Download failed (${response.status})`)
   window.open(URL.createObjectURL(await response.blob()), '_blank')
 }

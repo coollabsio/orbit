@@ -68,15 +68,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const open = (session: StoredSession) => {
     current.current = session
     const queries = newQueryClient()
-    const client = createClient(
-      session.server,
-      () => session.token,
-      () => {
+    const client = createClient(session.server, () => session.token, {
+      access: session.access,
+      onUnauthorized: () => {
         if (current.current === session) expire()
       },
       // a write the workspace's subscription refused: fetch the billing state again, so the banner shows at once
-      () => void queries.invalidateQueries({ queryKey: ['billing'] }),
-    )
+      onPaymentRequired: () => void queries.invalidateQueries({ queryKey: ['billing'] }),
+    })
     return { client, queries }
   }
 

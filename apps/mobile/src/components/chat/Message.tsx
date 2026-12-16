@@ -1,6 +1,7 @@
 import { File, Paths } from 'expo-file-system'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
 import { Animated, Image, PanResponder, Platform, Pressable, Share, useWindowDimensions, View } from 'react-native'
+import { sessionHeaders } from '../../data/accounts'
 import { Modal } from '../../ui/Modal'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -351,7 +352,7 @@ export function useOpenFile() {
     setOpening(file.id)
     try {
       const target = new File(Paths.cache, `chat-${file.id}-${file.file_name.replace(/[/\\]/g, '_')}`)
-      const local = target.exists ? target : await File.downloadFileAsync(image(file.url).uri, target, { headers: { Authorization: `Bearer ${session.token}` }, idempotent: true })
+      const local = target.exists ? target : await File.downloadFileAsync(image(file.url).uri, target, { headers: sessionHeaders(session), idempotent: true })
       if (await local.canPreview()) await local.preview()
       else await Share.share({ url: local.uri, title: file.file_name })
     } catch (error) {
