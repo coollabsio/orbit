@@ -1,6 +1,7 @@
 import { type Href, router, useGlobalSearchParams, usePathname } from 'expo-router'
 import { createContext, Fragment, type ReactNode, use, useEffect, useMemo, useRef, useState } from 'react'
-import { Animated, Easing, Modal, PanResponder, type PanResponderGestureState, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import { Animated, Easing, PanResponder, type PanResponderGestureState, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import { Modal } from '../ui/Modal'
 import { NativeText as RNText } from '../ui/scaled'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
@@ -54,7 +55,8 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value))
  */
 export function DrawerProvider({ children }: { children: ReactNode }) {
   const { width: screen } = useWindowDimensions()
-  const width = Math.min(280, screen * 0.84)
+  // the right safe area (the status column of the unfolded iPhone Duo) adds to the panel, so its links keep their room
+  const width = Math.min(280, screen * 0.84) + useSafeAreaInsets().right
   const pathname = usePathname()
   const [mounted, setMounted] = useState(false)
   const progress = useRef(new Animated.Value(0)).current
@@ -241,7 +243,7 @@ function DrawerPanel({ mounted, width, onClose }: { mounted: boolean; width: num
   ]
 
   return (
-    <View className="flex-1 overflow-hidden rounded-l-2xl border-l border-sidebar-edge bg-sidebar px-3" style={{ paddingTop: 12 + insets.top, paddingBottom: 12 + insets.bottom }}>
+    <View className="flex-1 overflow-hidden rounded-l-2xl border-l border-sidebar-edge bg-sidebar px-3" style={{ paddingTop: 12 + insets.top, paddingBottom: 12 + insets.bottom, paddingRight: 12 + insets.right }}>
       <Wash color={colors.sidebarWash} width={width} />
       {/* the web's phone sheet: no workspace header or account button, the top bar has them */}
       {guest ? null : <View className="px-1 pb-3">

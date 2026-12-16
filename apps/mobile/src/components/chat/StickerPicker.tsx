@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { Modal, Platform, Pressable, SectionList, useWindowDimensions, View } from 'react-native'
+import { Platform, Pressable, SectionList, useWindowDimensions, View } from 'react-native'
+import { Modal } from '../../ui/Modal'
 
 import * as chat from '../../data/chat-api'
 import type { CustomStickerRecord } from '../../data/custom-emoji-api'

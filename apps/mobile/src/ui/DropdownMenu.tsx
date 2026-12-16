@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { Modal, Pressable, useWindowDimensions, View, type ViewInstance } from 'react-native'
+import { Pressable, useWindowDimensions, View, type ViewInstance } from 'react-native'
+import { Modal } from './Modal'
 
 import type { SheetAction } from '../components/settings/Dialog'
 import { useTheme } from '../theme'

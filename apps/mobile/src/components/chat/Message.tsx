@@ -1,6 +1,7 @@
 import { File, Paths } from 'expo-file-system'
 import { type ReactNode, useMemo, useRef, useState } from 'react'
-import { Animated, Image, Modal, PanResponder, Platform, Pressable, Share, useWindowDimensions, View } from 'react-native'
+import { Animated, Image, PanResponder, Platform, Pressable, Share, useWindowDimensions, View } from 'react-native'
+import { Modal } from '../../ui/Modal'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { fileSize, fitSize, hasReaction, isImage, mediaLabel, type TextPart } from '../../data/chat'
@@ -402,7 +403,7 @@ export function ImageViewer({ file, onClose }: { file: ChatFileRecord | null; on
   // Read outside the Modal: a SafeAreaView inside a full-screen iOS Modal measures no insets, and the bar sat under the status bar.
   const insets = useSafeAreaInsets()
   return (
-    <Modal visible={file !== null} animationType="fade" onRequestClose={onClose} supportedOrientations={['portrait', 'landscape']}>
+    <Modal visible={file !== null} animationType="fade" onRequestClose={onClose}>
       <View className="flex-1 bg-black" style={{ paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
         <View className="h-12 flex-row items-center gap-2 px-2">
           <IconButton icon="x" label="Close" size={36} iconSize={22} color={cssColors.white} onPress={onClose} />
