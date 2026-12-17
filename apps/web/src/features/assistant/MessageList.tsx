@@ -1,5 +1,6 @@
 import type { ChatAddToolApproveResponseFunction, UIMessage } from 'ai'
-import { askUserInputSchema, askUserTool, isToolPart, runStatus, showUITool, toolInfo, type AskUserAnswer } from '@orbit/assistant'
+import { askUserInputSchema, askUserTool, followUp, isToolPart, runStatus, showUITool, toolInfo, type AskUserAnswer } from '@orbit/assistant'
+import { Button } from '@/components/ui/button'
 import { renderMarkdownBlocks } from '@/lib/markdown'
 import { ApprovalCard } from './ApprovalCard'
 import { AskUserForm } from './AskUserForm'
@@ -55,6 +56,20 @@ function AssistantMessage({ message, actions }: { message: UIMessage; actions: M
   )
 }
 
+/** Under the last answer: Continue a run stopped at the step limit, or Retry a failed or interrupted one. */
+function FollowUpRow({ message, actions }: { message: UIMessage; actions: MessageActions }) {
+  const next = followUp(message)
+  if (!next) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-muted-foreground">
+      {next.note ? <span>{next.note}</span> : null}
+      <Button type="button" size="sm" variant="outline" className="assistant-press" onClick={() => actions.reply(next.text)}>
+        {next.label}
+      </Button>
+    </div>
+  )
+}
+
 function UserMessage({ message }: { message: UIMessage }) {
   const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('\n')
   return (
@@ -65,11 +80,13 @@ function UserMessage({ message }: { message: UIMessage }) {
 }
 
 export function MessageList({ messages, actions }: { messages: UIMessage[]; actions: MessageActions }) {
+  const last = messages.at(-1)
   return (
     <div className="flex min-w-0 flex-col gap-5">
       {messages.map((message) =>
         message.role === 'user' ? <UserMessage key={message.id} message={message} /> : message.role === 'assistant' ? <AssistantMessage key={message.id} message={message} actions={actions} /> : null,
       )}
+      {last ? <FollowUpRow message={last} actions={actions} /> : null}
     </div>
   )
 }

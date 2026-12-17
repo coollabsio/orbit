@@ -239,3 +239,18 @@ export function requestMessage(message: UIMessage): UIMessage {
   })
   return { id: message.id, role: message.role, parts }
 }
+
+/** What the member can do after the last assistant message: Continue a run stopped at the step limit, or Retry a
+ * failed or interrupted one. The action sends `text` as the member's next message. */
+export type FollowUp = { note: string | null; label: 'Continue' | 'Retry'; text: string }
+
+export function followUp(message: UIMessage): FollowUp | null {
+  if (message.role !== 'assistant') return null
+  const status = runStatus(message)
+  if (status === 'failed' || status === 'interrupted') return { note: null, label: 'Retry', text: 'Try again.' }
+  if (status !== 'done') return null
+  const stopped = message.parts.find((part) => part.type === 'data-stopped')
+  if (!stopped) return null
+  const steps = (stopped as { data?: { steps?: unknown } }).data?.steps
+  return { note: typeof steps === 'number' ? `Stopped after ${steps} steps.` : 'Stopped at the step limit.', label: 'Continue', text: 'Continue.' }
+}

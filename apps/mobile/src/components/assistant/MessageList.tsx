@@ -1,10 +1,10 @@
-import { askUserInputSchema, askUserTool, isToolPart, runStatus, runTrace, showUITool, toolInfo, toolName, type AskUserAnswer } from '@orbit/assistant'
+import { askUserInputSchema, askUserTool, followUp, isToolPart, runStatus, runTrace, showUITool, toolInfo, toolName, type AskUserAnswer } from '@orbit/assistant'
 import type { UIMessage } from 'ai'
 import { useEffect, useRef, useState } from 'react'
 import { Animated, Pressable, View } from 'react-native'
 
 import { markdownToText } from '../../data/markdown'
-import { Text, useReduceMotion } from '../../ui'
+import { Button, Text, useReduceMotion } from '../../ui'
 import { ApprovalCard } from './ApprovalCard'
 import { AskUserForm } from './AskUserForm'
 import { renderers, ToolChip } from './renderers'
@@ -119,6 +119,18 @@ function AssistantMessage({ message, actions }: { message: UIMessage; actions: M
   )
 }
 
+/** Under the last answer: Continue a run stopped at the step limit, or Retry a failed or interrupted one. */
+function FollowUpRow({ message, actions }: { message: UIMessage; actions: MessageActions }) {
+  const next = followUp(message)
+  if (!next) return null
+  return (
+    <View className="flex-row flex-wrap items-center gap-2">
+      {next.note ? <Text className="text-[13px] text-muted-foreground">{next.note}</Text> : null}
+      <Button label={next.label} variant="outline" size="sm" onPress={() => actions.reply(next.text)} />
+    </View>
+  )
+}
+
 function UserMessage({ message }: { message: UIMessage }) {
   const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('\n')
   return (
@@ -129,11 +141,13 @@ function UserMessage({ message }: { message: UIMessage }) {
 }
 
 export function MessageList({ messages, actions }: { messages: UIMessage[]; actions: MessageActions }) {
+  const last = messages.at(-1)
   return (
     <View className="min-w-0 gap-5">
       {messages.map((message) =>
         message.role === 'user' ? <UserMessage key={message.id} message={message} /> : message.role === 'assistant' ? <AssistantMessage key={message.id} message={message} actions={actions} /> : null,
       )}
+      {last ? <FollowUpRow message={last} actions={actions} /> : null}
     </View>
   )
 }
