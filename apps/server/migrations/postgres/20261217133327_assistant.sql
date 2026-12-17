@@ -117,7 +117,7 @@ CREATE TABLE assistant_usage (
     id TEXT PRIMARY KEY,
     workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    run_id TEXT NOT NULL REFERENCES assistant_runs(id) ON DELETE CASCADE,
+    run_id TEXT REFERENCES assistant_runs(id) ON DELETE SET NULL,
     provider TEXT NOT NULL,
     model TEXT NOT NULL,
     key_source TEXT NOT NULL CHECK (key_source IN ('instance', 'workspace')),

@@ -177,5 +177,14 @@ func TestActiveRun(t *testing.T) {
 		if err != nil || got.Steps != 3 || got.Status != RunDone || got.EndedAt == 0 {
 			t.Fatalf("run = %+v, %v", got, err)
 		}
+		// Removing a member deletes their conversations and runs; the usage stays, so the month's count stays.
+		if _, err := database.Pool().ExecContext(ctx, "DELETE FROM assistant_conversations WHERE id = $1", conv.ID); err != nil {
+			t.Fatal(err)
+		}
+		var usage int64
+		if err := database.Pool().QueryRowContext(ctx, "SELECT COUNT(*) FROM assistant_usage WHERE workspace_id = $1 "+
+			"AND user_id = $2 AND run_id IS NULL", f.ws, f.owner).Scan(&usage); err != nil || usage != 1 {
+			t.Errorf("usage rows after the conversation went: %d, %v", usage, err)
+		}
 	})
 }
