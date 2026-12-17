@@ -140,6 +140,18 @@
         "@hey-api/client-fetch": "^0.13.1",
       },
     },
+    "packages/assistant": {
+      "name": "@orbit/assistant",
+      "version": "0.0.0",
+      "dependencies": {
+        "@json-render/core": "0.24.0",
+        "@json-render/react": "0.24.0",
+        "zod": "4.6.2",
+      },
+      "peerDependencies": {
+        "react": "19.3.0",
+      },
+    },
     "packages/database": {
       "name": "@orbit/database",
       "version": "0.0.0",
@@ -508,6 +520,10 @@
 
     "@jsdevtools/ono": ["@jsdevtools/ono@7.1.3", "", {}, "sha512-4JQNk+3mVzK3xh2rqd6RB4J46qUR19azEHBneZyTZM+c456qOrbbM/5xcR8huNCCcbVt7+UmizG6GuUvPvKUYg=="],
 
+    "@json-render/core": ["@json-render/core@0.24.0", "", { "dependencies": { "zod": "^4.3.6" } }, "sha512-RoKG8fNTXJ2ovwT1tvb3f6xyjDrzqZo9LTelZZoYnssuMA50oxTlWyBgjWJNy4TP+C/iFNNaI/Qcv/JPS7Te1w=="],
+
+    "@json-render/react": ["@json-render/react@0.24.0", "", { "dependencies": { "@json-render/core": "0.24.0" }, "peerDependencies": { "react": "^18.0.0 || ^19.0.0" } }, "sha512-xDz/yA3Uyw1d+dZXRWpXOT84+xBt7qF6DiNZtFVGk5sCXiPElfgaq1ixv260G1/kD3duGupctr4hs+tLpOA1RQ=="],
+
     "@lukeed/ms": ["@lukeed/ms@2.0.2", "", {}, "sha512-9I2Zn6+NJLfaGoz9jN3lpwDgAYvfGeNYdbAIjJOqzs4Tpc+VU3Jqq4IofSUBKajiDS8k9fZIg18/z13mpk1bsA=="],
 
     "@mermaid-js/parser": ["@mermaid-js/parser@2.0.1", "", { "dependencies": { "@chevrotain/types": "~13.2.0" } }, "sha512-j37dj/h6p6pots1L7pLPPNuABEEu9WP4OYg9pW1g+nYG331j0+3canE9OagtYdytYvdSAMG+2fKU5cxep6LgjA=="],
@@ -563,6 +579,8 @@
     "@noxcturnal/noxcturnal-win32-x64-msvc": ["@noxcturnal/noxcturnal-win32-x64-msvc@0.2.2", "", { "os": "win32", "cpu": "x64" }, "sha512-zqRib9EDbcss5j6x+nQYJ0Uu1cxIjt3q4Qa5obdwIPPh0f9sRvwUD7WR8eT5CUwBc/bIkBoRQHgymkHauc1Udg=="],
 
     "@orbit/api": ["@orbit/api@workspace:packages/api"],
+
+    "@orbit/assistant": ["@orbit/assistant@workspace:packages/assistant"],
 
     "@orbit/database": ["@orbit/database@workspace:packages/database"],
 
