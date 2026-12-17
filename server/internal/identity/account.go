@@ -278,6 +278,12 @@ func (s *Store) DeleteAccount(ctx context.Context, userID id.ID, requestID strin
 		"DELETE FROM saved_view_favorites WHERE user_id = $1",
 		"DELETE FROM project_positions WHERE user_id = $1",
 		"DELETE FROM notifications WHERE recipient_user_id = $1",
+		// The assistant's private data (conversations take their runs, messages, files and usage with them).
+		"DELETE FROM assistant_conversations WHERE user_id = $1",
+		"DELETE FROM assistant_memories WHERE user_id = $1",
+		"DELETE FROM assistant_files WHERE user_id = $1",
+		"DELETE FROM assistant_automations WHERE user_id = $1",
+		"DELETE FROM assistant_credentials WHERE user_id = $1",
 	} {
 		if _, err := tx.ExecContext(ctx, statement, userID); err != nil {
 			return err
