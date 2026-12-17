@@ -13843,6 +13843,128 @@ export type HomeLayoutSection = {
     hidden: boolean;
 };
 
+export type AssistantCapabilities = {
+    images: boolean;
+    pdfs: boolean;
+    tools: boolean;
+};
+
+/**
+ * A model choice. api_key: absent keeps the saved key, null clears it.
+ */
+export type AssistantModelBody = {
+    api_key?: string | null;
+    base_url?: string;
+    model?: string;
+    /**
+     * anthropic, openai or openai_compatible; empty clears the model.
+     */
+    provider?: string;
+};
+
+export type AssistantInstanceBody = {
+    api_key?: string | null;
+    base_url?: string;
+    model?: string;
+    provider?: string;
+    step_cap?: number | null;
+    upload_limit_bytes?: number | null;
+    user_runs_per_month?: number | null;
+    workspace_runs_per_month?: number | null;
+};
+
+export type AssistantWorkspaceBody = {
+    enabled: boolean;
+    override?: null | AssistantModelBody;
+};
+
+export type AssistantInstanceSettings = {
+    base_url: string;
+    capabilities: AssistantCapabilities;
+    has_key: boolean;
+    key_hint: string;
+    model: string;
+    provider: string;
+    step_cap: number;
+    upload_limit_bytes: number;
+    user_runs_per_month: number | null;
+    workspace_runs_per_month: number | null;
+};
+
+export type AssistantWorkspaceSettings = {
+    base_url: string;
+    capabilities: AssistantCapabilities;
+    enabled: boolean;
+    has_key: boolean;
+    instance_configured: boolean;
+    key_hint: string;
+    model: string;
+    provider: string;
+    use_instance: boolean;
+};
+
+export type AssistantStatus = {
+    can_configure: boolean;
+    state: 'ready' | 'not_configured' | 'disabled' | 'unavailable';
+};
+
+export type AssistantConversation = {
+    created_at: number;
+    id: string;
+    title: string;
+    updated_at: number;
+    user_id: string;
+    workspace_id: string;
+};
+
+export type AssistantConversationPage = {
+    conversations: Array<AssistantConversation>;
+    next_cursor: string | null;
+};
+
+/**
+ * An AI SDK UIMessage.
+ */
+export type AssistantUiMessage = {
+    id: string;
+    parts: Array<{
+        [key: string]: unknown;
+    }>;
+    role: 'system' | 'user' | 'assistant';
+};
+
+export type AssistantConversationDetail = {
+    active_run: null | AssistantRunSummary;
+    conversation: AssistantConversation;
+    messages: Array<AssistantUiMessage>;
+};
+
+export type AssistantRunSummary = {
+    id: string;
+    status: string;
+};
+
+export type AssistantCreateConversationBody = {
+    title?: string;
+};
+
+export type AssistantRenameBody = {
+    title: string;
+};
+
+export type AssistantPageContext = {
+    entity?: null | {
+        id: string;
+        type: string;
+    };
+    route: string;
+};
+
+export type AssistantMessageBody = {
+    context?: null | AssistantPageContext;
+    message: AssistantUiMessage;
+};
+
 export type PublicCreateExportData = {
     body: PublicCreateExportBody;
     headers?: {
@@ -62636,3 +62758,395 @@ export type DownloadMailFileResponses = {
 };
 
 export type DownloadMailFileResponse = DownloadMailFileResponses[keyof DownloadMailFileResponses];
+
+export type GetAssistantInstanceSettingsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/assistant';
+};
+
+export type GetAssistantInstanceSettingsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GetAssistantInstanceSettingsError = GetAssistantInstanceSettingsErrors[keyof GetAssistantInstanceSettingsErrors];
+
+export type GetAssistantInstanceSettingsResponses = {
+    200: AssistantInstanceSettings;
+};
+
+export type GetAssistantInstanceSettingsResponse = GetAssistantInstanceSettingsResponses[keyof GetAssistantInstanceSettingsResponses];
+
+export type SaveAssistantInstanceSettingsData = {
+    body: AssistantInstanceBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/assistant';
+};
+
+export type SaveAssistantInstanceSettingsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch, app_key_required
+     */
+    409: WorkspaceProblem;
+    /**
+     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * assistant_provider_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type SaveAssistantInstanceSettingsError = SaveAssistantInstanceSettingsErrors[keyof SaveAssistantInstanceSettingsErrors];
+
+export type SaveAssistantInstanceSettingsResponses = {
+    200: AssistantInstanceSettings;
+};
+
+export type SaveAssistantInstanceSettingsResponse = SaveAssistantInstanceSettingsResponses[keyof SaveAssistantInstanceSettingsResponses];
+
+export type TestAssistantInstanceModelData = {
+    body: AssistantModelBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/assistant/test';
+};
+
+export type TestAssistantInstanceModelErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * assistant_provider_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type TestAssistantInstanceModelError = TestAssistantInstanceModelErrors[keyof TestAssistantInstanceModelErrors];
+
+export type TestAssistantInstanceModelResponses = {
+    200: AssistantCapabilities;
+};
+
+export type TestAssistantInstanceModelResponse = TestAssistantInstanceModelResponses[keyof TestAssistantInstanceModelResponses];
+
+export type GetAssistantWorkspaceSettingsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/settings';
+};
+
+export type GetAssistantWorkspaceSettingsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_settings_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GetAssistantWorkspaceSettingsError = GetAssistantWorkspaceSettingsErrors[keyof GetAssistantWorkspaceSettingsErrors];
+
+export type GetAssistantWorkspaceSettingsResponses = {
+    200: AssistantWorkspaceSettings;
+};
+
+export type GetAssistantWorkspaceSettingsResponse = GetAssistantWorkspaceSettingsResponses[keyof GetAssistantWorkspaceSettingsResponses];
+
+export type SaveAssistantWorkspaceSettingsData = {
+    body: AssistantWorkspaceBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/settings';
+};
+
+export type SaveAssistantWorkspaceSettingsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_settings_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, app_key_required
+     */
+    409: WorkspaceProblem;
+    /**
+     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * assistant_provider_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type SaveAssistantWorkspaceSettingsError = SaveAssistantWorkspaceSettingsErrors[keyof SaveAssistantWorkspaceSettingsErrors];
+
+export type SaveAssistantWorkspaceSettingsResponses = {
+    200: AssistantWorkspaceSettings;
+};
+
+export type SaveAssistantWorkspaceSettingsResponse = SaveAssistantWorkspaceSettingsResponses[keyof SaveAssistantWorkspaceSettingsResponses];
+
+export type TestAssistantWorkspaceModelData = {
+    body: AssistantModelBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/settings/test';
+};
+
+export type TestAssistantWorkspaceModelErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_settings_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * assistant_settings_invalid, assistant_model_without_tools, assistant_key_refused
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * assistant_provider_unavailable
+     */
+    502: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type TestAssistantWorkspaceModelError = TestAssistantWorkspaceModelErrors[keyof TestAssistantWorkspaceModelErrors];
+
+export type TestAssistantWorkspaceModelResponses = {
+    200: AssistantCapabilities;
+};
+
+export type TestAssistantWorkspaceModelResponse = TestAssistantWorkspaceModelResponses[keyof TestAssistantWorkspaceModelResponses];
+
+export type GetAssistantStatusData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/status';
+};
+
+export type GetAssistantStatusErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GetAssistantStatusError = GetAssistantStatusErrors[keyof GetAssistantStatusErrors];
+
+export type GetAssistantStatusResponses = {
+    200: AssistantStatus;
+};
+
+export type GetAssistantStatusResponse = GetAssistantStatusResponses[keyof GetAssistantStatusResponses];

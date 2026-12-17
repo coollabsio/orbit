@@ -1,0 +1,228 @@
+package assistant
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/coollabsio/orbit/server/internal/assistant/model"
+	"github.com/coollabsio/orbit/server/internal/httpx"
+	"github.com/coollabsio/orbit/server/internal/platform/config"
+	"github.com/coollabsio/orbit/server/internal/platform/db"
+	"github.com/coollabsio/orbit/server/internal/platform/id"
+	"github.com/coollabsio/orbit/server/internal/session"
+	"github.com/coollabsio/orbit/server/internal/testdb"
+)
+
+var testAppKey = config.AppKey{7, 1, 7}
+
+// toolProbe reports a tool-calling model unless the model name is "no-tools".
+func toolProbe(_ context.Context, cfg model.Config) (model.Capabilities, error) {
+	return model.Capabilities{Tools: cfg.Model != "no-tools", Images: true}, nil
+}
+
+func newSettings(database *db.Database) *Settings {
+	key := testAppKey
+	s := NewSettings(database, &key)
+	s.probe = toolProbe
+	return s
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestResolveFallsBackToInstance(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f, s, ctx := setup(t, database), newSettings(database), context.Background()
+		if _, err := s.Resolve(ctx, f.ws); !errors.Is(err, ErrNotConfigured) {
+			t.Fatalf("nothing set: err = %v, want ErrNotConfigured", err)
+		}
+		if _, err := s.SaveInstance(ctx, InstanceInput{Model: ModelInput{Provider: "anthropic", Model: "claude-x",
+			APIKey: httpx.Patch[string]{Set: true, Value: ptr("sk-instance-1234")}}}); err != nil {
+			t.Fatal(err)
+		}
+		resolved, err := s.Resolve(ctx, f.ws)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resolved.KeySource != KeyInstance || resolved.Config.APIKey != "sk-instance-1234" ||
+			resolved.Config.Model != "claude-x" || resolved.StepCap != 25 || !resolved.Capabilities.Tools {
+			t.Fatalf("resolved = %+v", resolved)
+		}
+	})
+}
+
+func TestResolvePrefersWorkspaceOverride(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f, s, ctx := setup(t, database), newSettings(database), context.Background()
+		if _, err := s.SaveInstance(ctx, InstanceInput{Model: ModelInput{Provider: "anthropic", Model: "claude-x",
+			APIKey: httpx.Patch[string]{Set: true, Value: ptr("sk-instance")}}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.SaveWorkspace(ctx, f.ws, WorkspaceInput{Enabled: true, Override: &ModelInput{
+			Provider: "openai_compatible", BaseURL: "http://ollama:11434/v1", Model: "qwen3"}}); err != nil {
+			t.Fatal(err)
+		}
+		resolved, err := s.Resolve(ctx, f.ws)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resolved.KeySource != KeyWorkspace || resolved.Config.Provider != model.OpenAICompatible ||
+			resolved.Config.BaseURL != "http://ollama:11434/v1" || resolved.Config.APIKey != "" {
+			t.Fatalf("resolved = %+v", resolved)
+		}
+		// Dropping the override goes back to the instance model.
+		if _, err := s.SaveWorkspace(ctx, f.ws, WorkspaceInput{Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+		if resolved, err := s.Resolve(ctx, f.ws); err != nil || resolved.KeySource != KeyInstance {
+			t.Fatalf("after clearing the override: %+v, %v", resolved, err)
+		}
+	})
+}
+
+func TestResolveDisabledWorkspace(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f, s, ctx := setup(t, database), newSettings(database), context.Background()
+		if _, err := s.SaveInstance(ctx, InstanceInput{Model: ModelInput{Provider: "anthropic", Model: "claude-x",
+			APIKey: httpx.Patch[string]{Set: true, Value: ptr("sk")}}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.SaveWorkspace(ctx, f.ws, WorkspaceInput{Enabled: false}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Resolve(ctx, f.ws); !errors.Is(err, ErrDisabled) {
+			t.Fatalf("err = %v, want ErrDisabled", err)
+		}
+	})
+}
+
+func TestKeysAreSealedAndNeverReturned(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f, s, ctx := setup(t, database), newSettings(database), context.Background()
+		saved, err := s.SaveInstance(ctx, InstanceInput{Model: ModelInput{Provider: "openai", Model: "gpt-x",
+			APIKey: httpx.Patch[string]{Set: true, Value: ptr("sk-secret-abcd")}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, _ := json.Marshal(saved)
+		if strings.Contains(string(encoded), "sk-secret") || !saved.HasKey || saved.KeyHint != "…abcd" {
+			t.Fatalf("instance settings = %s", encoded)
+		}
+		var raw []byte
+		if err := database.Pool().QueryRowContext(ctx, "SELECT api_key FROM assistant_instance_settings").Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		if len(raw) == 0 || strings.Contains(string(raw), "sk-secret") {
+			t.Fatalf("stored key is not sealed: %q", raw)
+		}
+		// A save without api_key keeps the key; null clears it.
+		if saved, err = s.SaveInstance(ctx, InstanceInput{Model: ModelInput{Provider: "openai", Model: "gpt-y"}}); err != nil || !saved.HasKey {
+			t.Fatalf("keep: %+v, %v", saved, err)
+		}
+		if saved, err = s.SaveInstance(ctx, InstanceInput{Model: ModelInput{Provider: "openai", Model: "gpt-y",
+			APIKey: httpx.Patch[string]{Set: true}}}); err != nil || saved.HasKey {
+			t.Fatalf("clear: %+v, %v", saved, err)
+		}
+		_ = f
+	})
+}
+
+func TestSaveRefusesModelWithoutTools(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f, s, ctx := setup(t, database), newSettings(database), context.Background()
+		_, err := s.SaveInstance(ctx, InstanceInput{Model: ModelInput{Provider: "openai_compatible",
+			BaseURL: "http://localhost:11434/v1", Model: "no-tools"}})
+		if !errors.Is(err, ErrNoToolSupport) {
+			t.Fatalf("err = %v, want ErrNoToolSupport", err)
+		}
+		if _, err := s.Resolve(ctx, f.ws); !errors.Is(err, ErrNotConfigured) {
+			t.Fatalf("a refused model must not be saved: %v", err)
+		}
+	})
+}
+
+// ---- routes ----------------------------------------------------------------------------------------------
+
+func settingsServer(database *db.Database) *httpx.Router {
+	router := httpx.NewRouter()
+	RegisterSettings(router, session.NewAuthenticator(database, session.SecureCookies()), newSettings(database))
+	return router
+}
+
+func call(t *testing.T, router *httpx.Router, bearer, method, path, body string) (int, map[string]any) {
+	t.Helper()
+	request := httptest.NewRequest(method, path, strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+bearer)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	var decoded map[string]any
+	if response.Body.Len() > 0 {
+		if err := json.Unmarshal(response.Body.Bytes(), &decoded); err != nil {
+			t.Fatalf("%s %s: %v: %s", method, path, err, response.Body)
+		}
+	}
+	return response.Code, decoded
+}
+
+func makeInstallationAdmin(t *testing.T, database *db.Database, user id.ID) {
+	t.Helper()
+	if _, err := database.Pool().ExecContext(context.Background(), "UPDATE users SET installation_admin = 1 WHERE id = $1", user); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAdminSettingsNeedInstallationAdmin(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f, router := setup(t, database), settingsServer(database)
+		body := `{"provider":"anthropic","model":"claude-x","api_key":"sk-1234"}`
+		if status, _ := call(t, router, testdb.Session(t, database, f.owner), "PUT", "/api/v1/admin/assistant", body); status != http.StatusForbidden {
+			t.Fatalf("workspace owner: %d", status)
+		}
+		makeInstallationAdmin(t, database, f.owner)
+		status, got := call(t, router, testdb.Session(t, database, f.owner), "PUT", "/api/v1/admin/assistant", body)
+		if status != http.StatusOK || got["has_key"] != true || got["key_hint"] != "…1234" || got["api_key"] != nil {
+			t.Fatalf("admin save: %d %v", status, got)
+		}
+	})
+}
+
+func TestWorkspaceSettingsNeedOwnerOrAdmin(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f, router := setup(t, database), settingsServer(database)
+		path := "/api/v1/workspaces/" + f.ws.String() + "/assistant/settings"
+		if status, _ := call(t, router, testdb.Session(t, database, f.member), "PUT", path, `{"enabled":false}`); status != http.StatusForbidden {
+			t.Fatalf("member: %d", status)
+		}
+		if status, got := call(t, router, testdb.Session(t, database, f.owner), "PUT", path, `{"enabled":false}`); status != http.StatusOK || got["enabled"] != false {
+			t.Fatalf("owner: %d %v", status, got)
+		}
+	})
+}
+
+func TestStatusForGuestIsUnavailable(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f, router, ctx := setup(t, database), settingsServer(database), context.Background()
+		path := "/api/v1/workspaces/" + f.ws.String() + "/assistant/status"
+		if status, got := call(t, router, testdb.Session(t, database, f.member), "GET", path, ""); status != http.StatusOK ||
+			got["state"] != "not_configured" || got["can_configure"] != false {
+			t.Fatalf("member before setup: %d %v", status, got)
+		}
+		if _, err := newSettings(database).SaveInstance(ctx, InstanceInput{Model: ModelInput{Provider: "anthropic",
+			Model: "claude-x", APIKey: httpx.Patch[string]{Set: true, Value: ptr("sk")}}}); err != nil {
+			t.Fatal(err)
+		}
+		if status, got := call(t, router, testdb.Session(t, database, f.owner), "GET", path, ""); status != http.StatusOK ||
+			got["state"] != "ready" || got["can_configure"] != true {
+			t.Fatalf("owner: %d %v", status, got)
+		}
+		if status, got := call(t, router, testdb.Session(t, database, f.guest), "GET", path, ""); status != http.StatusOK ||
+			got["state"] != "unavailable" {
+			t.Fatalf("guest: %d %v", status, got)
+		}
+	})
+}
