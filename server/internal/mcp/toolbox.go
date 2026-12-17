@@ -1,0 +1,113 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+
+	"github.com/coollabsio/orbit/server/internal/apitokens"
+)
+
+// Annotations are the MCP tool hints the assistant's approval policy reads.
+type Annotations struct {
+	ReadOnly    bool `json:"readOnlyHint"`
+	Destructive bool `json:"destructiveHint"`
+	OpenWorld   bool `json:"openWorldHint"`
+	Idempotent  bool `json:"idempotentHint"`
+}
+
+// ToolDef is a tool as the assistant sees it: the MCP definition and the assistant's metadata. Group is the
+// find_tools group, Core sends the tool on every turn, Renders names the client renderer of its result.
+type ToolDef struct {
+	Name        string
+	Description string
+	InputSchema json.RawMessage
+	Annotations Annotations
+	Group       string
+	Core        bool
+	Renders     string
+}
+
+type extraTool struct {
+	def ToolDef
+	run func(ctx context.Context, p *apitokens.Principal, args json.RawMessage) (any, error)
+}
+
+// Toolbox is the tool registry of the assistant: the MCP tools, run exactly as /mcp runs them, and the tools only
+// the assistant has. One Toolbox per Tools; Tools.Toolbox gives it.
+type Toolbox struct {
+	tools *Tools
+	mu    sync.RWMutex
+	extra map[string]extraTool
+	order []string
+}
+
+// Toolbox is the registry the assistant shares with this MCP server.
+func (t *Tools) Toolbox() *Toolbox { return t.toolbox }
+
+// Register adds a tool that only the assistant lists and calls; /mcp never shows it. A name twice panics.
+func (b *Toolbox) Register(def ToolDef, run func(ctx context.Context, p *apitokens.Principal, args json.RawMessage) (any, error)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if _, dup := b.extra[def.Name]; dup || definition(def.Name) != nil {
+		panic("mcp: tool registered twice: " + def.Name)
+	}
+	b.extra[def.Name] = extraTool{def: def, run: run}
+	b.order = append(b.order, def.Name)
+}
+
+// List is the tools p may call: the MCP tools its scopes allow, in tools.json order, then the assistant's own.
+func (b *Toolbox) List(p *apitokens.Principal) []ToolDef {
+	out := []ToolDef{}
+	for i := range definitions {
+		if listed(&definitions[i], p) {
+			out = append(out, definitions[i].tool)
+		}
+	}
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	for _, name := range b.order {
+		out = append(out, b.extra[name].def)
+	}
+	return out
+}
+
+// Call runs a tool for p. The result is the MCP CallToolResult, isError says whether the tool refused; the error
+// is a protocol error (an unknown tool, arguments that do not decode), which the caller reports to the model as
+// a failed call.
+func (b *Toolbox) Call(ctx context.Context, p *apitokens.Principal, name string, args json.RawMessage) (json.RawMessage, bool, error) {
+	b.mu.RLock()
+	extra, ok := b.extra[name]
+	b.mu.RUnlock()
+	if ok {
+		value, err := extra.run(ctx, p, args)
+		if err != nil {
+			return toolRefusal(err.Error()), true, nil
+		}
+		out, err := structured(value)
+		if err != nil {
+			return nil, false, err
+		}
+		return out, false, nil
+	}
+	if definition(name) == nil {
+		return nil, false, invalidParams("Unknown tool")
+	}
+	var arguments map[string]json.RawMessage
+	if len(args) > 0 && string(args) != "null" {
+		if err := json.Unmarshal(args, &arguments); err != nil {
+			return nil, false, invalidParams("Invalid tool arguments")
+		}
+	}
+	out, rpcErr := b.tools.calls.execute(ctx, []*apitokens.Principal{p}, name, arguments)
+	if rpcErr != nil {
+		return nil, false, rpcErr
+	}
+	var head struct {
+		IsError bool `json:"isError"`
+	}
+	if err := json.Unmarshal(out, &head); err != nil {
+		return nil, false, err
+	}
+	return out, head.IsError, nil
+}

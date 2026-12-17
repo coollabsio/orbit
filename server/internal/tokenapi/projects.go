@@ -367,11 +367,7 @@ func (a *Authorized) allProjects(refusal string) error {
 // ungranted is the task store without the project grant, for a credential for all projects that works on trashed
 // projects (never in the grant); writes are still the token's.
 func (a *Authorized) ungranted() *tasks.Store {
-	token := tasks.TokenActor{TokenID: a.principal.TokenID}
-	if a.principal.ServiceAccount != nil {
-		token.ServiceAccount = &tasks.ServiceAccount{ID: a.principal.ServiceAccount.ID, Name: a.principal.ServiceAccount.Name}
-	}
-	return a.api.tasks.WithToken(token).WithRevisions()
+	return a.api.tasks.WithToken(a.tokenActor()).WithRevisions()
 }
 
 func reorderItems(items []ReorderItem) ([]ReorderItem, error) {

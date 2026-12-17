@@ -28,6 +28,9 @@ type toolDef struct {
 	// wide is raw with the workspace_id argument (with_workspace_argument), for a connection that covers several
 	// workspaces.
 	wide json.RawMessage
+	// tool is the definition the assistant gets: the tool's fields and the assistant keys of its item (group,
+	// core, renders), which tools/list never shows.
+	tool ToolDef
 }
 
 // workspaceArgument is the tool argument that picks the workspace of a connection that covers several.
@@ -37,8 +40,11 @@ var definitions = loadDefinitions()
 
 func loadDefinitions() []toolDef {
 	var items []struct {
-		Scope *apitokens.Scope `json:"scope"`
-		Tool  json.RawMessage  `json:"tool"`
+		Scope   *apitokens.Scope `json:"scope"`
+		Group   string           `json:"group"`
+		Core    bool             `json:"core"`
+		Renders string           `json:"renders"`
+		Tool    json.RawMessage  `json:"tool"`
 	}
 	if err := json.Unmarshal(toolsJSON, &items); err != nil {
 		panic("mcp: tools.json: " + err.Error())
@@ -47,13 +53,22 @@ func loadDefinitions() []toolDef {
 	for _, item := range items {
 		var head struct {
 			Name        string          `json:"name"`
+			Description string          `json:"description"`
 			InputSchema json.RawMessage `json:"inputSchema"`
+			Annotations struct {
+				ReadOnly    bool `json:"readOnlyHint"`
+				Destructive bool `json:"destructiveHint"`
+				OpenWorld   bool `json:"openWorldHint"`
+				Idempotent  bool `json:"idempotentHint"`
+			} `json:"annotations"`
 		}
 		if err := json.Unmarshal(item.Tool, &head); err != nil {
 			panic("mcp: tools.json: " + err.Error())
 		}
 		defs = append(defs, toolDef{name: head.Name, scope: item.Scope, raw: item.Tool, schema: head.InputSchema,
-			wide: withWorkspaceArgument(item.Tool, head.InputSchema)})
+			wide: withWorkspaceArgument(item.Tool, head.InputSchema),
+			tool: ToolDef{Name: head.Name, Description: head.Description, InputSchema: head.InputSchema,
+				Annotations: Annotations(head.Annotations), Group: item.Group, Core: item.Core, Renders: item.Renders}})
 	}
 	return defs
 }
@@ -117,10 +132,15 @@ func requiredScope(name string) *apitokens.Scope {
 
 // Tools serves tools/list and tools/call.
 type Tools struct {
-	calls *calls
+	calls   *calls
+	toolbox *Toolbox
 }
 
-func NewTools(c *calls) *Tools { return &Tools{calls: c} }
+func NewTools(c *calls) *Tools {
+	t := &Tools{calls: c}
+	t.toolbox = &Toolbox{tools: t, extra: map[string]extraTool{}}
+	return t
+}
 
 // ListTools is list_tools: the tools that some workspace of the connection may call, with the workspace_id
 // argument when it covers several.
