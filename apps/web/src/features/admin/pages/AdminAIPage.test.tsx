@@ -1,0 +1,59 @@
+import { afterEach, expect, test } from 'bun:test'
+import { waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithWorkspace } from '@/test/renderWithWorkspace'
+import { AdminAIPage } from './AdminAIPage'
+
+const originalFetch = globalThis.fetch
+afterEach(() => {
+  globalThis.fetch = originalFetch
+  document.body.innerHTML = ''
+})
+
+const saved = {
+  provider: 'anthropic', base_url: '', model: 'claude-sonnet-5-5', has_key: true, key_hint: '…wxyz',
+  capabilities: { tools: true, images: true, pdfs: false }, step_cap: 25, upload_limit_bytes: 20971520, user_runs_per_month: null, workspace_runs_per_month: null,
+}
+
+const problem = (status: number, code: string, detail: string) =>
+  Response.json({ type: 'about:blank', title: 'Refused', status, detail, code, instance: '/', request_id: 'r1' }, { status, headers: { 'content-type': 'application/problem+json' } })
+
+function stub(test: () => Response) {
+  const bodies: unknown[] = []
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const request = input as Request
+    const url = new URL(request.url)
+    if (url.pathname === '/api/v1/admin/assistant/test') {
+      bodies.push(await request.json())
+      return test()
+    }
+    if (url.pathname === '/api/v1/admin/assistant') return Response.json(saved)
+    return Response.json({ items: [], next_cursor: null })
+  }) as unknown as typeof fetch
+  return bodies
+}
+
+test('the key field shows the saved key as a hint and stays empty', async () => {
+  stub(() => Response.json({ tools: true, images: false, pdfs: false }))
+  const view = renderWithWorkspace(<AdminAIPage />)
+  const key = (await view.findByLabelText(/^API key/)) as HTMLInputElement
+  expect(key.value).toBe('')
+  expect(key.placeholder).toBe('Saved key …wxyz. Leave empty to keep it.')
+  expect((view.getByLabelText(/^Model/) as HTMLInputElement).value).toBe('claude-sonnet-5-5')
+})
+
+test('Test connection says what the model can do, and sends no key when the field is empty', async () => {
+  const bodies = stub(() => Response.json({ tools: true, images: true, pdfs: false }))
+  const view = renderWithWorkspace(<AdminAIPage />)
+  await userEvent.click(await view.findByRole('button', { name: 'Test connection' }))
+  await waitFor(() => expect(view.getByRole('status').textContent).toBe('Connected — tools supported, reads images'))
+  expect(bodies[0]).toEqual({ provider: 'anthropic', base_url: '', model: 'claude-sonnet-5-5' })
+})
+
+test('a refused test shows the server message', async () => {
+  stub(() => problem(422, 'assistant_key_refused', 'The provider refused the key. Check it and try again.'))
+  const view = renderWithWorkspace(<AdminAIPage />)
+  await userEvent.type(await view.findByLabelText(/^API key/), 'sk-new')
+  await userEvent.click(view.getByRole('button', { name: 'Test connection' }))
+  await waitFor(() => expect(view.getByRole('status').textContent).toBe('The provider refused the key. Check it and try again.'))
+})

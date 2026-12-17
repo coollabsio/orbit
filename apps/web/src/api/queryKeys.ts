@@ -9,6 +9,10 @@ export const queryKeys = {
     /** The list; a conversation's own key is apart from it, so refreshing the list leaves open chats alone. */
     conversations: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'conversation-list'] as const,
     conversation: (workspaceId: string, conversationId: string) => [...workspace(workspaceId), 'assistant', 'conversation', conversationId] as const,
+    /** Workspace settings → AI. */
+    settings: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'settings'] as const,
+    /** Admin → AI. */
+    instance: ['admin', 'assistant'] as const,
   },
   github: {
     /** The signed-in member's GitHub connection in this workspace. */

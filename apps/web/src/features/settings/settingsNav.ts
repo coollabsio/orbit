@@ -1,5 +1,5 @@
 import { useContext, type ComponentType } from 'react'
-import { ArchiveBox, Flag, Message as MessageSquare, UserBlock, Brush, Card, Chart, ClipboardText, CloudConnection, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, Send2, ShieldCross, UserTag, TaskSquare, Monitor } from 'reicon-react'
+import { ArchiveBox, Flag, Message as MessageSquare, UserBlock, Brush, Card, Chart, ClipboardText, CloudConnection, Cpu, SecurityUser, Driver, Key, Keyboard, Link2, Lock, Login, Notification as Bell, Setting2 as Settings, ShieldTick as ShieldCheck, SmileCircle, Sms as Mail, Sticker, Danger as TriangleAlert, DocumentDownload, Import, User, People as Users, Global, Routing, DirectInbox, Tag, SmsTracking, Send2, ShieldCross, UserTag, TaskSquare, Monitor, MagicStar } from 'reicon-react'
 import type { Permission } from '@orbit/api/generated/types.gen'
 import { RobotIcon } from '@/components/common/icons/RobotIcon'
 import { WorkspaceContext } from '@/features/workspaces/workspaceContext'
@@ -45,6 +45,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
           { to: '/settings', label: 'General', icon: Settings, end: true },
           { to: '/settings/members', label: 'Members', icon: Users },
           { to: '/settings/roles', label: 'Roles', icon: UserTag, permission: 'roles.manage' },
+          { to: '/settings/ai', label: 'AI assistant', icon: MagicStar, permission: 'workspace.update' },
           { to: '/settings/billing', label: 'Billing', icon: Card, cloud: true },
         ],
       },
@@ -140,6 +141,7 @@ const AREAS: Record<SettingsAreaName, SettingsArea> = {
           { to: '/admin/users', label: 'Users', icon: Users },
           { to: '/admin/sign-in-providers', label: 'Sign-in providers', icon: Login },
           { to: '/admin/limits', label: 'Limits', icon: Chart },
+          { to: '/admin/ai', label: 'AI', icon: MagicStar },
         ],
       },
       {
