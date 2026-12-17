@@ -1,0 +1,139 @@
+import { askUserInputSchema, askUserTool, isToolPart, runStatus, runTrace, showUITool, toolInfo, toolName, type AskUserAnswer } from '@orbit/assistant'
+import type { UIMessage } from 'ai'
+import { useEffect, useRef, useState } from 'react'
+import { Animated, Pressable, View } from 'react-native'
+
+import { markdownToText } from '../../data/markdown'
+import { Text, useReduceMotion } from '../../ui'
+import { ApprovalCard } from './ApprovalCard'
+import { AskUserForm } from './AskUserForm'
+import { renderers, ToolChip } from './renderers'
+import { ShowUI } from './ShowUI'
+
+export type MessageActions = {
+  approve: (reply: { id: string; approved: boolean }) => void
+  answer: (toolCallId: string, answer: AskUserAnswer) => void
+  reply: (text: string, data?: Record<string, unknown> | null) => void
+}
+
+type ToolPart = Extract<UIMessage['parts'][number], { toolCallId: string }>
+
+/** The trace's dot: it breathes while the run works (still when motion is reduced). */
+function TraceDot({ running }: { running: boolean }) {
+  const reduce = useReduceMotion()
+  const opacity = useRef(new Animated.Value(1)).current
+  useEffect(() => {
+    if (!running || reduce) {
+      opacity.setValue(1)
+      return
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, { toValue: 0.35, duration: 700, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver: true }),
+      ]),
+    )
+    loop.start()
+    return () => loop.stop()
+  }, [running, reduce, opacity])
+  return <Animated.View className="size-1.5 rounded-full bg-muted-foreground" style={{ opacity }} />
+}
+
+/** The run's trace: one line of what the assistant did. The last step takes the accent while the run waits on the person; a press lists every call. */
+function RunTrace({ message }: { message: UIMessage }) {
+  const [open, setOpen] = useState(false)
+  const segments = runTrace(message)
+  const status = runStatus(message)
+  const calls = message.parts.filter(isToolPart)
+  if (!segments.length) return null
+  const waiting = status === 'awaiting_approval' || status === 'awaiting_input'
+  return (
+    <View className="min-w-0">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`What the assistant did: ${segments.join(', ')}`}
+        accessibilityState={{ expanded: calls.length ? open : undefined, disabled: !calls.length }}
+        disabled={!calls.length}
+        onPress={() => setOpen((o) => !o)}
+        className="min-h-8 flex-row items-center gap-2 active:opacity-60"
+      >
+        <TraceDot running={status === 'running'} />
+        <View className="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          {segments.map((segment, i) => {
+            const last = i === segments.length - 1
+            return (
+              <View key={i} className="flex-row items-center gap-1.5">
+                {i > 0 ? <View className="h-px w-2.5 bg-border" /> : null}
+                <Text className={`text-[12px] ${last && waiting ? 'font-noto-medium text-primary' : last && status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{segment}</Text>
+              </View>
+            )
+          })}
+        </View>
+      </Pressable>
+      {open ? (
+        <View className="mt-1 ml-[3px] border-l border-border pl-3">
+          {calls.map((part) => (
+            <ToolChip key={part.toolCallId} name={toolName(part)!} state={part.state} input={part.input} output={part.output} errorText={(part as { errorText?: string }).errorText} />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+function ToolView({ part, actions }: { part: ToolPart; actions: MessageActions }) {
+  const info = toolInfo(part)
+  if (!info) return null
+  const input = 'input' in part ? part.input : undefined
+  if (info.name === askUserTool) {
+    const parsed = askUserInputSchema.safeParse(input)
+    if (!parsed.success || part.state === 'input-streaming') return null
+    const answered = part.state === 'output-available' ? (part.output as AskUserAnswer) : null
+    return <AskUserForm input={parsed.data} answered={answered} onSubmit={(answer) => actions.answer(part.toolCallId, answer)} />
+  }
+  if (info.name === showUITool) {
+    if (part.state === 'input-streaming') return null
+    return <ShowUI spec={(input as { spec?: unknown } | undefined)?.spec} onReply={actions.reply} />
+  }
+  const approval = 'approval' in part ? part.approval : undefined
+  if (approval && (part.state === 'approval-requested' || part.state === 'approval-responded')) {
+    return <ApprovalCard name={info.name} input={input} state={part.state} approval={approval} onAnswer={actions.approve} />
+  }
+  const Rendered = renderers[info.renders]
+  if (part.state === 'output-available' && Rendered) return <Rendered name={info.name} input={input} output={part.output} />
+  // the other calls are in the trace
+  return null
+}
+
+function AssistantMessage({ message, actions }: { message: UIMessage; actions: MessageActions }) {
+  const traced = message.parts.some(isToolPart) || runStatus(message) !== 'done'
+  return (
+    <View accessibilityLabel="Assistant" className="min-w-0 gap-2.5">
+      {traced ? <RunTrace message={message} /> : null}
+      {message.parts.map((part, i) => {
+        if (part.type === 'text') return part.text ? <Text key={i} selectable className="text-[15px] leading-[23px]">{markdownToText(part.text)}</Text> : null
+        if ('toolCallId' in part) return <ToolView key={part.toolCallId} part={part as ToolPart} actions={actions} />
+        return null
+      })}
+    </View>
+  )
+}
+
+function UserMessage({ message }: { message: UIMessage }) {
+  const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('\n')
+  return (
+    <View accessibilityLabel="You" className="ml-10 self-end rounded-2xl rounded-br-md bg-muted px-3 py-2">
+      <Text selectable className="text-[15px] leading-[22px]">{text}</Text>
+    </View>
+  )
+}
+
+export function MessageList({ messages, actions }: { messages: UIMessage[]; actions: MessageActions }) {
+  return (
+    <View className="min-w-0 gap-5">
+      {messages.map((message) =>
+        message.role === 'user' ? <UserMessage key={message.id} message={message} /> : message.role === 'assistant' ? <AssistantMessage key={message.id} message={message} actions={actions} /> : null,
+      )}
+    </View>
+  )
+}

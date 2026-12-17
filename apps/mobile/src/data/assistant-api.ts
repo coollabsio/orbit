@@ -1,0 +1,192 @@
+/**
+ * The assistant's calls (status, conversations, the chat stream, the AI settings) over the generated SDK, and the
+ * rules of the web's assistant forms. No React. The chat stream goes through the AI SDK's transport, signed with the
+ * session token as every other request.
+ */
+import {
+  cancelAssistantRun,
+  createAssistantConversation,
+  deleteAssistantConversation,
+  getAssistantConversation,
+  getAssistantInstanceSettings,
+  getAssistantStatus,
+  getAssistantWorkspaceSettings,
+  listAssistantConversations,
+  saveAssistantInstanceSettings,
+  saveAssistantWorkspaceSettings,
+  testAssistantInstanceModel,
+  testAssistantWorkspaceModel,
+} from '@orbit/api/generated/sdk.gen'
+import { CONTRACT_ID } from '@orbit/api/generated/contract'
+import type {
+  AssistantCapabilities,
+  AssistantConversation,
+  AssistantConversationDetail,
+  AssistantInstanceBody,
+  AssistantInstanceSettings,
+  AssistantModelBody,
+  AssistantPageContext,
+  AssistantStatus,
+  AssistantWorkspaceBody,
+  AssistantWorkspaceSettings,
+} from '@orbit/api/generated/types.gen'
+import { DefaultChatTransport, type UIMessage } from 'ai'
+
+import type { OrbitClient } from './orbit'
+
+export type {
+  AssistantCapabilities,
+  AssistantConversation,
+  AssistantConversationDetail,
+  AssistantInstanceSettings,
+  AssistantModelBody,
+  AssistantPageContext,
+  AssistantStatus,
+  AssistantWorkspaceSettings,
+}
+
+export const assistantKeys = {
+  status: (workspaceId: string) => ['assistant', workspaceId, 'status'] as const,
+  conversations: (workspaceId: string) => ['assistant', workspaceId, 'conversation-list'] as const,
+  conversation: (workspaceId: string, id: string) => ['assistant', workspaceId, 'conversation', id] as const,
+  settings: (workspaceId: string) => ['assistant', workspaceId, 'settings'] as const,
+  instance: ['admin', 'assistant'] as const,
+}
+
+export async function assistantStatus(client: OrbitClient, workspaceId: string): Promise<AssistantStatus> {
+  return (await getAssistantStatus({ client, path: { workspace_id: workspaceId }, throwOnError: true })).data
+}
+
+export async function conversations(client: OrbitClient, workspaceId: string): Promise<AssistantConversation[]> {
+  return (await listAssistantConversations({ client, path: { workspace_id: workspaceId }, throwOnError: true })).data.conversations
+}
+
+export async function conversation(client: OrbitClient, workspaceId: string, id: string): Promise<AssistantConversationDetail> {
+  return (await getAssistantConversation({ client, path: { workspace_id: workspaceId, conversation_id: id }, throwOnError: true })).data
+}
+
+export async function createConversation(client: OrbitClient, workspaceId: string): Promise<AssistantConversation> {
+  return (await createAssistantConversation({ client, path: { workspace_id: workspaceId }, body: {}, throwOnError: true })).data
+}
+
+export async function deleteConversation(client: OrbitClient, workspaceId: string, id: string): Promise<void> {
+  await deleteAssistantConversation({ client, path: { workspace_id: workspaceId, conversation_id: id }, throwOnError: true })
+}
+
+/** Stops the run. The open stream then ends with the run's last state. */
+export async function cancelRun(client: OrbitClient, workspaceId: string, id: string): Promise<void> {
+  await cancelAssistantRun({ client, path: { workspace_id: workspaceId, conversation_id: id }, throwOnError: true })
+}
+
+export async function workspaceAI(client: OrbitClient, workspaceId: string): Promise<AssistantWorkspaceSettings> {
+  return (await getAssistantWorkspaceSettings({ client, path: { workspace_id: workspaceId }, throwOnError: true })).data
+}
+
+export async function saveWorkspaceAI(client: OrbitClient, workspaceId: string, body: AssistantWorkspaceBody): Promise<AssistantWorkspaceSettings> {
+  return (await saveAssistantWorkspaceSettings({ client, path: { workspace_id: workspaceId }, body, throwOnError: true })).data
+}
+
+export async function testWorkspaceAI(client: OrbitClient, workspaceId: string, body: AssistantModelBody): Promise<AssistantCapabilities> {
+  return (await testAssistantWorkspaceModel({ client, path: { workspace_id: workspaceId }, body, throwOnError: true })).data
+}
+
+export async function instanceAI(client: OrbitClient): Promise<AssistantInstanceSettings> {
+  return (await getAssistantInstanceSettings({ client, throwOnError: true })).data
+}
+
+export async function saveInstanceAI(client: OrbitClient, body: AssistantInstanceBody): Promise<AssistantInstanceSettings> {
+  return (await saveAssistantInstanceSettings({ client, body, throwOnError: true })).data
+}
+
+export async function testInstanceAI(client: OrbitClient, body: AssistantModelBody): Promise<AssistantCapabilities> {
+  return (await testAssistantInstanceModel({ client, body, throwOnError: true })).data
+}
+
+/** The chat and stream URLs of one conversation. */
+export function assistantPaths(server: string, workspaceId: string, conversationId: string): { messages: string; stream: string } {
+  const base = `${server}/api/v1/workspaces/${encodeURIComponent(workspaceId)}/assistant/conversations/${encodeURIComponent(conversationId)}`
+  return { messages: `${base}/messages`, stream: `${base}/stream` }
+}
+
+/**
+ * The chat transport of one conversation. The server keeps the history: a send carries only the last message (the
+ * person's new message, or the assistant message with their approvals and answers) and the screen's context. A
+ * reconnect asks for the run's stream, which replays the message and then follows the run. The token is read for
+ * each request, never put in a URL.
+ */
+export function assistantTransport(options: {
+  server: string
+  token: () => string | null
+  workspaceId: string
+  conversationId: string
+  context: () => AssistantPageContext
+  fetch?: typeof globalThis.fetch
+}) {
+  const paths = assistantPaths(options.server, options.workspaceId, options.conversationId)
+  return new DefaultChatTransport<UIMessage>({
+    api: paths.messages,
+    fetch: options.fetch,
+    headers: () => {
+      const token = options.token()
+      return { 'X-Orbit-Contract': CONTRACT_ID, ...(token ? { Authorization: `Bearer ${token}` } : {}) }
+    },
+    prepareSendMessagesRequest: ({ messages }) => ({ body: { message: messages.at(-1), context: options.context() } }),
+    prepareReconnectToStreamRequest: () => ({ api: paths.stream }),
+  })
+}
+
+// the app's screens that are not one entity
+const NOT_ENTITIES: Record<string, readonly string[]> = {
+  tasks: ['views', 'trash', 'project', 'settings', 'view'],
+  docs: ['search', 'trash', 'form'],
+  mail: ['compose'],
+}
+const ENTITY_TYPE: Record<string, string> = { tasks: 'task', docs: 'doc', mail: 'mail_thread' }
+
+/** What the assistant is told about the open screen: its path, and the task, doc or mail thread it shows. */
+export function pageContext(pathname: string): AssistantPageContext {
+  const [area, id, ...rest] = pathname.split('/').filter(Boolean)
+  const type = area ? ENTITY_TYPE[area] : undefined
+  if (!type || !id || rest.length || NOT_ENTITIES[area].includes(id)) return { route: pathname, entity: null }
+  return { route: pathname, entity: { type, id: decodeURIComponent(id) } }
+}
+
+/** The server's words for a refused request. The transport puts the response body in the error's message. */
+export function problemMessage(error: Error | undefined): string | null {
+  if (!error) return null
+  try {
+    const problem = JSON.parse(error.message) as { detail?: unknown; title?: unknown }
+    if (typeof problem.detail === 'string' && problem.detail) return problem.detail
+    if (typeof problem.title === 'string' && problem.title) return problem.title
+  } catch {
+    // a network error or a plain-text message
+  }
+  return error.message || 'The assistant could not answer.'
+}
+
+export type ModelDraft = { provider: string; base_url: string; model: string; api_key: string }
+
+export const PROVIDERS = [
+  { value: 'anthropic', label: 'Anthropic' },
+  { value: 'openai', label: 'OpenAI' },
+  { value: 'openai_compatible', label: 'OpenAI-compatible' },
+] as const
+
+export const MODEL_PLACEHOLDER: Record<string, string> = { anthropic: 'claude-sonnet-5-5', openai: 'Model ID', openai_compatible: 'llama3.1' }
+
+/** The form as a save or test body. An empty key field keeps the saved key: the body leaves `api_key` out. */
+export function modelBody(draft: ModelDraft): AssistantModelBody {
+  const compatible = draft.provider === 'openai_compatible'
+  return { provider: draft.provider, base_url: compatible ? draft.base_url.trim() : '', model: draft.model.trim(), ...(draft.api_key ? { api_key: draft.api_key } : {}) }
+}
+
+/** What a passed test found: tools always (the server refuses a model without them), images and PDFs when read. */
+export function connectedText(capabilities: AssistantCapabilities): string {
+  const extras = [capabilities.images && 'images', capabilities.pdfs && 'PDFs'].filter(Boolean)
+  return `Connected — tools supported${extras.length ? `, reads ${extras.join(' and ')}` : ''}`
+}
+
+/** The workspace's own model as the server has it, to send back unchanged (the key stays when left out). */
+export function savedOverride(settings: AssistantWorkspaceSettings): AssistantModelBody | null {
+  return settings.use_instance ? null : { provider: settings.provider, base_url: settings.base_url, model: settings.model }
+}

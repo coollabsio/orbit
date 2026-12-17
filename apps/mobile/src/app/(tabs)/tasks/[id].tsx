@@ -855,7 +855,7 @@ function Timeline({
         glyph={status ? <StatusIcon status={status} size={14} /> : <Avatar id={item.actorId} name={actor} size={14} />}
       >
         <Text numberOfLines={1} className="text-[12px] leading-[16px] flex-1 text-muted-foreground">
-          <Text className="font-noto-medium text-[12px] leading-[16px] text-foreground">{actor}</Text> {item.text} · {relativeAgo(item.createdAt)}
+          <Text className="font-noto-medium text-[12px] leading-[16px] text-foreground">{actor}</Text> {item.actorVia ? `via ${item.actorVia} ` : ''}{item.text} · {relativeAgo(item.createdAt)}
         </Text>
       </TimelineRow>,
     )

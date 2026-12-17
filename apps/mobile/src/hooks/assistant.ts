@@ -1,0 +1,100 @@
+/** The assistant's queries and writes, over `data/assistant-api.ts`, with the web's keys and refreshes. */
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+
+import * as assistant from '../data/assistant-api'
+import { isGuestRole } from '../data/guest'
+import { useOrbit } from '../orbit-context'
+
+const { assistantKeys } = assistant
+
+export function useAssistantStatus(enabled = true) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({ queryKey: assistantKeys.status(workspaceId), queryFn: () => assistant.assistantStatus(client, workspaceId), enabled, staleTime: 60_000 })
+}
+
+/** Whether the assistant can run here for this member: its button and screen exist only then. */
+export function useAssistantReady(): boolean {
+  const { workspace } = useOrbit()
+  const guest = isGuestRole(workspace.role)
+  return useAssistantStatus(!guest).data?.state === 'ready' && !guest
+}
+
+export function useConversations(enabled = true) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({ queryKey: assistantKeys.conversations(workspaceId), queryFn: () => assistant.conversations(client, workspaceId), enabled })
+}
+
+/** A conversation with its saved messages. Not cached across visits: the chat owns the messages once open. */
+export function useConversation(id: string | null) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({
+    queryKey: assistantKeys.conversation(workspaceId, id ?? ''),
+    queryFn: () => assistant.conversation(client, workspaceId, id!),
+    enabled: id !== null,
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+}
+
+export function useCreateConversation() {
+  const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => assistant.createConversation(client, workspaceId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: assistantKeys.conversations(workspaceId) }),
+  })
+}
+
+export function useDeleteConversation() {
+  const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => assistant.deleteConversation(client, workspaceId, id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: assistantKeys.conversations(workspaceId) }),
+  })
+}
+
+export function useWorkspaceAI(enabled = true) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({ queryKey: assistantKeys.settings(workspaceId), queryFn: () => assistant.workspaceAI(client, workspaceId), enabled })
+}
+
+export function useSaveWorkspaceAI() {
+  const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Parameters<typeof assistant.saveWorkspaceAI>[2]) => assistant.saveWorkspaceAI(client, workspaceId, body),
+    onSuccess: (data) => {
+      queryClient.setQueryData(assistantKeys.settings(workspaceId), data)
+      void queryClient.invalidateQueries({ queryKey: assistantKeys.status(workspaceId) })
+    },
+  })
+}
+
+export function useTestWorkspaceAI() {
+  const { client, workspaceId } = useOrbit()
+  return useMutation({ mutationFn: (body: assistant.AssistantModelBody) => assistant.testWorkspaceAI(client, workspaceId, body) })
+}
+
+export function useInstanceAI() {
+  const { client } = useOrbit()
+  return useQuery({ queryKey: assistantKeys.instance, queryFn: () => assistant.instanceAI(client) })
+}
+
+export function useSaveInstanceAI() {
+  const { client } = useOrbit()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: Parameters<typeof assistant.saveInstanceAI>[1]) => assistant.saveInstanceAI(client, body),
+    onSuccess: (data) => {
+      queryClient.setQueryData(assistantKeys.instance, data)
+      // every workspace's status may change
+      void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === 'assistant' && query.queryKey[2] === 'status' })
+    },
+  })
+}
+
+export function useTestInstanceAI() {
+  const { client } = useOrbit()
+  return useMutation({ mutationFn: (body: assistant.AssistantModelBody) => assistant.testInstanceAI(client, body) })
+}

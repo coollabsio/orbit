@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
-import { priorities, validateAnswer, type AskUserAnswer, type AskUserField, type AskUserInput } from '@orbit/assistant'
+import { initialAnswer, priorities, priorityNames, submitAnswer, type AskUserAnswer, type AskUserField, type AskUserInput } from '@orbit/assistant'
 import { cn } from 'cn'
 import { SearchPicker, type SearchPickerOption } from '@/components/common/SearchPicker'
 import { Button } from '@/components/ui/button'
@@ -13,8 +13,6 @@ import { TaskPickerDialog } from '@/features/tasks/components/TaskPickerDialog'
 import { useTeamMembers } from '@/features/workspaces/api'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { TaskRef } from './refs'
-
-const priorityNames: Record<string, string> = { none: 'No priority', urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low' }
 
 type FieldProps = { field: AskUserField; value: unknown; onChange: (value: unknown) => void; id: string }
 
@@ -137,23 +135,13 @@ function Row({ field, id, children }: { field: AskUserField; id: string; childre
   )
 }
 
-// A confirm starts unchecked, which is an answer (no) of its own.
-const initial = (input: AskUserInput): AskUserAnswer =>
-  Object.fromEntries(
-    input.fields.flatMap((f) => (f.default !== undefined ? [[f.name, f.default]] : f.kind === 'confirm' ? [[f.name, false]] : [])),
-  )
-
-/** Drops empty values, so an optional field left blank is not in the answer. */
-const compact = (answer: AskUserAnswer): AskUserAnswer =>
-  Object.fromEntries(Object.entries(answer).filter(([, v]) => !(v === '' || v === null || v === undefined || (Array.isArray(v) && v.length === 0))))
-
 /**
  * The questions of an ask_user call, with Orbit's own pickers. The answer goes back as the call's output; until
  * then the run waits. Sent, the form stays as a record of the answer.
  */
 export function AskUserForm({ input, answered, onSubmit }: { input: AskUserInput; answered?: AskUserAnswer | null; onSubmit: (answer: AskUserAnswer) => void }) {
   const base = useId()
-  const [values, setValues] = useState<AskUserAnswer>(() => answered ?? initial(input))
+  const [values, setValues] = useState<AskUserAnswer>(() => answered ?? initialAnswer(input))
   const [problem, setProblem] = useState<string | null>(null)
   const done = answered !== undefined && answered !== null
   return (
@@ -164,10 +152,9 @@ export function AskUserForm({ input, answered, onSubmit }: { input: AskUserInput
       onSubmit={(event) => {
         event.preventDefault()
         if (done) return
-        const answer = compact(values)
-        const error = validateAnswer(input, answer)
-        setProblem(error)
-        if (!error) onSubmit(answer)
+        const result = submitAnswer(input, values)
+        setProblem('problem' in result ? result.problem : null)
+        if ('answer' in result) onSubmit(result.answer)
       }}
     >
       <div>

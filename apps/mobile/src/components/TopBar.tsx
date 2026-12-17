@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { SvgXml } from 'react-native-svg'
 
 import { isGuestRole } from '../data/guest'
+import { useAssistantReady } from '../hooks/assistant'
 import { useOrbit } from '../orbit-context'
 import { useUnreadNotifications } from '../queries'
 import { alpha, useTheme } from '../theme'
@@ -27,6 +28,7 @@ export function TopBar() {
   // a guest has Chat and its account settings only: no Activity
   const guest = isGuestRole(workspace.role)
   const unread = (useUnreadNotifications(!guest).data?.length ?? 0) > 0
+  const assistant = useAssistantReady()
   const [switching, setSwitching] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const onActivity = pathname === '/activity'
@@ -63,6 +65,17 @@ export function TopBar() {
         >
           <Icon name="search" size={20} color={colors.mutedForeground} />
         </Pressable>
+        {assistant ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Assistant"
+            // the screen it opens from is its context: the open task, doc or mail thread
+            onPress={() => router.push({ pathname: '/assistant', params: { from: pathname } })}
+            className="size-9 items-center justify-center rounded-lg active:bg-muted"
+          >
+            <Icon name="magicStar" size={20} color={colors.mutedForeground} />
+          </Pressable>
+        ) : null}
         {guest ? null : (
           <Pressable
             accessibilityRole="link"

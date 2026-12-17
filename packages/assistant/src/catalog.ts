@@ -172,3 +172,48 @@ An element is { "type": component, "props": {...}, "children": [keys], "on": { "
 - Use the Ref components for tasks, docs, people, projects and mail threads: they show live data by id.
 - Buttons and Refs only open an entity or reply with a message; a view never changes data. Use tools for changes.
 - Keep views small: one Card as root, at most ${maxElements} elements. Prefer plain text when a view adds nothing.`
+
+/** The spec without press bindings to actions outside the catalog, so one bad binding does not cost the view. */
+export function dropUnknownActions(spec: unknown): unknown {
+  if (!spec || typeof spec !== 'object') return spec
+  const { elements } = spec as { elements?: unknown }
+  if (!elements || typeof elements !== 'object') return spec
+  const kept = Object.fromEntries(
+    Object.entries(elements as Record<string, unknown>).map(([key, element]) => {
+      const action = (element as { on?: { press?: { action?: unknown } } } | null)?.on?.press?.action
+      if (typeof action !== 'string' || action in actions) return [key, element]
+      const { on: _dropped, ...rest } = element as Record<string, unknown>
+      return [key, rest]
+    }),
+  )
+  return { ...spec, elements: kept }
+}
+
+// Each entity reference's kind and the prop that holds its id.
+const refTargets: Record<string, { kind: (typeof entityKinds)[number]; prop: string }> = {
+  TaskRef: { kind: 'task', prop: 'taskId' },
+  DocRef: { kind: 'doc', prop: 'docId' },
+  PersonRef: { kind: 'person', prop: 'userId' },
+  ProjectRef: { kind: 'project', prop: 'projectId' },
+  MailThreadRef: { kind: 'mail_thread', prop: 'threadId' },
+}
+
+/**
+ * The spec with an `open` press on each entity reference that has no press of its own, so a renderer that cannot ask
+ * whether a press is bound (React Native) runs every press through the view's handlers.
+ */
+export function withDefaultOpen(spec: unknown): unknown {
+  if (!spec || typeof spec !== 'object') return spec
+  const { elements } = spec as { elements?: unknown }
+  if (!elements || typeof elements !== 'object') return spec
+  const opened = Object.fromEntries(
+    Object.entries(elements as Record<string, unknown>).map(([key, element]) => {
+      const item = element as { type?: unknown; props?: Record<string, unknown>; on?: { press?: unknown } } | null
+      const target = typeof item?.type === 'string' ? refTargets[item.type] : undefined
+      const id = target ? item?.props?.[target.prop] : undefined
+      if (!target || typeof id !== 'string' || item?.on?.press) return [key, element]
+      return [key, { ...item, on: { ...item?.on, press: { action: 'open', params: { kind: target.kind, id } } } }]
+    }),
+  )
+  return { ...spec, elements: opened }
+}

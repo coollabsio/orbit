@@ -101,3 +101,25 @@ export function validateAnswer(input: AskUserInput, answer: unknown): string | n
   }
   return null
 }
+
+/** The answer a form starts with: each field's default, and no for a confirm (an unchecked box is an answer). */
+export function initialAnswer(input: AskUserInput): AskUserAnswer {
+  return Object.fromEntries(
+    input.fields.flatMap((field) => (field.default !== undefined ? [[field.name, field.default]] : field.kind === 'confirm' ? [[field.name, false]] : [])),
+  )
+}
+
+/** The answer without blank values, so an optional field left empty is not in it. */
+export function compactAnswer(answer: AskUserAnswer): AskUserAnswer {
+  return Object.fromEntries(Object.entries(answer).filter(([, value]) => !(value === '' || value === null || value === undefined || (Array.isArray(value) && value.length === 0))))
+}
+
+/** What a press on Send gives: the answer to send, or the first problem to show. */
+export function submitAnswer(input: AskUserInput, values: AskUserAnswer): { answer: AskUserAnswer } | { problem: string } {
+  const answer = compactAnswer(values)
+  const problem = validateAnswer(input, answer)
+  return problem ? { problem } : { answer }
+}
+
+/** The words for each priority, as the pickers show them. */
+export const priorityNames: Record<string, string> = { none: 'No priority', urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low' }

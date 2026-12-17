@@ -1,0 +1,80 @@
+import { expect, test } from 'bun:test'
+import { CONTRACT_ID } from '@orbit/api/generated/contract'
+import type { UIMessage } from 'ai'
+
+import { assistantPaths, assistantTransport, connectedText, modelBody, pageContext, problemMessage, savedOverride } from './assistant-api'
+
+type Call = { url: string; method: string; headers: Headers; body: unknown }
+
+/** A fetch that records each request and answers with an empty event stream. */
+function recorder() {
+  const calls: Call[] = []
+  const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), method: init?.method ?? 'GET', headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : undefined })
+    return new Response('data: [DONE]\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+  }
+  return { calls, fetch: fetch as typeof globalThis.fetch }
+}
+
+const message: UIMessage = { id: 'm2', role: 'user', parts: [{ type: 'text', text: 'Close ENG-12' }] }
+
+test('the paths of a conversation are under the workspace, encoded', () => {
+  expect(assistantPaths('https://orbit.example.com', 'w/1', 'c 1')).toEqual({
+    messages: 'https://orbit.example.com/api/v1/workspaces/w%2F1/assistant/conversations/c%201/messages',
+    stream: 'https://orbit.example.com/api/v1/workspaces/w%2F1/assistant/conversations/c%201/stream',
+  })
+})
+
+test('a send posts only the last message with the context, signed with the session token and the contract', async () => {
+  const { calls, fetch } = recorder()
+  let token = 'first'
+  const transport = assistantTransport({ server: 'https://orbit.example.com', token: () => token, workspaceId: 'w1', conversationId: 'c1', context: () => ({ route: '/tasks/t1', entity: { type: 'task', id: 't1' } }), fetch })
+  token = 'second'
+  await transport.sendMessages({ trigger: 'submit-message', chatId: 'c1', messageId: undefined, messages: [{ id: 'm1', role: 'user', parts: [] }, message], abortSignal: undefined })
+  expect(calls).toHaveLength(1)
+  expect(calls[0].url).toBe('https://orbit.example.com/api/v1/workspaces/w1/assistant/conversations/c1/messages')
+  expect(calls[0].method).toBe('POST')
+  // the token is read when the request goes, so a refreshed session is used
+  expect(calls[0].headers.get('Authorization')).toBe('Bearer second')
+  expect(calls[0].headers.get('X-Orbit-Contract')).toBe(CONTRACT_ID)
+  expect(calls[0].body).toEqual({ message, context: { route: '/tasks/t1', entity: { type: 'task', id: 't1' } } })
+})
+
+test('a reconnect asks for the run stream with the same headers', async () => {
+  const { calls, fetch } = recorder()
+  const transport = assistantTransport({ server: 'https://orbit.example.com', token: () => 'tok', workspaceId: 'w1', conversationId: 'c1', context: () => ({ route: '/' }), fetch })
+  await transport.reconnectToStream({ chatId: 'c1' })
+  expect(calls[0].url).toBe('https://orbit.example.com/api/v1/workspaces/w1/assistant/conversations/c1/stream')
+  expect(calls[0].method).toBe('GET')
+  expect(calls[0].headers.get('Authorization')).toBe('Bearer tok')
+})
+
+test('the page context names the open task, doc or mail thread', () => {
+  expect(pageContext('/tasks/t1')).toEqual({ route: '/tasks/t1', entity: { type: 'task', id: 't1' } })
+  expect(pageContext('/docs/d1')).toEqual({ route: '/docs/d1', entity: { type: 'doc', id: 'd1' } })
+  expect(pageContext('/mail/th1')).toEqual({ route: '/mail/th1', entity: { type: 'mail_thread', id: 'th1' } })
+  expect(pageContext('/tasks')).toEqual({ route: '/tasks', entity: null })
+  expect(pageContext('/tasks/views')).toEqual({ route: '/tasks/views', entity: null })
+})
+
+test('a refused send shows the server words, else a plain message', () => {
+  expect(problemMessage(new Error(JSON.stringify({ title: 'Conflict', detail: 'A run is still going.' })))).toBe('A run is still going.')
+  expect(problemMessage(new Error('Network request failed'))).toBe('Network request failed')
+  expect(problemMessage(undefined)).toBeNull()
+})
+
+test('an empty key field keeps the saved key: the body leaves it out', () => {
+  expect(modelBody({ provider: 'anthropic', base_url: 'ignored', model: ' claude-sonnet-5-5 ', api_key: '' })).toEqual({ provider: 'anthropic', base_url: '', model: 'claude-sonnet-5-5' })
+  expect(modelBody({ provider: 'openai_compatible', base_url: ' http://localhost:11434/v1 ', model: 'llama3.1', api_key: 'sk' })).toEqual({ provider: 'openai_compatible', base_url: 'http://localhost:11434/v1', model: 'llama3.1', api_key: 'sk' })
+})
+
+test('a passed test names what the model reads', () => {
+  expect(connectedText({ tools: true, images: false, pdfs: false })).toBe('Connected — tools supported')
+  expect(connectedText({ tools: true, images: true, pdfs: true })).toBe('Connected — tools supported, reads images and PDFs')
+})
+
+test('a workspace on the instance model sends no override; one with its own model sends it back without the key', () => {
+  const base = { base_url: '', capabilities: { tools: true, images: false, pdfs: false }, enabled: true, has_key: true, instance_configured: true, key_hint: '…wxyz', model: 'm', provider: 'openai' }
+  expect(savedOverride({ ...base, use_instance: true })).toBeNull()
+  expect(savedOverride({ ...base, use_instance: false })).toEqual({ provider: 'openai', base_url: '', model: 'm' })
+})

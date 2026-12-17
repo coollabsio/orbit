@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { defineRegistry, JSONUIProvider, Renderer } from '@json-render/react'
 import type { Spec as RenderSpec } from '@json-render/core'
-import { actions, catalog, validateSpec, type Spec } from '@orbit/assistant'
+import { catalog, dropUnknownActions, validateSpec, type Spec } from '@orbit/assistant'
 import { cn } from 'cn'
 import { Button } from '@/components/ui/button'
 import { mailThreadPath } from '@/features/mail/mailLib'
@@ -116,22 +116,6 @@ export function entityPath(kind: string, id: string): string | null {
     default:
       return null
   }
-}
-
-/** The spec without press bindings to actions outside the catalog, so one bad binding does not cost the view. */
-export function dropUnknownActions(spec: unknown): unknown {
-  if (!spec || typeof spec !== 'object') return spec
-  const { elements } = spec as { elements?: unknown }
-  if (!elements || typeof elements !== 'object') return spec
-  const kept = Object.fromEntries(
-    Object.entries(elements as Record<string, unknown>).map(([key, element]) => {
-      const action = (element as { on?: { press?: { action?: unknown } } } | null)?.on?.press?.action
-      if (typeof action !== 'string' || action in actions) return [key, element]
-      const { on: _dropped, ...rest } = element as Record<string, unknown>
-      return [key, rest]
-    }),
-  )
-  return { ...spec, elements: kept }
 }
 
 /**
