@@ -161,6 +161,44 @@ type runState struct {
 	title    bool // name the conversation when the run is done
 	page     string
 	usage    []model.Usage
+	saves    int // the saves of the message, as its data-run part counts them
+}
+
+// runMark is the data of a message's data-run part: the run's status and how often the message was saved. The
+// runner sends it before each save, and at the start of each segment with the count the message already has; a
+// resumed stream skips the live chunks up to the mark of the saved message it replays.
+type runMark struct {
+	Status string `json:"status"`
+	Saves  int    `json:"saves"`
+}
+
+const runPart = "run"
+
+func markChunk(run id.ID, status string, saves int) wire.Chunk {
+	c := wire.Data(runPart, runMark{Status: status, Saves: saves}, false)
+	c.ID = run.String()
+	return c
+}
+
+// markOf reads the data-run part of run in m; ok is false when m has none.
+func markOf(m wire.Message, run id.ID) (runMark, bool) {
+	for _, part := range m.Parts {
+		data, ok := part.(wire.DataPart)
+		if !ok || data.DataName != runPart || data.ID != run.String() {
+			continue
+		}
+		var mark runMark
+		if json.Unmarshal(data.Data, &mark) == nil {
+			return mark, true
+		}
+	}
+	return runMark{}, false
+}
+
+// emit adds a chunk to the run's message and sends it to the run's subscribers.
+func (r *Runner) emit(st *runState, c wire.Chunk) {
+	st.chunks = append(st.chunks, c)
+	r.hub.Publish(st.row.ID, c)
 }
 
 // prepared is what Start and Continue read before a run's goroutine starts: no transaction is open.
@@ -268,7 +306,8 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
 	return row.ID, nil
 }
 
-// launch runs st in its own goroutine; prelude emits the segment's first chunks (answers of parked calls).
+// launch runs st in its own goroutine; prelude emits the segment's first chunks (answers of parked calls). The
+// segment's start chunk is sent before launch returns, so a request that subscribes then gets this segment.
 func (r *Runner) launch(st *runState, prelude func(ctx context.Context, emit func(wire.Chunk))) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	r.mu.Lock()
@@ -278,6 +317,7 @@ func (r *Runner) launch(st *runState, prelude func(ctx context.Context, emit fun
 	r.active[st.row.ID] = cancel
 	r.wg.Add(1)
 	r.mu.Unlock()
+	r.hub.Publish(st.row.ID, wire.Start(st.message.ID))
 	go func() {
 		defer r.wg.Done()
 		defer func() {
@@ -286,11 +326,8 @@ func (r *Runner) launch(st *runState, prelude func(ctx context.Context, emit fun
 			r.mu.Unlock()
 			cancel(nil)
 		}()
-		r.hub.Publish(st.row.ID, wire.Start(st.message.ID))
-		emit := func(c wire.Chunk) {
-			st.chunks = append(st.chunks, c)
-			r.hub.Publish(st.row.ID, c)
-		}
+		emit := func(c wire.Chunk) { r.emit(st, c) }
+		emit(markChunk(st.row.ID, RunRunning, st.saves))
 		prelude(ctx, emit)
 		r.loop(ctx, st, emit)
 	}()
@@ -524,6 +561,8 @@ func inputHash(raw json.RawMessage) string {
 // save writes the message, the run and the usage of the steps since the last save in one short transaction. It
 // is false when the run was ended by someone else meanwhile (cancelled from another server): the loop stops.
 func (r *Runner) save(ctx context.Context, st *runState, status string, parked *pending, errText string) bool {
+	st.saves++
+	r.emit(st, markChunk(st.row.ID, status, st.saves))
 	message := r.current(st)
 	stored, err := toStored(message)
 	if err != nil {
@@ -779,6 +818,9 @@ func (r *Runner) Continue(ctx context.Context, conv id.ID, answers wire.Message)
 	}
 	if err != nil {
 		return id.ID{}, err
+	}
+	if mark, ok := markOf(st.message, st.row.ID); ok {
+		st.saves = mark.Saves
 	}
 	r.launch(st, func(ctx context.Context, emit func(wire.Chunk)) {
 		p, err := r.store.Principal(ctx, st.row.WorkspaceID, st.row.UserID)

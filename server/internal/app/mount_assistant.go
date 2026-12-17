@@ -9,9 +9,9 @@ import (
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 )
 
-// The assistant: its settings, and the runner that runs conversations with the tools of /mcp. Live chunks reach
-// the other servers over the cluster (kind assistant); the sweeper marks runs of stopped servers interrupted and
-// expires approvals that waited a day.
+// The assistant: its settings, its conversations, and the runner that runs them with the tools of /mcp. Live chunks
+// reach the other servers over the cluster (kind assistant); the sweeper marks runs of stopped servers interrupted
+// and expires approvals that waited a day.
 func init() {
 	register(func(m *Mount) error {
 		settings := assistant.NewSettings(m.DB, m.Config.AppKey)
@@ -21,6 +21,7 @@ func init() {
 		member.Subscribe(hub.Subscriber())
 		runner := assistant.NewRunner(assistant.NewStore(m.DB), settings, MCPTools(m).Toolbox(), hub, model.Open,
 			member.Server())
+		assistant.RegisterConversations(m.Router, m.Auth, runner)
 		// On Postgres the sweeper first waits to hear the other servers, so it never takes their runs for dead.
 		wait := assistant.SweepWait(m.DB.Backend() == db.Postgres)
 		m.Service("assistant sweeper", func(ctx context.Context) error { return runner.Sweep(ctx, wait) })

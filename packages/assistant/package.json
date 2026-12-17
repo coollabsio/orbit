@@ -19,5 +19,8 @@
   },
   "peerDependencies": {
     "react": "19.3.0"
+  },
+  "devDependencies": {
+    "ai": "7.0.143"
   }
 }

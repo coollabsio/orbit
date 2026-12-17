@@ -86,8 +86,41 @@ func TestHubFanOutAndUnsubscribe(t *testing.T) {
 	stopAgain()
 }
 
+// SubscribeNext skips a segment that has ended: it waits for the run's next segment (a continued run).
+func TestHubSubscribeNextSkipsEndedSegment(t *testing.T) {
+	hub := NewHub(nil)
+	run := id.New()
+	hub.Publish(run, wire.Start("m1"))
+	hub.Publish(run, text("old"))
+	hub.Publish(run, wire.Finish("tool-calls"))
+	next, stop := hub.SubscribeNext(run)
+	defer stop()
+	hub.Publish(run, wire.Start("m1"))
+	hub.Publish(run, text("new"))
+	hub.Publish(run, wire.Finish("stop"))
+	if got := types(drain(t, next)); got != "start text-deltanew finish" {
+		t.Errorf("next got %s", got)
+	}
+	// While a segment is under way, SubscribeNext is Subscribe.
+	hub.Publish(run, wire.Start("m1"))
+	hub.Publish(run, text("live"))
+	current, stopCurrent := hub.SubscribeNext(run)
+	defer stopCurrent()
+	hub.Publish(run, wire.Finish("stop"))
+	if got := types(drain(t, current)); got != "start text-deltalive finish" {
+		t.Errorf("current got %s", got)
+	}
+}
+
 // twoServers opens one Postgres database twice, as two servers do, each with its own cluster member and hub.
 func twoServers(t *testing.T) (a, b *Hub) {
+	t.Helper()
+	_, hubs := twoServerDatabases(t)
+	return hubs[0], hubs[1]
+}
+
+// twoServerDatabases is two servers on one new Postgres database: each with its own pool, cluster member and hub.
+func twoServerDatabases(t *testing.T) ([]*db.Database, []*Hub) {
 	t.Helper()
 	server := os.Getenv("ORBIT_TEST_POSTGRES_URL")
 	if server == "" {
@@ -115,6 +148,15 @@ func twoServers(t *testing.T) (a, b *Hub) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if len(databases) == 0 {
+			migrations, err := db.Embedded("test")
+			if err == nil {
+				err = migrations.Run(ctx, database)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
 		hub := NewHub(cluster.Of(database))
 		cluster.Of(database).Subscribe(hub.Subscriber())
 		member, err := cluster.Join(ctx, database)
@@ -141,7 +183,7 @@ func twoServers(t *testing.T) (a, b *Hub) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	return hubs[0], hubs[1]
+	return databases, hubs
 }
 
 func TestClusterDeliversChunksAcrossServers(t *testing.T) {

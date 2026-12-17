@@ -123,15 +123,25 @@ func (h *Hub) deliver(run id.ID, c wire.Chunk) {
 
 // Subscribe streams run's current segment from its start, then its live chunks; the channel closes after the
 // segment's finish chunk, or when the subscriber falls behind. stop ends the subscription.
-func (h *Hub) Subscribe(run id.ID) (<-chan wire.Chunk, func()) {
+func (h *Hub) Subscribe(run id.ID) (<-chan wire.Chunk, func()) { return h.subscribe(run, false) }
+
+// SubscribeNext is Subscribe, but a segment that has ended is skipped: the subscription waits for the run's next
+// segment. A stream uses it when the run was continued and its new segment may not have reached this server yet.
+func (h *Hub) SubscribeNext(run id.ID) (<-chan wire.Chunk, func()) { return h.subscribe(run, true) }
+
+func (h *Hub) subscribe(run id.ID, next bool) (<-chan wire.Chunk, func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	r := h.entry(run)
+	ended := r.done && next
 	ch := make(chan wire.Chunk, len(r.chunks)+hubSubscriberBuffer)
 	for _, c := range r.chunks {
+		if ended {
+			break
+		}
 		ch <- c
 	}
-	if r.done {
+	if r.done && !ended {
 		close(ch)
 		return ch, func() {}
 	}
@@ -145,7 +155,7 @@ func (h *Hub) Subscribe(run id.ID) (<-chan wire.Chunk, func()) {
 			close(sub)
 			delete(r.subs, key)
 		}
-		if current := h.runs[run]; current == r && len(r.subs) == 0 && len(r.chunks) == 0 {
+		if current := h.runs[run]; current == r && len(r.subs) == 0 && (len(r.chunks) == 0 || r.done) {
 			delete(h.runs, run)
 		}
 	}

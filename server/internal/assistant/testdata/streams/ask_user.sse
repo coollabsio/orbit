@@ -1,0 +1,18 @@
+data: {"messageId":"message-1","type":"start"}
+
+data: {"data":{"saves":0,"status":"running"},"id":"run-1","type":"data-run"}
+
+data: {"type":"start-step"}
+
+data: {"dynamic":true,"toolCallId":"c1","toolName":"ask_user","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"fields":[{"kind":"text","label":"Project","name":"project","required":true}],"title":"Which project?"},"toolCallId":"c1","toolName":"ask_user","type":"tool-input-available"}
+
+data: {"type":"finish-step"}
+
+data: {"data":{"saves":1,"status":"awaiting_input"},"id":"run-1","type":"data-run"}
+
+data: {"finishReason":"tool-calls","type":"finish"}
+
+data: [DONE]
+

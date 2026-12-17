@@ -1,0 +1,32 @@
+data: {"messageId":"message-1","type":"start"}
+
+data: {"data":{"saves":0,"status":"running"},"id":"run-1","type":"data-run"}
+
+data: {"type":"start-step"}
+
+data: {"dynamic":true,"toolCallId":"c1","toolName":"show_ui","type":"tool-input-start"}
+
+data: {"dynamic":true,"input":{"spec":{"elements":{"card":{"children":["text"],"props":{"title":"Plan"},"type":"Card"},"text":{"props":{"content":"Three steps"},"type":"Text"}},"root":"card"}},"toolCallId":"c1","toolName":"show_ui","type":"tool-input-available"}
+
+data: {"dynamic":true,"output":{"ok":true},"toolCallId":"c1","type":"tool-output-available"}
+
+data: {"type":"finish-step"}
+
+data: {"data":{"saves":1,"status":"running"},"id":"run-1","type":"data-run"}
+
+data: {"type":"start-step"}
+
+data: {"id":"text-1","type":"text-start"}
+
+data: {"delta":"Here is the plan.","id":"text-1","type":"text-delta"}
+
+data: {"id":"text-1","type":"text-end"}
+
+data: {"type":"finish-step"}
+
+data: {"data":{"saves":2,"status":"done"},"id":"run-1","type":"data-run"}
+
+data: {"finishReason":"stop","type":"finish"}
+
+data: [DONE]
+
