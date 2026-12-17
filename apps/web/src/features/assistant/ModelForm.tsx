@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import type { AssistantCapabilities, AssistantModelBody } from '@orbit/api/generated/types.gen'
 import { ApiProblem } from '@orbit/api/problem'
+import { keepsSavedKey, modelRequestBody } from '@orbit/assistant'
 import { InfoTip } from '@/components/common/InfoTip'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -69,12 +70,7 @@ export function ModelForm({
   }
   const compatible = draft.provider === 'openai_compatible'
   // an empty key field keeps the saved key: the body leaves api_key out
-  const body = (): AssistantModelBody => ({
-    provider: draft.provider,
-    base_url: compatible ? draft.base_url.trim() : '',
-    model: draft.model.trim(),
-    ...(draft.api_key ? { api_key: draft.api_key } : {}),
-  })
+  const body = () => modelRequestBody(draft) as AssistantModelBody
   const runTest = async () => {
     setTest({ kind: 'testing' })
     try {
@@ -87,7 +83,15 @@ export function ModelForm({
     event.preventDefault()
     onSave(body())
   }
-  const keyHint = saved.has_key ? `Saved key ${saved.key_hint}. Leave empty to keep it.` : compatible ? 'Optional for a local server' : ''
+  // a saved key goes only to the provider and server it was saved for: another one needs the key again
+  const keptKey = keepsSavedKey(saved, draft)
+  const keyHint = keptKey
+    ? `Saved key ${saved.key_hint}. Leave empty to keep it.`
+    : saved.has_key
+      ? 'Enter the key again for this server, or remove it'
+      : compatible
+        ? 'Optional for a local server'
+        : ''
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
       <FieldGrid>
@@ -111,11 +115,11 @@ export function ModelForm({
           </Field>
         ) : null}
         <Field>
-          <FieldLabel htmlFor={`${idPrefix}-key`}>API key {saved.has_key || compatible ? null : <RequiredMark />} <InfoTip text="Stored encrypted. Orbit never shows a saved key again." /></FieldLabel>
+          <FieldLabel htmlFor={`${idPrefix}-key`}>API key {keptKey || compatible ? null : <RequiredMark />} <InfoTip text="Stored encrypted. Orbit never shows a saved key again." /></FieldLabel>
           <PasswordInput
             id={`${idPrefix}-key`}
             autoComplete="new-password"
-            required={!saved.has_key && !compatible}
+            required={!keptKey && !compatible}
             value={draft.api_key}
             placeholder={keyHint}
             onChange={(e) => set('api_key')(e.target.value)}

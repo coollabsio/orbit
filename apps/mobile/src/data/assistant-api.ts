@@ -18,6 +18,7 @@ import {
   testAssistantWorkspaceModel,
 } from '@orbit/api/generated/sdk.gen'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
+import { modelRequestBody, type ModelDraft } from '@orbit/assistant'
 import type {
   AssistantCapabilities,
   AssistantConversation,
@@ -164,7 +165,7 @@ export function problemMessage(error: Error | undefined): string | null {
   return error.message || 'The assistant could not answer.'
 }
 
-export type ModelDraft = { provider: string; base_url: string; model: string; api_key: string }
+export type { ModelDraft }
 
 export const PROVIDERS = [
   { value: 'anthropic', label: 'Anthropic' },
@@ -176,8 +177,7 @@ export const MODEL_PLACEHOLDER: Record<string, string> = { anthropic: 'claude-so
 
 /** The form as a save or test body. An empty key field keeps the saved key: the body leaves `api_key` out. */
 export function modelBody(draft: ModelDraft): AssistantModelBody {
-  const compatible = draft.provider === 'openai_compatible'
-  return { provider: draft.provider, base_url: compatible ? draft.base_url.trim() : '', model: draft.model.trim(), ...(draft.api_key ? { api_key: draft.api_key } : {}) }
+  return modelRequestBody(draft) as AssistantModelBody
 }
 
 /** What a passed test found: tools always (the server refuses a model without them), images and PDFs when read. */

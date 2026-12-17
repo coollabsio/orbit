@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
+import { keepsSavedKey } from '@orbit/assistant'
 
 import { type AssistantCapabilities, type AssistantModelBody, connectedText, MODEL_PLACEHOLDER, modelBody, PROVIDERS } from '../../data/assistant-api'
 import { errorMessage } from '../../session-context'
@@ -51,7 +52,15 @@ export function ModelForm({
       setTest({ kind: 'failed', text: errorMessage(error) || 'The connection test failed.' })
     }
   }
-  const keyHint = saved.has_key ? `Saved key ${saved.key_hint}. Leave empty to keep it.` : compatible ? 'Optional for a local server' : ''
+  // a saved key goes only to the provider and server it was saved for: another one needs the key again
+  const keptKey = keepsSavedKey(saved, draft)
+  const keyHint = keptKey
+    ? `Saved key ${saved.key_hint}. Leave empty to keep it.`
+    : saved.has_key
+      ? 'Enter the key again for this server, or remove it'
+      : compatible
+        ? 'Optional for a local server'
+        : ''
   return (
     <View className="gap-4">
       <View className="gap-2">
@@ -62,7 +71,7 @@ export function ModelForm({
       {compatible ? (
         <Input label="Base URL" required help={publicOnly ? "The server's OpenAI-compatible API, an https address on the public internet. A local server can be the instance model, in Admin → AI." : "The server's OpenAI-compatible API, such as Ollama's http://localhost:11434/v1."} autoCapitalize="none" autoCorrect={false} keyboardType="url" value={draft.base_url} placeholder={publicOnly ? 'https://llm.example.com/v1' : 'http://localhost:11434/v1'} onChangeText={set('base_url')} />
       ) : null}
-      <Input label="API key" required={!saved.has_key && !compatible} help="Stored encrypted. Orbit never shows a saved key again." secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" value={draft.api_key} placeholder={keyHint} onChangeText={set('api_key')} />
+      <Input label="API key" required={!keptKey && !compatible} help="Stored encrypted. Orbit never shows a saved key again." secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" value={draft.api_key} placeholder={keyHint} onChangeText={set('api_key')} />
       {children}
       {test.kind !== 'idle' ? (
         <Text accessibilityLiveRegion="polite" className={`text-[13px] ${test.kind === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>

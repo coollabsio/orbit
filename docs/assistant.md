@@ -45,6 +45,8 @@ In Docker, `localhost` is the Orbit container: use the host's address or the Oll
 
 - API keys are encrypted with `ORBIT_APP_KEY` before they are saved. Orbit never sends a saved key to a browser or the
   app again: the form shows only its last four characters. Saving a key without `ORBIT_APP_KEY` fails.
+- A saved key goes only to the provider and base URL it was saved with. When you change either, enter the key again
+  (or remove it for a server that needs none).
 - The provider receives the member's messages, the page the member has open (its path, and the task, doc or mail
   thread it shows), and the results of the tools the assistant calls, which can include task, doc and mail content.
   Choose a provider your workspace may send this data to.

@@ -214,19 +214,21 @@ func (s *Settings) prepare(ctx context.Context, in ModelInput, saved savedModel,
 		baseURL: sql.NullString{String: in.BaseURL, Valid: in.BaseURL != ""},
 		model:   sql.NullString{String: strings.TrimSpace(in.Model), Valid: true}, apiKey: saved.apiKey,
 		capabilities: saved.capabilities}
-	key, err := s.open(saved.apiKey)
-	if err != nil {
-		return out, err
-	}
+	var (
+		key string
+		err error
+	)
 	keyChanged := in.APIKey.Set
 	if in.APIKey.Set {
-		key, out.apiKey = "", nil
+		out.apiKey = nil
 		if in.APIKey.Value != nil && *in.APIKey.Value != "" {
 			key = *in.APIKey.Value
 			if out.apiKey, err = s.seal(key); err != nil {
 				return out, err
 			}
 		}
+	} else if key, err = s.savedKey(in, saved); err != nil {
+		return out, err
 	}
 	if !keyChanged && saved.set() && saved.provider.String == in.Provider && saved.baseURL.String == in.BaseURL &&
 		saved.model.String == out.model.String {
@@ -245,7 +247,19 @@ func (s *Settings) prepare(ctx context.Context, in ModelInput, saved savedModel,
 	return out, nil
 }
 
-// Test probes a model choice without saving it; a missing key falls back to the saved one of the same provider.
+// savedKey is the saved key for in. A saved key goes only to the provider and server it was saved for: with
+// another provider or base URL the member enters the key again (or removes it), so a changed URL never receives it.
+func (s *Settings) savedKey(in ModelInput, saved savedModel) (string, error) {
+	if len(saved.apiKey) == 0 {
+		return "", nil
+	}
+	if saved.provider.String != in.Provider || saved.baseURL.String != in.BaseURL {
+		return "", invalid("api_key", "Enter the API key again, or remove it: a saved key is only sent to the provider and server it was saved for.")
+	}
+	return s.open(saved.apiKey)
+}
+
+// Test probes a model choice without saving it; a missing key falls back to the saved one (savedKey).
 func (s *Settings) Test(ctx context.Context, ws *id.ID, in ModelInput) (model.Capabilities, error) {
 	if err := validModel(in, ws != nil); err != nil {
 		return model.Capabilities{}, err
@@ -264,10 +278,8 @@ func (s *Settings) Test(ctx context.Context, ws *id.ID, in ModelInput) (model.Ca
 		if err != nil {
 			return model.Capabilities{}, err
 		}
-		if saved.provider.String == in.Provider {
-			if key, err = s.open(saved.apiKey); err != nil {
-				return model.Capabilities{}, err
-			}
+		if key, err = s.savedKey(in, saved); err != nil {
+			return model.Capabilities{}, err
 		}
 	}
 	return s.probe(ctx, model.Config{Provider: model.Provider(in.Provider), BaseURL: in.BaseURL, APIKey: key,

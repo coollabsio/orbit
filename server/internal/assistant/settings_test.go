@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -258,6 +259,46 @@ func TestWorkspaceModelMustBePublic(t *testing.T) {
 		}
 		if resolved, err := s.Resolve(ctx, f.ws); err != nil || resolved.KeySource != KeyInstance || resolved.Config.PublicOnly {
 			t.Fatalf("instance model: %+v, %v", resolved, err)
+		}
+	})
+}
+
+func TestSavedKeyStaysWithItsServer(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		s, ctx := newSettings(database), context.Background()
+		var keys []string
+		s.probe = func(ctx context.Context, cfg model.Config) (model.Capabilities, error) {
+			keys = append(keys, cfg.APIKey)
+			return toolProbe(ctx, cfg)
+		}
+		if _, err := s.SaveInstance(ctx, InstanceInput{Model: ModelInput{Provider: "openai_compatible",
+			BaseURL: "https://llm.example.com/v1", Model: "m", APIKey: httpx.Patch[string]{Set: true, Value: ptr("sk-secret-abcd")}}}); err != nil {
+			t.Fatal(err)
+		}
+		var problem *InvalidError
+		for name, in := range map[string]ModelInput{
+			"base url": {Provider: "openai_compatible", BaseURL: "https://elsewhere.example.net/v1", Model: "m"},
+			"provider": {Provider: "openai", Model: "m"},
+		} {
+			keys = nil
+			if _, err := s.SaveInstance(ctx, InstanceInput{Model: in}); !errors.As(err, &problem) || problem.Field != "api_key" {
+				t.Errorf("save with a new %s: %v", name, err)
+			}
+			if _, err := s.Test(ctx, nil, in); !errors.As(err, &problem) || problem.Field != "api_key" {
+				t.Errorf("test with a new %s: %v", name, err)
+			}
+			if slices.Contains(keys, "sk-secret-abcd") {
+				t.Errorf("the saved key went to a new %s", name)
+			}
+		}
+		// The same server keeps its key.
+		keys = nil
+		same := ModelInput{Provider: "openai_compatible", BaseURL: "https://llm.example.com/v1", Model: "m2"}
+		if saved, err := s.SaveInstance(ctx, InstanceInput{Model: same}); err != nil || !saved.HasKey {
+			t.Fatalf("same server: %+v, %v", saved, err)
+		}
+		if _, err := s.Test(ctx, nil, same); err != nil || !slices.Equal(keys, []string{"sk-secret-abcd", "sk-secret-abcd"}) {
+			t.Errorf("same server: keys %v, %v", keys, err)
 		}
 	})
 }
