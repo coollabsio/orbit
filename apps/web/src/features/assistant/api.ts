@@ -10,6 +10,7 @@ import {
   renameAssistantConversation,
 } from '@orbit/api/generated/sdk.gen'
 import type { AssistantPageContext } from '@orbit/api/generated/types.gen'
+import { requestMessage } from '@orbit/assistant'
 import { apiClient, CONTRACT_ID } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
 
@@ -91,7 +92,8 @@ export function assistantTransport(workspaceId: string, conversationId: string, 
     api: `${api}/messages`,
     credentials: 'include',
     headers: { 'X-Orbit-Contract': CONTRACT_ID },
-    prepareSendMessagesRequest: ({ messages }) => ({ body: { message: messages.at(-1), context: context() } }),
+    // a continuation sends only the answered calls (requestMessage)
+    prepareSendMessagesRequest: ({ messages }) => ({ body: { message: requestMessage(messages[messages.length - 1]), context: context() } }),
     prepareReconnectToStreamRequest: () => ({ api: `${api}/stream` }),
   })
 }

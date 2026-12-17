@@ -78,3 +78,16 @@ test('a workspace on the instance model sends no override; one with its own mode
   expect(savedOverride({ ...base, use_instance: true })).toBeNull()
   expect(savedOverride({ ...base, use_instance: false })).toEqual({ provider: 'openai', base_url: '', model: 'm' })
 })
+
+test('a continuation posts only the answered calls of the assistant message', async () => {
+  const { calls, fetch } = recorder()
+  const transport = assistantTransport({ server: 'https://orbit.example.com', token: () => 'tok', workspaceId: 'w1', conversationId: 'c1', context: () => ({ route: '/' }), fetch })
+  const answered = { type: 'dynamic-tool', toolName: 'delete_task', toolCallId: 'c2', state: 'approval-responded', input: { task_id: 't1' }, approval: { id: 'ap1', approved: true } }
+  const assistant = {
+    id: 'a1',
+    role: 'assistant',
+    parts: [{ type: 'text', text: 'x'.repeat(100_000), state: 'done' }, { ...answered, toolMetadata: { renders: '' } }],
+  } as unknown as UIMessage
+  await transport.sendMessages({ trigger: 'submit-message', chatId: 'c1', messageId: undefined, messages: [message, assistant], abortSignal: undefined })
+  expect(calls[0].body).toEqual({ message: { id: 'a1', role: 'assistant', parts: [answered] }, context: { route: '/' } })
+})

@@ -375,7 +375,17 @@ func TestConversationRoutes(t *testing.T) {
 func TestGoldenStreams(t *testing.T) {
 	denied := func(h *harness, router http.Handler, bearer string) []byte {
 		post(t, h, router, bearer, userMessage("Delete task t1"))
-		return post(t, h, router, bearer, h.respond(false))
+		// as the clients send it: only the answered calls (requestMessage of packages/assistant)
+		answers := h.respond(false)
+		var parts []wire.Part
+		for _, part := range answers.Parts {
+			if tool, ok := part.(wire.ToolPart); ok && tool.State == wire.ToolApprovalResponded {
+				tool.ToolMetadata = nil
+				parts = append(parts, tool)
+			}
+		}
+		answers.Parts = parts
+		return post(t, h, router, bearer, answers)
 	}
 	cases := map[string]struct {
 		steps []model.FakeStep

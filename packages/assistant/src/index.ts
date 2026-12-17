@@ -34,6 +34,7 @@ export {
   describeInput,
   doneTitle,
   isToolPart,
+  requestMessage,
   runStatus,
   runTrace,
   shouldContinue,

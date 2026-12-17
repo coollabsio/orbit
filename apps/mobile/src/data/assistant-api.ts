@@ -18,7 +18,7 @@ import {
   testAssistantWorkspaceModel,
 } from '@orbit/api/generated/sdk.gen'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
-import { modelRequestBody, type ModelDraft } from '@orbit/assistant'
+import { modelRequestBody, requestMessage, type ModelDraft } from '@orbit/assistant'
 import type {
   AssistantCapabilities,
   AssistantConversation,
@@ -131,7 +131,8 @@ export function assistantTransport(options: {
       const token = options.token()
       return { 'X-Orbit-Contract': CONTRACT_ID, ...(token ? { Authorization: `Bearer ${token}` } : {}) }
     },
-    prepareSendMessagesRequest: ({ messages }) => ({ body: { message: messages.at(-1), context: options.context() } }),
+    // a continuation sends only the answered calls (requestMessage)
+    prepareSendMessagesRequest: ({ messages }) => ({ body: { message: requestMessage(messages[messages.length - 1]), context: options.context() } }),
     prepareReconnectToStreamRequest: () => ({ api: paths.stream }),
   })
 }

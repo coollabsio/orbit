@@ -223,3 +223,19 @@ export function shouldContinue({ messages }: { messages: UIMessage[] }): boolean
       return false
   }
 }
+
+/**
+ * The message a chat request sends. A new message goes as it is. A continuation (the run's assistant message after
+ * the member approved, denied or answered) sends only the calls the member answered, with what the server checks:
+ * the rest of the message, which can be large, stays on the server.
+ */
+export function requestMessage(message: UIMessage): UIMessage {
+  if (message.role !== 'assistant') return message
+  const parts = message.parts.filter(isToolPart).flatMap((part) => {
+    const answered = part.state === 'approval-responded' || (toolName(part) === askUserTool && part.state === 'output-available')
+    if (!answered) return []
+    const { type, toolName: name, toolCallId, state, input, output, approval } = part as ToolPart & { toolName?: string; approval?: unknown }
+    return [{ type, ...(name === undefined ? {} : { toolName: name }), toolCallId, state, input, ...(approval === undefined ? {} : { approval }), ...(output === undefined ? {} : { output }) } as Part]
+  })
+  return { id: message.id, role: message.role, parts }
+}
