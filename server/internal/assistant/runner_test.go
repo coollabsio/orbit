@@ -946,3 +946,15 @@ func TestRecoverMarksTheMessageInterrupted(t *testing.T) {
 		}
 	})
 }
+
+func TestInputHashMatchesTheClientsCopy(t *testing.T) {
+	// The client parses a call's input and sends it back with JavaScript's number format.
+	model := `{"task_id":"t1","expected_version":10.0,"limit":1e3,"ratio":1.50,"nested":{"b":2,"a":-0.0}}`
+	client := `{"expected_version":10,"limit":1000,"nested":{"a":0,"b":2},"ratio":1.5,"task_id":"t1"}`
+	if inputHash(json.RawMessage(model)) != inputHash(json.RawMessage(client)) {
+		t.Error("the same input hashes differently after a JavaScript round trip")
+	}
+	if inputHash(json.RawMessage(`{"expected_version":10}`)) == inputHash(json.RawMessage(`{"expected_version":11}`)) {
+		t.Error("different inputs hash the same")
+	}
+}

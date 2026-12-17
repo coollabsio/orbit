@@ -562,20 +562,39 @@ func toolOutput(raw json.RawMessage) (json.RawMessage, string) {
 	return content.Content, text
 }
 
-// inputHash is the SHA-256 of a call's input with object keys sorted, so an answer can prove it approves exactly
-// the call that waits.
+// inputHash is the SHA-256 of a call's input with object keys sorted and numbers written as JavaScript writes them
+// (the client sends the input back after a JSON round trip: 10.0 becomes 10), so an answer can prove it approves
+// exactly the call that waits.
 func inputHash(raw json.RawMessage) string {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
 	var value any
 	canonical := []byte(raw)
-	if decoder.Decode(&value) == nil {
-		if encoded, err := json.Marshal(value); err == nil {
+	if json.Unmarshal(raw, &value) == nil {
+		// encoding/json writes a float64 as ES6 does, except negative zero
+		if encoded, err := json.Marshal(positiveZero(value)); err == nil {
 			canonical = encoded
 		}
 	}
 	sum := sha256.Sum256(canonical)
 	return hex.EncodeToString(sum[:])
+}
+
+// positiveZero is value with every -0 made 0, as JSON.stringify writes it.
+func positiveZero(value any) any {
+	switch v := value.(type) {
+	case float64:
+		if v == 0 {
+			return 0.0
+		}
+	case []any:
+		for i := range v {
+			v[i] = positiveZero(v[i])
+		}
+	case map[string]any:
+		for key := range v {
+			v[key] = positiveZero(v[key])
+		}
+	}
+	return value
 }
 
 // save writes the message, the run and the usage of the steps since the last save in one short transaction. It
