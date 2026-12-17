@@ -374,7 +374,7 @@ func (h *conversationRoutes) resume(c *httpx.Ctx) error {
 	if run == nil || run.Status != RunRunning {
 		return c.NoContent()
 	}
-	saved, err := h.store.lastMessage(c.Context(), conv.ID)
+	saved, err := h.store.lastMessage(c.Context(), h.store.db.Pool(), conv.ID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c.NoContent()
 	}
@@ -477,16 +477,4 @@ func (h *conversationRoutes) endStream(ctx context.Context, run id.ID, out chan<
 		out <- wire.Chunk{Type: wire.ChunkError, ErrorText: row.Error}
 	}
 	out <- wire.Finish("stop")
-}
-
-// lastMessage is the last message of a conversation: the message of its active run.
-func (s *Store) lastMessage(ctx context.Context, conv id.ID) (Message, error) {
-	var (
-		m     Message
-		parts string
-	)
-	err := s.db.Pool().QueryRowContext(ctx, "SELECT id, role, parts, seq FROM assistant_messages WHERE conversation_id = $1 "+
-		"ORDER BY seq DESC LIMIT 1", conv).Scan(&m.ID, &m.Role, &parts, &m.Seq)
-	m.Parts = json.RawMessage(parts)
-	return m, err
 }

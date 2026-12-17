@@ -953,6 +953,9 @@ func (r *Runner) cancelParked(ctx context.Context, row RunRow, reason string) (b
 	if err != nil || !ok {
 		return false, err
 	}
+	if err := r.closeRun(ctx, tx, row); err != nil {
+		return false, err
+	}
 	return true, tx.Commit()
 }
 
@@ -1007,7 +1010,77 @@ func (r *Runner) mark(ctx context.Context, row RunRow, status, reason string) er
 	if ok, err := r.store.updateRunIf(ctx, tx, row, from); err != nil || !ok {
 		return err
 	}
+	if err := r.closeRun(ctx, tx, row); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// closeRun rewrites the message of a run that ended outside its loop (stop, expiry, restart), in tx: calls still
+// waiting for an answer become errors, so the model never gets a call without a result, and the data-run part
+// gets the run's final status, so clients stop waiting.
+func (r *Runner) closeRun(ctx context.Context, tx *sql.Tx, row RunRow) error {
+	stored, err := r.store.lastMessage(ctx, tx, row.ConversationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil || stored.Role != string(wire.RoleAssistant) {
+		return err
+	}
+	message, err := fromStored(stored)
+	if err != nil {
+		return err
+	}
+	for _, part := range message.Parts {
+		if data, ok := part.(wire.DataPart); ok && data.DataName == runPart && data.ID != row.ID.String() {
+			return nil // the message of another run
+		}
+	}
+	closed, err := toStored(closeMessage(message, row.ID, row.Status))
+	if err != nil {
+		return err
+	}
+	return r.store.ReplaceMessage(ctx, tx, row.ConversationID, stored.Seq, closed)
+}
+
+// msgUnanswered is the error of a call whose run ended before the member answered it.
+const msgUnanswered = "Not answered: the run ended first."
+
+// closeMessage is m with every unanswered call closed and the data-run part of run set to status (one more save).
+func closeMessage(m wire.Message, run id.ID, status string) wire.Message {
+	parts := make([]wire.Part, 0, len(m.Parts)+1)
+	marked := false
+	for _, part := range m.Parts {
+		switch p := part.(type) {
+		case wire.ToolPart:
+			part = closeCall(p)
+		case wire.DataPart:
+			if p.DataName == runPart && p.ID == run.String() {
+				var mark runMark
+				_ = json.Unmarshal(p.Data, &mark)
+				p.Data, _ = json.Marshal(runMark{Status: status, Saves: mark.Saves + 1})
+				part, marked = p, true
+			}
+		}
+		parts = append(parts, part)
+	}
+	if !marked {
+		data, _ := json.Marshal(runMark{Status: status, Saves: 1})
+		parts = append(parts, wire.DataPart{DataName: runPart, ID: run.String(), Data: data})
+	}
+	m.Parts = parts
+	return m
+}
+
+// closeCall makes a call without a result an error (msgUnanswered); a call with a result stays as it is.
+func closeCall(p wire.ToolPart) wire.ToolPart {
+	switch p.State {
+	case wire.ToolOutputAvailable, wire.ToolOutputError, wire.ToolOutputDenied:
+		return p
+	}
+	text := msgUnanswered
+	p.State, p.ErrorText, p.Approval = wire.ToolOutputError, &text, nil
+	return p
 }
 
 // toStored is a UIMessage as assistant_messages keeps it.

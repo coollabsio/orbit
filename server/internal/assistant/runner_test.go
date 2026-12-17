@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -837,6 +839,110 @@ func TestCancelStopsRunningRun(t *testing.T) {
 		}
 		if err := h.runner.Cancel(h.ctx, h.conv); !errors.Is(err, ErrNotFound) {
 			t.Errorf("cancel without a run: %v", err)
+		}
+	})
+}
+
+// realModel makes the runner call a provider over HTTP (an OpenAI-compatible server that always answers "Hello."),
+// so the history goes through the AI SDK's own conversion and checks.
+func (h *harness) realModel() {
+	h.t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(`data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"Hello."},"finish_reason":null}]}
+
+data: {"id":"c","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: [DONE]
+
+`))
+	}))
+	h.t.Cleanup(server.Close)
+	h.runner.open = func(model.Config) (model.Model, error) {
+		return model.Open(model.Config{Provider: model.OpenAICompatible, BaseURL: server.URL, APIKey: "k", Model: "m"})
+	}
+}
+
+func TestEndedQuestionLetsTheConversationGoOn(t *testing.T) {
+	question := `{"title":"Which project?","fields":[{"name":"project","label":"Project","kind":"text","required":true}]}`
+	for name, end := range map[string]func(h *harness) error{
+		"stopped": func(h *harness) error { return h.runner.Cancel(h.ctx, h.conv) },
+		"expired": func(h *harness) error { return h.runner.ExpireParked(h.ctx, time.Now().Add(25*time.Hour).UnixMilli()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+				h := newHarness(t, database, 0, model.FakeStep{Calls: []model.ToolCall{fakeCall("c1", "ask_user", question)}})
+				runID := h.start("Make a task", nil)
+				if run := h.run(runID); run.Status != RunAwaitingInput {
+					t.Fatalf("run = %+v", run)
+				}
+				if err := end(h); err != nil {
+					t.Fatal(err)
+				}
+				answer := h.answer()
+				if tool := toolParts(answer)["c1"]; tool.State != wire.ToolOutputError || tool.ErrorText == nil {
+					t.Errorf("the unanswered question stays open: %+v", tool)
+				}
+				if mark, ok := markOf(answer, runID); !ok || mark.Status != RunCancelled {
+					t.Errorf("data-run = %+v (%v), want cancelled", mark, ok)
+				}
+
+				h.realModel()
+				next := h.start("Never mind. Hello?", nil)
+				if run := h.run(next); run.Status != RunDone {
+					t.Fatalf("the next message failed: %+v", run)
+				}
+				if got := texts(h.answer()); got != "Hello." {
+					t.Errorf("text = %q", got)
+				}
+			})
+		})
+	}
+}
+
+func TestForModelClosesUnansweredCalls(t *testing.T) {
+	open := wire.ToolPart{ToolCallID: "c1", ToolName: "ask_user", State: wire.ToolInputAvailable, Input: json.RawMessage(`{}`)}
+	history := []wire.Message{userMessage("hi"),
+		{Role: wire.RoleAssistant, Parts: []wire.Part{wire.StepStartPart{}, open}}, userMessage("again")}
+	got := toolParts(forModel(history, modelBudget)[1])["c1"]
+	if got.State != wire.ToolOutputError || got.ErrorText == nil {
+		t.Errorf("an unanswered call reaches the model open: %+v", got)
+	}
+	if history[1].Parts[1].(wire.ToolPart).State != wire.ToolInputAvailable {
+		t.Error("forModel changed its input")
+	}
+}
+
+func TestRecoverMarksTheMessageInterrupted(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		block := make(chan struct{})
+		h := newHarness(t, database, 0, model.FakeStep{Text: "Working"}, model.FakeStep{Block: block, Text: "never"})
+		h.fake.Steps[0].Calls = []model.ToolCall{fakeCall("c1", "find_tools", `{"group":"tasks"}`)}
+		runID, err := h.runner.Start(h.ctx, StartInput{WorkspaceID: h.f.ws, UserID: h.f.owner, ConversationID: h.conv,
+			Message: userMessage("hi"), Trigger: OriginPanel})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Wait for the first save, then forget the run as a crashed server would.
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			if mark, ok := markOf(h.answer(), runID); ok && mark.Status == RunRunning {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the run never saved")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		row := h.run(runID)
+		row.ServerID = "dead"
+		if err := h.runner.mark(h.ctx, row, RunInterrupted, msgRestarted); err != nil {
+			t.Fatal(err)
+		}
+		close(block)
+		h.runner.Wait()
+		if mark, ok := markOf(h.answer(), runID); !ok || mark.Status != RunInterrupted {
+			t.Errorf("data-run = %+v (%v), want interrupted", mark, ok)
 		}
 	})
 }

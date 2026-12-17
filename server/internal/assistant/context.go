@@ -127,8 +127,8 @@ const (
 	modelBudget = 600_000
 )
 
-// forModel is the history as the model gets it: messages without parts left out, approvals dropped from finished
-// calls, tool results older than the last keptSteps steps summarized, then the oldest messages dropped until the
+// forModel is the history as the model gets it: messages without parts left out, unanswered calls closed as errors,
+// approvals dropped from finished calls, tool results older than the last keptSteps steps summarized, then the oldest messages dropped until the
 // history fits budget bytes. The history starts with a user message. messages is not changed.
 func forModel(messages []wire.Message, budget int) []wire.Message {
 	total := 0
@@ -151,6 +151,7 @@ func forModel(messages []wire.Message, budget int) []wire.Message {
 			case wire.StepStartPart:
 				step++
 			case wire.ToolPart:
+				p = closeCall(p) // a call of an ended run that was never answered
 				if p.State == wire.ToolOutputAvailable || p.State == wire.ToolOutputError || p.State == wire.ToolOutputDenied {
 					p.Approval = nil
 				}

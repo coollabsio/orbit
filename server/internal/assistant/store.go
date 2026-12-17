@@ -257,6 +257,18 @@ func (s *Store) Messages(ctx context.Context, conv id.ID) ([]Message, error) {
 	return out, rows.Err()
 }
 
+// lastMessage is the last message of conv: the message of its active run. It is sql.ErrNoRows when conv has none.
+func (s *Store) lastMessage(ctx context.Context, q queryer, conv id.ID) (Message, error) {
+	var (
+		m     Message
+		parts string
+	)
+	err := q.QueryRowContext(ctx, "SELECT id, role, parts, seq FROM assistant_messages WHERE conversation_id = $1 "+
+		"ORDER BY seq DESC LIMIT 1", conv).Scan(&m.ID, &m.Role, &parts, &m.Seq)
+	m.Parts = json.RawMessage(parts)
+	return m, err
+}
+
 // RenameConversation sets the title of one of user's conversations.
 func (s *Store) RenameConversation(ctx context.Context, ws, user, conv id.ID, title string) error {
 	return s.changeConversation(ctx, ws, user, conv, "title = $4", title)
