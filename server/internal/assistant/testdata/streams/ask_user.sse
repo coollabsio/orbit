@@ -4,9 +4,9 @@ data: {"data":{"saves":0,"status":"running"},"id":"run-1","type":"data-run"}
 
 data: {"type":"start-step"}
 
-data: {"dynamic":true,"toolCallId":"c1","toolName":"ask_user","type":"tool-input-start"}
+data: {"dynamic":true,"toolCallId":"c1","toolMetadata":{"decision":"client","group":"ui","renders":""},"toolName":"ask_user","type":"tool-input-start"}
 
-data: {"dynamic":true,"input":{"fields":[{"kind":"text","label":"Project","name":"project","required":true}],"title":"Which project?"},"toolCallId":"c1","toolName":"ask_user","type":"tool-input-available"}
+data: {"dynamic":true,"input":{"fields":[{"kind":"text","label":"Project","name":"project","required":true}],"title":"Which project?"},"toolCallId":"c1","toolMetadata":{"decision":"client","group":"ui","renders":""},"toolName":"ask_user","type":"tool-input-available"}
 
 data: {"type":"finish-step"}
 

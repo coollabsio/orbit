@@ -1,0 +1,75 @@
+import type { ChatAddToolApproveResponseFunction, UIMessage } from 'ai'
+import { askUserInputSchema, askUserTool, isToolPart, runStatus, showUITool, toolInfo, type AskUserAnswer } from '@orbit/assistant'
+import { renderMarkdownBlocks } from '@/lib/markdown'
+import { ApprovalCard } from './ApprovalCard'
+import { AskUserForm } from './AskUserForm'
+import { renderers } from './renderers'
+import { RunTrace } from './RunTrace'
+import { ShowUI } from './ShowUI'
+
+export type MessageActions = {
+  addToolApprovalResponse: ChatAddToolApproveResponseFunction
+  answer: (toolCallId: string, answer: AskUserAnswer) => void
+  reply: (text: string, data?: Record<string, unknown> | null) => void
+}
+
+type ToolPart = Extract<UIMessage['parts'][number], { toolCallId: string }>
+
+function ToolView({ part, actions }: { part: ToolPart; actions: MessageActions }) {
+  const info = toolInfo(part)
+  if (!info) return null
+  const input = 'input' in part ? part.input : undefined
+  if (info.name === askUserTool) {
+    const parsed = askUserInputSchema.safeParse(input)
+    if (!parsed.success || part.state === 'input-streaming') return null
+    const answered = part.state === 'output-available' ? (part.output as AskUserAnswer) : null
+    return <AskUserForm input={parsed.data} answered={answered} onSubmit={(answer) => actions.answer(part.toolCallId, answer)} />
+  }
+  if (info.name === showUITool) {
+    if (part.state === 'input-streaming') return null
+    return <ShowUI spec={(input as { spec?: unknown } | undefined)?.spec} onReply={actions.reply} />
+  }
+  const approval = 'approval' in part ? part.approval : undefined
+  if (approval && (part.state === 'approval-requested' || part.state === 'approval-responded')) {
+    return <ApprovalCard name={info.name} input={input} state={part.state} approval={approval} addToolApprovalResponse={actions.addToolApprovalResponse} />
+  }
+  const View = renderers[info.renders]
+  if (part.state === 'output-available' && View) return <View name={info.name} input={input} output={part.output} />
+  // the other calls are in the trace
+  return null
+}
+
+function AssistantMessage({ message, actions }: { message: UIMessage; actions: MessageActions }) {
+  const traced = message.parts.some(isToolPart) || runStatus(message) !== 'done'
+  return (
+    <article aria-label="Assistant" className="flex min-w-0 flex-col gap-2.5">
+      {traced ? <RunTrace message={message} /> : null}
+      {message.parts.map((part, i) => {
+        if (part.type === 'text') {
+          return part.text ? <div key={i} className="min-w-0 text-sm leading-relaxed break-words [&_p]:my-1.5">{renderMarkdownBlocks(part.text, `${message.id}-${i}`)}</div> : null
+        }
+        if ('toolCallId' in part) return <ToolView key={part.toolCallId} part={part as ToolPart} actions={actions} />
+        return null
+      })}
+    </article>
+  )
+}
+
+function UserMessage({ message }: { message: UIMessage }) {
+  const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('\n')
+  return (
+    <article aria-label="You" className="ml-8 self-end rounded-2xl rounded-br-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap break-words">
+      {text}
+    </article>
+  )
+}
+
+export function MessageList({ messages, actions }: { messages: UIMessage[]; actions: MessageActions }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-5">
+      {messages.map((message) =>
+        message.role === 'user' ? <UserMessage key={message.id} message={message} /> : message.role === 'assistant' ? <AssistantMessage key={message.id} message={message} actions={actions} /> : null,
+      )}
+    </div>
+  )
+}

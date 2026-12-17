@@ -10,6 +10,7 @@
 @import "@fontsource-variable/ibm-plex-sans";
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/literata";
+@import "./features/assistant/assistant.css";
 
 /* BlockNote's shadcn menus use Tailwind classes from its compiled bundle; scan it so they get generated. */
 @source "../node_modules/@blocknote/shadcn";

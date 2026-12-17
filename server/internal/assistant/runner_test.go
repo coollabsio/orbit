@@ -262,8 +262,14 @@ func TestWriteToolRunsWithReceipt(t *testing.T) {
 			t.Fatalf("run = %+v", run)
 		}
 		answer := h.answer()
-		if tool := toolParts(answer)["c1"]; tool.State != wire.ToolOutputAvailable {
+		tool := toolParts(answer)["c1"]
+		if tool.State != wire.ToolOutputAvailable {
 			t.Fatalf("tool = %+v", tool)
+		}
+		// The client picks the renderer and shows the policy from the part, not from a copy of the tool list.
+		if string(tool.ToolMetadata["renders"]) != `"ChangeReceipt"` || string(tool.ToolMetadata["decision"]) != `"receipt"` ||
+			string(tool.ToolMetadata["group"]) != `"tasks"` {
+			t.Errorf("tool metadata = %s", tool.ToolMetadata)
 		}
 		receipts := dataParts(answer, "receipt")
 		if len(receipts) != 1 || !strings.Contains(string(receipts[0]), `"toolCallId":"c1"`) {

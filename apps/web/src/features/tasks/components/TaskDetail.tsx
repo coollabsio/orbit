@@ -1,4 +1,5 @@
 import { useCommand } from '@/shortcuts/useCommand'
+import { useAssistantContext } from '@/features/assistant/useAssistantContext'
 import { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 import { useQueryClient } from '@tanstack/react-query'
@@ -80,6 +81,7 @@ interface TaskDetailProps {
 export function TaskDetail({ task, project, state, onClose, onOpenTask, onOpenProject }: TaskDetailProps) {
   const { workspace } = useWorkspace()
   useItemVisit(workspace.id, 'task', task?.id)
+  useAssistantContext(task ? { type: 'task', id: task.id } : null)
   const updateTask = useUpdateTask(workspace.id)
   const deleteAttachment = useDeleteTaskAttachment(workspace.id, task?.id ?? '')
   const timeTracking = useTimeTrackingField(workspace.id, task?.projectId)

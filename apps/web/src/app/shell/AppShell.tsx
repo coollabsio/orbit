@@ -47,6 +47,8 @@ import { useSidebarMenuSurface } from './sidebarMenu'
 import { drawerHostsPageList, hostsPageList, SidebarSlotContext } from './sidebarSlot'
 import { PullOverlay } from '@/features/pulls/PullOverlay'
 import { useBillingEnabled } from '@/features/workspaces/billing'
+import { AssistantPanel, useAssistantCommand } from '@/features/assistant/AssistantPanel'
+import { AssistantButton } from '@/features/assistant/AssistantButton'
 
 const desktopQuery = '(min-width: 900px)'
 const subscribeDesktop = (onChange: () => void) => {
@@ -159,6 +161,7 @@ function Shell() {
   useCommand('palette.open', () => setPaletteOpen((open) => !open))
   const [helpOpen, setHelpOpen] = useState(false)
   useGlobalCommands({ openPalette: () => setPaletteOpen(true), openHelp: () => setHelpOpen(true) })
+  useAssistantCommand()
 
   useEffect(() => {
     const onOpen = () => setPaletteOpen(true)
@@ -196,8 +199,13 @@ function Shell() {
             )}
           >
             <WorkspaceSwitcher collapsed={sidebarCollapsed} />
-            {/* a guest has no Activity page */}
-            {guest ? null : <ActivityBell unread={inboxUnread} />}
+            {/* a guest has no Activity page and no assistant */}
+            {guest ? null : (
+              <div className={cn('flex items-center', sidebarCollapsed && 'flex-col gap-1')}>
+                <AssistantButton />
+                <ActivityBell unread={inboxUnread} />
+              </div>
+            )}
           </div>
           <SidebarNav collapsed={sidebarCollapsed} chatBadge={chatBadge} chatUnread={chatUnread} mailBadge={mailBadge} mailEnabled={mailEnabled} mailBeta={mailBeta} isRoot={isRoot} pageListRef={hostsList ? setPageListSlot : undefined} />
           <div
@@ -234,6 +242,13 @@ function Shell() {
         <MobileDock chatBadge={chatBadge} chatUnread={chatUnread} mailBadge={mailBadge} mailEnabled={mailEnabled} />
         {!guest && <DonationReminder />}
       </div>
+
+      {/* the assistant sits beside the page; on a phone it covers it */}
+      {!guest ? (
+        <ErrorBoundary resetKey={workspace.id}>
+          <AssistantPanel key={workspace.id} />
+        </ErrorBoundary>
+      ) : null}
 
       <SideSheet open={drawerOpen} onOpenChange={setDrawerOpen}>
         <SideSheetContent

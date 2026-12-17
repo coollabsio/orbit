@@ -91,6 +91,8 @@ test('approval: a risky call waits for the member', async () => {
   expect(call.toolName).toBe('delete_task')
   expect(call.state).toBe('approval-requested')
   expect(call.approval?.id).toBe('approval-1')
+  // the renderer and the policy come with the part
+  expect(call.toolMetadata).toEqual({ renders: 'ChangeReceipt', decision: 'park', group: 'tasks' })
   expect(run(message).status).toBe('awaiting_approval')
 })
 

@@ -351,7 +351,7 @@ func (r *Runner) loop(ctx context.Context, st *runState, emit func(wire.Chunk)) 
 		mark := len(st.chunks)
 		req := model.Request{System: st.system, Messages: forModel(append(slices.Clone(st.history), r.current(st)), modelBudget),
 			Tools: tools}
-		result, err := r.step(ctx, st, req, emit, mark)
+		result, err := r.step(ctx, st, req, annotate(offered, emit), mark)
 		if err != nil {
 			r.fail(ctx, st, err)
 			return
@@ -433,6 +433,26 @@ func (r *Runner) step(ctx context.Context, st *runState, req model.Request, emit
 }
 
 var dynamic = true
+
+// toolMetadata is what a client needs to show a call of def without a copy of the tool list: its renderer, what
+// the policy does with it (run, receipt, park, client) and its group.
+func toolMetadata(def mcp.ToolDef) json.RawMessage {
+	raw, _ := json.Marshal(map[string]string{"renders": def.Renders, "decision": Decide(def).String(), "group": def.Group})
+	return raw
+}
+
+// annotate adds the tool metadata of the offered tools to the model's tool chunks.
+func annotate(offered map[string]mcp.ToolDef, emit func(wire.Chunk)) func(wire.Chunk) {
+	return func(c wire.Chunk) {
+		switch c.Type {
+		case wire.ChunkToolInputStart, wire.ChunkToolInputAvailable, wire.ChunkToolInputError:
+			if def, ok := offered[c.ToolName]; ok {
+				c.ToolMetadata = toolMetadata(def)
+			}
+		}
+		emit(c)
+	}
+}
 
 func toolError(emit func(wire.Chunk), callID, text string) {
 	emit(wire.Chunk{Type: wire.ChunkToolOutputError, ToolCallID: callID, ErrorText: text, Dynamic: &dynamic})

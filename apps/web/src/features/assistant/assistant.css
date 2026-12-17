@@ -1,0 +1,49 @@
+/* The assistant panel's motion (spec §6.5). The panel itself opens and closes with no animation. */
+
+/* Cards (results, views, approvals, questions) arrive with a short settle, once. */
+[data-assistant-panel] [data-assistant-card] {
+  transition:
+    opacity 180ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  transform-origin: top left;
+
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+/* Pressables answer the press. */
+.assistant-press {
+  transition: transform 160ms ease-out;
+}
+.assistant-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* The trace's dot breathes while the run works. */
+.assistant-trace-dot[data-running] {
+  color: var(--primary);
+  animation: assistant-breathe 1.2s ease-in-out infinite;
+}
+@keyframes assistant-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-assistant-panel] [data-assistant-card] {
+    transition: opacity 180ms ease;
+
+    @starting-style {
+      transform: none;
+    }
+  }
+  .assistant-press:active:not(:disabled) {
+    transform: none;
+  }
+  .assistant-trace-dot[data-running] {
+    animation: none;
+  }
+}

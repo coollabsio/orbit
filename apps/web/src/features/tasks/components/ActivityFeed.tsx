@@ -105,6 +105,7 @@ export function ActivityFeed({ task, state, onOpenTask }: ActivityFeedProps) {
                 <ProfileTrigger userId={actor?.id} name={actor?.name ?? item.actorName ?? 'Someone'} className="font-medium text-foreground">
                   {item.actorName ?? actor?.name ?? 'Someone'}
                 </ProfileTrigger>{' '}
+                {item.actorVia ? <><span className="text-muted-foreground">via {item.actorVia}</span>{' '}</> : null}
                 <ActivityText item={item} state={state} planning={planning} onOpenTask={onOpenTask} /> · {agoLabel(item.createdAt)}
               </span>
             </TimelineRow>

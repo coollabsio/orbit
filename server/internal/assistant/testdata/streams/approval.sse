@@ -10,9 +10,9 @@ data: {"delta":"Deleting it.","id":"text-1","type":"text-delta"}
 
 data: {"id":"text-1","type":"text-end"}
 
-data: {"dynamic":true,"toolCallId":"c1","toolName":"delete_task","type":"tool-input-start"}
+data: {"dynamic":true,"toolCallId":"c1","toolMetadata":{"decision":"park","group":"tasks","renders":"ChangeReceipt"},"toolName":"delete_task","type":"tool-input-start"}
 
-data: {"dynamic":true,"input":{"expected_version":1,"task_id":"t1"},"toolCallId":"c1","toolName":"delete_task","type":"tool-input-available"}
+data: {"dynamic":true,"input":{"expected_version":1,"task_id":"t1"},"toolCallId":"c1","toolMetadata":{"decision":"park","group":"tasks","renders":"ChangeReceipt"},"toolName":"delete_task","type":"tool-input-available"}
 
 data: {"approvalId":"approval-1","toolCallId":"c1","type":"tool-approval-request"}
 

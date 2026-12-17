@@ -1,0 +1,88 @@
+import { expect, test } from 'bun:test'
+import type { UIMessage } from 'ai'
+import { describeInput, actionTitle, doneTitle, runStatus, runTrace, shouldContinue, toolInfo } from './parts'
+
+type Part = UIMessage['parts'][number]
+
+const tool = (id: string, name: string, state: string, extra: Record<string, unknown> = {}): Part =>
+  ({ type: 'dynamic-tool', toolCallId: id, toolName: name, state, input: {}, ...extra }) as Part
+
+const run = (status: string, saves = 1): Part => ({ type: 'data-run', id: 'r1', data: { status, saves } }) as Part
+
+const message = (...parts: Part[]): UIMessage => ({ id: 'm1', role: 'assistant', parts })
+
+test('the run trace names each kind of call once, with its count, then what the run waits for', () => {
+  const m = message(
+    run('awaiting_approval'),
+    { type: 'step-start' } as Part,
+    tool('c1', 'list_tasks', 'output-available'),
+    tool('c2', 'update_task', 'output-available'),
+    tool('c3', 'update_task', 'output-available'),
+    tool('c4', 'update_task', 'output-available'),
+    tool('c5', 'delete_task', 'approval-requested', { approval: { id: 'a1' } }),
+  )
+  expect(runTrace(m)).toEqual(['Searched tasks', 'Updated 3 tasks', 'Waiting for approval'])
+})
+
+test('the run trace ends with the run state: an answer, a failure or a stop', () => {
+  expect(runTrace(message(tool('c1', 'get_task', 'output-available'), tool('c2', 'ask_user', 'input-available'), run('awaiting_input')))).toEqual([
+    'Read a task',
+    'Waiting for your answer',
+  ])
+  expect(runTrace(message(tool('c1', 'create_doc', 'output-error'), run('failed')))).toEqual(['Could not create a doc', 'Failed'])
+  expect(runTrace(message(tool('c1', 'find_tools', 'output-available'), run('cancelled')))).toEqual(['Loaded tools', 'Stopped'])
+  expect(runTrace(message(tool('c1', 'delete_task', 'output-denied'), run('done')))).toEqual(['Denied: delete a task'])
+  expect(runTrace(message(run('running')))).toEqual(['Working'])
+})
+
+test('a tool part carries its renderer and decision; an old part without metadata falls back to the chip', () => {
+  expect(toolInfo(tool('c1', 'list_tasks', 'output-available', { toolMetadata: { renders: 'TaskList', decision: 'run', group: 'tasks' } }))).toEqual({
+    name: 'list_tasks',
+    renders: 'TaskList',
+    decision: 'run',
+  })
+  expect(toolInfo(tool('c1', 'list_labels', 'output-available'))).toEqual({ name: 'list_labels', renders: '', decision: 'run' })
+  expect(toolInfo({ type: 'text', text: 'hi' } as Part)).toBeNull()
+})
+
+test('an approval says what will happen, with the arguments in words', () => {
+  expect(actionTitle('delete_task')).toBe('Delete a task')
+  expect(actionTitle('send_mail')).toBe('Send mail')
+  expect(
+    describeInput({ task_id: 't1', expected_version: 3, notify: true, label_ids: ['a', 'b'], note: 'Done', extra: { a: 1 } }),
+  ).toEqual([
+    { key: 'task_id', label: 'Task', value: 't1', ref: 'task' },
+    { key: 'notify', label: 'Notify', value: 'Yes' },
+    { key: 'label_ids', label: 'Labels', value: 'a, b', ref: 'label' },
+    { key: 'note', label: 'Note', value: 'Done' },
+    { key: 'extra', label: 'Extra', value: '{"a":1}' },
+  ])
+})
+
+test('the chat continues on its own once every approval or answer is in, and only then', () => {
+  const asked = message(run('awaiting_approval'), tool('c1', 'delete_task', 'approval-requested', { approval: { id: 'a1' } }))
+  const answered = message(run('awaiting_approval'), tool('c1', 'delete_task', 'approval-responded', { approval: { id: 'a1', approved: true } }))
+  const twoHalf = message(
+    run('awaiting_approval'),
+    tool('c1', 'delete_task', 'approval-responded', { approval: { id: 'a1', approved: true } }),
+    tool('c2', 'delete_doc', 'approval-requested', { approval: { id: 'a2' } }),
+  )
+  const formOpen = message(run('awaiting_input'), tool('c1', 'ask_user', 'input-available'))
+  const formSent = message(run('awaiting_input'), tool('c1', 'ask_user', 'output-available', { output: { project: 'p' } }))
+  const finished = message(run('done', 3), tool('c1', 'ask_user', 'output-available', { output: { project: 'p' } }))
+  expect(shouldContinue({ messages: [asked] })).toBe(false)
+  expect(shouldContinue({ messages: [answered] })).toBe(true)
+  expect(shouldContinue({ messages: [twoHalf] })).toBe(false)
+  expect(shouldContinue({ messages: [formOpen] })).toBe(false)
+  expect(shouldContinue({ messages: [formSent] })).toBe(true)
+  expect(shouldContinue({ messages: [finished] })).toBe(false)
+  expect(runStatus(finished)).toBe('done')
+  expect(runStatus(message())).toBeNull()
+})
+
+test('a receipt names what was done, in the past tense', () => {
+  expect(doneTitle('update_task')).toBe('Updated a task')
+  expect(doneTitle('send_mail')).toBe('Sent mail')
+  expect(doneTitle('create_doc')).toBe('Created a doc')
+  expect(doneTitle('find_tools')).toBe('Loaded tools')
+})

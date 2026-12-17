@@ -1,0 +1,225 @@
+// Helpers that read the parts of an assistant message. The web and the mobile
+// panels share them, so both tell a run the same way.
+import type { UIMessage } from 'ai'
+
+type Part = UIMessage['parts'][number]
+
+export type RunStatus =
+  | 'running'
+  | 'awaiting_approval'
+  | 'awaiting_input'
+  | 'done'
+  | 'failed'
+  | 'interrupted'
+  | 'cancelled'
+
+// How the server runs a tool: at once, at once with a receipt, after an
+// approval, or in the client (ask_user).
+export type ToolDecision = 'run' | 'receipt' | 'park' | 'client'
+
+export type ToolInfo = { name: string; renders: string; decision: ToolDecision }
+
+type ToolPart = Part & { toolCallId: string; state: string; input?: unknown; output?: unknown }
+
+export const askUserTool = 'ask_user'
+export const showUITool = 'show_ui'
+
+export function toolName(part: Part): string | null {
+  if (part.type === 'dynamic-tool') return part.toolName
+  if (part.type.startsWith('tool-')) return part.type.slice(5)
+  return null
+}
+
+export function isToolPart(part: Part): part is ToolPart {
+  return toolName(part) !== null
+}
+
+// The tool's name, the component that shows its output and the way the server
+// runs it. The server puts the last two on the part; a part saved before it
+// did falls back to the plain chip.
+export function toolInfo(part: Part): ToolInfo | null {
+  const name = toolName(part)
+  if (name === null) return null
+  const meta = ((part as { toolMetadata?: Record<string, unknown> }).toolMetadata ?? {}) as Record<string, unknown>
+  const renders = typeof meta.renders === 'string' ? meta.renders : ''
+  const decision = (['run', 'receipt', 'park', 'client'] as const).find((d) => d === meta.decision) ?? 'run'
+  return { name, renders, decision }
+}
+
+// The status of the run that wrote this message, from its last data-run part.
+export function runStatus(message: UIMessage): RunStatus | null {
+  for (let i = message.parts.length - 1; i >= 0; i--) {
+    const part = message.parts[i]
+    if (part.type === 'data-run') {
+      const status = (part.data as { status?: unknown } | undefined)?.status
+      return typeof status === 'string' ? (status as RunStatus) : null
+    }
+  }
+  return null
+}
+
+const pastTense: Record<string, string> = {
+  list: 'Searched',
+  search: 'Searched',
+  find: 'Searched',
+  query: 'Searched',
+  get: 'Read',
+  read: 'Read',
+  send: 'Sent',
+  set: 'Set',
+  reply: 'Replied',
+  add: 'Added',
+  edit: 'Edited',
+}
+// Nouns that take no article and no plural.
+const massNouns = new Set(['mail', 'data', 'memory', 'database'])
+const searchVerbs = new Set(['list', 'search', 'find', 'query'])
+
+function split(name: string): { verb: string; noun: string } {
+  const at = name.indexOf('_')
+  if (at < 0) return { verb: name, noun: '' }
+  return { verb: name.slice(0, at), noun: name.slice(at + 1).replaceAll('_', ' ') }
+}
+
+function past(verb: string): string {
+  const known = pastTense[verb]
+  if (known) return known
+  const word = verb.endsWith('e') ? `${verb}d` : `${verb}ed`
+  return word.charAt(0).toUpperCase() + word.slice(1)
+}
+
+function nounPhrase(noun: string, count: number): string {
+  if (!noun) return ''
+  const last = noun.split(' ').at(-1) ?? noun
+  if (massNouns.has(last) || noun.endsWith('s')) return noun
+  if (count > 1) return `${count} ${noun}s`
+  return `${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`
+}
+
+function phrase(verb: string, noun: string, count: number): string {
+  return [verb, nounPhrase(noun, count)].filter(Boolean).join(' ')
+}
+
+// What an approval asks for, in words: delete_task → "Delete a task".
+export function actionTitle(name: string): string {
+  const { verb, noun } = split(name)
+  const text = phrase(verb, noun, 1)
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+const special: Record<string, string> = { find_tools: 'Loaded tools', [showUITool]: 'Showed a view' }
+
+// What a call did, for a receipt: update_task → "Updated a task".
+export function doneTitle(name: string): string {
+  if (special[name]) return special[name]
+  const { verb, noun } = split(name)
+  return phrase(past(verb), noun, 1)
+}
+
+const waiting: Partial<Record<RunStatus, string>> = {
+  awaiting_approval: 'Waiting for approval',
+  awaiting_input: 'Waiting for your answer',
+  failed: 'Failed',
+  cancelled: 'Stopped',
+  interrupted: 'Interrupted',
+}
+
+// A one-line account of a run: "Searched tasks · Updated 3 tasks · Waiting for
+// approval". Calls of one tool with one outcome count as one segment, in the
+// order they first ran; a call still waiting on someone is left to the status.
+export function runTrace(message: UIMessage): string[] {
+  const groups = new Map<string, { name: string; outcome: string; count: number }>()
+  for (const part of message.parts) {
+    const name = toolName(part)
+    if (name === null || name === askUserTool) continue
+    const state = (part as ToolPart).state
+    const outcome =
+      state === 'output-available' ? 'ok' : state === 'output-error' ? 'error' : state === 'output-denied' ? 'denied' : null
+    if (outcome === null) continue
+    const key = `${name}:${outcome}`
+    const group = groups.get(key)
+    if (group) group.count++
+    else groups.set(key, { name, outcome, count: 1 })
+  }
+  const segments = [...groups.values()].map(({ name, outcome, count }) => {
+    const { verb, noun } = split(name)
+    if (outcome === 'error') return `Could not ${phrase(verb, noun, 1)}`
+    if (outcome === 'denied') return `Denied: ${phrase(verb, noun, 1)}`
+    if (special[name]) return special[name]
+    return phrase(past(verb), noun, searchVerbs.has(verb) ? 1 : count)
+  })
+  const status = runStatus(message)
+  const tail = status ? waiting[status] : undefined
+  if (tail) segments.push(tail)
+  if (segments.length === 0 && status === 'running') segments.push('Working')
+  return segments
+}
+
+export type InputLine = { key: string; label: string; value: string; ref?: EntityRef }
+export type EntityRef = 'task' | 'doc' | 'person' | 'project' | 'label' | 'status' | 'mail'
+
+// Arguments the person has no use for in an approval.
+const hiddenInputs = new Set(['expected_version', 'version', 'cursor', 'limit'])
+const refKinds: Record<string, EntityRef> = {
+  task: 'task',
+  parent_task: 'task',
+  doc: 'doc',
+  page: 'doc',
+  parent_page: 'doc',
+  user: 'person',
+  assignee: 'person',
+  member: 'person',
+  project: 'project',
+  label: 'label',
+  status: 'status',
+  thread: 'mail',
+}
+
+function words(key: string): string {
+  const text = key.replaceAll('_', ' ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+function show(value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (typeof value === 'string') return value
+  if (typeof value === 'number') return String(value)
+  if (Array.isArray(value) && value.every((v) => typeof v === 'string' || typeof v === 'number')) return value.join(', ')
+  return JSON.stringify(value)
+}
+
+// A tool's arguments as label and value lines. An id argument keeps its kind,
+// so the client can show the entity's name in its place.
+export function describeInput(input: unknown): InputLine[] {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return []
+  const lines: InputLine[] = []
+  for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+    if (hiddenInputs.has(key) || value === null || value === undefined || value === '') continue
+    const many = key.endsWith('_ids')
+    const stem = many ? key.slice(0, -4) : key.endsWith('_id') ? key.slice(0, -3) : null
+    const ref = stem === null ? undefined : refKinds[stem]
+    const label = stem === null ? words(key) : words(stem) + (many ? 's' : '')
+    lines.push(ref ? { key, label, value: show(value), ref } : { key, label, value: show(value) })
+  }
+  return lines
+}
+
+// For useChat's sendAutomaticallyWhen: the run waits on approvals or answers,
+// and the person has given every one of them.
+export function shouldContinue({ messages }: { messages: UIMessage[] }): boolean {
+  const last = messages.at(-1)
+  if (!last || last.role !== 'assistant') return false
+  const tools = last.parts.filter(isToolPart)
+  switch (runStatus(last)) {
+    case 'awaiting_approval':
+      return (
+        !tools.some((p) => p.state === 'approval-requested') && tools.some((p) => p.state === 'approval-responded')
+      )
+    case 'awaiting_input': {
+      const asks = tools.filter((p) => toolName(p) === askUserTool)
+      return asks.length > 0 && !asks.some((p) => p.state === 'input-available' || p.state === 'input-streaming')
+    }
+    default:
+      return false
+  }
+}

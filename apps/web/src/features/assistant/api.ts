@@ -1,0 +1,110 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { DefaultChatTransport, type UIMessage } from 'ai'
+import {
+  cancelAssistantRun,
+  createAssistantConversation,
+  deleteAssistantConversation,
+  getAssistantConversation,
+  getAssistantStatus,
+  listAssistantConversations,
+  renameAssistantConversation,
+} from '@orbit/api/generated/sdk.gen'
+import type { AssistantPageContext } from '@orbit/api/generated/types.gen'
+import { apiClient, CONTRACT_ID } from '@/api/client'
+import { queryKeys } from '@/api/queryKeys'
+
+const base = (workspaceId: string) => `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/assistant/conversations`
+
+export function useAssistantStatus(workspaceId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.assistant.status(workspaceId),
+    queryFn: async () => (await getAssistantStatus({ client: apiClient, path: { workspace_id: workspaceId }, throwOnError: true })).data,
+    enabled,
+    staleTime: 60_000,
+  })
+}
+
+export function useConversations(workspaceId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.assistant.conversations(workspaceId),
+    queryFn: async () =>
+      (await listAssistantConversations({ client: apiClient, path: { workspace_id: workspaceId }, throwOnError: true })).data.conversations,
+    enabled,
+  })
+}
+
+/** A conversation with its saved messages. Not cached across visits: the chat owns the messages once open. */
+export function useConversation(workspaceId: string, conversationId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.assistant.conversation(workspaceId, conversationId ?? ''),
+    queryFn: async () =>
+      (await getAssistantConversation({ client: apiClient, path: { workspace_id: workspaceId, conversation_id: conversationId! }, throwOnError: true }))
+        .data,
+    enabled: conversationId !== null,
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+}
+
+export function useCreateConversation(workspaceId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async () =>
+      (await createAssistantConversation({ client: apiClient, path: { workspace_id: workspaceId }, body: {}, throwOnError: true })).data,
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.assistant.conversations(workspaceId) }),
+  })
+}
+
+export function useRenameConversation(workspaceId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, title }: { id: string; title: string }) =>
+      (await renameAssistantConversation({ client: apiClient, path: { workspace_id: workspaceId, conversation_id: id }, body: { title }, throwOnError: true }))
+        .data,
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.assistant.conversations(workspaceId) }),
+  })
+}
+
+export function useDeleteConversation(workspaceId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await deleteAssistantConversation({ client: apiClient, path: { workspace_id: workspaceId, conversation_id: id }, throwOnError: true })
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.assistant.conversations(workspaceId) }),
+  })
+}
+
+/** Stops the run. The open stream then ends with the run's last state. */
+export async function cancelRun(workspaceId: string, conversationId: string): Promise<void> {
+  await cancelAssistantRun({ client: apiClient, path: { workspace_id: workspaceId, conversation_id: conversationId }, throwOnError: true })
+}
+
+/**
+ * The chat transport of one conversation. The server keeps the history: a send carries only the last message
+ * (the person's new message, or the assistant message with their approvals and answers) and the page's context.
+ * A reconnect asks for the run's stream, which replays the message and then follows the run.
+ */
+export function assistantTransport(workspaceId: string, conversationId: string, context: () => AssistantPageContext) {
+  const api = `${base(workspaceId)}/${encodeURIComponent(conversationId)}`
+  return new DefaultChatTransport<UIMessage>({
+    api: `${api}/messages`,
+    credentials: 'include',
+    headers: { 'X-Orbit-Contract': CONTRACT_ID },
+    prepareSendMessagesRequest: ({ messages }) => ({ body: { message: messages.at(-1), context: context() } }),
+    prepareReconnectToStreamRequest: () => ({ api: `${api}/stream` }),
+  })
+}
+
+/** The server's words for a refused request. The transport puts the response body in the error's message. */
+export function problemMessage(error: Error | undefined): string | null {
+  if (!error) return null
+  try {
+    const problem = JSON.parse(error.message) as { detail?: unknown; title?: unknown }
+    if (typeof problem.detail === 'string' && problem.detail) return problem.detail
+    if (typeof problem.title === 'string' && problem.title) return problem.title
+  } catch {
+    // a network error or a plain-text message
+  }
+  return error.message || 'The assistant could not answer.'
+}

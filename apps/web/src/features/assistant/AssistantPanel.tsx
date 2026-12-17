@@ -1,0 +1,185 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useChat } from '@ai-sdk/react'
+import { useQueryClient } from '@tanstack/react-query'
+import type { UIMessage } from 'ai'
+import { Add, MagicStar, Xmark as X } from 'reicon-react'
+import { runStatus, shouldContinue, type AskUserAnswer } from '@orbit/assistant'
+import type { AssistantConversationDetail } from '@orbit/api/generated/types.gen'
+import { queryKeys } from '@/api/queryKeys'
+import { Spinner } from '@/components/ui/spinner'
+import { Tip } from '@/components/common/Tip'
+import { useIsGuest } from '@/features/workspaces/permissions'
+import { useWorkspace } from '@/features/workspaces/workspaceContext'
+import { useCommand } from '@/shortcuts/useCommand'
+import { assistantTransport, cancelRun, problemMessage, useAssistantStatus, useConversation, useCreateConversation } from './api'
+import { Composer } from './Composer'
+import { ConversationPicker } from './ConversationPicker'
+import { MessageList, type MessageActions } from './MessageList'
+import { closeAssistant, currentEntity, selectConversation, toggleAssistant, useAssistantPanel } from './useAssistantContext'
+
+/** Whether the assistant can run here for this member: the panel, its button and ⌘J exist only then. */
+export function useAssistantReady(): boolean {
+  const { workspace } = useWorkspace()
+  const guest = useIsGuest()
+  return useAssistantStatus(workspace.id, !guest).data?.state === 'ready' && !guest
+}
+
+/** ⌘J opens and closes the panel, with no animation: a key pressed many times a day answers at once. */
+export function useAssistantCommand(): void {
+  const ready = useAssistantReady()
+  useCommand('assistant.toggle', toggleAssistant, { enabled: ready })
+}
+
+const pageContext = () => ({ route: window.location.pathname + window.location.search, entity: currentEntity() })
+
+// The message a new conversation starts with: kept while the conversation is created and its chat mounts.
+let pendingText: string | null = null
+
+function ChatView({ workspaceId, conversationId, detail, onReload }: { workspaceId: string; conversationId: string; detail: AssistantConversationDetail; onReload: () => void }) {
+  const transport = useMemo(() => assistantTransport(workspaceId, conversationId, pageContext), [workspaceId, conversationId])
+  const chat = useChat({
+    id: conversationId,
+    messages: detail.messages as unknown as UIMessage[],
+    transport,
+    resume: detail.active_run !== null && detail.active_run.status === 'running',
+    sendAutomaticallyWhen: shouldContinue,
+  })
+  const client = useQueryClient()
+  const { sendMessage, status, addToolApprovalResponse, addToolOutput } = chat
+  useEffect(() => {
+    if (pendingText === null) return
+    const text = pendingText
+    pendingText = null
+    void sendMessage({ text })
+  }, [sendMessage])
+  // the list's titles and order change as runs end
+  useEffect(() => {
+    if (status === 'ready') void client.invalidateQueries({ queryKey: queryKeys.assistant.conversations(workspaceId) })
+  }, [status, client, workspaceId])
+
+  const last = chat.messages.at(-1)
+  const lastStatus = last?.role === 'assistant' ? runStatus(last) : null
+  const waitingFor = lastStatus === 'awaiting_approval' ? 'approval' : lastStatus === 'awaiting_input' ? 'input' : null
+  const busy = status === 'submitted' || status === 'streaming'
+
+  const actions: MessageActions = useMemo(
+    () => ({
+      addToolApprovalResponse,
+      answer: (toolCallId: string, answer: AskUserAnswer) => void addToolOutput({ tool: 'ask_user', toolCallId, output: answer }),
+      reply: (text: string, data?: Record<string, unknown> | null) => void sendMessage({ text: data ? `${text}\n\n${JSON.stringify(data)}` : text }),
+    }),
+    [addToolApprovalResponse, addToolOutput, sendMessage],
+  )
+
+  const scroller = useRef<HTMLDivElement>(null)
+  const pinned = useRef(true)
+  useEffect(() => {
+    const el = scroller.current
+    if (el && pinned.current) el.scrollTop = el.scrollHeight
+  })
+
+  const stop = async () => {
+    await cancelRun(workspaceId, conversationId).catch(() => undefined)
+    // a parked run has no open stream to end: load the conversation as it is now
+    if (!busy) onReload()
+  }
+
+  return (
+    <>
+      <div
+        ref={scroller}
+        className="min-h-0 flex-1 overflow-y-auto px-4 py-4"
+        onScroll={(event) => {
+          const el = event.currentTarget
+          pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+        }}
+      >
+        <MessageList messages={chat.messages} actions={actions} />
+        {status === 'submitted' ? <Spinner className="mt-4 size-4 text-muted-foreground" /> : null}
+        {chat.error ? <p role="alert" className="mt-4 text-xs text-destructive">{problemMessage(chat.error)}</p> : null}
+      </div>
+      <div className="shrink-0 px-3 pt-1 pb-[calc(12px+env(safe-area-inset-bottom,0px))]">
+        <Composer busy={busy} waitingFor={waitingFor} onStop={() => void stop()} onSend={(text) => void sendMessage({ text })} />
+      </div>
+    </>
+  )
+}
+
+function NewChat({ workspaceId }: { workspaceId: string }) {
+  const create = useCreateConversation(workspaceId)
+  const client = useQueryClient()
+  return (
+    <>
+      <div className="flex min-h-0 flex-1 flex-col justify-end gap-1 px-5 pb-6">
+        <MagicStar aria-hidden className="mb-2 size-5 text-primary" />
+        <h2 className="text-base font-medium">What should we do?</h2>
+        <p className="text-sm text-muted-foreground">Find, change or write tasks, docs and mail. Risky changes wait for your approval.</p>
+        {create.error ? <p role="alert" className="mt-2 text-xs text-destructive">{problemMessage(create.error)}</p> : null}
+      </div>
+      <div className="shrink-0 px-3 pt-1 pb-[calc(12px+env(safe-area-inset-bottom,0px))]">
+        <Composer
+          busy={create.isPending}
+          onSend={(text) =>
+            create.mutate(undefined, {
+              onSuccess: (conversation) => {
+                client.setQueryData<AssistantConversationDetail>(queryKeys.assistant.conversation(workspaceId, conversation.id), { conversation, messages: [], active_run: null })
+                pendingText = text
+                selectConversation(conversation.id)
+              },
+            })
+          }
+        />
+      </div>
+    </>
+  )
+}
+
+function Conversation({ workspaceId, conversationId }: { workspaceId: string; conversationId: string }) {
+  const query = useConversation(workspaceId, conversationId)
+  const [nonce, setNonce] = useState(0)
+  const reload = useCallback(() => {
+    void query.refetch().then(() => setNonce((n) => n + 1))
+  }, [query])
+  if (query.isError) {
+    return <p role="alert" className="flex-1 px-5 py-6 text-sm text-muted-foreground">{problemMessage(query.error as Error)}</p>
+  }
+  if (!query.data) return <div className="flex flex-1 items-center justify-center"><Spinner className="size-4 text-muted-foreground" /></div>
+  return <ChatView key={`${conversationId}-${nonce}`} workspaceId={workspaceId} conversationId={conversationId} detail={query.data} onReload={reload} />
+}
+
+/**
+ * The assistant beside the page (a full screen on a phone). It appears only while the assistant is ready for this
+ * member; settings explain why it is not.
+ */
+export function AssistantPanel() {
+  const { workspace } = useWorkspace()
+  const { open, conversationId } = useAssistantPanel()
+  const ready = useAssistantReady()
+  const query = useConversation(workspace.id, conversationId)
+  if (!open || !ready) return null
+  const title = conversationId ? query.data?.conversation.title || 'New chat' : 'New chat'
+  return (
+    <aside
+      aria-label="Assistant"
+      data-assistant-panel
+      className="flex min-h-0 flex-col bg-background max-[899px]:fixed max-[899px]:inset-0 max-[899px]:z-40 max-[899px]:pt-[env(safe-area-inset-top,0px)] min-[900px]:w-[400px] min-[900px]:shrink-0 min-[900px]:border-l min-[900px]:border-border min-[900px]:floating:rounded-lg min-[900px]:floating:border"
+    >
+      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
+        <ConversationPicker workspaceId={workspace.id} conversationId={conversationId} title={title} />
+        <div className="ml-auto flex items-center">
+          <Tip label="New chat">
+            <button type="button" aria-label="New chat" className="assistant-press flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted" onClick={() => selectConversation(null)}>
+              <Add className="size-4" />
+            </button>
+          </Tip>
+          <Tip label="Close">
+            <button type="button" aria-label="Close assistant" className="assistant-press flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted" onClick={closeAssistant}>
+              <X className="size-4" />
+            </button>
+          </Tip>
+        </div>
+      </header>
+      {conversationId ? <Conversation key={conversationId} workspaceId={workspace.id} conversationId={conversationId} /> : <NewChat workspaceId={workspace.id} />}
+    </aside>
+  )
+}

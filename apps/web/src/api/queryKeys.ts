@@ -3,6 +3,13 @@ type TaskFilters = Readonly<Record<string, string | number | boolean | undefined
 const workspace = (workspaceId: string) => ['workspace', workspaceId] as const
 
 export const queryKeys = {
+  assistant: {
+    /** Whether the assistant can run in this workspace for the caller. */
+    status: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'status'] as const,
+    /** The list; a conversation's own key is apart from it, so refreshing the list leaves open chats alone. */
+    conversations: (workspaceId: string) => [...workspace(workspaceId), 'assistant', 'conversation-list'] as const,
+    conversation: (workspaceId: string, conversationId: string) => [...workspace(workspaceId), 'assistant', 'conversation', conversationId] as const,
+  },
   github: {
     /** The signed-in member's GitHub connection in this workspace. */
     connection: (workspaceId: string) => [...workspace(workspaceId), 'github', 'me'] as const,

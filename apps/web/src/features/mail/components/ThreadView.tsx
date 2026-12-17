@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useAssistantContext } from '@/features/assistant/useAssistantContext'
 import { Archive, ArrowLeft, DirectInbox, More, ShieldCross, Sms as Mail, Star, Tag, Trash, Undo } from 'reicon-react'
 import { Link } from 'react-router'
 import { cn } from 'cn'
@@ -191,6 +192,7 @@ function PhoneThreadMenu({ thread, labels, canManage, actions }: { thread: MailT
 /** The reading pane: the thread's actions, then its messages, oldest first; only the newest is open at first. */
 export function ThreadView({ detail, status, onRetry, labels, labelsById, canManage, onBack, actions, labelMenuOpen, onLabelMenuOpenChange, replyRef }: ThreadViewProps) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  useAssistantContext(detail ? { type: 'mail_thread', id: detail.thread.id } : null)
   /** The middle of a long thread is shown (it folds into "N more messages" at first). */
   const [showAll, setShowAll] = useState(false)
   // the fold button goes away on click: the focus moves to the first message it showed

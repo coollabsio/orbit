@@ -69,6 +69,13 @@ test('service account audit metadata becomes the task activity actor', () => {
   })
 })
 
+test('a change the assistant made on behalf of a member keeps the member and names the assistant', () => {
+  const viaAssistant: AuditEvent = { ...activity, actor_id: 'user-1', metadata: { actor_via: 'Orbit assistant' } }
+  const task = taskFromRecord(record, project, [], [], [viaAssistant])
+  expect(task.activity[0]).toMatchObject({ actorId: 'user-1', actorVia: 'Orbit assistant' })
+  expect(task.activity[0]?.actorName).toBeUndefined()
+})
+
 test('duplicate target and blocked flag reach the task view model', () => {
   const duplicate = taskFromRecord({
     ...record,

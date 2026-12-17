@@ -15,7 +15,7 @@ func TestReplayRebuildsMessage(t *testing.T) {
 		StepStartPart{},
 		TextPart{Text: "Looking.", State: "done"},
 		ToolPart{ToolCallID: "c1", ToolName: "list_tasks", State: ToolOutputAvailable, Input: json.RawMessage(`{"q":"a"}`),
-			Output: json.RawMessage(`{"tasks":[]}`)},
+			Output: json.RawMessage(`{"tasks":[]}`), ToolMetadata: map[string]json.RawMessage{"renders": json.RawMessage(`"TaskList"`)}},
 		ToolPart{ToolCallID: "c2", ToolName: "bad", State: ToolOutputError, Input: json.RawMessage(`{}`),
 			ErrorText: ptr("There is no tool bad.")},
 		ToolPart{ToolCallID: "c3", ToolName: "create_task", State: ToolOutputError, ErrorText: ptr("Invalid input")},

@@ -1,6 +1,9 @@
 package wire
 
-import "strconv"
+import (
+	"encoding/json"
+	"strconv"
+)
 
 // Replay is the chunks that rebuild message from nothing: a start chunk with the message's id, then each part.
 // A resumed client (useChat with resume, which reads the stream as a replay) starts the message again from them,
@@ -32,13 +35,17 @@ func replayTool(p ToolPart, dynamic *bool) []Chunk {
 		}
 		return *p.ErrorText
 	}
+	var metadata json.RawMessage
+	if p.ToolMetadata != nil {
+		metadata, _ = json.Marshal(p.ToolMetadata)
+	}
 	if p.State == ToolOutputError && p.Input == nil {
 		// The model's input did not parse: the call never had an input.
 		return []Chunk{{Type: ChunkToolInputError, ToolCallID: p.ToolCallID, ToolName: p.ToolName, Dynamic: dynamic,
-			ErrorText: errorText()}}
+			ErrorText: errorText(), ToolMetadata: metadata}}
 	}
 	out := []Chunk{{Type: ChunkToolInputAvailable, ToolCallID: p.ToolCallID, ToolName: p.ToolName, Input: p.Input,
-		Dynamic: dynamic}}
+		Dynamic: dynamic, ToolMetadata: metadata}}
 	if p.Approval != nil && p.Approval.ID != "" {
 		out = append(out, Chunk{Type: ChunkToolApprovalRequest, ToolCallID: p.ToolCallID, ApprovalID: p.Approval.ID})
 		if p.Approval.Approved != nil {

@@ -4,9 +4,9 @@ data: {"data":{"saves":0,"status":"running"},"id":"run-1","type":"data-run"}
 
 data: {"type":"start-step"}
 
-data: {"dynamic":true,"toolCallId":"c1","toolName":"show_ui","type":"tool-input-start"}
+data: {"dynamic":true,"toolCallId":"c1","toolMetadata":{"decision":"run","group":"ui","renders":""},"toolName":"show_ui","type":"tool-input-start"}
 
-data: {"dynamic":true,"input":{"spec":{"elements":{"card":{"children":["text"],"props":{"title":"Plan"},"type":"Card"},"text":{"props":{"content":"Three steps"},"type":"Text"}},"root":"card"}},"toolCallId":"c1","toolName":"show_ui","type":"tool-input-available"}
+data: {"dynamic":true,"input":{"spec":{"elements":{"card":{"children":["text"],"props":{"title":"Plan"},"type":"Card"},"text":{"props":{"content":"Three steps"},"type":"Text"}},"root":"card"}},"toolCallId":"c1","toolMetadata":{"decision":"run","group":"ui","renders":""},"toolName":"show_ui","type":"tool-input-available"}
 
 data: {"dynamic":true,"output":{"ok":true},"toolCallId":"c1","type":"tool-output-available"}
 

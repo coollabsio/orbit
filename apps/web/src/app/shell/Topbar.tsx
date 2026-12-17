@@ -3,6 +3,7 @@ import { SidebarRight2 } from 'reicon-react'
 import { Button } from '@/components/ui/button'
 import { useIsGuest } from '@/features/workspaces/permissions'
 import { ActivityBell } from './ActivityBell'
+import { AssistantButton } from '@/features/assistant/AssistantButton'
 import { isChatConversationPath } from './productNavigation'
 import { UserMenu } from './UserMenu'
 import { WorkspaceSwitcher } from './WorkspaceSwitcher'
@@ -25,6 +26,7 @@ export function Topbar({ onOpenDrawer, inboxUnread = false }: { onOpenDrawer: ()
         <WorkspaceSwitcher topbar />
       </div>
       <div className="flex shrink-0 items-center gap-1">
+        {guest ? null : <AssistantButton topbar />}
         {guest ? null : <ActivityBell topbar unread={inboxUnread} />}
         <UserMenu topbar />
         {guest ? null : (
