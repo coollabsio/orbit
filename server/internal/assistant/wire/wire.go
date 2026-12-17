@@ -16,6 +16,9 @@ type Message = aisdk.UIMessage
 // Chunk is one UI message stream chunk.
 type Chunk = aisdk.UIMessageChunk
 
+// ChunkType is the type of a chunk, such as "text-delta" or "data-title".
+type ChunkType = aisdk.ChunkType
+
 // The chunk types the assistant writes itself.
 const (
 	ChunkStart                = aisdk.ChunkStart
@@ -27,6 +30,7 @@ const (
 	ChunkTextEnd              = aisdk.ChunkTextEnd
 	ChunkToolInputStart       = aisdk.ChunkToolInputStart
 	ChunkToolInputAvailable   = aisdk.ChunkToolInputAvailable
+	ChunkToolInputError       = aisdk.ChunkToolInputError
 	ChunkToolApprovalRequest  = aisdk.ChunkToolApprovalRequest
 	ChunkToolOutputAvailable  = aisdk.ChunkToolOutputAvailable
 	ChunkToolOutputError      = aisdk.ChunkToolOutputError
@@ -65,4 +69,41 @@ func Assemble(chunks []Chunk) (Message, error) {
 	}
 	close(stream)
 	return aisdk.AssembleUIMessage(stream)
+}
+
+// The message parts the assistant reads and writes.
+type (
+	Part          = aisdk.Part
+	TextPart      = aisdk.TextPart
+	ToolPart      = aisdk.DynamicToolUIPart
+	DataPart      = aisdk.DataPart
+	StepStartPart = aisdk.StepStartPart
+	ToolApproval  = aisdk.ToolApproval
+	ToolState     = aisdk.ToolInvocationState
+)
+
+// The states of a tool part.
+const (
+	ToolInputAvailable    = aisdk.ToolStateInputAvailable
+	ToolApprovalRequested = aisdk.ToolStateApprovalRequested
+	ToolApprovalResponded = aisdk.ToolStateApprovalResponded
+	ToolOutputAvailable   = aisdk.ToolStateOutputAvailable
+	ToolOutputError       = aisdk.ToolStateOutputError
+	ToolOutputDenied      = aisdk.ToolStateOutputDenied
+)
+
+// Roles of a message.
+const (
+	RoleUser      = aisdk.RoleUser
+	RoleAssistant = aisdk.RoleAssistant
+)
+
+// Continue builds the message that chunks add to message, as a client that already shows message does.
+func Continue(message Message, chunks []Chunk) (Message, error) {
+	stream := make(chan Chunk, len(chunks))
+	for _, c := range chunks {
+		stream <- c
+	}
+	close(stream)
+	return aisdk.AssembleUIMessage(stream, aisdk.WithUIMessageReaderInitialMessage(message))
 }

@@ -1,0 +1,1072 @@
+package assistant
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coollabsio/orbit/server/internal/apitokens"
+	"github.com/coollabsio/orbit/server/internal/assistant/model"
+	"github.com/coollabsio/orbit/server/internal/assistant/wire"
+	"github.com/coollabsio/orbit/server/internal/live/cluster"
+	"github.com/coollabsio/orbit/server/internal/mcp"
+	"github.com/coollabsio/orbit/server/internal/platform/db"
+	"github.com/coollabsio/orbit/server/internal/platform/id"
+)
+
+var (
+	// ErrRunActive: the conversation has a run that has not ended; one run per conversation.
+	ErrRunActive = errors.New("assistant: a run of this conversation is active")
+	// ErrNotParked: no run of the conversation waits for an answer.
+	ErrNotParked = errors.New("assistant: no run of this conversation waits for an answer")
+	// ErrAnswerMismatch: the answer does not answer exactly the calls that wait (another call, other arguments,
+	// another approval, or an answer missing or invalid).
+	ErrAnswerMismatch = errors.New("assistant: the answer does not match the calls that wait")
+	// ErrApprovalExpired: the calls waited more than a day; the run is cancelled.
+	ErrApprovalExpired = errors.New("assistant: the approval expired")
+)
+
+const (
+	// parkTTL is how long parked calls wait for the member (spec §5.3).
+	parkTTL = 24 * time.Hour
+	// titleRunes is the longest conversation title.
+	titleRunes = 60
+	// titleTimeout bounds the call that names a conversation.
+	titleTimeout = 20 * time.Second
+)
+
+// The messages of failed runs, as members see them (spec §5.5).
+const (
+	msgKeyRefused  = "The AI key was refused."
+	msgBusy        = "The AI provider is busy. Try again in a moment."
+	msgUnavailable = "The AI provider is unavailable. Try again in a moment."
+	msgNoAccess    = "You can no longer use the assistant in this workspace."
+	msgFailed      = "Something went wrong. Try again."
+	msgRestarted   = "The server restarted during the run."
+	msgExpired     = "Approval expired"
+)
+
+var (
+	errCancelled = errors.New("cancelled by the member")
+	errShutdown  = errors.New("the server is shutting down")
+)
+
+// StartInput is a member's message that starts a run.
+type StartInput struct {
+	WorkspaceID, UserID, ConversationID id.ID
+	Message                             wire.Message
+	Page                                *PageContext
+	// Trigger is the run's origin: OriginPanel, OriginChat or OriginAutomation.
+	Trigger string
+}
+
+// Runner runs the assistant: one goroutine per active run, owned by the server and not by a request. Each step is
+// saved in its own short transaction, never across a model or tool call; live chunks go through the Hub.
+type Runner struct {
+	store    *Store
+	settings *Settings
+	toolbox  *mcp.Toolbox
+	hub      *Hub
+	open     func(model.Config) (model.Model, error)
+	serverID string
+
+	// backoff is the wait before each retry of a model call that failed with a retryable error.
+	backoff []time.Duration
+	now     func() time.Time
+	// alive says whether a server id is a running server (for RecoverInterrupted).
+	alive func(server string) bool
+
+	wg       sync.WaitGroup
+	mu       sync.Mutex
+	active   map[id.ID]context.CancelCauseFunc
+	stopping bool
+}
+
+// NewRunner makes the runner of this server and registers the UI tools in toolbox.
+func NewRunner(store *Store, settings *Settings, toolbox *mcp.Toolbox, hub *Hub, open func(model.Config) (model.Model, error),
+	serverID string) *Runner {
+	registerUITools(toolbox)
+	r := &Runner{store: store, settings: settings, toolbox: toolbox, hub: hub, open: open, serverID: serverID,
+		backoff: []time.Duration{time.Second, 4 * time.Second}, now: time.Now, active: map[id.ID]context.CancelCauseFunc{}}
+	r.alive = func(server string) bool { return server == r.serverID || hub.Alive(server) }
+	return r
+}
+
+// Wait waits until no run goroutine of this runner runs (tests, shutdown).
+func (r *Runner) Wait() { r.wg.Wait() }
+
+// Shutdown stops the runs of this server; each saves what it has and ends as interrupted, so the member can retry.
+func (r *Runner) Shutdown(ctx context.Context) error {
+	r.mu.Lock()
+	r.stopping = true
+	for _, cancel := range r.active {
+		cancel(errShutdown)
+	}
+	r.mu.Unlock()
+	done := make(chan struct{})
+	go func() { r.wg.Wait(); close(done) }()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// pendingCall is a parked call: the member answers it through Continue.
+type pendingCall struct {
+	ID         string          `json:"id"`
+	Name       string          `json:"name"`
+	Kind       string          `json:"kind"` // "approval" or "input"
+	Hash       string          `json:"hash"` // SHA-256 of the canonical input
+	ApprovalID string          `json:"approval_id,omitempty"`
+	Input      json.RawMessage `json:"input"`
+}
+
+// pending is assistant_runs.pending while a run waits.
+type pending struct {
+	MessageID string        `json:"message_id"`
+	Seq       int64         `json:"seq"`
+	ExpiresAt int64         `json:"expires_at"`
+	Calls     []pendingCall `json:"calls"`
+}
+
+const (
+	kindApproval = "approval"
+	kindInput    = "input"
+)
+
+// runState is a run while its goroutine works on it.
+type runState struct {
+	row      RunRow
+	resolved Resolved
+	model    model.Model
+	system   string
+	history  []wire.Message // the messages before the run's assistant message
+	message  wire.Message   // the run's assistant message, as saved
+	seq      int64
+	chunks   []wire.Chunk // the chunks of the message since it was saved
+	loaded   []string
+	changed  bool // loaded changed since the last save
+	title    bool // name the conversation when the run is done
+	page     string
+	usage    []model.Usage
+}
+
+// prepared is what Start and Continue read before a run's goroutine starts: no transaction is open.
+type prepared struct {
+	resolved Resolved
+	model    model.Model
+	system   string
+	page     string
+	conv     Conversation
+	messages []Message
+}
+
+func (r *Runner) prepare(ctx context.Context, ws, user, conv id.ID, page *PageContext) (prepared, error) {
+	var out prepared
+	resolved, err := r.settings.Resolve(ctx, ws)
+	if err != nil {
+		return out, err
+	}
+	p, err := r.store.Principal(ctx, ws, user)
+	if err != nil {
+		return out, err
+	}
+	out.conv, out.messages, err = r.store.GetConversation(ctx, ws, user, conv)
+	if err != nil {
+		return out, err
+	}
+	m, err := r.open(resolved.Config)
+	if err != nil {
+		return out, fmt.Errorf("%w: %w", ErrNotConfigured, err)
+	}
+	facts, err := r.store.facts(ctx, ws, user)
+	if err != nil {
+		return out, err
+	}
+	facts.Now = r.now()
+	out.page = pageSummary(ctx, r.toolbox, p, page)
+	facts.Page = out.page
+	out.resolved, out.model, out.system = resolved, m, systemPrompt(facts)
+	return out, nil
+}
+
+// Start saves the member's message and starts a run that answers it. It refuses with ErrRunActive while another
+// run of the conversation has not ended, and saves nothing then.
+func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
+	if len(in.Message.Parts) == 0 {
+		return id.ID{}, errors.New("assistant: an empty message")
+	}
+	in.Message.Role = wire.RoleUser
+	in.Message.ID = ""
+	pre, err := r.prepare(ctx, in.WorkspaceID, in.UserID, in.ConversationID, in.Page)
+	if err != nil {
+		return id.ID{}, err
+	}
+	trigger := in.Trigger
+	if trigger == "" {
+		trigger = OriginPanel
+	}
+	row := RunRow{ID: id.New(), ConversationID: in.ConversationID, WorkspaceID: in.WorkspaceID, UserID: in.UserID,
+		Origin: trigger, Status: RunRunning, ServerID: r.serverID, KeySource: pre.resolved.KeySource,
+		Provider: string(pre.resolved.Config.Provider), Model: pre.resolved.Config.Model, StartedAt: r.now().UnixMilli()}
+	user, err := toStored(in.Message)
+	if err != nil {
+		return id.ID{}, err
+	}
+	tx, err := r.store.db.WorkspaceTransaction(ctx, in.WorkspaceID.String())
+	if err != nil {
+		return id.ID{}, err
+	}
+	defer tx.Rollback()
+	var active db.Flag
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM assistant_runs WHERE conversation_id = $1 AND "+
+		"status IN ($2, $3, $4))", in.ConversationID, RunRunning, RunAwaitingApproval, RunAwaitingInput).Scan(&active); err != nil {
+		return id.ID{}, err
+	}
+	if active {
+		return id.ID{}, ErrRunActive
+	}
+	user, err = r.store.AppendMessage(ctx, tx, in.ConversationID, user)
+	if err != nil {
+		return id.ID{}, err
+	}
+	assistant, err := r.store.AppendMessage(ctx, tx, in.ConversationID, Message{Role: string(wire.RoleAssistant),
+		Parts: json.RawMessage("[]")})
+	if err != nil {
+		return id.ID{}, err
+	}
+	if err := r.store.CreateRun(ctx, tx, row); err != nil {
+		return id.ID{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return id.ID{}, err
+	}
+	history, err := fromStoredAll(append(pre.messages, user))
+	if err != nil {
+		return id.ID{}, err
+	}
+	st := &runState{row: row, resolved: pre.resolved, model: pre.model, system: pre.system, history: history,
+		message: wire.Message{ID: assistant.ID, Role: wire.RoleAssistant, Parts: []wire.Part{}}, seq: assistant.Seq,
+		loaded: pre.conv.LoadedGroups, title: pre.conv.Title == DefaultTitle, page: pre.page}
+	r.launch(st, func(_ context.Context, emit func(wire.Chunk)) {
+		if st.page != "" {
+			emit(wire.Data("context", map[string]string{"summary": st.page}, false))
+		}
+	})
+	return row.ID, nil
+}
+
+// launch runs st in its own goroutine; prelude emits the segment's first chunks (answers of parked calls).
+func (r *Runner) launch(st *runState, prelude func(ctx context.Context, emit func(wire.Chunk))) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	r.mu.Lock()
+	if r.stopping {
+		cancel(errShutdown)
+	}
+	r.active[st.row.ID] = cancel
+	r.wg.Add(1)
+	r.mu.Unlock()
+	go func() {
+		defer r.wg.Done()
+		defer func() {
+			r.mu.Lock()
+			delete(r.active, st.row.ID)
+			r.mu.Unlock()
+			cancel(nil)
+		}()
+		r.hub.Publish(st.row.ID, wire.Start(st.message.ID))
+		emit := func(c wire.Chunk) {
+			st.chunks = append(st.chunks, c)
+			r.hub.Publish(st.row.ID, c)
+		}
+		prelude(ctx, emit)
+		r.loop(ctx, st, emit)
+	}()
+}
+
+// loop runs model steps until the model answers without tool calls, a call parks, the step cap, or a failure.
+func (r *Runner) loop(ctx context.Context, st *runState, emit func(wire.Chunk)) {
+	for {
+		if st.row.Steps >= st.resolved.StepCap {
+			emit(wire.Data("stopped", map[string]int{"steps": st.row.Steps}, false))
+			r.end(ctx, st, RunDone, "")
+			return
+		}
+		p, err := r.store.Principal(ctx, st.row.WorkspaceID, st.row.UserID)
+		if err != nil {
+			r.fail(ctx, st, err)
+			return
+		}
+		offered, tools := r.tools(p, st.loaded)
+		emit(wire.Chunk{Type: wire.ChunkStartStep})
+		mark := len(st.chunks)
+		req := model.Request{System: st.system, Messages: forModel(append(slices.Clone(st.history), r.current(st)), modelBudget),
+			Tools: tools}
+		result, err := r.step(ctx, st, req, emit, mark)
+		if err != nil {
+			r.fail(ctx, st, err)
+			return
+		}
+		st.row.Steps++
+		st.usage = append(st.usage, result.Usage)
+		var parked []pendingCall
+		for _, c := range result.Calls {
+			if call := r.execute(ctx, st, p, offered, c, emit); call != nil {
+				parked = append(parked, *call)
+			}
+		}
+		emit(wire.Chunk{Type: wire.ChunkFinishStep})
+		if len(parked) > 0 {
+			r.park(ctx, st, parked)
+			return
+		}
+		if len(result.Calls) == 0 && result.Finish != "tool-calls" {
+			r.end(ctx, st, RunDone, "")
+			return
+		}
+		if ok := r.save(ctx, st, RunRunning, nil, ""); !ok {
+			return
+		}
+	}
+}
+
+// current is the run's message with the chunks since its last save.
+func (r *Runner) current(st *runState) wire.Message {
+	message, err := wire.Continue(st.message, st.chunks)
+	if err != nil {
+		slog.Error("assistant message does not assemble", "run", st.row.ID, "error", err)
+		return st.message
+	}
+	return message
+}
+
+// tools are the tools a step offers: the core set and the loaded groups, as p may call them.
+func (r *Runner) tools(p *apitokens.Principal, loaded []string) (map[string]mcp.ToolDef, []model.Tool) {
+	offered := map[string]mcp.ToolDef{}
+	var tools []model.Tool
+	for _, def := range r.toolbox.List(p) {
+		if !def.Core && !slices.Contains(loaded, def.Group) {
+			continue
+		}
+		offered[def.Name] = def
+		tools = append(tools, model.Tool{Name: def.Name, Description: def.Description, InputSchema: def.InputSchema})
+	}
+	return offered, tools
+}
+
+// step is one model call, retried after a rate limit or an unavailable provider. A failed attempt's chunks leave
+// the message (live clients may have seen some).
+func (r *Runner) step(ctx context.Context, st *runState, req model.Request, emit func(wire.Chunk), mark int) (model.StepResult, error) {
+	forward := func(c wire.Chunk) {
+		if c.Type == wire.ChunkStartStep || c.Type == wire.ChunkFinishStep || c.Type == wire.ChunkStart || c.Type == wire.ChunkFinish {
+			return // the runner writes the step and message bounds itself
+		}
+		emit(c)
+	}
+	for attempt := 0; ; attempt++ {
+		result, err := st.model.Step(ctx, req, forward)
+		if err == nil {
+			return result, nil
+		}
+		st.chunks = st.chunks[:mark]
+		if ctx.Err() != nil {
+			return result, context.Cause(ctx)
+		}
+		if !model.Retryable(err) || attempt >= len(r.backoff) {
+			return result, err
+		}
+		select {
+		case <-time.After(r.backoff[attempt]):
+		case <-ctx.Done():
+			return result, context.Cause(ctx)
+		}
+	}
+}
+
+var dynamic = true
+
+func toolError(emit func(wire.Chunk), callID, text string) {
+	emit(wire.Chunk{Type: wire.ChunkToolOutputError, ToolCallID: callID, ErrorText: text, Dynamic: &dynamic})
+}
+
+// execute applies the policy to one call: it runs, records a receipt, or parks the call (returned).
+func (r *Runner) execute(ctx context.Context, st *runState, p *apitokens.Principal, offered map[string]mcp.ToolDef,
+	c model.ToolCall, emit func(wire.Chunk)) *pendingCall {
+	def, ok := offered[c.Name]
+	if !ok {
+		if slices.ContainsFunc(r.toolbox.List(p), func(d mcp.ToolDef) bool { return d.Name == c.Name }) {
+			toolError(emit, c.ID, c.Name+" is not loaded: call find_tools with its group first.")
+		} else {
+			toolError(emit, c.ID, "There is no tool "+c.Name+".")
+		}
+		return nil
+	}
+	if !isObject(c.Input) {
+		toolError(emit, c.ID, "The arguments of "+c.Name+" must be a JSON object.")
+		return nil
+	}
+	switch Decide(def) {
+	case DecideClient:
+		if err := ValidateAskUserInput(c.Input); err != nil {
+			toolError(emit, c.ID, "Invalid form: "+err.Error())
+			return nil
+		}
+		return &pendingCall{ID: c.ID, Name: c.Name, Kind: kindInput, Hash: inputHash(c.Input), Input: c.Input}
+	case DecidePark:
+		approval := id.New().String()
+		emit(wire.Chunk{Type: wire.ChunkToolApprovalRequest, ToolCallID: c.ID, ApprovalID: approval})
+		return &pendingCall{ID: c.ID, Name: c.Name, Kind: kindApproval, Hash: inputHash(c.Input), ApprovalID: approval,
+			Input: c.Input}
+	}
+	r.run(ctx, st, p, def, c.ID, c.Input, emit)
+	return nil
+}
+
+func isObject(raw json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(raw)
+	return len(trimmed) > 0 && trimmed[0] == '{' && json.Valid(trimmed)
+}
+
+// run calls a tool and emits its output; a write that succeeds gets a receipt.
+func (r *Runner) run(ctx context.Context, st *runState, p *apitokens.Principal, def mcp.ToolDef, callID string,
+	input json.RawMessage, emit func(wire.Chunk)) {
+	out, isError, err := r.toolbox.Call(ctx, p, def.Name, input)
+	if err != nil {
+		toolError(emit, callID, err.Error())
+		return
+	}
+	output, text := toolOutput(out)
+	if isError {
+		if text == "" {
+			text = "The tool failed."
+		}
+		toolError(emit, callID, text)
+		return
+	}
+	emit(wire.Chunk{Type: wire.ChunkToolOutputAvailable, ToolCallID: callID, Output: output, Dynamic: &dynamic})
+	if def.Name == ToolFindTools {
+		var found struct {
+			Loaded []string `json:"loaded"`
+		}
+		if json.Unmarshal(output, &found) == nil {
+			for _, group := range found.Loaded {
+				if !slices.Contains(st.loaded, group) {
+					st.loaded = append(st.loaded, group)
+					st.changed = true
+				}
+			}
+			slices.Sort(st.loaded)
+		}
+	}
+	if Decide(def) == DecideReceipt {
+		emit(wire.Data("receipt", map[string]string{"toolCallId": callID, "tool": def.Name}, false))
+	}
+}
+
+// toolOutput is the part of an MCP result the message keeps: its structured content, else its content blocks;
+// text is the first text block (the message of a refusal).
+func toolOutput(raw json.RawMessage) (json.RawMessage, string) {
+	var result struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+		Structured json.RawMessage `json:"structuredContent"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return raw, ""
+	}
+	text := ""
+	for _, block := range result.Content {
+		if block.Type == "text" {
+			text = block.Text
+			break
+		}
+	}
+	if len(result.Structured) > 0 && string(result.Structured) != "null" {
+		return result.Structured, text
+	}
+	var content struct {
+		Content json.RawMessage `json:"content"`
+	}
+	_ = json.Unmarshal(raw, &content)
+	return content.Content, text
+}
+
+// inputHash is the SHA-256 of a call's input with object keys sorted, so an answer can prove it approves exactly
+// the call that waits.
+func inputHash(raw json.RawMessage) string {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	canonical := []byte(raw)
+	if decoder.Decode(&value) == nil {
+		if encoded, err := json.Marshal(value); err == nil {
+			canonical = encoded
+		}
+	}
+	sum := sha256.Sum256(canonical)
+	return hex.EncodeToString(sum[:])
+}
+
+// save writes the message, the run and the usage of the steps since the last save in one short transaction. It
+// is false when the run was ended by someone else meanwhile (cancelled from another server): the loop stops.
+func (r *Runner) save(ctx context.Context, st *runState, status string, parked *pending, errText string) bool {
+	message := r.current(st)
+	stored, err := toStored(message)
+	if err != nil {
+		slog.Error("assistant message does not encode", "run", st.row.ID, "error", err)
+		return false
+	}
+	// A save must not fail because the run's context ended (cancel, shutdown): it records that end.
+	ctx = context.WithoutCancel(ctx)
+	tx, err := r.store.db.WorkspaceTransaction(ctx, st.row.WorkspaceID.String())
+	if err != nil {
+		slog.Error("assistant run not saved", "run", st.row.ID, "error", err)
+		r.hub.Publish(st.row.ID, wire.Chunk{Type: wire.ChunkError, ErrorText: msgFailed})
+		r.hub.Publish(st.row.ID, wire.Finish("stop"))
+		return false
+	}
+	defer tx.Rollback()
+	st.row.Status, st.row.Error, st.row.Pending = status, errText, nil
+	if parked != nil {
+		st.row.Pending, _ = json.Marshal(parked)
+	}
+	ok, err := r.store.updateRunIf(ctx, tx, st.row, RunRunning)
+	if err == nil && ok {
+		err = r.store.ReplaceMessage(ctx, tx, st.row.ConversationID, st.seq, stored)
+	}
+	for _, usage := range st.usage {
+		if err != nil || !ok {
+			break
+		}
+		err = r.store.AddUsage(ctx, tx, UsageRow{WorkspaceID: st.row.WorkspaceID, UserID: st.row.UserID, RunID: st.row.ID,
+			Provider: st.row.Provider, Model: st.row.Model, KeySource: st.row.KeySource, InputTokens: usage.Input,
+			OutputTokens: usage.Output, CachedTokens: usage.Cached})
+	}
+	if err == nil && ok && st.changed {
+		err = r.store.setLoadedGroups(ctx, tx, st.row.ConversationID, st.loaded)
+	}
+	if err == nil && ok {
+		err = tx.Commit()
+	}
+	if err != nil {
+		slog.Error("assistant run not saved", "run", st.row.ID, "error", err)
+		r.hub.Publish(st.row.ID, wire.Chunk{Type: wire.ChunkError, ErrorText: msgFailed})
+	}
+	if err != nil || !ok {
+		r.hub.Publish(st.row.ID, wire.Finish("stop"))
+		return false
+	}
+	st.message, st.chunks, st.usage, st.changed = message, nil, nil, false
+	return true
+}
+
+// park saves the parked calls; the run waits for Continue.
+func (r *Runner) park(ctx context.Context, st *runState, calls []pendingCall) {
+	status := RunAwaitingInput
+	for _, c := range calls {
+		if c.Kind == kindApproval {
+			status = RunAwaitingApproval
+		}
+	}
+	waiting := &pending{MessageID: st.message.ID, Seq: st.seq, ExpiresAt: r.now().Add(parkTTL).UnixMilli(), Calls: calls}
+	if r.save(ctx, st, status, waiting, "") {
+		r.hub.Publish(st.row.ID, wire.Finish("tool-calls"))
+	}
+}
+
+// fail ends the run after an error: a cancel or shutdown, or a failure the member sees.
+func (r *Runner) fail(ctx context.Context, st *runState, err error) {
+	if ctx.Err() != nil {
+		err = context.Cause(ctx)
+	}
+	switch {
+	case errors.Is(err, errCancelled):
+		r.end(ctx, st, RunCancelled, "")
+	case errors.Is(err, errShutdown):
+		r.end(ctx, st, RunInterrupted, msgRestarted)
+	case errors.Is(err, model.ErrKeyRefused):
+		r.end(ctx, st, RunFailed, msgKeyRefused)
+	case errors.Is(err, model.ErrRateLimited):
+		r.end(ctx, st, RunFailed, msgBusy)
+	case errors.Is(err, model.ErrUnavailable):
+		r.end(ctx, st, RunFailed, msgUnavailable)
+	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrDisabled):
+		r.end(ctx, st, RunFailed, msgNoAccess)
+	default:
+		slog.Error("assistant run failed", "run", st.row.ID, "error", err)
+		r.end(ctx, st, RunFailed, msgFailed)
+	}
+}
+
+// end saves the run's last state; a done first run names the conversation; the stream ends.
+func (r *Runner) end(ctx context.Context, st *runState, status, errText string) {
+	if !r.save(ctx, st, status, nil, errText) {
+		return
+	}
+	if errText != "" && status != RunInterrupted {
+		r.hub.Publish(st.row.ID, wire.Chunk{Type: wire.ChunkError, ErrorText: errText})
+	}
+	if status == RunDone && st.title {
+		r.name(ctx, st)
+	}
+	r.hub.Publish(st.row.ID, wire.Finish("stop"))
+}
+
+const titlePrompt = "Name this conversation in at most six words, in the language of the member's message. " +
+	"Answer with the name only: no quotes and no final period."
+
+// name asks the model for a short title of a conversation after its first answer, outside any transaction. A
+// failure keeps the default title.
+func (r *Runner) name(ctx context.Context, st *runState) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), titleTimeout)
+	defer cancel()
+	question := ""
+	if len(st.history) > 0 {
+		question = messageText(st.history[len(st.history)-1])
+	}
+	excerpt := func(text string) string {
+		runes := []rune(text)
+		if len(runes) > 1000 {
+			runes = runes[:1000]
+		}
+		return string(runes)
+	}
+	prompt := "Member: " + excerpt(question) + "\n\nAssistant: " + excerpt(messageText(st.message))
+	var text strings.Builder
+	result, err := st.model.Step(ctx, model.Request{System: titlePrompt, Messages: []wire.Message{{ID: "title",
+		Role: wire.RoleUser, Parts: []wire.Part{wire.TextPart{Text: prompt}}}}}, func(c wire.Chunk) {
+		if c.Type == wire.ChunkTextDelta {
+			text.WriteString(c.Delta)
+		}
+	})
+	if err != nil {
+		return
+	}
+	tx, err := r.store.db.WorkspaceTransaction(ctx, st.row.WorkspaceID.String())
+	if err == nil {
+		defer tx.Rollback()
+		err = r.store.AddUsage(ctx, tx, UsageRow{WorkspaceID: st.row.WorkspaceID, UserID: st.row.UserID, RunID: st.row.ID,
+			Provider: st.row.Provider, Model: st.row.Model, KeySource: st.row.KeySource, InputTokens: result.Usage.Input,
+			OutputTokens: result.Usage.Output, CachedTokens: result.Usage.Cached})
+		if err == nil {
+			err = tx.Commit()
+		}
+	}
+	if err != nil {
+		slog.Warn("assistant title usage not saved", "run", st.row.ID, "error", err)
+	}
+	title := cleanTitle(text.String())
+	if title == "" {
+		return
+	}
+	if err := r.store.RenameConversation(ctx, st.row.WorkspaceID, st.row.UserID, st.row.ConversationID, title); err != nil {
+		slog.Warn("assistant title not saved", "run", st.row.ID, "error", err)
+		return
+	}
+	r.hub.Publish(st.row.ID, wire.Data("title", map[string]string{"title": title}, true))
+}
+
+// cleanTitle is the model's title on one line, without quotes or a final period, at most titleRunes long.
+func cleanTitle(raw string) string {
+	title := strings.Join(strings.Fields(raw), " ")
+	title = strings.Trim(title, "\"'“”‘’`*#")
+	title = strings.TrimSuffix(strings.TrimSpace(title), ".")
+	runes := []rune(title)
+	if len(runes) > titleRunes {
+		cut := strings.LastIndex(string(runes[:titleRunes-1]), " ")
+		if cut <= 0 {
+			cut = len(string(runes[:titleRunes-1]))
+		}
+		title = strings.TrimSpace(string(runes[:titleRunes-1])[:cut]) + "…"
+	}
+	return title
+}
+
+func messageText(m wire.Message) string {
+	var parts []string
+	for _, part := range m.Parts {
+		if text, ok := part.(wire.TextPart); ok {
+			parts = append(parts, text.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// answered is a parked call and the member's answer.
+type answered struct {
+	call     pendingCall
+	approved bool
+	output   json.RawMessage
+}
+
+// Continue resumes the parked run of a conversation with the member's answers: the assistant message as the client
+// holds it, with each waiting call approved or denied (approval-responded) or answered (ask_user,
+// output-available). Every waiting call must be answered, with the same input and approval id as it waits with.
+func (r *Runner) Continue(ctx context.Context, conv id.ID, answers wire.Message) (id.ID, error) {
+	row, err := r.store.ActiveRun(ctx, conv)
+	if err != nil {
+		return id.ID{}, err
+	}
+	if row == nil || (row.Status != RunAwaitingApproval && row.Status != RunAwaitingInput) {
+		return id.ID{}, ErrNotParked
+	}
+	var waiting pending
+	if err := json.Unmarshal(row.Pending, &waiting); err != nil {
+		return id.ID{}, fmt.Errorf("assistant: pending of run %s: %w", row.ID, err)
+	}
+	if r.now().UnixMilli() > waiting.ExpiresAt {
+		if _, err := r.cancelParked(ctx, *row, msgExpired); err != nil {
+			return id.ID{}, err
+		}
+		return id.ID{}, ErrApprovalExpired
+	}
+	resolved, err := match(waiting, answers)
+	if err != nil {
+		return id.ID{}, err
+	}
+	pre, err := r.prepare(ctx, row.WorkspaceID, row.UserID, conv, nil)
+	if err != nil {
+		return id.ID{}, err
+	}
+	// Claim the run: only one answer resumes it, on whichever server gets it.
+	tx, err := r.store.db.WorkspaceTransaction(ctx, row.WorkspaceID.String())
+	if err != nil {
+		return id.ID{}, err
+	}
+	defer tx.Rollback()
+	claimed := *row
+	claimed.Status, claimed.Pending, claimed.ServerID = RunRunning, nil, r.serverID
+	ok, err := r.store.updateRunIf(ctx, tx, claimed, row.Status)
+	if err != nil {
+		return id.ID{}, err
+	}
+	if !ok {
+		return id.ID{}, ErrNotParked
+	}
+	if err := tx.Commit(); err != nil {
+		return id.ID{}, err
+	}
+	var history []Message
+	var saved *Message
+	for i, m := range pre.messages {
+		if m.Seq == waiting.Seq {
+			saved = &pre.messages[i]
+			break
+		}
+		history = append(history, m)
+	}
+	st := &runState{row: claimed, resolved: pre.resolved, model: pre.model, system: pre.system, seq: waiting.Seq,
+		loaded: pre.conv.LoadedGroups, title: pre.conv.Title == DefaultTitle}
+	if saved == nil {
+		return id.ID{}, ErrNotFound
+	}
+	if st.history, err = fromStoredAll(history); err == nil {
+		st.message, err = fromStored(*saved)
+	}
+	if err != nil {
+		return id.ID{}, err
+	}
+	r.launch(st, func(ctx context.Context, emit func(wire.Chunk)) {
+		p, err := r.store.Principal(ctx, st.row.WorkspaceID, st.row.UserID)
+		for _, a := range resolved {
+			switch {
+			case a.call.Kind == kindInput:
+				emit(wire.Chunk{Type: wire.ChunkToolOutputAvailable, ToolCallID: a.call.ID, Output: a.output, Dynamic: &dynamic})
+			case !a.approved:
+				emit(wire.Chunk{Type: wire.ChunkToolApprovalResponse, ApprovalID: a.call.ApprovalID, Approved: false})
+				emit(wire.Chunk{Type: wire.ChunkToolOutputDenied, ToolCallID: a.call.ID, Dynamic: &dynamic})
+			default:
+				emit(wire.Chunk{Type: wire.ChunkToolApprovalResponse, ApprovalID: a.call.ApprovalID, Approved: true})
+				def, found := r.definition(p, a.call.Name)
+				if err != nil || !found {
+					toolError(emit, a.call.ID, "You can no longer call "+a.call.Name+".")
+					continue
+				}
+				r.run(ctx, st, p, def, a.call.ID, a.call.Input, emit)
+			}
+		}
+	})
+	return row.ID, nil
+}
+
+func (r *Runner) definition(p *apitokens.Principal, name string) (mcp.ToolDef, bool) {
+	if p == nil {
+		return mcp.ToolDef{}, false
+	}
+	for _, def := range r.toolbox.List(p) {
+		if def.Name == name {
+			return def, true
+		}
+	}
+	return mcp.ToolDef{}, false
+}
+
+// match checks the answers against the waiting calls.
+func match(waiting pending, answers wire.Message) ([]answered, error) {
+	if answers.ID != waiting.MessageID {
+		return nil, fmt.Errorf("%w: another message", ErrAnswerMismatch)
+	}
+	parts := map[string]wire.ToolPart{}
+	for _, part := range answers.Parts {
+		if tool, ok := part.(wire.ToolPart); ok {
+			parts[tool.ToolCallID] = tool
+		}
+	}
+	out := make([]answered, 0, len(waiting.Calls))
+	for _, call := range waiting.Calls {
+		part, ok := parts[call.ID]
+		if !ok || part.ToolName != call.Name || inputHash(part.Input) != call.Hash {
+			return nil, fmt.Errorf("%w: call %s", ErrAnswerMismatch, call.ID)
+		}
+		a := answered{call: call}
+		switch call.Kind {
+		case kindApproval:
+			if part.State != wire.ToolApprovalResponded || part.Approval == nil || part.Approval.ID != call.ApprovalID ||
+				part.Approval.Approved == nil {
+				return nil, fmt.Errorf("%w: call %s is not approved or denied", ErrAnswerMismatch, call.ID)
+			}
+			a.approved = *part.Approval.Approved
+		case kindInput:
+			if part.State != wire.ToolOutputAvailable {
+				return nil, fmt.Errorf("%w: call %s is not answered", ErrAnswerMismatch, call.ID)
+			}
+			if err := ValidateAnswer(call.Input, part.Output); err != nil {
+				return nil, fmt.Errorf("%w: %s", ErrAnswerMismatch, err.Error())
+			}
+			a.output = part.Output
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// Cancel ends the active run of a conversation: a run of this server stops at once and saves what it has; a
+// parked run, or a run of another server, is marked cancelled (the other server stops at its next save).
+func (r *Runner) Cancel(ctx context.Context, conv id.ID) error {
+	row, err := r.store.ActiveRun(ctx, conv)
+	if err != nil {
+		return err
+	}
+	if row == nil {
+		return ErrNotFound
+	}
+	r.mu.Lock()
+	cancel, here := r.active[row.ID]
+	r.mu.Unlock()
+	if here {
+		cancel(errCancelled)
+		return nil
+	}
+	if _, err := r.cancelParked(ctx, *row, ""); err != nil {
+		return err
+	}
+	r.hub.Publish(row.ID, wire.Finish("stop"))
+	return nil
+}
+
+// cancelParked marks a run that this server does not run as cancelled, if its status is still row.Status.
+func (r *Runner) cancelParked(ctx context.Context, row RunRow, reason string) (bool, error) {
+	tx, err := r.store.db.WorkspaceTransaction(ctx, row.WorkspaceID.String())
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	from := row.Status
+	row.Status, row.Pending, row.Error = RunCancelled, nil, reason
+	ok, err := r.store.updateRunIf(ctx, tx, row, from)
+	if err != nil || !ok {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
+// RecoverInterrupted marks running runs whose server is gone as interrupted (the member sees Retry): runs of
+// servers not heard from, and this server's own runs from before a restart.
+func (r *Runner) RecoverInterrupted(ctx context.Context) error {
+	runs, err := r.store.runsWithStatus(ctx, RunRunning)
+	if err != nil {
+		return err
+	}
+	for _, row := range runs {
+		r.mu.Lock()
+		_, here := r.active[row.ID]
+		r.mu.Unlock()
+		if here || (row.ServerID != r.serverID && r.alive(row.ServerID)) {
+			continue
+		}
+		if err := r.mark(ctx, row, RunInterrupted, msgRestarted); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ExpireParked cancels runs whose parked calls waited past their expiry ("Approval expired"); a job runs it
+// every ten minutes.
+func (r *Runner) ExpireParked(ctx context.Context, now int64) error {
+	runs, err := r.store.runsWithStatus(ctx, RunAwaitingApproval, RunAwaitingInput)
+	if err != nil {
+		return err
+	}
+	for _, row := range runs {
+		var waiting pending
+		if json.Unmarshal(row.Pending, &waiting) == nil && waiting.ExpiresAt >= now {
+			continue
+		}
+		if _, err := r.cancelParked(ctx, row, msgExpired); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *Runner) mark(ctx context.Context, row RunRow, status, reason string) error {
+	tx, err := r.store.db.WorkspaceTransaction(ctx, row.WorkspaceID.String())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	from := row.Status
+	row.Status, row.Error = status, reason
+	if ok, err := r.store.updateRunIf(ctx, tx, row, from); err != nil || !ok {
+		return err
+	}
+	return tx.Commit()
+}
+
+// toStored is a UIMessage as assistant_messages keeps it.
+func toStored(m wire.Message) (Message, error) {
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return Message{}, err
+	}
+	var out Message
+	err = json.Unmarshal(raw, &out)
+	return out, err
+}
+
+func fromStored(m Message) (wire.Message, error) {
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return wire.Message{}, err
+	}
+	var out wire.Message
+	err = json.Unmarshal(raw, &out)
+	return out, err
+}
+
+func fromStoredAll(messages []Message) ([]wire.Message, error) {
+	out := make([]wire.Message, 0, len(messages))
+	for _, m := range messages {
+		decoded, err := fromStored(m)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, decoded)
+	}
+	return out, nil
+}
+
+// updateRunIf is UpdateRun when the run's status is still from; false when it changed meanwhile.
+func (s *Store) updateRunIf(ctx context.Context, tx *sql.Tx, r RunRow, from string) (bool, error) {
+	if finished(r.Status) && r.EndedAt == 0 {
+		r.EndedAt = time.Now().UnixMilli()
+	}
+	result, err := tx.ExecContext(ctx, "UPDATE assistant_runs SET status = $2, server_id = $3, steps = $4, pending = $5, "+
+		"error = $6, ended_at = $7 WHERE id = $1 AND status = $8", r.ID, r.Status, r.ServerID, r.Steps, nullJSON(r.Pending),
+		nullString(r.Error), nullMillis(r.EndedAt), from)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n == 1, err
+}
+
+func (s *Store) setLoadedGroups(ctx context.Context, tx *sql.Tx, conv id.ID, groups []string) error {
+	encoded, err := json.Marshal(groups)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, "UPDATE assistant_conversations SET loaded_groups = $2 WHERE id = $1", conv, string(encoded))
+	return err
+}
+
+// runsWithStatus are the runs of every workspace with one of the statuses (the sweeper's reads).
+func (s *Store) runsWithStatus(ctx context.Context, statuses ...string) ([]RunRow, error) {
+	query := db.NewSqlBuilder("SELECT " + runColumns + " FROM assistant_runs WHERE status IN (")
+	list := query.Separated(", ")
+	for _, status := range statuses {
+		list.PushBind(status)
+	}
+	query.Push(") ORDER BY started_at LIMIT 1000")
+	rows, err := s.db.Pool().QueryContext(ctx, query.SQL(), query.Args()...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []RunRow
+	for rows.Next() {
+		row, err := scanRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}
+
+const (
+	sweepEvery  = time.Minute
+	expireEvery = 10 * time.Minute
+)
+
+// SweepWait is how long the sweeper waits before its first round: on Postgres long enough to hear every other
+// server of the database.
+func SweepWait(shared bool) time.Duration {
+	if shared {
+		return cluster.ServerTimeout + cluster.Tick
+	}
+	return 0
+}
+
+// Sweep marks the runs of stopped servers interrupted every minute and expires parked calls every ten, until ctx
+// ends. A failed round (a lock timeout) is retried at the next one; it never stops the server.
+func (r *Runner) Sweep(ctx context.Context, wait time.Duration) error {
+	select {
+	case <-time.After(wait):
+	case <-ctx.Done():
+		return nil
+	}
+	lastExpiry := time.Time{}
+	for {
+		if err := r.RecoverInterrupted(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("assistant sweep", "error", err)
+		}
+		if time.Since(lastExpiry) >= expireEvery {
+			if err := r.ExpireParked(ctx, r.now().UnixMilli()); err != nil && ctx.Err() == nil {
+				slog.Warn("assistant approval expiry", "error", err)
+			} else {
+				lastExpiry = time.Now()
+			}
+		}
+		select {
+		case <-time.After(sweepEvery):
+		case <-ctx.Done():
+			return nil
+		}
+	}
+}

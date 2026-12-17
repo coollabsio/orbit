@@ -108,6 +108,9 @@ func (m *sdkModel) Step(ctx context.Context, req Request, emit func(wire.Chunk))
 	}
 	out := StepResult{Finish: string(result.FinishReason().Unified), Usage: usage(result.Usage())}
 	for _, call := range result.ToolCalls() {
+		if call.Invalid {
+			continue // the stream already ended it with tool-input-error; the model sees that error next step
+		}
 		out.Calls = append(out.Calls, ToolCall{ID: call.ToolCallID, Name: call.ToolName, Input: call.Input})
 	}
 	return out, nil

@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 
@@ -55,16 +56,24 @@ func (f *Fake) Step(ctx context.Context, req Request, emit func(wire.Chunk)) (St
 		emit(wire.Chunk{Type: wire.ChunkTextEnd, ID: textID})
 	}
 	dynamic := true
+	var calls []ToolCall
 	for _, call := range step.Calls {
 		emit(wire.Chunk{Type: wire.ChunkToolInputStart, ToolCallID: call.ID, ToolName: call.Name, Dynamic: &dynamic})
+		if !json.Valid(call.Input) {
+			// As the SDK does with input that does not parse: the call ends with an error and is not returned.
+			emit(wire.Chunk{Type: wire.ChunkToolInputError, ToolCallID: call.ID, ToolName: call.Name, Dynamic: &dynamic,
+				ErrorText: "Invalid input for tool " + call.Name + ": the input is not JSON."})
+			continue
+		}
 		emit(wire.Chunk{Type: wire.ChunkToolInputAvailable, ToolCallID: call.ID, ToolName: call.Name, Input: call.Input,
 			Dynamic: &dynamic})
+		calls = append(calls, call)
 	}
 	finish := "stop"
 	if len(step.Calls) > 0 {
 		finish = "tool-calls"
 	}
-	return StepResult{Calls: step.Calls, Finish: finish, Usage: step.Usage}, nil
+	return StepResult{Calls: calls, Finish: finish, Usage: step.Usage}, nil
 }
 
 // Calls is the number of turns the fake has run.
@@ -72,4 +81,11 @@ func (f *Fake) Calls() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return len(f.Requests)
+}
+
+// Recorded is a copy of the requests the fake has received.
+func (f *Fake) Recorded() []Request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Request(nil), f.Requests...)
 }

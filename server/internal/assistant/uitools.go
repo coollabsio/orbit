@@ -36,7 +36,7 @@ func registerUITools(b *mcp.Toolbox) {
 			"answer. Use it when you need values you cannot find with tools, or a choice only the member can make."},
 		func(context.Context, *apitokens.Principal, json.RawMessage) (any, error) { return nil, ErrClientTool })
 
-	b.Register(mcp.ToolDef{Name: ToolShowUI, Group: uiGroup, Core: true,
+	b.Register(mcp.ToolDef{Name: ToolShowUI, Group: uiGroup, Core: true, Annotations: mcp.Annotations{ReadOnly: true},
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["spec"],` +
 			`"properties":{"spec":{"type":"object","description":"A json-render spec of the show_ui catalog."}}}`),
 		Description: "Show the member a view built from Orbit's components: tables, stats, lists and live " +
@@ -54,7 +54,7 @@ func registerUITools(b *mcp.Toolbox) {
 			return map[string]bool{"ok": true}, nil
 		})
 
-	b.Register(mcp.ToolDef{Name: ToolFindTools, Group: uiGroup, Core: true,
+	b.Register(mcp.ToolDef{Name: ToolFindTools, Group: uiGroup, Core: true, Annotations: mcp.Annotations{ReadOnly: true},
 		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{` +
 			`"group":{"type":"string","enum":["` + strings.Join(Groups, `","`) + `"]},` +
 			`"query":{"type":"string","description":"Words in the name or description of the tool."}}}`),
