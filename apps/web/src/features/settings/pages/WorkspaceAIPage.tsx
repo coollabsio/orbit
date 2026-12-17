@@ -77,6 +77,7 @@ function WorkspaceAISettings({ workspaceId, settings }: { workspaceId: string; s
           <ModelForm
             key={`${settings.provider}:${settings.model}:${settings.key_hint}`}
             idPrefix="workspace-ai"
+            publicOnly
             saved={settings.use_instance ? { provider: '', base_url: '', model: '', has_key: false, key_hint: '' } : settings}
             saving={save.isPending}
             submitLabel="Save model"

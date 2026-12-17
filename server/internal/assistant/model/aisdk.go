@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	anthropicoption "github.com/anthropics/anthropic-sdk-go/option"
 	aisdk "github.com/grafana/ai-sdk"
@@ -17,6 +19,7 @@ import (
 	openaioption "github.com/openai/openai-go/v3/option"
 
 	"github.com/coollabsio/orbit/server/internal/assistant/wire"
+	"github.com/coollabsio/orbit/server/internal/platform/files"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 )
 
@@ -35,6 +38,10 @@ func Open(cfg Config) (Model, error) {
 		return nil, err
 	}
 	baseURL := strings.TrimRight(cfg.BaseURL, "/")
+	var client *http.Client
+	if cfg.PublicOnly {
+		client = publicClient()
+	}
 	var lm provider.LanguageModel
 	switch cfg.Provider {
 	case Anthropic:
@@ -42,11 +49,17 @@ func Open(cfg Config) (Model, error) {
 		if baseURL != "" {
 			opts = append(opts, anthropic.WithRequestOptions(anthropicoption.WithBaseURL(baseURL+"/")))
 		}
+		if client != nil {
+			opts = append(opts, anthropic.WithRequestOptions(anthropicoption.WithHTTPClient(client)))
+		}
 		lm = anthropic.New(cfg.APIKey, cfg.Model, opts...)
 	case OpenAI:
 		var opts []openai.Option
 		if baseURL != "" {
 			opts = append(opts, openai.WithRequestOptions(openaioption.WithBaseURL(baseURL+"/")))
+		}
+		if client != nil {
+			opts = append(opts, openai.WithRequestOptions(openaioption.WithHTTPClient(client)))
 		}
 		lm = openai.NewResponses(cfg.APIKey, cfg.Model, opts...)
 	case OpenAICompatible:
@@ -55,9 +68,21 @@ func Open(cfg Config) (Model, error) {
 		if cfg.APIKey != "" {
 			opts = append(opts, openaicompatible.WithAPIKey(cfg.APIKey))
 		}
+		if client != nil {
+			opts = append(opts, openaicompatible.WithHTTPClient(client))
+		}
 		lm = openaicompatible.New(cfg.Model, opts...)
 	}
 	return &sdkModel{provider: cfg.Provider, lm: lm}, nil
+}
+
+// publicClient connects only to public addresses: no proxy from the environment (it would resolve the host itself,
+// past the filter) and no redirects (one could point at a private address).
+func publicClient() *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
+	transport.DialContext = files.PublicDialer(&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second})
+	return &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 // ephemeral marks the system prompt and the tool block as cacheable on Anthropic: both repeat on every turn.

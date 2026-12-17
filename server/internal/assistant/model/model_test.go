@@ -225,3 +225,18 @@ func TestOpenRefusesIncompleteConfig(t *testing.T) {
 		}
 	}
 }
+
+// A workspace's own model connects only to public addresses, also when its name resolves to a private one.
+func TestPublicOnlyRefusesPrivateAddresses(t *testing.T) {
+	local := sseServer(t, http.StatusOK, strings.ReplaceAll(openAIToolStream, "list_tasks", probeTool))
+	if _, err := Probe(context.Background(), Config{Provider: OpenAICompatible, BaseURL: local.URL, Model: "m"}); err != nil {
+		t.Fatalf("the instance model reaches a local server: %v", err)
+	}
+	if _, err := Probe(context.Background(), Config{Provider: OpenAICompatible, BaseURL: local.URL, Model: "m", PublicOnly: true}); err == nil {
+		t.Fatal("a public-only model must not reach 127.0.0.1")
+	}
+	named := strings.Replace(local.URL, "127.0.0.1", "localhost", 1)
+	if _, err := Probe(context.Background(), Config{Provider: OpenAICompatible, BaseURL: named, Model: "m", PublicOnly: true}); err == nil {
+		t.Fatal("a public-only model must not reach a name that resolves to a private address")
+	}
+}

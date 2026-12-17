@@ -23,6 +23,7 @@ export function ModelForm({
   onTest,
   onRemoveKey,
   children,
+  publicOnly = false,
 }: {
   saved: SavedModel
   saving: boolean
@@ -32,6 +33,8 @@ export function ModelForm({
   /** Absent: no Remove key button. */
   onRemoveKey?: () => void
   children?: ReactNode
+  /** A workspace's own model: the server accepts only an https server on the public internet. */
+  publicOnly?: boolean
 }) {
   const [draft, setDraft] = useState({ provider: saved.provider || 'anthropic', base_url: saved.base_url, model: saved.model, api_key: '' })
   const [test, setTest] = useState<TestState>({ kind: 'idle' })
@@ -57,7 +60,7 @@ export function ModelForm({
       </View>
       <Input label="Model" required help="The model's ID at the provider. The assistant needs a model that calls tools." autoCapitalize="none" autoCorrect={false} value={draft.model} placeholder={MODEL_PLACEHOLDER[draft.provider]} onChangeText={set('model')} />
       {compatible ? (
-        <Input label="Base URL" required help="The server's OpenAI-compatible API, such as Ollama's http://localhost:11434/v1." autoCapitalize="none" autoCorrect={false} keyboardType="url" value={draft.base_url} placeholder="http://localhost:11434/v1" onChangeText={set('base_url')} />
+        <Input label="Base URL" required help={publicOnly ? "The server's OpenAI-compatible API, an https address on the public internet. A local server can be the instance model, in Admin → AI." : "The server's OpenAI-compatible API, such as Ollama's http://localhost:11434/v1."} autoCapitalize="none" autoCorrect={false} keyboardType="url" value={draft.base_url} placeholder={publicOnly ? 'https://llm.example.com/v1' : 'http://localhost:11434/v1'} onChangeText={set('base_url')} />
       ) : null}
       <Input label="API key" required={!saved.has_key && !compatible} help="Stored encrypted. Orbit never shows a saved key again." secureTextEntry autoCapitalize="none" autoCorrect={false} textContentType="password" value={draft.api_key} placeholder={keyHint} onChangeText={set('api_key')} />
       {children}

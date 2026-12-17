@@ -46,6 +46,7 @@ export function ModelForm({
   onTest,
   onRemoveKey,
   children,
+  publicOnly = false,
 }: {
   idPrefix: string
   saved: SavedModel
@@ -57,6 +58,8 @@ export function ModelForm({
   onRemoveKey?: () => void
   /** Rows under the fields, such as limits. */
   children?: ReactNode
+  /** A workspace's own model: the server accepts only an https server on the public internet. */
+  publicOnly?: boolean
 }) {
   const [draft, setDraft] = useState({ provider: saved.provider || 'anthropic', base_url: saved.base_url, model: saved.model, api_key: '' })
   const [test, setTest] = useState<TestState>({ kind: 'idle' })
@@ -103,8 +106,8 @@ export function ModelForm({
         </Field>
         {compatible ? (
           <Field>
-            <FieldLabel htmlFor={`${idPrefix}-base-url`}>Base URL <RequiredMark /> <InfoTip text="The server's OpenAI-compatible API, such as Ollama's http://localhost:11434/v1." /></FieldLabel>
-            <Input id={`${idPrefix}-base-url`} required type="url" value={draft.base_url} placeholder="http://localhost:11434/v1" onChange={(e) => set('base_url')(e.target.value)} />
+            <FieldLabel htmlFor={`${idPrefix}-base-url`}>Base URL <RequiredMark /> <InfoTip text={publicOnly ? "The server's OpenAI-compatible API, an https address on the public internet. A local server can be the instance model, in Admin → AI." : "The server's OpenAI-compatible API, such as Ollama's http://localhost:11434/v1."} /></FieldLabel>
+            <Input id={`${idPrefix}-base-url`} required type="url" value={draft.base_url} placeholder={publicOnly ? 'https://llm.example.com/v1' : 'http://localhost:11434/v1'} onChange={(e) => set('base_url')(e.target.value)} />
           </Field>
         ) : null}
         <Field>

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/coollabsio/orbit/server/internal/httpx"
 	"github.com/coollabsio/orbit/server/internal/platform/config"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
+	"github.com/coollabsio/orbit/server/internal/platform/files"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/platform/secretbox"
 	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
@@ -156,7 +158,9 @@ func keyHint(key string) string {
 	return "…" + string(runes[len(runes)-4:])
 }
 
-func validModel(in ModelInput) error {
+// validModel checks a model choice. A workspace's own model (public) must be an https server on the public internet:
+// a workspace admin chooses it, and the server must not be made to call its own network.
+func validModel(in ModelInput, public bool) error {
 	if !model.Provider(in.Provider).Valid() {
 		return invalid("provider", "Choose Anthropic, OpenAI or an OpenAI-compatible server.")
 	}
@@ -173,7 +177,24 @@ func validModel(in ModelInput) error {
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
 		return invalid("base_url", "The base URL must start with http:// or https://.")
 	}
+	if public && !publicURL(parsed) {
+		return invalid("base_url", "A workspace's own model must be an https server on the public internet. "+
+			"A local server can be the instance model, in Admin → AI.")
+	}
 	return nil
+}
+
+// publicURL: https, and not a name or address of the server's own network. A name that resolves to a private
+// address is refused when the model connects (model.Config.PublicOnly).
+func publicURL(parsed *url.URL) bool {
+	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
+	if parsed.Scheme != "https" || host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return false
+	}
+	if ip, err := netip.ParseAddr(host); err == nil {
+		return files.IsPublicIP(ip)
+	}
+	return true
 }
 
 // InvalidError is a bad settings value; the routes answer 422 with Field and Message.
@@ -185,8 +206,8 @@ func invalid(field, message string) error { return &InvalidError{Field: field, M
 
 // prepare checks in against the saved model and probes it when the model or key changes. It returns the columns
 // to write. It runs before any transaction: Probe calls the provider.
-func (s *Settings) prepare(ctx context.Context, in ModelInput, saved savedModel) (savedModel, error) {
-	if err := validModel(in); err != nil {
+func (s *Settings) prepare(ctx context.Context, in ModelInput, saved savedModel, public bool) (savedModel, error) {
+	if err := validModel(in, public); err != nil {
 		return savedModel{}, err
 	}
 	out := savedModel{provider: sql.NullString{String: in.Provider, Valid: true},
@@ -212,7 +233,7 @@ func (s *Settings) prepare(ctx context.Context, in ModelInput, saved savedModel)
 		return out, nil
 	}
 	capabilities, err := s.probe(ctx, model.Config{Provider: model.Provider(in.Provider), BaseURL: in.BaseURL,
-		APIKey: key, Model: out.model.String})
+		APIKey: key, Model: out.model.String, PublicOnly: public})
 	if err != nil {
 		return out, err
 	}
@@ -226,7 +247,7 @@ func (s *Settings) prepare(ctx context.Context, in ModelInput, saved savedModel)
 
 // Test probes a model choice without saving it; a missing key falls back to the saved one of the same provider.
 func (s *Settings) Test(ctx context.Context, ws *id.ID, in ModelInput) (model.Capabilities, error) {
-	if err := validModel(in); err != nil {
+	if err := validModel(in, ws != nil); err != nil {
 		return model.Capabilities{}, err
 	}
 	key := ""
@@ -250,7 +271,7 @@ func (s *Settings) Test(ctx context.Context, ws *id.ID, in ModelInput) (model.Ca
 		}
 	}
 	return s.probe(ctx, model.Config{Provider: model.Provider(in.Provider), BaseURL: in.BaseURL, APIKey: key,
-		Model: strings.TrimSpace(in.Model)})
+		Model: strings.TrimSpace(in.Model), PublicOnly: ws != nil})
 }
 
 const instanceColumns = "provider, base_url, api_key, model, capabilities, step_cap, upload_limit_bytes, " +
@@ -302,7 +323,7 @@ func (s *Settings) SaveInstance(ctx context.Context, in InstanceInput) (Instance
 	}
 	next := savedModel{capabilities: "{}"}
 	if in.Model.Provider != "" {
-		if next, err = s.prepare(ctx, in.Model, saved); err != nil {
+		if next, err = s.prepare(ctx, in.Model, saved, false); err != nil {
 			return current, err
 		}
 	}
@@ -385,7 +406,7 @@ func (s *Settings) SaveWorkspace(ctx context.Context, ws id.ID, in WorkspaceInpu
 	}
 	next := savedModel{capabilities: "{}"}
 	if in.Override != nil {
-		if next, err = s.prepare(ctx, *in.Override, saved); err != nil {
+		if next, err = s.prepare(ctx, *in.Override, saved, true); err != nil {
 			return WorkspaceSettings{}, err
 		}
 	}
@@ -435,7 +456,7 @@ func (s *Settings) Resolve(ctx context.Context, ws id.ID) (Resolved, error) {
 		return Resolved{}, fmt.Errorf("assistant: open the %s key: %w", source, err)
 	}
 	out := Resolved{Config: model.Config{Provider: model.Provider(chosen.provider.String), BaseURL: chosen.baseURL.String,
-		APIKey: key, Model: chosen.model.String}, KeySource: source, StepCap: settings.StepCap}
+		APIKey: key, Model: chosen.model.String, PublicOnly: source == KeyWorkspace}, KeySource: source, StepCap: settings.StepCap}
 	_ = json.Unmarshal([]byte(chosen.capabilities), &out.Capabilities)
 	return out, nil
 }

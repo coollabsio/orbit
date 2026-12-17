@@ -63,7 +63,7 @@ func TestResolvePrefersWorkspaceOverride(t *testing.T) {
 			t.Fatal(err)
 		}
 		if _, err := s.SaveWorkspace(ctx, f.ws, WorkspaceInput{Enabled: true, Override: &ModelInput{
-			Provider: "openai_compatible", BaseURL: "http://ollama:11434/v1", Model: "qwen3"}}); err != nil {
+			Provider: "openai_compatible", BaseURL: "https://llm.example.com/v1", Model: "qwen3"}}); err != nil {
 			t.Fatal(err)
 		}
 		resolved, err := s.Resolve(ctx, f.ws)
@@ -71,7 +71,8 @@ func TestResolvePrefersWorkspaceOverride(t *testing.T) {
 			t.Fatal(err)
 		}
 		if resolved.KeySource != KeyWorkspace || resolved.Config.Provider != model.OpenAICompatible ||
-			resolved.Config.BaseURL != "http://ollama:11434/v1" || resolved.Config.APIKey != "" {
+			resolved.Config.BaseURL != "https://llm.example.com/v1" || resolved.Config.APIKey != "" ||
+			!resolved.Config.PublicOnly {
 			t.Fatalf("resolved = %+v", resolved)
 		}
 		// Dropping the override goes back to the instance model.
@@ -223,6 +224,40 @@ func TestStatusForGuestIsUnavailable(t *testing.T) {
 		if status, got := call(t, router, testdb.Session(t, database, f.guest), "GET", path, ""); status != http.StatusOK ||
 			got["state"] != "unavailable" {
 			t.Fatalf("guest: %d %v", status, got)
+		}
+	})
+}
+
+// A workspace's own model is chosen by a workspace admin, not the server's: like a workspace's own bucket, it must be
+// an https server on the public internet, so the server cannot be made to call its own network. The instance model
+// may be a local server.
+func TestWorkspaceModelMustBePublic(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		f, s, ctx := setup(t, database), newSettings(database), context.Background()
+		for _, base := range []string{"http://localhost:11434/v1", "https://localhost/v1", "https://127.0.0.1/v1",
+			"https://10.0.0.5/v1", "https://169.254.169.254/v1", "https://[::1]/v1", "http://llm.example.com/v1"} {
+			in := ModelInput{Provider: "openai_compatible", BaseURL: base, Model: "qwen3"}
+			var invalidErr *InvalidError
+			if _, err := s.SaveWorkspace(ctx, f.ws, WorkspaceInput{Enabled: true, Override: &in}); !errors.As(err, &invalidErr) || invalidErr.Field != "base_url" {
+				t.Fatalf("save %s: err = %v, want a base_url error", base, err)
+			}
+			if _, err := s.Test(ctx, &f.ws, in); !errors.As(err, &invalidErr) || invalidErr.Field != "base_url" {
+				t.Fatalf("test %s: err = %v, want a base_url error", base, err)
+			}
+		}
+		if _, err := s.SaveWorkspace(ctx, f.ws, WorkspaceInput{Enabled: true, Override: &ModelInput{Provider: "openai_compatible",
+			BaseURL: "https://llm.example.com/v1", Model: "qwen3"}}); err != nil {
+			t.Fatalf("a public https server: %v", err)
+		}
+		if _, err := s.SaveInstance(ctx, InstanceInput{Model: ModelInput{Provider: "openai_compatible",
+			BaseURL: "http://localhost:11434/v1", Model: "qwen3"}}); err != nil {
+			t.Fatalf("the instance model may be local: %v", err)
+		}
+		if _, err := s.SaveWorkspace(ctx, f.ws, WorkspaceInput{Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+		if resolved, err := s.Resolve(ctx, f.ws); err != nil || resolved.KeySource != KeyInstance || resolved.Config.PublicOnly {
+			t.Fatalf("instance model: %+v, %v", resolved, err)
 		}
 	})
 }

@@ -30,6 +30,9 @@ type Config struct {
 	BaseURL  string
 	APIKey   string
 	Model    string
+	// PublicOnly: the model was chosen by a workspace admin, so it reaches only https servers on public addresses
+	// (no proxy from the environment, no redirects): the server cannot be made to call its own network.
+	PublicOnly bool
 }
 
 // Tool is one tool definition as the model sees it.

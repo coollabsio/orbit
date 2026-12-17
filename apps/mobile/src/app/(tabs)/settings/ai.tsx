@@ -82,6 +82,7 @@ function WorkspaceAISettings({ settings }: { settings: AssistantWorkspaceSetting
             saved={settings.use_instance ? { provider: '', base_url: '', model: '', has_key: false, key_hint: '' } : settings}
             saving={save.isPending}
             submitLabel="Save model"
+            publicOnly
             onTest={(body) => test.mutateAsync(body)}
             onSave={(body) => save.mutate({ enabled: settings.enabled, override: body }, done('Workspace model saved'))}
           />
