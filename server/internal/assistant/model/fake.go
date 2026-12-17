@@ -10,7 +10,7 @@ import (
 )
 
 // FakeStep is one scripted model turn: Text is streamed in one delta, then Calls are returned. Err fails the turn
-// instead. Block, when set, is waited on before the turn ends (to hold a run inside a model call in tests).
+// instead, after Text when both are set. Block, when set, is waited on before the turn ends (to hold a run inside a model call in tests).
 type FakeStep struct {
 	Text  string
 	Calls []ToolCall
@@ -46,14 +46,17 @@ func (f *Fake) Step(ctx context.Context, req Request, emit func(wire.Chunk)) (St
 			return StepResult{}, ctx.Err()
 		}
 	}
-	if step.Err != nil {
-		return StepResult{}, step.Err
-	}
 	if step.Text != "" {
 		textID := "text-" + randomSuffix()
 		emit(wire.Chunk{Type: wire.ChunkTextStart, ID: textID})
 		emit(wire.Chunk{Type: wire.ChunkTextDelta, ID: textID, Delta: step.Text})
+		if step.Err != nil {
+			return StepResult{}, step.Err // the provider failed in the middle of the answer
+		}
 		emit(wire.Chunk{Type: wire.ChunkTextEnd, ID: textID})
+	}
+	if step.Err != nil {
+		return StepResult{}, step.Err
 	}
 	dynamic := true
 	var calls []ToolCall

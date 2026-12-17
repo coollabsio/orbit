@@ -403,8 +403,8 @@ func (r *Runner) tools(p *apitokens.Principal, loaded []string) (map[string]mcp.
 	return offered, tools
 }
 
-// step is one model call, retried after a rate limit or an unavailable provider. A failed attempt's chunks leave
-// the message (live clients may have seen some).
+// step is one model call, retried after a rate limit or an unavailable provider when the failed attempt sent no
+// chunk yet. A failed attempt's chunks leave the saved message.
 func (r *Runner) step(ctx context.Context, st *runState, req model.Request, emit func(wire.Chunk), mark int) (model.StepResult, error) {
 	forward := func(c wire.Chunk) {
 		if c.Type == wire.ChunkStartStep || c.Type == wire.ChunkFinishStep || c.Type == wire.ChunkStart || c.Type == wire.ChunkFinish {
@@ -417,11 +417,14 @@ func (r *Runner) step(ctx context.Context, st *runState, req model.Request, emit
 		if err == nil {
 			return result, nil
 		}
+		streamed := len(st.chunks) > mark
 		st.chunks = st.chunks[:mark]
 		if ctx.Err() != nil {
 			return result, context.Cause(ctx)
 		}
-		if !model.Retryable(err) || attempt >= len(r.backoff) {
+		// a retry after chunks reached live clients would show them twice: the stream has no chunk that takes
+		// them back, so such a failure ends the run (the member retries)
+		if !model.Retryable(err) || streamed || attempt >= len(r.backoff) {
 			return result, err
 		}
 		select {

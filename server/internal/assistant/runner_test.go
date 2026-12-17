@@ -958,3 +958,18 @@ func TestInputHashMatchesTheClientsCopy(t *testing.T) {
 		t.Error("different inputs hash the same")
 	}
 }
+
+func TestAttemptThatStreamedIsNotRetried(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		// A retry after text reached the member would show that text twice: the run fails instead (Retry).
+		h := newHarness(t, database, 0, model.FakeStep{Text: "Half an ans", Err: model.ErrUnavailable},
+			model.FakeStep{Text: "A whole answer."})
+		run := h.run(h.start("Hello", nil))
+		if run.Status != RunFailed || run.Error != msgUnavailable {
+			t.Fatalf("run = %+v", run)
+		}
+		if n := len(h.stepRequests()); n != 1 {
+			t.Errorf("%d attempts, want 1", n)
+		}
+	})
+}
