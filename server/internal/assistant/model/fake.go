@@ -1,0 +1,75 @@
+package model
+
+import (
+	"context"
+	"errors"
+	"sync"
+
+	"github.com/coollabsio/orbit/server/internal/assistant/wire"
+)
+
+// FakeStep is one scripted model turn: Text is streamed in one delta, then Calls are returned. Err fails the turn
+// instead. Block, when set, is waited on before the turn ends (to hold a run inside a model call in tests).
+type FakeStep struct {
+	Text  string
+	Calls []ToolCall
+	Err   error
+	Usage Usage
+	Block <-chan struct{}
+}
+
+// Fake is a scripted Model for tests: each Step takes the next FakeStep and records its Request.
+type Fake struct {
+	mu       sync.Mutex
+	Steps    []FakeStep
+	Requests []Request
+	next     int
+}
+
+var errFakeExhausted = errors.New("fake model: no scripted step left")
+
+func (f *Fake) Step(ctx context.Context, req Request, emit func(wire.Chunk)) (StepResult, error) {
+	f.mu.Lock()
+	f.Requests = append(f.Requests, req)
+	if f.next >= len(f.Steps) {
+		f.mu.Unlock()
+		return StepResult{}, errFakeExhausted
+	}
+	step := f.Steps[f.next]
+	f.next++
+	f.mu.Unlock()
+	if step.Block != nil {
+		select {
+		case <-step.Block:
+		case <-ctx.Done():
+			return StepResult{}, ctx.Err()
+		}
+	}
+	if step.Err != nil {
+		return StepResult{}, step.Err
+	}
+	if step.Text != "" {
+		textID := "text-" + randomSuffix()
+		emit(wire.Chunk{Type: wire.ChunkTextStart, ID: textID})
+		emit(wire.Chunk{Type: wire.ChunkTextDelta, ID: textID, Delta: step.Text})
+		emit(wire.Chunk{Type: wire.ChunkTextEnd, ID: textID})
+	}
+	dynamic := true
+	for _, call := range step.Calls {
+		emit(wire.Chunk{Type: wire.ChunkToolInputStart, ToolCallID: call.ID, ToolName: call.Name, Dynamic: &dynamic})
+		emit(wire.Chunk{Type: wire.ChunkToolInputAvailable, ToolCallID: call.ID, ToolName: call.Name, Input: call.Input,
+			Dynamic: &dynamic})
+	}
+	finish := "stop"
+	if len(step.Calls) > 0 {
+		finish = "tool-calls"
+	}
+	return StepResult{Calls: step.Calls, Finish: finish, Usage: step.Usage}, nil
+}
+
+// Calls is the number of turns the fake has run.
+func (f *Fake) Calls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.Requests)
+}
