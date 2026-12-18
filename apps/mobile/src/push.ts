@@ -26,8 +26,8 @@ import { storage } from './storage'
 
 /** What the "This device" card shows. */
 export type ThisDevice =
-  /** Web, or Expo Go: Expo Go's token belongs to Expo Go, not to Orbit. */
-  | { state: 'unsupported'; reason: 'expo-go' | 'platform' }
+  /** Web, or Expo Go: Expo Go's token belongs to Expo Go, not to Orbit. `no-firebase`: an Android build without google-services.json. */
+  | { state: 'unsupported'; reason: 'expo-go' | 'platform' | 'no-firebase' }
   /** The system settings turned notifications off for Orbit; the app cannot ask again. */
   | { state: 'denied' }
   /** Not asked yet, or turned off here (the device was removed). */
@@ -50,6 +50,8 @@ const OPTED_OUT = 'orbit.push.opted-out'
 const unsupported = (): ThisDevice | null => {
   if (Platform.OS !== 'ios' && Platform.OS !== 'android') return { state: 'unsupported', reason: 'platform' }
   if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return { state: 'unsupported', reason: 'expo-go' }
+  // set by app.config.js; without Firebase, getDevicePushTokenAsync throws
+  if (Platform.OS === 'android' && Constants.expoConfig?.extra?.androidPush !== true) return { state: 'unsupported', reason: 'no-firebase' }
   return null
 }
 

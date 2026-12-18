@@ -1,0 +1,122 @@
+name: Android
+
+# Builds a release APK of the Android app on a GitHub Linux runner and uploads it as the `orbit-android` artifact of the
+# run. No EAS, no store upload. The JS is bundled into the APK, so it needs no Metro server, and the sign-in screen starts
+# on Orbit Cloud, as in the TestFlight build. How to install it: apps/mobile/README.md, "Android test build".
+# Optional secrets:
+#   ANDROID_KEYSTORE_BASE64   base64 of the upload keystore (.jks)
+#   ANDROID_KEYSTORE_PASSWORD password of the keystore
+#   ANDROID_KEY_ALIAS         alias of the key in the keystore
+#   ANDROID_KEY_PASSWORD      password of the key
+#   GOOGLE_SERVICES_JSON      google-services.json of the Firebase project, for push (FCM)
+# Without the four ANDROID_* secrets, the APK is signed with the debug keystore of the Expo template: it installs, and a
+# later debug-signed build installs over it, but a build signed with the real key cannot (uninstall first). Without
+# GOOGLE_SERVICES_JSON, the app works but cannot get notifications.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - apps/mobile/**
+      - packages/**
+      - bun.lock
+      - .github/workflows/android.yml
+  pull_request:
+    paths:
+      - apps/mobile/**
+      - .github/workflows/android.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_PUBLIC_ORBIT_SERVER: https://app.orbit.so
+      EXPO_NO_GIT_STATUS: 1
+      # x86 (32-bit) is left out: no phone needs it, and it adds build time and size
+      ARCHITECTURES: arm64-v8a,armeabi-v7a,x86_64
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+        working-directory: .
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Add google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > google-services.json
+            jq -e '.client[].client_info.android_client_info | select(.package_name == "io.coollabs.orbit")' google-services.json > /dev/null \
+              || { echo 'google-services.json has no Android app io.coollabs.orbit'; exit 1; }
+            echo 'Push (FCM) is on'
+          else
+            echo '::notice::GOOGLE_SERVICES_JSON is not set: the APK cannot get push notifications'
+          fi
+
+      - name: Generate the Android project
+        run: |
+          jq --argjson n "$GITHUB_RUN_NUMBER" '.expo.android.versionCode = $n' app.json > app.ci.json && mv app.ci.json app.json
+          bunx expo prebuild --platform android --clean --no-install
+
+      - name: Build the release APK
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          signing=()
+          if [ -n "$KEYSTORE" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+            # Android Studio's signing properties: they replace the debug signing config of the generated release build
+            signing=(
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/upload.jks"
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD"
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS"
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+            )
+            echo 'Signing with the upload keystore'
+          else
+            echo '::notice::The ANDROID_KEYSTORE_* secrets are not set: the APK is signed with the debug keystore'
+          fi
+          cd android
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures="$ARCHITECTURES" "${signing[@]}"
+
+      - name: Check the APK
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          build_tools="$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$build_tools/aapt2" dump badging "$apk" | grep -E "^(package|application-label):"
+          "$build_tools/apksigner" verify --print-certs "$apk"
+          version="$(jq -r .expo.version app.json)"
+          mv "$apk" "$RUNNER_TEMP/orbit-$version-$GITHUB_RUN_NUMBER.apk"
+          ls -l "$RUNNER_TEMP"/orbit-*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orbit-android
+          path: ${{ runner.temp }}/orbit-*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks" google-services.json

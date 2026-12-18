@@ -110,7 +110,9 @@ function ThisDevice() {
   if (state.state === 'unsupported') {
     return (
       <Text className={PARAGRAPH}>
-        {state.reason === 'expo-go'
+        {state.reason === 'no-firebase'
+          ? 'This build of the Orbit app cannot get notifications. To get them on this phone, open Orbit in Chrome and turn on notifications there.'
+          : state.reason === 'expo-go'
           ? android
             ? 'Expo Go cannot get Orbit notifications. Install a build of the Orbit app to get them here.'
             : 'Expo Go cannot get Orbit notifications. Install Orbit from TestFlight or the App Store to get them here.'
