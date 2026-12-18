@@ -1,8 +1,11 @@
 import { useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 
-/** What a renderer gets: the tool's name, input and output, as the message keeps them. */
-export type RendererProps = { name: string; input: unknown; output: unknown }
+/** A write the server can take back: whether it was, and the call that does it (it throws with the reason). */
+export type UndoState = { undone: boolean; run: () => Promise<void> }
+
+/** What a renderer gets: the tool's name, input and output, as the message keeps them, and Undo for a write. */
+export type RendererProps = { name: string; input: unknown; output: unknown; undo?: UndoState }
 
 export type Row = Record<string, unknown>
 

@@ -12,7 +12,7 @@ import { TaskList } from './TaskList'
 import type { RendererProps } from './shared'
 
 export { ToolChip } from './ToolChip'
-export type { RendererProps } from './shared'
+export type { RendererProps, UndoState } from './shared'
 
 /** The views a tool's metadata can name (`renders`). Any other name shows the plain chip. */
 export const renderers: Record<string, ComponentType<RendererProps>> = {

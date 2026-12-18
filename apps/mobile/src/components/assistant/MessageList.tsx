@@ -1,4 +1,4 @@
-import { askUserInputSchema, askUserTool, followUp, isToolPart, runEnded, runStatus, runTrace, showUITool, toolInfo, toolName, type AskUserAnswer } from '@orbit/assistant'
+import { askUserInputSchema, askUserTool, followUp, isToolPart, receiptOf, runEnded, runIdOf, runStatus, runTrace, showUITool, toolInfo, toolName, type AskUserAnswer } from '@orbit/assistant'
 import type { UIMessage } from 'ai'
 import { useEffect, useRef, useState } from 'react'
 import { Animated, Pressable, View } from 'react-native'
@@ -7,13 +7,15 @@ import { markdownToText } from '../../data/markdown'
 import { Button, Text, useReduceMotion } from '../../ui'
 import { ApprovalCard } from './ApprovalCard'
 import { AskUserForm } from './AskUserForm'
-import { renderers, ToolChip } from './renderers'
+import { renderers, ToolChip, type UndoState } from './renderers'
 import { ShowUI } from './ShowUI'
 
 export type MessageActions = {
   approve: (reply: { id: string; approved: boolean }) => void
   answer: (toolCallId: string, answer: AskUserAnswer) => void
   reply: (text: string, data?: Record<string, unknown> | null) => void
+  /** Undoes a write of a run; throws with the reason it could not. */
+  undo: (runId: string, toolCallId: string) => Promise<void>
 }
 
 type ToolPart = Extract<UIMessage['parts'][number], { toolCallId: string }>
@@ -82,7 +84,7 @@ function RunTrace({ message }: { message: UIMessage }) {
 }
 
 // closed: the run has ended, so an unanswered form or approval stays unanswered.
-function ToolView({ part, actions, closed }: { part: ToolPart; actions: MessageActions; closed: boolean }) {
+function ToolView({ part, actions, closed, undo }: { part: ToolPart; actions: MessageActions; closed: boolean; undo?: UndoState }) {
   const info = toolInfo(part)
   if (!info) return null
   const input = 'input' in part ? part.input : undefined
@@ -101,7 +103,7 @@ function ToolView({ part, actions, closed }: { part: ToolPart; actions: MessageA
     return <ApprovalCard name={info.name} input={input} state={part.state} approval={approval} closed={closed} onAnswer={actions.approve} />
   }
   const Rendered = renderers[info.renders]
-  if (part.state === 'output-available' && Rendered) return <Rendered name={info.name} input={input} output={part.output} />
+  if (part.state === 'output-available' && Rendered) return <Rendered name={info.name} input={input} output={part.output} undo={undo} />
   // the other calls are in the trace
   return null
 }
@@ -109,12 +111,19 @@ function ToolView({ part, actions, closed }: { part: ToolPart; actions: MessageA
 function AssistantMessage({ message, actions }: { message: UIMessage; actions: MessageActions }) {
   const traced = message.parts.some(isToolPart) || runStatus(message) !== 'done'
   const closed = runEnded(message)
+  const run = runIdOf(message)
+  // Undo of a write the server can take back, once its run has ended (the run still writes the message before)
+  const undoOf = (toolCallId: string): UndoState | undefined => {
+    const receipt = receiptOf(message, toolCallId)
+    if (!receipt?.undo || !run || !closed) return undefined
+    return { undone: receipt.undone, run: () => actions.undo(run, toolCallId) }
+  }
   return (
     <View accessibilityLabel="Assistant" className="min-w-0 gap-2.5">
       {traced ? <RunTrace message={message} /> : null}
       {message.parts.map((part, i) => {
         if (part.type === 'text') return part.text ? <Text key={i} selectable className="text-[15px] leading-[23px]">{markdownToText(part.text)}</Text> : null
-        if ('toolCallId' in part) return <ToolView key={part.toolCallId} part={part as ToolPart} actions={actions} closed={closed} />
+        if ('toolCallId' in part) return <ToolView key={part.toolCallId} part={part as ToolPart} actions={actions} closed={closed} undo={undoOf(part.toolCallId)} />
         return null
       })}
     </View>

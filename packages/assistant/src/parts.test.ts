@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { UIMessage } from 'ai'
-import { describeInput, mailText, runEnded, actionTitle, doneTitle, runStatus, runTrace, shouldContinue, toolInfo } from './parts'
+import { describeInput, mailText, receiptOf, runEnded, runIdOf, actionTitle, doneTitle, runStatus, runTrace, shouldContinue, toolInfo } from './parts'
 
 type Part = UIMessage['parts'][number]
 
@@ -100,4 +100,18 @@ test('a run has ended once it is done, failed, interrupted or stopped; not while
   for (const status of ['done', 'failed', 'interrupted', 'cancelled']) expect(runEnded(mark(status))).toBe(true)
   for (const status of ['running', 'awaiting_approval', 'awaiting_input']) expect(runEnded(mark(status))).toBe(false)
   expect(runEnded({ id: 'a', role: 'assistant', parts: [] } as never)).toBe(false)
+})
+
+test('a write can be undone when its receipt says so, until it is undone', () => {
+  const receipt = (data: Record<string, unknown>): Part => ({ type: 'data-receipt', data: { tool: 'create_task', ...data } }) as Part
+  const m = message(run('done'), receipt({ toolCallId: 'c1', undo: true }), receipt({ toolCallId: 'c2', undo: false }), receipt({ toolCallId: 'c3', undo: true, undone: true }))
+  expect(receiptOf(m, 'c1')).toEqual({ undo: true, undone: false })
+  expect(receiptOf(m, 'c2')).toEqual({ undo: false, undone: false })
+  expect(receiptOf(m, 'c3')).toEqual({ undo: true, undone: true })
+  expect(receiptOf(m, 'c4')).toBeNull()
+})
+
+test('the run of a message is the id of its data-run part', () => {
+  expect(runIdOf(message(run('done')))).toBe('r1')
+  expect(runIdOf(message())).toBeNull()
 })

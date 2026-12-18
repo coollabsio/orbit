@@ -63605,3 +63605,59 @@ export type CancelAssistantRunResponses = {
 };
 
 export type CancelAssistantRunResponse = CancelAssistantRunResponses[keyof CancelAssistantRunResponses];
+
+export type UndoAssistantCallData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        run_id: string;
+        call_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/runs/{run_id}/calls/{call_id}/undo';
+};
+
+export type UndoAssistantCallErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, assistant_undo_used, assistant_undo_changed, assistant_undo_failed, assistant_run_active
+     */
+    409: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type UndoAssistantCallError = UndoAssistantCallErrors[keyof UndoAssistantCallErrors];
+
+export type UndoAssistantCallResponses = {
+    204: void;
+};
+
+export type UndoAssistantCallResponse = UndoAssistantCallResponses[keyof UndoAssistantCallResponses];

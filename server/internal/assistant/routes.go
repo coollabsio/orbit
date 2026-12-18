@@ -49,6 +49,7 @@ func RegisterConversations(r *httpx.Router, auth *session.Authenticator, runner 
 	r.Handle("POST "+base+"/{conversation_id}/messages", h.messages)
 	r.Handle("GET "+base+"/{conversation_id}/stream", h.resume)
 	r.Handle("POST "+base+"/{conversation_id}/cancel", h.cancel)
+	r.Handle("POST /api/v1/workspaces/{workspace_id}/assistant/runs/{run_id}/calls/{call_id}/undo", h.undo)
 }
 
 func unavailable() *httpx.Error {
@@ -265,6 +266,36 @@ func (h *conversationRoutes) cancel(c *httpx.Ctx) error {
 		return httpx.Internal(err)
 	}
 	return c.NoContent()
+}
+
+// undo runs the inverse of a write of one of the caller's runs (spec §5.4).
+func (h *conversationRoutes) undo(c *httpx.Ctx) error {
+	ws, user, guest, err := h.caller(c)
+	if err != nil {
+		return err
+	}
+	run, err := httpx.ParseID(c.Path("run_id"), notFound())
+	if err != nil || guest {
+		return notFound()
+	}
+	var failed *UndoFailedError
+	switch err := h.runner.Undo(c.Context(), ws, user, run, c.Path("call_id")); {
+	case err == nil:
+		return c.NoContent()
+	case errors.Is(err, ErrNotFound):
+		return notFound()
+	case errors.Is(err, ErrUndoUsed):
+		return httpx.NewError(http.StatusConflict, "assistant_undo_used", "Already undone", "This change was undone already.")
+	case errors.Is(err, ErrUndoChanged):
+		return httpx.NewError(http.StatusConflict, "assistant_undo_changed", "Changed since",
+			"It changed after the assistant's change. Open it to undo by hand.")
+	case errors.Is(err, ErrRunActive):
+		return runError(err)
+	case errors.As(err, &failed):
+		return httpx.NewError(http.StatusConflict, "assistant_undo_failed", "Cannot undo", failed.Text)
+	default:
+		return httpx.Internal(err)
+	}
 }
 
 type pageBody struct {

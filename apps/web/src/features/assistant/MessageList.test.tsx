@@ -14,8 +14,8 @@ const run = (status: string): Part => ({ type: 'data-run', id: 'r1', data: { sta
 const assistant = (id: string, ...parts: Part[]): UIMessage => ({ id, role: 'assistant', parts })
 const user = (id: string, text: string): UIMessage => ({ id, role: 'user', parts: [{ type: 'text', text }] })
 
-function actions(replies: string[]): MessageActions {
-  return { addToolApprovalResponse: async () => undefined, answer: () => undefined, reply: (text) => void replies.push(text) }
+function actions(replies: string[], undo: MessageActions['undo'] = async () => undefined): MessageActions {
+  return { addToolApprovalResponse: async () => undefined, answer: () => undefined, reply: (text) => void replies.push(text), undo }
 }
 
 test('a run stopped at the step limit says so, and Continue sends the next message', async () => {
@@ -55,4 +55,55 @@ test('a form and an approval of a stopped run cannot be answered', () => {
   expect(stopped.queryByRole('button', { name: 'Send' })).toBeNull()
   expect(stopped.queryByRole('button', { name: 'Approve' })).toBeNull()
   expect(stopped.getAllByText('Not answered')).toHaveLength(2)
+})
+
+// A write the server can take back shows Undo on its receipt; once undone, the receipt says so (after a reload too).
+test('a receipt offers Undo once, then says Undone', async () => {
+  const created = {
+    type: 'dynamic-tool', toolName: 'create_task', toolCallId: 'c1', state: 'output-available', input: {},
+    output: { id: 'task-1', identifier: 'ENG-1', title: 'Write docs', project_id: 'p1' },
+    toolMetadata: { decision: 'receipt', group: 'tasks', renders: 'ChangeReceipt' },
+  } as unknown as Part
+  const receipt = (data: Record<string, unknown>) => ({ type: 'data-receipt', data: { toolCallId: 'c1', tool: 'create_task', ...data } }) as Part
+  const calls: string[] = []
+  const view = render(
+    <Wrapper>
+      <MessageList messages={[user('u1', 'Add it'), assistant('a1', created, receipt({ undo: true }), run('done'))]} actions={actions([], async (run, call) => void calls.push(`${run}/${call}`))} />
+    </Wrapper>,
+  )
+  await userEvent.click(view.getByRole('button', { name: 'Undo' }))
+  expect(calls).toEqual(['r1/c1'])
+  expect(view.getByText('Undone')).toBeTruthy()
+  expect(view.queryByRole('button', { name: 'Undo' })).toBeNull()
+  view.unmount()
+
+  const reloaded = render(
+    <Wrapper>
+      <MessageList messages={[user('u1', 'Add it'), assistant('a1', created, receipt({ undo: true, undone: true }), run('done'))]} actions={actions([])} />
+    </Wrapper>,
+  )
+  expect(reloaded.getByText('Undone')).toBeTruthy()
+  expect(reloaded.queryByRole('button', { name: 'Undo' })).toBeNull()
+})
+
+test('a failed undo says why and keeps Undo', async () => {
+  const created = {
+    type: 'dynamic-tool', toolName: 'create_task', toolCallId: 'c1', state: 'output-available', input: {},
+    output: { id: 'task-1', identifier: 'ENG-1', title: 'Write docs', project_id: 'p1' },
+    toolMetadata: { decision: 'receipt', group: 'tasks', renders: 'ChangeReceipt' },
+  } as unknown as Part
+  const receipt = { type: 'data-receipt', data: { toolCallId: 'c1', tool: 'create_task', undo: true } } as Part
+  const view = render(
+    <Wrapper>
+      <MessageList
+        messages={[user('u1', 'Add it'), assistant('a1', created, receipt, run('done'))]}
+        actions={actions([], async () => {
+          throw new Error('It changed after the assistant\'s change. Open it to undo by hand.')
+        })}
+      />
+    </Wrapper>,
+  )
+  await userEvent.click(view.getByRole('button', { name: 'Undo' }))
+  expect(view.getByText("It changed after the assistant's change. Open it to undo by hand.")).toBeTruthy()
+  expect(view.getByRole('button', { name: 'Undo' })).toBeTruthy()
 })

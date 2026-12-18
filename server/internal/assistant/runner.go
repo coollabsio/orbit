@@ -186,7 +186,8 @@ type runState struct {
 	changed  bool // loaded changed since the last save
 	page     string
 	usage    []model.Usage
-	saves    int // the saves of the message, as its data-run part counts them
+	saves    int          // the saves of the message, as its data-run part counts them
+	undo     []undoRecord // the inverses of the writes since the last save
 }
 
 // runMark is the data of a message's data-run part: the run's status and how often the message was saved. The
@@ -570,6 +571,7 @@ func isObject(raw json.RawMessage) bool {
 // run calls a tool and emits its output; a write that succeeds gets a receipt.
 func (r *Runner) run(ctx context.Context, st *runState, p *apitokens.Principal, def mcp.ToolDef, callID string,
 	input json.RawMessage, emit func(wire.Chunk)) {
+	before := r.beforeWrite(ctx, p, def.Name, input)
 	out, isError, err := r.toolbox.Call(ctx, p, def.Name, input)
 	if err != nil {
 		toolError(emit, callID, err.Error())
@@ -603,8 +605,12 @@ func (r *Runner) run(ctx context.Context, st *runState, p *apitokens.Principal, 
 			slices.Sort(st.loaded)
 		}
 	}
-	if Decide(def) == DecideReceipt {
-		emit(wire.Data("receipt", map[string]string{"toolCallId": callID, "tool": def.Name}, false))
+	undo := undoOf(def.Name, callID, input, before, output)
+	if undo != nil {
+		st.undo = append(st.undo, *undo)
+	}
+	if Decide(def) == DecideReceipt || undo != nil {
+		emit(wire.Data("receipt", map[string]any{"toolCallId": callID, "tool": def.Name, "undo": undo != nil}, false))
 	}
 }
 
@@ -713,6 +719,12 @@ func (r *Runner) save(ctx context.Context, st *runState, status string, parked *
 	if err == nil && ok && st.changed {
 		err = r.store.setLoadedGroups(ctx, tx, st.row.ConversationID, st.loaded)
 	}
+	for _, undo := range st.undo {
+		if err != nil || !ok {
+			break
+		}
+		err = r.store.addUndo(ctx, tx, st.row.ID, undo)
+	}
 	if err == nil && ok {
 		err = tx.Commit()
 	}
@@ -724,7 +736,7 @@ func (r *Runner) save(ctx context.Context, st *runState, status string, parked *
 		r.hub.Publish(st.row.ID, wire.Finish("stop"))
 		return false
 	}
-	st.message, st.chunks, st.usage, st.changed = message, nil, nil, false
+	st.message, st.chunks, st.usage, st.changed, st.undo = message, nil, nil, false, nil
 	return true
 }
 

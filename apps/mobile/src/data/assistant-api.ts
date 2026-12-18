@@ -16,6 +16,7 @@ import {
   saveAssistantWorkspaceSettings,
   testAssistantInstanceModel,
   testAssistantWorkspaceModel,
+  undoAssistantCall,
 } from '@orbit/api/generated/sdk.gen'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import { modelRequestBody, requestMessage, type ModelDraft } from '@orbit/assistant'
@@ -72,6 +73,15 @@ export async function createConversation(client: OrbitClient, workspaceId: strin
 
 export async function deleteConversation(client: OrbitClient, workspaceId: string, id: string): Promise<void> {
   await deleteAssistantConversation({ client, path: { workspace_id: workspaceId, conversation_id: id }, throwOnError: true })
+}
+
+/** Undoes a write of a run. A refusal throws an Error with what the member reads. */
+export async function undoCall(client: OrbitClient, workspaceId: string, runId: string, toolCallId: string): Promise<void> {
+  try {
+    await undoAssistantCall({ client, path: { workspace_id: workspaceId, run_id: runId, call_id: toolCallId }, throwOnError: true })
+  } catch (error) {
+    throw new Error(problemMessage(error instanceof Error ? error : undefined) ?? 'Could not undo. Try again.')
+  }
 }
 
 /** Stops the run. The open stream then ends with the run's last state. */

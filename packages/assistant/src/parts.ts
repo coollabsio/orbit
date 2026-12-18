@@ -54,6 +54,28 @@ function runMark(message: UIMessage): { status?: unknown; error?: unknown } | nu
   return null
 }
 
+/** The run that wrote this message: the id of its data-run part. */
+export function runIdOf(message: UIMessage): string | null {
+  for (let i = message.parts.length - 1; i >= 0; i--) {
+    const part = message.parts[i] as { type: string; id?: unknown }
+    if (part.type === 'data-run' && typeof part.id === 'string') return part.id
+  }
+  return null
+}
+
+/** What a write's receipt says: whether it can be undone, and whether it was. */
+export type Receipt = { undo: boolean; undone: boolean }
+
+/** The receipt of a call in this message, or null when the call has none. */
+export function receiptOf(message: UIMessage, toolCallId: string): Receipt | null {
+  for (const part of message.parts) {
+    if (part.type !== 'data-receipt') continue
+    const data = (part as { data?: Record<string, unknown> }).data ?? {}
+    if (data.toolCallId === toolCallId) return { undo: data.undo === true, undone: data.undone === true }
+  }
+  return null
+}
+
 // The status of the run that wrote this message, from its last data-run part.
 export function runStatus(message: UIMessage): RunStatus | null {
   const status = runMark(message)?.status

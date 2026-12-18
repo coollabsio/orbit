@@ -8,9 +8,11 @@ import {
   getAssistantStatus,
   listAssistantConversations,
   renameAssistantConversation,
+  undoAssistantCall,
 } from '@orbit/api/generated/sdk.gen'
 import type { AssistantPageContext } from '@orbit/api/generated/types.gen'
 import { requestMessage } from '@orbit/assistant'
+import { ApiProblem } from '@orbit/api/problem'
 import { apiClient, CONTRACT_ID } from '@/api/client'
 import { queryKeys } from '@/api/queryKeys'
 
@@ -79,6 +81,15 @@ export function useDeleteConversation(workspaceId: string) {
 /** Stops the run. The open stream then ends with the run's last state. */
 export async function cancelRun(workspaceId: string, conversationId: string): Promise<void> {
   await cancelAssistantRun({ client: apiClient, path: { workspace_id: workspaceId, conversation_id: conversationId }, throwOnError: true })
+}
+
+/** Undoes a write of a run. A refusal throws an Error with what the member reads. */
+export async function undoCall(workspaceId: string, runId: string, toolCallId: string): Promise<void> {
+  try {
+    await undoAssistantCall({ client: apiClient, path: { workspace_id: workspaceId, run_id: runId, call_id: toolCallId }, throwOnError: true })
+  } catch (error) {
+    throw new Error(error instanceof ApiProblem && error.detail ? error.detail : 'Could not undo. Try again.')
+  }
 }
 
 /**

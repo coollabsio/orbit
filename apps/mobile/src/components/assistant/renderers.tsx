@@ -6,11 +6,14 @@ import { markdownToText } from '../../data/markdown'
 import { relativeTime, shortDate } from '../../data/format'
 import { useStatuses } from '../../queries'
 import { useTheme } from '../../theme'
-import { Icon, StatusIcon, Text } from '../../ui'
+import { Button, Icon, StatusIcon, Text } from '../../ui'
 import { entityHref, LabelRef, openEntity, PersonRef, ProjectRef } from './refs'
 
 /** What a renderer gets: the tool's name, input and output, as the message keeps them. */
-export type RendererProps = { name: string; input: unknown; output: unknown }
+/** A write the server can take back: whether it was, and the call that does it (it throws with the reason). */
+export type UndoState = { undone: boolean; run: () => Promise<void> }
+
+export type RendererProps = { name: string; input: unknown; output: unknown; undo?: UndoState }
 
 type Row = Record<string, unknown>
 
@@ -286,14 +289,44 @@ function DatabaseRows({ output }: RendererProps) {
 }
 
 /** One line for a write that ran: what was done and the thing it changed. */
-function ChangeReceipt({ name, output }: RendererProps) {
+/** Undo for a write: the button, then "Undone"; a refusal says why and keeps the button. */
+function UndoControl({ undo }: { undo: UndoState }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'done'>(undo.undone ? 'done' : 'idle')
+  const [error, setError] = useState<string | null>(null)
+  if (state === 'done' || undo.undone) return <Text className="ml-auto text-[12px] text-muted-foreground">Undone</Text>
+  const run = async () => {
+    setState('busy')
+    setError(null)
+    try {
+      await undo.run()
+      setState('done')
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : 'Could not undo. Try again.')
+      setState('idle')
+    }
+  }
+  return (
+    <>
+      <View className="ml-auto">
+        <Button label="Undo" size="sm" variant="ghost" disabled={state === 'busy'} onPress={() => void run()} />
+      </View>
+      {error ? (
+        <Text accessibilityRole="alert" className="w-full text-[12px] text-destructive">
+          {error}
+        </Text>
+      ) : null}
+    </>
+  )
+}
+
+function ChangeReceipt({ name, output, undo }: RendererProps) {
   const { colors } = useTheme()
   const record = asRecord(output)
   const id = text(record.id)
   const kind = text(record.identifier) ? 'task' : name.endsWith('_doc') || name.endsWith('_page') ? 'doc' : null
   const label = kind === 'task' ? `${text(record.identifier)} ${text(record.title)}`.trim() : text(record.title) || 'Untitled doc'
   return (
-    <View className="min-w-0 flex-row items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
+    <View className="min-w-0 flex-row flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
       <Icon name="checkCircle" size={16} color={colors.primary} />
       <Text className="text-[13px]">{doneTitle(name)}</Text>
       {kind && id ? (
@@ -301,6 +334,7 @@ function ChangeReceipt({ name, output }: RendererProps) {
           <Text numberOfLines={1} className="text-[13px] text-muted-foreground">{label}</Text>
         </Pressable>
       ) : null}
+      {undo ? <UndoControl undo={undo} /> : null}
     </View>
   )
 }
