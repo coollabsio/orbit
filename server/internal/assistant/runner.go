@@ -44,6 +44,8 @@ const (
 	titleRunes = 60
 	// titleTimeout bounds the call that names a conversation.
 	titleTimeout = 20 * time.Second
+	// titleWriteTimeout bounds the writes after it.
+	titleWriteTimeout = 10 * time.Second
 	// maxToolOutput is the longest tool result, in JSON bytes (about 50k tokens): a longer one would crowd out the
 	// conversation, so the model is told to ask for less.
 	maxToolOutput = 200_000
@@ -97,6 +99,7 @@ type Runner struct {
 	wg       sync.WaitGroup
 	mu       sync.Mutex
 	active   map[id.ID]context.CancelCauseFunc
+	naming   map[id.ID]context.CancelFunc // the conversations being named, by conversation id
 	stopping bool
 }
 
@@ -106,7 +109,7 @@ func NewRunner(store *Store, settings *Settings, toolbox *mcp.Toolbox, hub *Hub,
 	registerUITools(toolbox)
 	r := &Runner{store: store, settings: settings, toolbox: toolbox, hub: hub, open: open, serverID: serverID,
 		backoff: []time.Duration{time.Second, 4 * time.Second}, now: time.Now, outputLimit: maxToolOutput,
-		active: map[id.ID]context.CancelCauseFunc{}}
+		active: map[id.ID]context.CancelCauseFunc{}, naming: map[id.ID]context.CancelFunc{}}
 	r.alive = func(server string) bool { return server == r.serverID || hub.Alive(server) }
 	hub.OnCancel(r.stop)
 	return r
@@ -131,6 +134,9 @@ func (r *Runner) Shutdown(ctx context.Context) error {
 	r.stopping = true
 	for _, cancel := range r.active {
 		cancel(errShutdown)
+	}
+	for _, cancel := range r.naming {
+		cancel()
 	}
 	r.mu.Unlock()
 	done := make(chan struct{})
@@ -178,7 +184,6 @@ type runState struct {
 	chunks   []wire.Chunk // the chunks of the message since it was saved
 	loaded   []string
 	changed  bool // loaded changed since the last save
-	title    bool // name the conversation when the run is done
 	page     string
 	usage    []model.Usage
 	saves    int // the saves of the message, as its data-run part counts them
@@ -325,12 +330,15 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
 	}
 	st := &runState{row: row, resolved: pre.resolved, model: pre.model, system: pre.system, history: history,
 		message: wire.Message{ID: assistant.ID, Role: wire.RoleAssistant, Parts: []wire.Part{}}, seq: assistant.Seq,
-		loaded: pre.conv.LoadedGroups, title: pre.conv.Title == DefaultTitle, page: pre.page}
+		loaded: pre.conv.LoadedGroups, page: pre.page}
 	r.launch(runCtx, release, st, func(_ context.Context, emit func(wire.Chunk)) {
 		if st.page != "" {
 			emit(wire.Data("context", map[string]string{"summary": st.page}, false))
 		}
 	})
+	if pre.conv.Title == DefaultTitle {
+		r.nameConversation(row, pre.model, messageText(history[len(history)-1]))
+	}
 	return row.ID, nil
 }
 
@@ -743,7 +751,7 @@ func (r *Runner) fail(ctx context.Context, st *runState, err error) {
 	}
 }
 
-// end saves the run's last state; a done first run names the conversation; the stream ends.
+// end saves the run's last state; the stream ends.
 func (r *Runner) end(ctx context.Context, st *runState, status, errText string) {
 	if !r.save(ctx, st, status, nil, errText) {
 		return
@@ -751,35 +759,47 @@ func (r *Runner) end(ctx context.Context, st *runState, status, errText string) 
 	if errText != "" && status != RunInterrupted {
 		r.hub.Publish(st.row.ID, wire.Chunk{Type: wire.ChunkError, ErrorText: errText})
 	}
-	if status == RunDone && st.title {
-		r.name(ctx, st)
-	}
 	r.hub.Publish(st.row.ID, wire.Finish("stop"))
 }
 
 const titlePrompt = "Name this conversation in at most six words, in the language of the member's message. " +
 	"Answer with the name only: no quotes and no final period."
 
-// name asks the model for a short title of a conversation after its first answer, outside any transaction. A
-// failure keeps the default title.
-func (r *Runner) name(ctx context.Context, st *runState) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), titleTimeout)
-	defer cancel()
-	question := ""
-	if len(st.history) > 0 {
-		question = messageText(st.history[len(st.history)-1])
+// nameConversation names the conversation of run from the member's first message, beside the answer: the answer
+// never waits for it, and the conversation list shows the name when it loads as the answer ends. A conversation is
+// named by one call at a time.
+func (r *Runner) nameConversation(run RunRow, m model.Model, question string) {
+	r.mu.Lock()
+	if r.stopping || r.naming[run.ConversationID] != nil {
+		r.mu.Unlock()
+		return
 	}
-	excerpt := func(text string) string {
-		runes := []rune(text)
-		if len(runes) > 1000 {
-			runes = runes[:1000]
-		}
-		return string(runes)
+	ctx, cancel := context.WithTimeout(context.Background(), titleTimeout)
+	r.naming[run.ConversationID] = cancel
+	r.wg.Add(1)
+	r.mu.Unlock()
+	go func() {
+		defer func() {
+			r.mu.Lock()
+			delete(r.naming, run.ConversationID)
+			r.mu.Unlock()
+			cancel()
+			r.wg.Done()
+		}()
+		r.name(ctx, run, m, question)
+	}()
+}
+
+// name asks the model for a short title, outside any transaction. A failure keeps the default title, and a name the
+// member gave meanwhile stays.
+func (r *Runner) name(ctx context.Context, run RunRow, m model.Model, question string) {
+	runes := []rune(question)
+	if len(runes) > 1000 {
+		runes = runes[:1000]
 	}
-	prompt := "Member: " + excerpt(question) + "\n\nAssistant: " + excerpt(messageText(st.message))
 	var text strings.Builder
-	result, err := st.model.Step(ctx, model.Request{System: titlePrompt, Messages: []wire.Message{{ID: "title",
-		Role: wire.RoleUser, Parts: []wire.Part{wire.TextPart{Text: prompt}}}}}, func(c wire.Chunk) {
+	result, err := m.Step(ctx, model.Request{System: titlePrompt, Messages: []wire.Message{{ID: "title",
+		Role: wire.RoleUser, Parts: []wire.Part{wire.TextPart{Text: "Member: " + string(runes)}}}}}, func(c wire.Chunk) {
 		if c.Type == wire.ChunkTextDelta {
 			text.WriteString(c.Delta)
 		}
@@ -787,28 +807,27 @@ func (r *Runner) name(ctx context.Context, st *runState) {
 	if err != nil {
 		return
 	}
-	tx, err := r.store.db.WorkspaceTransaction(ctx, st.row.WorkspaceID.String())
+	// the writes have their own time: the model call may have used most of ctx's
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), titleWriteTimeout)
+	defer cancel()
+	tx, err := r.store.db.WorkspaceTransaction(ctx, run.WorkspaceID.String())
 	if err == nil {
 		defer tx.Rollback()
-		err = r.store.AddUsage(ctx, tx, UsageRow{WorkspaceID: st.row.WorkspaceID, UserID: st.row.UserID, RunID: st.row.ID,
-			Provider: st.row.Provider, Model: st.row.Model, KeySource: st.row.KeySource, InputTokens: result.Usage.Input,
+		err = r.store.AddUsage(ctx, tx, UsageRow{WorkspaceID: run.WorkspaceID, UserID: run.UserID, RunID: run.ID,
+			Provider: run.Provider, Model: run.Model, KeySource: run.KeySource, InputTokens: result.Usage.Input,
 			OutputTokens: result.Usage.Output, CachedTokens: result.Usage.Cached})
 		if err == nil {
 			err = tx.Commit()
 		}
 	}
 	if err != nil {
-		slog.Warn("assistant title usage not saved", "run", st.row.ID, "error", err)
+		slog.Warn("assistant title usage not saved", "run", run.ID, "error", err)
 	}
-	title := cleanTitle(text.String())
-	if title == "" {
-		return
+	if title := cleanTitle(text.String()); title != "" {
+		if err := r.store.NameConversation(ctx, run.WorkspaceID, run.UserID, run.ConversationID, title); err != nil {
+			slog.Warn("assistant title not saved", "run", run.ID, "error", err)
+		}
 	}
-	if err := r.store.RenameConversation(ctx, st.row.WorkspaceID, st.row.UserID, st.row.ConversationID, title); err != nil {
-		slog.Warn("assistant title not saved", "run", st.row.ID, "error", err)
-		return
-	}
-	r.hub.Publish(st.row.ID, wire.Data("title", map[string]string{"title": title}, true))
 }
 
 // cleanTitle is the model's title on one line, without quotes or a final period, at most titleRunes long.
@@ -906,7 +925,7 @@ func (r *Runner) Continue(ctx context.Context, conv id.ID, answers wire.Message)
 		history = append(history, m)
 	}
 	st := &runState{row: claimed, resolved: pre.resolved, model: pre.model, system: pre.system, seq: waiting.Seq,
-		loaded: pre.conv.LoadedGroups, title: pre.conv.Title == DefaultTitle}
+		loaded: pre.conv.LoadedGroups}
 	if saved == nil {
 		release()
 		return id.ID{}, ErrNotFound

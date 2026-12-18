@@ -11,7 +11,7 @@ import { Tip } from '@/components/common/Tip'
 import { useIsGuest } from '@/features/workspaces/permissions'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { useCommand } from '@/shortcuts/useCommand'
-import { assistantTransport, cancelRun, problemMessage, useAssistantStatus, useConversation, useCreateConversation } from './api'
+import { assistantTransport, cancelRun, problemMessage, useAssistantStatus, useConversation, useConversations, useCreateConversation } from './api'
 import { Composer } from './Composer'
 import { ConversationPicker } from './ConversationPicker'
 import { MessageList, type MessageActions } from './MessageList'
@@ -39,14 +39,16 @@ const firstMessages = new Map<string, string>()
 
 function ChatView({ workspaceId, conversationId, detail, onReload }: { workspaceId: string; conversationId: string; detail: AssistantConversationDetail; onReload: () => void }) {
   const transport = useMemo(() => assistantTransport(workspaceId, conversationId, pageContext), [workspaceId, conversationId])
+  const client = useQueryClient()
   const chat = useChat({
     id: conversationId,
     messages: detail.messages as unknown as UIMessage[],
     transport,
     resume: detail.active_run !== null && detail.active_run.status === 'running',
     sendAutomaticallyWhen: shouldContinue,
+    // the list's titles and order change as answers end
+    onFinish: () => void client.invalidateQueries({ queryKey: queryKeys.assistant.conversations(workspaceId) }),
   })
-  const client = useQueryClient()
   const { sendMessage, status, addToolApprovalResponse, addToolOutput } = chat
   useEffect(() => {
     const text = firstMessages.get(conversationId)
@@ -54,10 +56,6 @@ function ChatView({ workspaceId, conversationId, detail, onReload }: { workspace
     firstMessages.delete(conversationId)
     void sendMessage({ text })
   }, [sendMessage, conversationId])
-  // the list's titles and order change as runs end
-  useEffect(() => {
-    if (status === 'ready') void client.invalidateQueries({ queryKey: queryKeys.assistant.conversations(workspaceId) })
-  }, [status, client, workspaceId])
 
   const last = chat.messages.at(-1)
   const lastStatus = last?.role === 'assistant' ? runStatus(last) : null
@@ -158,8 +156,10 @@ export function AssistantPanel() {
   const { open, conversationId } = useAssistantPanel()
   const ready = useAssistantReady()
   const query = useConversation(workspace.id, conversationId)
+  // the list, reloaded as each answer ends, has the name the model gives a new conversation while it answers
+  const listed = useConversations(workspace.id, open && ready && conversationId !== null).data?.find((c) => c.id === conversationId)
   if (!open || !ready) return null
-  const title = conversationId ? query.data?.conversation.title || 'New chat' : 'New chat'
+  const title = conversationId ? listed?.title || query.data?.conversation.title || 'New chat' : 'New chat'
   return (
     <aside
       aria-label="Assistant"

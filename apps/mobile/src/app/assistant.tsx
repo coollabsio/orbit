@@ -41,16 +41,14 @@ function ChatView({ conversationId, detail, from, onReload }: { conversationId: 
     transport,
     resume: detail.active_run !== null && detail.active_run.status === 'running',
     sendAutomaticallyWhen: shouldContinue,
+    // the list's titles and order change as answers end
+    onFinish: () => void queryClient.invalidateQueries({ queryKey: assistantKeys.conversations(workspaceId) }),
   })
   const { sendMessage, status, addToolApprovalResponse, addToolOutput } = chat
   useEffect(() => {
     const text = takeFirstMessage(conversationId)
     if (text !== undefined) void sendMessage({ text })
   }, [sendMessage, conversationId])
-  // the list's titles and order change as runs end
-  useEffect(() => {
-    if (status === 'ready') void queryClient.invalidateQueries({ queryKey: assistantKeys.conversations(workspaceId) })
-  }, [status, queryClient, workspaceId])
 
   const last = chat.messages.at(-1)
   const lastStatus = last?.role === 'assistant' ? runStatus(last) : null
@@ -194,8 +192,10 @@ export default function AssistantScreen() {
   const ready = useAssistantReady()
   const conversationId = useSelectedConversation()
   const query = useConversation(conversationId)
+  // the list, reloaded as each answer ends, has the name the model gives a new conversation while it answers
+  const listed = useConversations(ready && conversationId !== null).data?.find((c) => c.id === conversationId)
   const [listing, setListing] = useState(false)
-  const title = conversationId ? query.data?.conversation.title || 'New chat' : 'New chat'
+  const title = conversationId ? listed?.title || query.data?.conversation.title || 'New chat' : 'New chat'
   const context = from ?? '/'
   return (
     <View className="flex-1 bg-background" style={{ paddingBottom: insets.bottom }}>

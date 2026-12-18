@@ -274,6 +274,22 @@ func (s *Store) RenameConversation(ctx context.Context, ws, user, conv id.ID, ti
 	return s.changeConversation(ctx, ws, user, conv, "title = $4", title)
 }
 
+// NameConversation gives one of user's conversations the title the model chose, unless it has a title already (the
+// member named it meanwhile).
+func (s *Store) NameConversation(ctx context.Context, ws, user, conv id.ID, title string) error {
+	tx, err := s.db.WorkspaceTransaction(ctx, ws.String())
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "UPDATE assistant_conversations SET title = $4, updated_at = $5 WHERE id = $1 "+
+		"AND workspace_id = $2 AND user_id = $3 AND deleted_at IS NULL AND title = $6", conv, ws, user, title,
+		int64(timestamp.Now()), DefaultTitle); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // DeleteConversation moves one of user's conversations to the trash (purged after 30 days).
 func (s *Store) DeleteConversation(ctx context.Context, ws, user, conv id.ID) error {
 	return s.changeConversation(ctx, ws, user, conv, "deleted_at = $4", int64(timestamp.Now()))

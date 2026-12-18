@@ -21,12 +21,16 @@ type FakeStep struct {
 	Block <-chan struct{}
 }
 
-// Fake is a scripted Model for tests: each Step takes the next FakeStep and records its Request.
+// Fake is a scripted Model for tests: each Step takes the next FakeStep and records its Request. A request that
+// offers no tools (the call that names a conversation, which runs beside the answer) takes the next of Titles
+// instead, so the answer's steps keep their order.
 type Fake struct {
 	mu       sync.Mutex
 	Steps    []FakeStep
+	Titles   []FakeStep
 	Requests []Request
 	next     int
+	title    int
 }
 
 var errFakeExhausted = errors.New("fake model: no scripted step left")
@@ -34,12 +38,16 @@ var errFakeExhausted = errors.New("fake model: no scripted step left")
 func (f *Fake) Step(ctx context.Context, req Request, emit func(wire.Chunk)) (StepResult, error) {
 	f.mu.Lock()
 	f.Requests = append(f.Requests, req)
-	if f.next >= len(f.Steps) {
+	steps, next := &f.Steps, &f.next
+	if len(req.Tools) == 0 {
+		steps, next = &f.Titles, &f.title
+	}
+	if *next >= len(*steps) {
 		f.mu.Unlock()
 		return StepResult{}, errFakeExhausted
 	}
-	step := f.Steps[f.next]
-	f.next++
+	step := (*steps)[*next]
+	*next++
 	f.mu.Unlock()
 	if step.Block != nil {
 		select {

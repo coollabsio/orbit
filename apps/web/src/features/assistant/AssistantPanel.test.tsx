@@ -112,3 +112,34 @@ test('a failed answer says why once, under the answer, with Retry', async () => 
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(view.getAllByText('The AI key was refused.')).toHaveLength(1)
 })
+
+test('the header shows the name the conversation got while its first answer ran', async () => {
+  const conversation = { id: 'conv-1', workspace_id: 'workspace-1', user_id: 'user-1', title: 'New conversation', created_at: 1, updated_at: 1 }
+  let answered = false
+  stubFetch(status('ready'), async (url, request) => {
+    if (request.method === 'POST' && url.pathname.endsWith('/assistant/conversations')) return Response.json(conversation, { status: 201 })
+    if (request.method === 'GET' && url.pathname.endsWith('/assistant/conversations')) {
+      return Response.json({ conversations: [{ ...conversation, title: answered ? 'Tasks due this week' : conversation.title }] })
+    }
+    if (request.method === 'POST' && url.pathname.endsWith('/conv-1/messages')) {
+      answered = true
+      return sse(
+        { type: 'start', messageId: 'message-1' },
+        { type: 'data-run', id: 'run-1', data: { status: 'running', saves: 0 } },
+        { type: 'text-start', id: 't1' },
+        { type: 'text-delta', id: 't1', delta: 'You have 2 tasks due.' },
+        { type: 'text-end', id: 't1' },
+        { type: 'data-run', id: 'run-1', data: { status: 'done', saves: 1 } },
+        { type: 'finish' },
+      )
+    }
+    return undefined
+  })
+  const user = userEvent.setup()
+  openAssistant()
+  const view = render(<Wrapper><Harness /></Wrapper>)
+  const box = await view.findByRole('textbox', { name: 'Message the assistant' })
+  await user.type(box, 'What is due?{Enter}')
+  expect(await view.findByText('You have 2 tasks due.')).toBeTruthy()
+  await waitFor(() => expect(view.getByRole('complementary', { name: 'Assistant' }).querySelector('header')?.textContent).toContain('Tasks due this week'))
+})

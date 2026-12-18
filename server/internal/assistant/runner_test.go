@@ -699,8 +699,8 @@ func TestUsageRowPerModelCall(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		h := newHarness(t, database, 0,
 			model.FakeStep{Calls: []model.ToolCall{fakeCall("c1", "list_projects", `{}`)}, Usage: model.Usage{Input: 10, Output: 5, Cached: 2}},
-			model.FakeStep{Text: "None.", Usage: model.Usage{Input: 20, Output: 6}},
-			model.FakeStep{Text: "Projects", Usage: model.Usage{Input: 3, Output: 2}})
+			model.FakeStep{Text: "None.", Usage: model.Usage{Input: 20, Output: 6}})
+		h.fake.Titles = []model.FakeStep{{Text: "Projects", Usage: model.Usage{Input: 3, Output: 2}}}
 		runID := h.start("Projects?", nil)
 		var rows, input, output, cached int64
 		if err := database.Pool().QueryRowContext(h.ctx, "SELECT COUNT(*), CAST(SUM(input_tokens) AS BIGINT), "+
@@ -738,21 +738,23 @@ func TestPageContextResolvedIntoPrompt(t *testing.T) {
 	})
 }
 
-func TestTitleSetAfterFirstAnswer(t *testing.T) {
+func TestTitleNamesTheConversationFromItsFirstMessage(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
-		h := newHarness(t, database, 0, model.FakeStep{Text: "Hello! How can I help?"},
-			model.FakeStep{Text: "\"Greeting the Orbit assistant\"\n"})
-		runID := h.start("Hi there", nil)
+		h := newHarness(t, database, 0, model.FakeStep{Text: "Hello! How can I help?"})
+		h.fake.Titles = []model.FakeStep{{Text: "\"Greeting the Orbit assistant\"\n"}}
+		h.start("Hi there", nil)
 		conv, _, _ := h.store.GetConversation(h.ctx, h.f.ws, h.f.owner, h.conv)
 		if conv.Title != "Greeting the Orbit assistant" {
 			t.Errorf("title = %q", conv.Title)
 		}
-		chunks, stop := h.hub.Subscribe(runID)
-		defer stop()
-		if !slices.ContainsFunc(drain(t, chunks), func(c wire.Chunk) bool {
-			return c.DataName == "title" && strings.Contains(string(c.Data), "Greeting the Orbit assistant")
-		}) {
-			t.Error("no data-title chunk")
+		var asked string
+		for _, req := range h.fake.Recorded() {
+			if len(req.Tools) == 0 {
+				asked = messageText(req.Messages[0])
+			}
+		}
+		if !strings.Contains(asked, "Hi there") {
+			t.Errorf("the title call did not get the member's message: %q", asked)
 		}
 		// A titled conversation is not named again.
 		h.fake.Steps = append(h.fake.Steps, model.FakeStep{Text: "Sure."})
@@ -763,8 +765,8 @@ func TestTitleSetAfterFirstAnswer(t *testing.T) {
 		}
 
 		h.newConversation()
-		h.fake.Steps = append(h.fake.Steps, model.FakeStep{Text: "Answer"},
-			model.FakeStep{Text: strings.Repeat("Very long title words ", 10)})
+		h.fake.Steps = append(h.fake.Steps, model.FakeStep{Text: "Answer"})
+		h.fake.Titles = append(h.fake.Titles, model.FakeStep{Text: strings.Repeat("Very long title words ", 10)})
 		h.start("Hi", nil)
 		conv, _, _ = h.store.GetConversation(h.ctx, h.f.ws, h.f.owner, h.conv)
 		if n := len([]rune(conv.Title)); n == 0 || n > 60 || !strings.HasPrefix(conv.Title, "Very long title") {
@@ -772,11 +774,42 @@ func TestTitleSetAfterFirstAnswer(t *testing.T) {
 		}
 
 		h.newConversation()
-		h.fake.Steps = append(h.fake.Steps, model.FakeStep{Text: "Answer"}, model.FakeStep{Err: model.ErrUnavailable})
+		h.fake.Steps = append(h.fake.Steps, model.FakeStep{Text: "Answer"})
+		h.fake.Titles = append(h.fake.Titles, model.FakeStep{Err: model.ErrUnavailable})
 		h.start("Hi", nil)
 		conv, _, _ = h.store.GetConversation(h.ctx, h.f.ws, h.f.owner, h.conv)
 		if conv.Title != DefaultTitle {
 			t.Errorf("a failed title call: %q", conv.Title)
+		}
+	})
+}
+
+// The answer's stream ends when the answer does: a slow title call never holds it open, and a name the member gave
+// meanwhile stays.
+func TestAnswerEndsWithoutWaitingForTheTitle(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0, model.FakeStep{Text: "Answer"})
+		slow := make(chan struct{})
+		h.fake.Titles = []model.FakeStep{{Text: "Model title", Block: slow}}
+		run, err := h.runner.Start(h.ctx, StartInput{WorkspaceID: h.f.ws, UserID: h.f.owner, ConversationID: h.conv,
+			Message: userMessage("Hi"), Trigger: OriginPanel})
+		if err != nil {
+			t.Fatal(err)
+		}
+		chunks, stop := h.hub.Subscribe(run)
+		defer stop()
+		got := drain(t, chunks)
+		if len(got) == 0 || got[len(got)-1].Type != wire.ChunkFinish {
+			t.Fatalf("the stream did not end while the title call ran: %s", types(got))
+		}
+		if err := h.store.RenameConversation(h.ctx, h.f.ws, h.f.owner, h.conv, "My name"); err != nil {
+			t.Fatal(err)
+		}
+		close(slow)
+		h.runner.Wait()
+		conv, _, _ := h.store.GetConversation(h.ctx, h.f.ws, h.f.owner, h.conv)
+		if conv.Title != "My name" {
+			t.Errorf("title = %q, want the member's name", conv.Title)
 		}
 	})
 }
@@ -1020,7 +1053,8 @@ func TestSweeperLeavesARunAboutToStart(t *testing.T) {
 				t.Error(err)
 			}
 		}
-		h.fake.Steps = append(h.fake.Steps, model.FakeStep{Text: "Hello."}, model.FakeStep{Text: "Greeting"})
+		h.fake.Steps = append(h.fake.Steps, model.FakeStep{Text: "Hello."})
+		h.fake.Titles = []model.FakeStep{{Text: "Greeting"}}
 		if run := h.run(h.start("Hi", nil)); run.Status != RunDone || texts(h.answer()) != "Hello." {
 			t.Fatalf("started run = %+v, %q", run, texts(h.answer()))
 		}
@@ -1075,7 +1109,7 @@ func TestTooLargeToolResultIsRefused(t *testing.T) {
 	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
 		h := newHarness(t, database, 0,
 			model.FakeStep{Calls: []model.ToolCall{fakeCall("c1", "list_projects", `{}`)}},
-			model.FakeStep{Text: "Too many."}, model.FakeStep{Text: "Projects"})
+			model.FakeStep{Text: "Too many."})
 		createProject(t, h.store, h.box, h.f.ws, h.f.owner, "Engineering", "ENG")
 		h.runner.outputLimit = 20
 		h.start("List my projects", nil)
