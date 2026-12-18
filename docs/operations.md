@@ -167,7 +167,7 @@ Do not attempt automatic repair. Verify a known-good backup, restore it with the
 
 ## A background service fails
 
-Retention, reconciliation, scheduler, or integrity supervision failure cancels normal serving. Weekly integrity checks and retention use durable schedules, so an overdue run is materialized immediately after restart. Backups are manual. The process stops accepting HTTP and tells workers to stop claiming jobs immediately, then bounds the combined drain to 30 seconds. Fix the reported database or storage condition, verify backups, and restart. Durable job leases recover after expiry; do not edit the jobs table.
+Retention, reconciliation, scheduler, or integrity supervision failure cancels normal serving. Weekly integrity checks and retention use durable schedules, so an overdue run is materialized immediately after restart. Scheduled backups (job kind `backup.scheduled`) also use a durable schedule. They are off by default. Turn them on in **Admin → Storage** (hourly or daily) or with `ORBIT_AUTOMATIC_BACKUPS`. You can still make a manual backup at any time, with **Create backup now** on the Admin Backups page or with `orbit backup create`. Each backup is verified before it is published, and goes to S3 when backups in S3 are on. A failed scheduled backup does not stop the server. It opens an admin alert, and the next good backup closes it. When a supervision failure stops the server, the process stops accepting HTTP and tells workers to stop claiming jobs immediately, then bounds the combined drain to 30 seconds. Fix the reported database or storage condition, verify backups, and restart. Durable job leases recover after expiry; do not edit the jobs table.
 
 ## Restore rollback or ownership error
 
@@ -495,7 +495,7 @@ The root user saves an S3-compatible bucket (AWS S3, Cloudflare R2, MinIO, …) 
 
 - **Files in S3**: all uploaded files (task and comment attachments, doc and chat files, custom emoji, stickers, mail attachments, profile pictures). New files go to the bucket, and existing files move there in the background (the page shows how many are left). Turning it off moves them back to this server. Uploads are still staged on the local disk first. The bucket can be removed only when no attachment file is left in it.
 - **Backups in S3**: each new backup is uploaded to `backups/snapshots/{id}/` in the bucket (manifest last) and removed from this server. The Backups page lists local and S3 backups; download and restore fetch an S3 backup into `<backups>/downloads/` and verify its checksums first. Pre-migration backups stay local.
-- **Automatic backups**: off, every hour or every day. Retention keeps the newest backup of each of the last 7 days and 4 weeks, local and in S3.
+- **Automatic backups**: off (the default), every hour or every day. `ORBIT_AUTOMATIC_BACKUPS` can set it instead. After each new backup, manual or automatic, retention keeps the backups of the last 24 hours (up to 24), the newest backup of each of the last 7 days, and the newest of each of the last 4 weeks, local and in S3. Pre-migration backups are not part of retention.
 
 With attachments in S3, a backup holds the database (and the files still on this server), not the bucket's files. So Orbit does not delete an unused file from the bucket at once: it keeps it 40 days, longer than any kept backup, so a restored older database still finds its files.
 
