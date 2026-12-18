@@ -1,0 +1,111 @@
+name: MyGo app (Android release)
+
+# Builds the signed Android APK of the MyGo app (apps/mygo) and keeps it as an artifact. Manual only.
+# Secrets:
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD  the upload key
+#   FIREBASE_PROJECT_ID, FIREBASE_APP_ID, FIREBASE_API_KEY, FIREBASE_SENDER_ID  optional: push notifications
+# Without the Firebase secrets the app builds without push (the build tag orbit_push stays off).
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the app (mygo.json version), as 1.2.3. Empty keeps mygo.json's.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: apps/mygo
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check Android signing secrets
+        working-directory: .
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=""
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing Android signing secrets:$missing"
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/mygo/go.mod
+          cache-dependency-path: apps/mygo/go.sum
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK packages
+        run: |
+          ndk="28.2.13676358"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.1.0" "ndk;$ndk" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
+      - name: Set version and signing key
+        env:
+          VERSION: ${{ inputs.version }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          keystore="$RUNNER_TEMP/upload.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          version="${VERSION:-$(jq -r .version mygo.json)}"
+          jq --arg v "$version" --arg ks "$keystore" --arg alias "$ANDROID_KEY_ALIAS" \
+            '.version = $v | .android.keystore = $ks | .android.keyAlias = $alias' mygo.json > mygo.ci.json
+          mv mygo.ci.json mygo.json
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Choose push
+        env:
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+        run: |
+          flags="-X main.version=$APP_VERSION"
+          tags=""
+          if [ -n "$FIREBASE_PROJECT_ID" ] && [ -n "$FIREBASE_APP_ID" ] && [ -n "$FIREBASE_API_KEY" ] && [ -n "$FIREBASE_SENDER_ID" ]; then
+            p=github.com/coollabsio/orbit/apps/mygo/internal/push
+            flags="$flags -X $p.FirebaseProjectID=$FIREBASE_PROJECT_ID -X $p.FirebaseAppID=$FIREBASE_APP_ID"
+            flags="$flags -X $p.FirebaseAPIKey=$FIREBASE_API_KEY -X $p.FirebaseSenderID=$FIREBASE_SENDER_ID"
+            tags="orbit_push"
+          else
+            echo "::warning::No Firebase secrets: the APK has no push notifications"
+          fi
+          echo "MYGO_LDFLAGS=$flags" >> "$GITHUB_ENV"
+          if [ -n "$tags" ]; then
+            echo "GOFLAGS=-tags=$tags" >> "$GITHUB_ENV"
+          fi
+      # arm64 only: almost every phone, and a third of the size of all ABIs.
+      - name: Build the APK
+        env:
+          MYGO_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          MYGO_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: go tool mygo build -platform android/arm64 .
+      - name: Refuse the debug key
+        run: |
+          apk="$(find build -name '*.apk' | head -n 1)"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -n 1)"
+          if "$apksigner" verify --print-certs "$apk" | grep -q "CN=Android Debug"; then
+            echo "::error::$apk is signed with the debug key"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orbit-android-${{ env.APP_VERSION }}
+          path: apps/mygo/build/**/*.apk
+          if-no-files-found: error
