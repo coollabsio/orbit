@@ -519,8 +519,20 @@ func TestBadToolCallsBecomeToolErrors(t *testing.T) {
 		if got := *parts["c1"].ErrorText; got != "There is no tool launch_rockets." {
 			t.Errorf("a tool that does not exist: %q", got)
 		}
-		if requests := h.stepRequests(); len(requests) != 2 {
-			t.Errorf("%d step requests", len(requests))
+		if got := *parts["c2"].ErrorText; got != "The input is not valid JSON. Call list_tasks again with a JSON object that matches its schema." {
+			t.Errorf("input that does not parse: %q", got)
+		}
+		requests := h.stepRequests()
+		if len(requests) != 2 {
+			t.Fatalf("%d step requests", len(requests))
+		}
+		// a provider refuses a call whose arguments are not a JSON object: the model sees the error with no input
+		for _, m := range requests[1].Messages {
+			for _, part := range m.Parts {
+				if tool, ok := part.(wire.ToolPart); ok && tool.ToolCallID == "c2" && string(tool.Input) != "{}" {
+					t.Errorf("the model gets the call's input %s", tool.Input)
+				}
+			}
 		}
 	})
 }

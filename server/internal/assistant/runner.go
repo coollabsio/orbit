@@ -488,20 +488,35 @@ func toolMetadata(def mcp.ToolDef) json.RawMessage {
 	return raw
 }
 
-// annotate adds the tool metadata of the offered tools to the model's tool chunks. A call of a tool the step did
-// not offer (the SDK ends it with an input error) gets missing's error instead, which the model reads next step.
+// annotate adds the tool metadata of the offered tools to the model's tool chunks. The SDK ends a bad call with an
+// input error it masks ("An error occurred."): a call of a tool the step did not offer gets missing's error, and a
+// call of an offered tool what was wrong with its input. The model reads the error next step.
 func annotate(offered map[string]mcp.ToolDef, missing func(name string) string, emit func(wire.Chunk)) func(wire.Chunk) {
 	return func(c wire.Chunk) {
 		switch c.Type {
 		case wire.ChunkToolInputStart, wire.ChunkToolInputAvailable, wire.ChunkToolInputError:
-			if def, ok := offered[c.ToolName]; ok {
+			def, ok := offered[c.ToolName]
+			switch {
+			case ok:
 				c.ToolMetadata = toolMetadata(def)
-			} else if c.Type == wire.ChunkToolInputError {
+				if c.Type == wire.ChunkToolInputError {
+					c.ErrorText = badInput(c.ToolName, c.Input)
+				}
+			case c.Type == wire.ChunkToolInputError:
 				c.ErrorText = missing(c.ToolName)
 			}
 		}
 		emit(c)
 	}
+}
+
+// badInput is the error of a call of an offered tool whose input the SDK refused: its raw text when it does not parse
+// (a JSON string), else input that does not match the schema.
+func badInput(tool string, input json.RawMessage) string {
+	if !isObject(input) {
+		return "The input is not valid JSON. Call " + tool + " again with a JSON object that matches its schema."
+	}
+	return "The input does not match the schema of " + tool + ". Call it again with input that matches the schema."
 }
 
 // missing is the error of a call of a tool a step did not offer: load its group first when p may call it.

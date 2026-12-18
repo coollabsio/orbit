@@ -152,6 +152,9 @@ func forModel(messages []wire.Message, budget int) []wire.Message {
 				step++
 			case wire.ToolPart:
 				p = closeCall(p) // a call of an ended run that was never answered
+				if !isObject(p.Input) {
+					p.Input = json.RawMessage(`{}`) // a provider refuses arguments that are not an object
+				}
 				if p.State == wire.ToolOutputAvailable || p.State == wire.ToolOutputError || p.State == wire.ToolOutputDenied {
 					p.Approval = nil
 				}

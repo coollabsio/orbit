@@ -84,9 +84,11 @@ func (f *Fake) Step(ctx context.Context, req Request, emit func(wire.Chunk)) (St
 			continue
 		}
 		if !json.Valid(call.Input) {
-			// As the SDK does with input that does not parse: the call ends with an error and is not returned.
+			// As the SDK does with input that does not parse: the call ends with a masked error, keeps the raw text
+			// as a JSON string, and is not returned.
+			raw, _ := json.Marshal(string(call.Input))
 			emit(wire.Chunk{Type: wire.ChunkToolInputError, ToolCallID: call.ID, ToolName: call.Name, Dynamic: &dynamic,
-				ErrorText: "Invalid input for tool " + call.Name + ": the input is not JSON."})
+				Input: raw, ErrorText: "An error occurred."})
 			continue
 		}
 		emit(wire.Chunk{Type: wire.ChunkToolInputAvailable, ToolCallID: call.ID, ToolName: call.Name, Input: call.Input,
