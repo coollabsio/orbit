@@ -163,12 +163,24 @@ function FieldInput(props: FieldProps) {
  * The questions of an ask_user call, with the app's own pickers. The answer goes back as the call's output; until
  * then the run waits. Sent, the form stays as a record of the answer.
  */
-export function AskUserForm({ input, answered, onSubmit }: { input: AskUserInput; answered?: AskUserAnswer | null; onSubmit: (answer: AskUserAnswer) => void }) {
+export function AskUserForm({
+  input,
+  answered,
+  closed = false,
+  onSubmit,
+}: {
+  input: AskUserInput
+  answered?: AskUserAnswer | null
+  /** The run ended without an answer: the form stays unanswered. */
+  closed?: boolean
+  onSubmit: (answer: AskUserAnswer) => void
+}) {
   const [values, setValues] = useState<AskUserAnswer>(() => answered ?? initialAnswer(input))
   const [problem, setProblem] = useState<string | null>(null)
   const done = answered !== undefined && answered !== null
+  const locked = done || closed
   const send = () => {
-    if (done) return
+    if (locked) return
     const result = submitAnswer(input, values)
     setProblem('problem' in result ? result.problem : null)
     if ('answer' in result) onSubmit(result.answer)
@@ -188,7 +200,7 @@ export function AskUserForm({ input, answered, onSubmit }: { input: AskUserInput
           return (
             <View key={field.name} className="flex-row items-center justify-between gap-3">
               <Text className="min-w-0 flex-1 text-[13px]">{field.label}</Text>
-              <Toggle label={field.label} value={values[field.name] === true} disabled={done} onChange={set} />
+              <Toggle label={field.label} value={values[field.name] === true} disabled={locked} onChange={set} />
             </View>
           )
         }
@@ -198,12 +210,12 @@ export function AskUserForm({ input, answered, onSubmit }: { input: AskUserInput
               {field.label}
               {field.required ? null : <Text className="text-[13px] text-muted-foreground"> (optional)</Text>}
             </Text>
-            <FieldInput field={field} value={values[field.name]} onChange={set} disabled={done} />
+            <FieldInput field={field} value={values[field.name]} onChange={set} disabled={locked} />
           </View>
         )
       })}
       {problem ? <Text accessibilityRole="alert" className="text-[12px] text-destructive">{`${problem}.`}</Text> : null}
-      {done ? <Text className="text-[12px] text-muted-foreground">Sent</Text> : <View className="self-start"><Button label="Send" size="sm" onPress={send} /></View>}
+      {locked ? <Text className="text-[12px] text-muted-foreground">{done ? 'Sent' : 'Not answered'}</Text> : <View className="self-start"><Button label="Send" size="sm" onPress={send} /></View>}
     </View>
   )
 }

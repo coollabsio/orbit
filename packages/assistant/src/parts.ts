@@ -60,6 +60,14 @@ export function runStatus(message: UIMessage): RunStatus | null {
   return typeof status === 'string' ? (status as RunStatus) : null
 }
 
+const ended: ReadonlySet<string> = new Set(['done', 'failed', 'interrupted', 'cancelled'])
+
+/** Whether the run that wrote this message has ended: its unanswered forms and approvals can no longer be answered. */
+export function runEnded(message: UIMessage): boolean {
+  const status = runStatus(message)
+  return status !== null && ended.has(status)
+}
+
 // Why the run that wrote this message failed, was interrupted or was stopped by
 // the server ("Approval expired"), as the server saved it with the message.
 export function runError(message: UIMessage): string | null {

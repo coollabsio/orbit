@@ -1,5 +1,5 @@
 import type { ChatAddToolApproveResponseFunction, UIMessage } from 'ai'
-import { askUserInputSchema, askUserTool, followUp, isToolPart, runStatus, showUITool, toolInfo, type AskUserAnswer } from '@orbit/assistant'
+import { askUserInputSchema, askUserTool, followUp, isToolPart, runEnded, runStatus, showUITool, toolInfo, type AskUserAnswer } from '@orbit/assistant'
 import { Button } from '@/components/ui/button'
 import { renderMarkdownBlocks } from '@/lib/markdown'
 import { ApprovalCard } from './ApprovalCard'
@@ -16,7 +16,8 @@ export type MessageActions = {
 
 type ToolPart = Extract<UIMessage['parts'][number], { toolCallId: string }>
 
-function ToolView({ part, actions }: { part: ToolPart; actions: MessageActions }) {
+// closed: the run has ended, so an unanswered form or approval stays unanswered.
+function ToolView({ part, actions, closed }: { part: ToolPart; actions: MessageActions; closed: boolean }) {
   const info = toolInfo(part)
   if (!info) return null
   const input = 'input' in part ? part.input : undefined
@@ -24,7 +25,7 @@ function ToolView({ part, actions }: { part: ToolPart; actions: MessageActions }
     const parsed = askUserInputSchema.safeParse(input)
     if (!parsed.success || part.state === 'input-streaming') return null
     const answered = part.state === 'output-available' ? (part.output as AskUserAnswer) : null
-    return <AskUserForm input={parsed.data} answered={answered} onSubmit={(answer) => actions.answer(part.toolCallId, answer)} />
+    return <AskUserForm input={parsed.data} answered={answered} closed={closed} onSubmit={(answer) => actions.answer(part.toolCallId, answer)} />
   }
   if (info.name === showUITool) {
     if (part.state === 'input-streaming') return null
@@ -32,7 +33,7 @@ function ToolView({ part, actions }: { part: ToolPart; actions: MessageActions }
   }
   const approval = 'approval' in part ? part.approval : undefined
   if (approval && (part.state === 'approval-requested' || part.state === 'approval-responded')) {
-    return <ApprovalCard name={info.name} input={input} state={part.state} approval={approval} addToolApprovalResponse={actions.addToolApprovalResponse} />
+    return <ApprovalCard name={info.name} input={input} state={part.state} approval={approval} closed={closed} addToolApprovalResponse={actions.addToolApprovalResponse} />
   }
   const View = renderers[info.renders]
   if (part.state === 'output-available' && View) return <View name={info.name} input={input} output={part.output} />
@@ -42,6 +43,7 @@ function ToolView({ part, actions }: { part: ToolPart; actions: MessageActions }
 
 function AssistantMessage({ message, actions }: { message: UIMessage; actions: MessageActions }) {
   const traced = message.parts.some(isToolPart) || runStatus(message) !== 'done'
+  const closed = runEnded(message)
   return (
     <article aria-label="Assistant" className="flex min-w-0 flex-col gap-2.5">
       {traced ? <RunTrace message={message} /> : null}
@@ -49,7 +51,7 @@ function AssistantMessage({ message, actions }: { message: UIMessage; actions: M
         if (part.type === 'text') {
           return part.text ? <div key={i} className="min-w-0 text-sm leading-relaxed break-words [&_p]:my-1.5">{renderMarkdownBlocks(part.text, `${message.id}-${i}`)}</div> : null
         }
-        if ('toolCallId' in part) return <ToolView key={part.toolCallId} part={part as ToolPart} actions={actions} />
+        if ('toolCallId' in part) return <ToolView key={part.toolCallId} part={part as ToolPart} actions={actions} closed={closed} />
         return null
       })}
     </article>

@@ -61,16 +61,19 @@ export function ApprovalCard({
   input,
   state,
   approval,
+  closed = false,
   addToolApprovalResponse,
 }: {
   name: string
   input: unknown
   state: string
   approval: Approval
+  /** The run ended without an answer: the approval stays unanswered. */
+  closed?: boolean
   addToolApprovalResponse: ChatAddToolApproveResponseFunction
 }) {
   const lines = describeInput(input)
-  const waiting = state === 'approval-requested'
+  const waiting = state === 'approval-requested' && !closed
   return (
     <section data-assistant-card aria-label={actionTitle(name)} className="min-w-0 rounded-lg border border-primary/40 bg-card text-[13px]">
       <header className="px-3 pt-2.5 pb-2 font-medium">{actionTitle(name)}</header>
@@ -98,7 +101,7 @@ export function ApprovalCard({
             </Button>
           </>
         ) : (
-          <span className="text-xs text-muted-foreground">{approval.approved ? 'Approved' : 'Denied'}</span>
+          <span className="text-xs text-muted-foreground">{state === 'approval-requested' ? 'Not answered' : approval.approved ? 'Approved' : 'Denied'}</span>
         )}
       </footer>
     </section>

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { UIMessage } from 'ai'
-import { describeInput, mailText, actionTitle, doneTitle, runStatus, runTrace, shouldContinue, toolInfo } from './parts'
+import { describeInput, mailText, runEnded, actionTitle, doneTitle, runStatus, runTrace, shouldContinue, toolInfo } from './parts'
 
 type Part = UIMessage['parts'][number]
 
@@ -93,4 +93,11 @@ test('a receipt names what was done, in the past tense', () => {
   expect(doneTitle('send_mail')).toBe('Sent mail')
   expect(doneTitle('create_doc')).toBe('Created a doc')
   expect(doneTitle('find_tools')).toBe('Loaded tools')
+})
+
+test('a run has ended once it is done, failed, interrupted or stopped; not while it runs or waits', () => {
+  const mark = (status: string) => ({ id: 'a', role: 'assistant', parts: [{ type: 'data-run', id: 'r', data: { status, saves: 1 } }] }) as never
+  for (const status of ['done', 'failed', 'interrupted', 'cancelled']) expect(runEnded(mark(status))).toBe(true)
+  for (const status of ['running', 'awaiting_approval', 'awaiting_input']) expect(runEnded(mark(status))).toBe(false)
+  expect(runEnded({ id: 'a', role: 'assistant', parts: [] } as never)).toBe(false)
 })

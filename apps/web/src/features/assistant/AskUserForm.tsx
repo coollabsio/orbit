@@ -139,7 +139,18 @@ function Row({ field, id, children }: { field: AskUserField; id: string; childre
  * The questions of an ask_user call, with Orbit's own pickers. The answer goes back as the call's output; until
  * then the run waits. Sent, the form stays as a record of the answer.
  */
-export function AskUserForm({ input, answered, onSubmit }: { input: AskUserInput; answered?: AskUserAnswer | null; onSubmit: (answer: AskUserAnswer) => void }) {
+export function AskUserForm({
+  input,
+  answered,
+  closed = false,
+  onSubmit,
+}: {
+  input: AskUserInput
+  answered?: AskUserAnswer | null
+  /** The run ended without an answer: the form stays unanswered. */
+  closed?: boolean
+  onSubmit: (answer: AskUserAnswer) => void
+}) {
   const base = useId()
   const [values, setValues] = useState<AskUserAnswer>(() => answered ?? initialAnswer(input))
   const [problem, setProblem] = useState<string | null>(null)
@@ -151,7 +162,7 @@ export function AskUserForm({ input, answered, onSubmit }: { input: AskUserInput
       className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-3 text-[13px]"
       onSubmit={(event) => {
         event.preventDefault()
-        if (done) return
+        if (done || closed) return
         const result = submitAnswer(input, values)
         setProblem('problem' in result ? result.problem : null)
         if ('answer' in result) onSubmit(result.answer)
@@ -161,7 +172,7 @@ export function AskUserForm({ input, answered, onSubmit }: { input: AskUserInput
         <h3 className="font-medium">{input.title}</h3>
         {input.message ? <p className="mt-0.5 text-xs text-muted-foreground">{input.message}</p> : null}
       </div>
-      <fieldset disabled={done} className="flex min-w-0 flex-col gap-3">
+      <fieldset disabled={done || closed} className="flex min-w-0 flex-col gap-3">
         {input.fields.map((field, i) => {
           const id = `${base}-${i}`
           const set = (value: unknown) => {
@@ -183,7 +194,13 @@ export function AskUserForm({ input, answered, onSubmit }: { input: AskUserInput
         })}
       </fieldset>
       {problem ? <p role="alert" className="text-xs text-destructive">{problem}.</p> : null}
-      {done ? <p className="text-xs text-muted-foreground">Sent</p> : <Button type="submit" size="sm" className="w-fit">Send</Button>}
+      {done || closed ? (
+        <p className="text-xs text-muted-foreground">{done ? 'Sent' : 'Not answered'}</p>
+      ) : (
+        <Button type="submit" size="sm" className="w-fit">
+          Send
+        </Button>
+      )}
     </form>
   )
 }

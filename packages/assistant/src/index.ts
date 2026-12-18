@@ -38,6 +38,7 @@ export {
   mailText,
   requestMessage,
   runStatus,
+  runEnded,
   runError,
   runTrace,
   shouldContinue,

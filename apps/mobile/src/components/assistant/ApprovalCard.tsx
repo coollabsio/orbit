@@ -69,9 +69,24 @@ type Approval = { id: string; approved?: boolean; reason?: string }
  * A risky call that waits for the person: what it will do, its arguments in words (ids as the live entities), and
  * Approve or Deny. The answer keeps the action's name ("Approved", "Denied").
  */
-export function ApprovalCard({ name, input, state, approval, onAnswer }: { name: string; input: unknown; state: string; approval: Approval; onAnswer: (reply: { id: string; approved: boolean }) => void }) {
+export function ApprovalCard({
+  name,
+  input,
+  state,
+  approval,
+  closed = false,
+  onAnswer,
+}: {
+  name: string
+  input: unknown
+  state: string
+  approval: Approval
+  /** The run ended without an answer: the approval stays unanswered. */
+  closed?: boolean
+  onAnswer: (reply: { id: string; approved: boolean }) => void
+}) {
   const lines = describeInput(input)
-  const waiting = state === 'approval-requested'
+  const waiting = state === 'approval-requested' && !closed
   return (
     <View accessibilityLabel={actionTitle(name)} className="min-w-0 rounded-lg border border-primary/40 bg-card">
       <Text className="px-3 pt-2.5 pb-2 font-noto-medium text-[14px]">{actionTitle(name)}</Text>
@@ -95,7 +110,7 @@ export function ApprovalCard({ name, input, state, approval, onAnswer }: { name:
             <Button label="Deny" size="sm" variant="ghost" onPress={() => onAnswer({ id: approval.id, approved: false })} />
           </>
         ) : (
-          <Text className="text-[12px] text-muted-foreground">{approval.approved ? 'Approved' : 'Denied'}</Text>
+          <Text className="text-[12px] text-muted-foreground">{state === 'approval-requested' ? 'Not answered' : approval.approved ? 'Approved' : 'Denied'}</Text>
         )}
       </View>
     </View>
