@@ -38,6 +38,8 @@ const (
 	Heartbeat = 25 * time.Second
 	// How long after a connection was last heard from the user can still be at its tab.
 	heardWindow = 35 * time.Second
+	// The newest signals a tab holds for TakeHeld; the older ones go.
+	heldSignals = 20
 	// How long a server that stops waits for its connections to send their close frames.
 	closeWait = 5 * time.Second
 	// Access checks that may wait for the sockets; one that falls behind checks at once.
@@ -58,7 +60,9 @@ type liveMessage struct {
 	UserID      *id.ID      `json:"user_id,omitempty"`
 	Recipients  *Recipients `json:"recipients,omitempty"`
 	ActiveOnly  *bool       `json:"active_only,omitempty"`
-	Frame       *string     `json:"frame,omitempty"`
+	// Hold: each tab keeps the signal until it reports that the user left it (TakeHeld).
+	Hold  *bool   `json:"hold,omitempty"`
+	Frame *string `json:"frame,omitempty"`
 	// Tabs: the field is present (null) for a member not online on the sender any more.
 	Tabs   json.RawMessage `json:"tabs,omitempty"`
 	Status *UserStatus     `json:"status,omitempty"`
@@ -137,6 +141,14 @@ type connection struct {
 	away bool
 	// When the client last sent something (a frame, or the answer to a ping).
 	heard time.Time
+	// The held signals the tab got, oldest first.
+	held []heldSignal
+}
+
+// heldSignal is a signal a tab got while the user was at it, and when.
+type heldSignal struct {
+	at    time.Time
+	event json.RawMessage
 }
 
 func (c *connection) active(window time.Duration) bool {
@@ -465,7 +477,7 @@ func (h *Hub) applyStatus(userID id.ID, status UserStatus, tellOwnTabs bool) {
 	}
 }
 
-func (h *Hub) signalUserHere(userID id.ID, activeOnly bool, text string) bool {
+func (h *Hub) signalUserHere(userID id.ID, activeOnly, hold bool, text string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	reached := false
@@ -477,6 +489,15 @@ func (h *Hub) signalUserHere(userID id.ID, activeOnly bool, text string) bool {
 			select {
 			case c.frames <- Frame{Text: text}:
 				reached = true
+				if hold {
+					var frame struct {
+						Event json.RawMessage `json:"event"`
+					}
+					if json.Unmarshal([]byte(text), &frame) == nil {
+						c.held = append(c.held, heldSignal{at: time.Now(), event: frame.Event})
+						c.held = c.held[max(0, len(c.held)-heldSignals):]
+					}
+				}
 			default:
 				delete(w.connections, key)
 				close(c.frames)
@@ -505,7 +526,7 @@ func (h *Hub) receive(server string, m liveMessage) *id.ID {
 		if m.UserID == nil || m.Frame == nil {
 			return nil
 		}
-		h.signalUserHere(*m.UserID, m.ActiveOnly != nil && *m.ActiveOnly, *m.Frame)
+		h.signalUserHere(*m.UserID, m.ActiveOnly != nil && *m.ActiveOnly, m.Hold != nil && *m.Hold, *m.Frame)
 	case "tabs":
 		if m.WorkspaceID == nil || m.UserID == nil {
 			return nil
@@ -812,8 +833,18 @@ func (h *Hub) CorrectStatus(userID id.ID, status UserStatus) { h.applyStatus(use
 // SignalUser sends a signal to the tabs of a user in every workspace, on every server: with activeOnly, to the
 // tabs the user is at. It returns false when it reached no tab.
 func (h *Hub) SignalUser(userID id.ID, activeOnly bool, topic string, event any) bool {
+	return h.signalUser(userID, activeOnly, false, topic, event)
+}
+
+// SignalActiveAndHold is SignalUser to the tabs the user is at, and each of them holds the event until the user
+// leaves the tab: TakeHeld then gives the events that came after the user left.
+func (h *Hub) SignalActiveAndHold(userID id.ID, topic string, event any) bool {
+	return h.signalUser(userID, true, true, topic, event)
+}
+
+func (h *Hub) signalUser(userID id.ID, activeOnly, hold bool, topic string, event any) bool {
 	text := frameText(topic, event)
-	reached := h.signalUserHere(userID, activeOnly, text)
+	reached := h.signalUserHere(userID, activeOnly, hold, text)
 	h.mu.Lock()
 	elsewhere := false
 	for _, w := range h.workspaces {
@@ -826,9 +857,47 @@ func (h *Hub) SignalUser(userID id.ID, activeOnly bool, topic string, event any)
 	h.mu.Unlock()
 	if elsewhere {
 		reached = true
-		h.send(liveMessage{Type: "user_signal", UserID: &userID, ActiveOnly: &activeOnly, Frame: &text})
+		h.send(liveMessage{Type: "user_signal", UserID: &userID, ActiveOnly: &activeOnly, Hold: &hold, Frame: &text})
 	}
 	return reached
+}
+
+// Active is whether the user is at a tab, on any server.
+func (h *Hub) Active(userID id.ID) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, w := range h.workspaces {
+		for _, c := range w.connections {
+			if c.userID == userID && c.active(h.heardWindow) {
+				return true
+			}
+		}
+		for _, t := range w.remote[userID] {
+			if t.Active {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// TakeHeld is the events a tab holds that came at since or later, oldest first; the tab holds none after it.
+func (h *Hub) TakeHeld(workspaceID id.ID, connectionID uint64, since time.Time) []json.RawMessage {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	w := h.workspaces[workspaceID]
+	if w == nil || w.connections[connectionID] == nil {
+		return nil
+	}
+	c := w.connections[connectionID]
+	var events []json.RawMessage
+	for _, held := range c.held {
+		if !held.at.Before(since) {
+			events = append(events, held.event)
+		}
+	}
+	c.held = nil
+	return events
 }
 
 // Heard: the client of a connection sent something; its network is alive.

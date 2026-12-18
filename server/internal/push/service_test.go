@@ -853,3 +853,51 @@ func TestAndroidPhonesRegisterWithFcmGetPushesAndGoWithTheirTokenOrSession(t *te
 		}
 	})
 }
+
+func TestANoticeAnActiveTabHeldGoesToTheOtherDevicesWhenTheUserLeftTheTab(t *testing.T) {
+	eachBackend(t, func(t *testing.T, database *db.Database) {
+		f := newFixture(t, database)
+		ctx := context.Background()
+		owner := f.owner
+		other := testdb.Session(t, database, owner)
+		f.subscribe(f.ownerTok, "https://fcm.googleapis.com/fcm/send/this-browser")
+		f.subscribe(other, "https://fcm.googleapis.com/fcm/send/other-browser")
+		var thisSession id.ID
+		if err := database.Pool().QueryRow("SELECT session_id FROM push_subscriptions WHERE endpoint LIKE '%this-browser'").
+			Scan(&thisSession); err != nil {
+			t.Fatal(err)
+		}
+		hub := live.Of(database)
+		tab := hub.Connect(f.ws, owner, false, live.DefaultStatus())
+		defer hub.Disconnect(f.ws, tab.ID, owner)
+		before := time.Now()
+		if err := f.push.Notify(ctx, owner, DirectMessages, testNotice()); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.sender.take()) != 0 {
+			t.Fatal("pushed while a tab is active")
+		}
+		// The user left the tab after the notice came: the tab gives it back once.
+		if held := hub.TakeHeld(f.ws, tab.ID, time.Now()); len(held) != 0 {
+			t.Fatalf("a notice from before the user left: %s", held)
+		}
+		if err := f.push.Notify(ctx, owner, DirectMessages, testNotice()); err != nil {
+			t.Fatal(err)
+		}
+		held := hub.TakeHeld(f.ws, tab.ID, before)
+		if len(held) != 1 || len(hub.TakeHeld(f.ws, tab.ID, before)) != 0 {
+			t.Fatalf("held %s", held)
+		}
+		if err := f.push.Held(ctx, owner, thisSession, held); err != nil {
+			t.Fatal(err)
+		}
+		sent := f.sender.take()
+		if len(sent) != 1 || !strings.Contains(sent[0].endpoint, "other-browser") || sent[0].payload["url"] != "/chat/1" {
+			t.Fatalf("sent %v", sent)
+		}
+		f.exec("INSERT INTO user_status (user_id, presence, updated_at) VALUES ($1, 'dnd', 1)", owner)
+		if err := f.push.Held(ctx, owner, thisSession, held); err != nil || len(f.sender.take()) != 0 {
+			t.Fatalf("pushed during do not disturb: %v", err)
+		}
+	})
+}

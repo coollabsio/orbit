@@ -1,10 +1,14 @@
 package app
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"log/slog"
 
 	"github.com/coollabsio/orbit/server/internal/chat"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
+	"github.com/coollabsio/orbit/server/internal/platform/id"
 	"github.com/coollabsio/orbit/server/internal/push"
 )
 
@@ -26,6 +30,13 @@ func init() {
 		push.Register(m.Router, m.Auth, service)
 		chat.PushChatMessage = func(database *db.Database, message *chat.MessageRecord) {
 			push.Of(database).ChatMessage(message)
+		}
+		chat.PushHeld = func(database *db.Database, userID, sessionID id.ID, events []json.RawMessage) {
+			go func() {
+				if err := push.Of(database).Held(context.Background(), userID, sessionID, events); err != nil {
+					slog.Warn("held push", "error", err.Error())
+				}
+			}()
 		}
 		m.Service("push inbox", service.RunInboxService)
 		return nil
