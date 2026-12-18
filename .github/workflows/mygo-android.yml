@@ -50,6 +50,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      # mygo.json's buildCommand (scripts/frontend.sh) builds apps/web, which the app embeds.
+      - name: Install the web app's dependencies
+        working-directory: .
+        run: bun install --frozen-lockfile
       - name: Install Android SDK packages
         run: |
           ndk="28.2.13676358"
