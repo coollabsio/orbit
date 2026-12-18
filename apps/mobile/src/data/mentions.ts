@@ -11,6 +11,8 @@ export interface MentionTarget {
   id: string
   name: string
   handle?: string
+  /** An agent: a member for an AI agent or bot. */
+  agent?: boolean
 }
 
 export type MentionTrigger = '@' | '#'
@@ -32,6 +34,8 @@ export interface MentionSuggestion {
   /** A task's status and project name, for its row. */
   status?: { category: string; color: string }
   project?: string
+  /** A person who is an agent. */
+  agent?: boolean
 }
 
 /** `@channel` and `@here`, offered in a conversation (not in a thread). */
@@ -61,7 +65,7 @@ export function mentionSuggestions(query: MentionQuery, people: readonly Mention
   return (kind === 'channel' ? channels : people)
     .filter((item) => !needle || item.name.toLowerCase().includes(needle) || (item.handle ?? '').toLowerCase().includes(needle))
     .slice(0, 10)
-    .map((item) => ({ id: item.id, label: item.name, detail: kind === 'user' ? (item.handle ?? '') : '', kind }))
+    .map((item) => ({ id: item.id, label: item.name, detail: kind === 'user' ? (item.handle ?? '') : '', kind, ...(item.agent ? { agent: true } : {}) }))
 }
 
 /**

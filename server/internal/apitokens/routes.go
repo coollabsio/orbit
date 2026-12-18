@@ -27,11 +27,13 @@ func Register(r *httpx.Router, auth *session.Authenticator, store *Store) {
 
 // createBody is CreateApiTokenBody.
 type createBody struct {
-	Name           string   `json:"name"`
-	ServiceAccount bool     `json:"service_account" default:""`
-	ExpiresInDays  *uint16  `json:"expires_in_days"`
-	ProjectIDs     []string `json:"project_ids" default:""`
-	ProjectID      *string  `json:"project_id"`
+	Name           string `json:"name"`
+	ServiceAccount bool   `json:"service_account" default:""`
+	// The user id of one of the workspace's agents: the token acts as that agent. Not with service_account.
+	AgentID       *string  `json:"agent_id"`
+	ExpiresInDays *uint16  `json:"expires_in_days"`
+	ProjectIDs    []string `json:"project_ids" default:""`
+	ProjectID     *string  `json:"project_id"`
 	// Cover every live project of the workspace, including projects created later, instead of project_ids.
 	AllProjects bool    `json:"all_projects" default:""`
 	Scopes      []Scope `json:"scopes"`
@@ -73,6 +75,14 @@ func (h *routes) create(c *httpx.Ctx) error {
 			projectIDs = append(projectIDs, parsed)
 		}
 	}
+	var agentID *id.ID
+	if body.AgentID != nil {
+		parsed, err := httpx.ParseID(*body.AgentID, notFound())
+		if err != nil {
+			return err
+		}
+		agentID = &parsed
+	}
 	// Projects only limit task access, so a token without a task scope stores none.
 	taskScope := GrantsTasks(body.Scopes)
 	if !taskScope || body.AllProjects {
@@ -80,9 +90,10 @@ func (h *routes) create(c *httpx.Ctx) error {
 	}
 	if name == "" || utf8.RuneCountInString(name) > 100 ||
 		(taskScope && !body.AllProjects && len(projectIDs) == 0) ||
-		!ValidCombination(body.Scopes, body.ServiceAccount) {
+		!ValidCombination(body.Scopes, body.ServiceAccount) ||
+		(agentID != nil && (body.ServiceAccount || !ValidAgentScopes(body.Scopes))) {
 		return httpx.NewError(http.StatusUnprocessableEntity, "invalid_api_token", "Invalid API token",
-			"Token names must contain 1 to 100 characters, at least one scope is required, a task scope needs at least one project or all projects, an export scope must be the only scope of a personal token, and a service account gets task scopes only.")
+			"Token names must contain 1 to 100 characters, at least one scope is required, a task scope needs at least one project or all projects, an export scope must be the only scope of a personal token, a service account gets task scopes only, and an agent gets no export, webhook or import scope.")
 	}
 	now := timestamp.Now()
 	var expiresAt *timestamp.Millis
@@ -96,9 +107,15 @@ func (h *routes) create(c *httpx.Ctx) error {
 				"Token expiration must be 7, 30, 90, or 365 days, or omitted for no expiration.")
 		}
 	}
-	issued, err := h.store.Create(c.Context(), workspaceID, actorID, name,
-		Projects{All: body.AllProjects, Only: projectIDs}, body.Scopes, body.ServiceAccount, expiresAt,
-		c.RequestID(), now)
+	projects := Projects{All: body.AllProjects, Only: projectIDs}
+	var issued Issued
+	if agentID != nil {
+		issued, err = h.store.CreateForAgent(c.Context(), workspaceID, actorID, *agentID, name, projects, body.Scopes,
+			expiresAt, c.RequestID(), now)
+	} else {
+		issued, err = h.store.Create(c.Context(), workspaceID, actorID, name, projects, body.Scopes,
+			body.ServiceAccount, expiresAt, c.RequestID(), now)
+	}
 	if err != nil {
 		return problem(err)
 	}
@@ -141,6 +158,9 @@ func problem(err error) error {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		return notFound()
+	case errors.Is(err, ErrNameTaken):
+		return httpx.NewError(http.StatusConflict, "service_account_name_taken", "Name taken",
+			"An agent of this workspace has this name. Choose another service account name, or create the token for the agent.")
 	case errors.Is(err, ErrForbidden):
 		return httpx.NewError(http.StatusForbidden, "workspace_action_forbidden", "Workspace action forbidden",
 			"Only workspace owners and administrators may manage API tokens. Other members may create a personal token whose only scope is `workspace:export:personal`.")

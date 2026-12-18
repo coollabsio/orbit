@@ -47,6 +47,15 @@ func ValidCombination(scopes []Scope, serviceAccount bool) bool {
 		(!slices.Contains(scopes, TasksImport) || slices.Contains(scopes, TasksWrite))
 }
 
+// ValidAgentScopes: an agent's token holds no export scope, no webhooks:manage and no tasks:import. An agent
+// stays a member, and import writes need an owner or admin.
+func ValidAgentScopes(scopes []Scope) bool {
+	return !slices.ContainsFunc(scopes, func(scope Scope) bool {
+		return scope == WorkspaceExport || scope == WorkspaceExportPersonal || scope == WebhooksManage ||
+			scope == TasksImport
+	})
+}
+
 // Record is a token as the API lists it (ApiTokenRecord).
 type Record struct {
 	ID          id.ID   `json:"id"`
@@ -56,12 +65,15 @@ type Record struct {
 	// The projects whose tasks the token may use; empty when it has no task scope.
 	ProjectIDs []id.ID `json:"project_ids"`
 	// Whether the task scope covers every live project of the workspace, including projects created later.
-	AllProjects        bool              `json:"all_projects"`
-	ServiceAccountID   *id.ID            `json:"service_account_id"`
-	ServiceAccountName *string           `json:"service_account_name"`
-	ExpiresAt          *timestamp.Millis `json:"expires_at"`
-	CreatedAt          timestamp.Millis  `json:"created_at"`
-	LastUsedAt         *timestamp.Millis `json:"last_used_at"`
+	AllProjects        bool    `json:"all_projects"`
+	ServiceAccountID   *id.ID  `json:"service_account_id"`
+	ServiceAccountName *string `json:"service_account_name"`
+	// The agent the token acts as; null for a personal or service-account token.
+	AgentID    *id.ID            `json:"agent_id"`
+	AgentName  *string           `json:"agent_name"`
+	ExpiresAt  *timestamp.Millis `json:"expires_at"`
+	CreatedAt  timestamp.Millis  `json:"created_at"`
+	LastUsedAt *timestamp.Millis `json:"last_used_at"`
 }
 
 // Issued is a new token with its secret, shown once (IssuedApiToken: the record flattened, then token).
@@ -78,7 +90,8 @@ type Projects struct {
 
 const recordColumns = "api_tokens.id, api_tokens.name, api_tokens.token_prefix, api_tokens.scopes, " +
 	"api_tokens.all_projects, api_tokens.created_at, api_tokens.last_used_at, api_tokens.expires_at, " +
-	"api_tokens.service_account_id, service_accounts.name AS service_account_name"
+	"api_tokens.service_account_id, service_accounts.name AS service_account_name, " +
+	"agents.id AS agent_id, agents.display_name AS agent_name"
 
 // List is the workspace's live tokens for a manager, or the actor's own personal tokens for a member who may
 // only create a personal export token.
@@ -93,6 +106,7 @@ func (s *Store) List(ctx context.Context, workspaceID, actorID id.ID) ([]Record,
 	}
 	rows, err := s.db.Pool().QueryContext(ctx, "SELECT "+recordColumns+" FROM api_tokens "+
 		"LEFT JOIN service_accounts ON service_accounts.id = api_tokens.service_account_id "+
+		"LEFT JOIN users agents ON agents.id = api_tokens.created_by AND agents.agent = 1 "+
 		"WHERE api_tokens.workspace_id = $1 AND api_tokens.revoked_at IS NULL "+
 		"AND (CAST($2 AS TEXT) IS NULL OR (api_tokens.created_by = $2 AND api_tokens.service_account_id IS NULL)) "+
 		"ORDER BY api_tokens.created_at DESC, api_tokens.id DESC", workspaceID, ownFilter(onlyOwn, actorID))
@@ -106,10 +120,10 @@ func (s *Store) List(ctx context.Context, workspaceID, actorID id.ID) ([]Record,
 		var allProjects db.Flag
 		var createdAt int64
 		var lastUsed, expires sql.NullInt64
-		var accountID, accountName sql.NullString
+		var accountID, accountName, agentID, agentName sql.NullString
 		var rawID string
 		if err := rows.Scan(&rawID, &r.Name, &r.TokenPrefix, &scopes, &allProjects, &createdAt, &lastUsed, &expires,
-			&accountID, &accountName); err != nil {
+			&accountID, &accountName, &agentID, &agentName); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -133,6 +147,14 @@ func (s *Store) List(ctx context.Context, workspaceID, actorID id.ID) ([]Record,
 		if accountName.Valid {
 			r.ServiceAccountName = &accountName.String
 		}
+		if agentID.Valid {
+			parsed, err := id.Parse(agentID.String)
+			if err != nil {
+				rows.Close()
+				return nil, ErrInvalidIdentifier
+			}
+			r.AgentID, r.AgentName = &parsed, &agentName.String
+		}
 		records = append(records, r)
 	}
 	if err := rows.Close(); err != nil {
@@ -154,6 +176,21 @@ func (s *Store) List(ctx context.Context, workspaceID, actorID id.ID) ([]Record,
 func (s *Store) Create(ctx context.Context, workspaceID, actorID id.ID, name string, projects Projects,
 	scopesIn []Scope, serviceAccount bool, expiresAt *timestamp.Millis, requestID string,
 	now timestamp.Millis) (Issued, error) {
+	return s.create(ctx, workspaceID, actorID, nil, name, projects, scopesIn, serviceAccount, expiresAt, requestID, now)
+}
+
+// CreateForAgent issues a token that acts as one of the workspace's agents (see workspaces/agents.go): a manager
+// creates it, and the agent is its creator. It takes the scopes of a personal token, except the export and
+// webhook scopes, which need permissions that an agent does not hold.
+func (s *Store) CreateForAgent(ctx context.Context, workspaceID, actorID, agentID id.ID, name string,
+	projects Projects, scopesIn []Scope, expiresAt *timestamp.Millis, requestID string,
+	now timestamp.Millis) (Issued, error) {
+	return s.create(ctx, workspaceID, actorID, &agentID, name, projects, scopesIn, false, expiresAt, requestID, now)
+}
+
+func (s *Store) create(ctx context.Context, workspaceID, actorID id.ID, agentID *id.ID, name string,
+	projects Projects, scopesIn []Scope, serviceAccount bool, expiresAt *timestamp.Millis, requestID string,
+	now timestamp.Millis) (Issued, error) {
 	scopes := ParseScopeList(FormatScopeList(scopesIn))
 	// Projects only limit task access, so a token without a task scope stores none, and an all-projects token
 	// reads them on each request instead.
@@ -166,7 +203,7 @@ func (s *Store) Create(ctx context.Context, workspaceID, actorID id.ID, name str
 	default:
 		projectIDs = append(projectIDs, projects.Only...)
 	}
-	if !ValidCombination(scopes, serviceAccount) {
+	if !ValidCombination(scopes, serviceAccount) || (agentID != nil && !ValidAgentScopes(scopes)) {
 		return Issued{}, ErrNotFound
 	}
 	tx, err := s.db.ImmediateTransaction(ctx)
@@ -194,14 +231,33 @@ func (s *Store) Create(ctx context.Context, workspaceID, actorID id.ID, name str
 		allowed = actor.Can(policy.APITokensManage) &&
 			(!slices.Contains(scopes, WebhooksManage) || actor.Can(policy.IntegrationsManage))
 	}
+	if agentID != nil {
+		allowed = actor.Can(policy.APITokensManage)
+	}
 	if !allowed {
 		return Issued{}, ErrForbidden
+	}
+	// The token's creator: the person, or the agent it acts as.
+	creatorID := actorID
+	var agentName *string
+	if agentID != nil {
+		var display string
+		err := tx.QueryRowContext(ctx, "SELECT users.display_name FROM memberships JOIN users ON users.id = memberships.user_id "+
+			"WHERE memberships.workspace_id = $1 AND memberships.user_id = $2 AND users.agent = 1 "+
+			"AND users.suspended_at IS NULL", workspaceID, *agentID).Scan(&display)
+		if errors.Is(err, sql.ErrNoRows) {
+			return Issued{}, ErrNotFound
+		}
+		if err != nil {
+			return Issued{}, err
+		}
+		creatorID, agentName = *agentID, &display
 	}
 	if grantsTasks && !allProjects && len(projectIDs) == 0 {
 		return Issued{}, ErrNotFound
 	}
 	for _, projectID := range projectIDs {
-		if err := requireActiveProject(ctx, tx, workspaceID, projectID, actorID); err != nil {
+		if err := requireActiveProject(ctx, tx, workspaceID, projectID, creatorID); err != nil {
 			return Issued{}, err
 		}
 	}
@@ -218,6 +274,16 @@ func (s *Store) Create(ctx context.Context, workspaceID, actorID id.ID, name str
 			Scan(&rawID, &existingName, &disabledAt)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
+			// A new account must not take an agent's name: in activity both show only as a name.
+			var agentNamed db.Flag
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM memberships JOIN users ON users.id = memberships.user_id "+
+				"WHERE memberships.workspace_id = $1 AND users.agent = 1 AND lower(users.display_name) = lower($2))",
+				workspaceID, name).Scan(&agentNamed); err != nil {
+				return Issued{}, err
+			}
+			if agentNamed {
+				return Issued{}, ErrNameTaken
+			}
 			newID := id.New()
 			if _, err := tx.ExecContext(ctx, "INSERT INTO service_accounts (id, workspace_id, name, created_by, created_at) "+
 				"VALUES ($1, $2, $3, $4, $5)", newID, workspaceID, name, actorID, now); err != nil {
@@ -255,7 +321,7 @@ func (s *Store) Create(ctx context.Context, workspaceID, actorID id.ID, name str
 	if _, err := tx.ExecContext(ctx, "INSERT INTO api_tokens (id, workspace_id, project_id, name, token_hash, "+
 		"token_prefix, scopes, created_by, created_at, service_account_id, expires_at, all_projects) "+
 		"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
-		tokenID, workspaceID, firstProject, name, hash[:], prefix, FormatScopeList(scopes), actorID, now, accountID,
+		tokenID, workspaceID, firstProject, name, hash[:], prefix, FormatScopeList(scopes), creatorID, now, accountID,
 		expiresAt, flag(allProjects)); err != nil {
 		return Issued{}, err
 	}
@@ -267,14 +333,14 @@ func (s *Store) Create(ctx context.Context, workspaceID, actorID id.ID, name str
 	}
 	if err := audit.Record(ctx, tx, workspaceID, audit.Entry{ActorID: &actorID, Action: "api_token.create",
 		Outcome: audit.Success, ResourceType: "api_token", ResourceID: &tokenID, RequestID: requestID,
-		Metadata: map[string]any{"scopes": scopes, "project_ids": projectIDs, "all_projects": allProjects},
-		Now:      now}); err != nil {
+		Metadata: map[string]any{"scopes": scopes, "project_ids": projectIDs, "all_projects": allProjects,
+			"agent_id": agentID}, Now: now}); err != nil {
 		return Issued{}, err
 	}
 	if allProjects {
 		var viewer *id.ID
 		if !serviceAccount {
-			viewer = &actorID
+			viewer = &creatorID
 		}
 		if projectIDs, err = LiveProjects(ctx, tx, workspaceID, viewer); err != nil {
 			return Issued{}, err
@@ -285,7 +351,8 @@ func (s *Store) Create(ctx context.Context, workspaceID, actorID id.ID, name str
 	}
 	return Issued{Record: Record{ID: tokenID, Name: name, TokenPrefix: prefix, Scopes: scopes,
 		ProjectIDs: projectIDs, AllProjects: allProjects, ServiceAccountID: accountID,
-		ServiceAccountName: accountName, ExpiresAt: expiresAt, CreatedAt: now}, Token: token}, nil
+		ServiceAccountName: accountName, AgentID: agentID, AgentName: agentName, ExpiresAt: expiresAt,
+		CreatedAt: now}, Token: token}, nil
 }
 
 // Revoke ends a token; a service account whose last token this was is disabled.

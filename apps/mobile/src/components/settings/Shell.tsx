@@ -26,6 +26,7 @@ export interface SettingsNavItem {
 export const WORKSPACE_NAV: readonly SettingsNavItem[] = [
   { href: '/settings', label: 'General', icon: 'settings' },
   { href: '/settings/members', label: 'Members', icon: 'people' },
+  { href: '/settings/agents', label: 'Agents', icon: 'cpu', permission: 'members.manage' },
   { href: '/settings/roles', label: 'Roles', icon: 'shieldUser', permission: 'roles.manage' },
   { href: '/settings/billing', label: 'Billing', icon: 'card', cloud: true },
   { href: '/settings/task-fields', label: 'Task fields', icon: 'tasks' },

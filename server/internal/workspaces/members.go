@@ -41,6 +41,9 @@ type Member struct {
 	Version              uint64            `json:"version"`
 	CreatedAt            timestamp.Millis  `json:"created_at"`
 	SuspendedAt          *timestamp.Millis `json:"suspended_at"`
+	// An agent: an account for an AI agent or bot that acts through API tokens and cannot sign in. Its email is
+	// empty.
+	Agent bool `json:"agent"`
 }
 
 // Profile is what a profile popover shows of a member beside the member list's fields (MemberProfile).
@@ -72,7 +75,7 @@ func (s *Store) Members(ctx context.Context, workspaceID, actorID id.ID, cursor 
 	}
 	rows, err := s.db.Pool().QueryContext(ctx,
 		"SELECT memberships.id, memberships.user_id, memberships.role, memberships.version, "+
-			"memberships.created_at, users.email, users.display_name, users.suspended_at, "+
+			"memberships.created_at, users.email, users.display_name, users.suspended_at, users.agent, "+
 			"user_avatars.updated_at AS avatar_updated_at, "+
 			"workspace_roles.id AS custom_role_id, workspace_roles.name AS custom_role_name "+
 			"FROM memberships "+
@@ -105,8 +108,9 @@ func (s *Store) Members(ctx context.Context, workspaceID, actorID id.ID, cursor 
 		var versionValue int64
 		var avatar *int64
 		var customID, customName *string
+		var agent db.Flag
 		if err := rows.Scan(&m.ID, &m.UserID, &role, &versionValue, &m.CreatedAt, &m.Email, &m.DisplayName,
-			&m.SuspendedAt, &avatar, &customID, &customName); err != nil {
+			&m.SuspendedAt, &agent, &avatar, &customID, &customName); err != nil {
 			return nil, nil, err
 		}
 		if m.Role, err = parseRole(role); err != nil {
@@ -119,13 +123,17 @@ func (s *Store) Members(ctx context.Context, workspaceID, actorID id.ID, cursor 
 		if actor.IsGuest() && m.UserID != actor.UserID {
 			m.Email = ""
 		}
+		// An agent's address is a placeholder that receives no mail.
+		if m.Agent = bool(agent); m.Agent {
+			m.Email = ""
+		}
 		m.AvatarURL = identity.AvatarURL(m.UserID, avatar)
 		if m.CustomRole, err = customRoleRef(customID, customName, m.Role); err != nil {
 			return nil, nil, err
 		}
-		m.CanChangeRole = actor.ChangeMemberRole(m.Role, policy.Member) == nil
+		m.CanChangeRole = !m.Agent && actor.ChangeMemberRole(m.Role, policy.Member) == nil
 		m.CanRemove = actor.RemoveMember(m.UserID, m.Role) == nil
-		m.CanTransferOwnership = transferAvailable && actor.CanTransferOwnershipTo(m.UserID)
+		m.CanTransferOwnership = !m.Agent && transferAvailable && actor.CanTransferOwnershipTo(m.UserID)
 		members = append(members, m)
 	}
 	if err := rows.Err(); err != nil {
@@ -233,20 +241,24 @@ type targetMembership struct {
 	userID  id.ID
 	role    policy.WorkspaceRole
 	version uint64
+	agent   bool
 }
 
 func loadTarget(ctx context.Context, tx *sql.Tx, workspaceID, membershipID id.ID) (targetMembership, error) {
 	var userText, role string
 	var versionValue int64
-	err := tx.QueryRowContext(ctx, "SELECT user_id, role, version FROM memberships WHERE id = $1 AND workspace_id = $2",
-		membershipID, workspaceID).Scan(&userText, &role, &versionValue)
+	var agent db.Flag
+	err := tx.QueryRowContext(ctx, "SELECT memberships.user_id, memberships.role, memberships.version, users.agent "+
+		"FROM memberships JOIN users ON users.id = memberships.user_id "+
+		"WHERE memberships.id = $1 AND memberships.workspace_id = $2",
+		membershipID, workspaceID).Scan(&userText, &role, &versionValue, &agent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return targetMembership{}, ErrNotFound
 	}
 	if err != nil {
 		return targetMembership{}, err
 	}
-	var t targetMembership
+	t := targetMembership{agent: bool(agent)}
 	if t.userID, err = id.Parse(userText); err != nil {
 		return t, ErrConflict
 	}
@@ -281,6 +293,10 @@ func (s *Store) ChangeRole(ctx context.Context, workspaceID, membershipID, actor
 			return &VersionConflictError{Current: target.version}
 		}
 		check = actor.ChangeMemberRole(target.role, role)
+		// An agent stays an ordinary member: it must never manage the workspace.
+		if check == nil && target.agent {
+			check = policy.RoleForbidden
+		}
 	}
 	if check != nil {
 		reason := "owner_protected"
@@ -439,6 +455,9 @@ func (s *Store) TransferOwnership(ctx context.Context, workspaceID, membershipID
 	// Handing the workspace to yourself changes nothing.
 	if target.userID == actorID {
 		return nil
+	}
+	if target.agent {
+		return ErrForbidden
 	}
 	if err := ensureMayOwnAnother(ctx, tx, target.userID); err != nil {
 		return err

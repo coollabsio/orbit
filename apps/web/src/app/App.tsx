@@ -42,6 +42,7 @@ import { ImportPage } from '@/features/settings/pages/ImportPage'
 import { OrbitImportPage } from '@/features/settings/pages/OrbitImportPage'
 import { BillingPage } from '@/features/settings/pages/BillingPage'
 import { MembersPage } from '@/features/settings/pages/MembersPage'
+import { AgentsPage } from '@/features/settings/pages/AgentsPage'
 import { RolesPage } from '@/features/settings/pages/RolesPage'
 import { TaskFieldsPage } from '@/features/settings/pages/TaskFieldsPage'
 import { SecurityPage } from '@/features/settings/pages/SecurityPage'
@@ -222,6 +223,7 @@ export default function App() {
                   <Route path="export" element={<ExportPage />} />
                   <Route path="danger-zone" element={<DangerZonePage />} />
                   <Route path="members" element={<MembersPage />} />
+                  <Route path="agents" element={<AgentsPage />} />
                   <Route path="roles" element={<RolesPage />} />
                   <Route path="task-fields" element={<TaskFieldsPage />} />
                   <Route path="invitations" element={<Navigate to="/settings/members" replace />} />
