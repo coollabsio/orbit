@@ -149,8 +149,8 @@ function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
             <Input id="ai-step-cap" type="number" min={1} max={100} required value={stepCap} onChange={(event) => setStepCap(event.target.value)} />
           </Field>
           <Field>
-            <FieldLabel htmlFor="ai-file-mb">Largest file (MB) <InfoTip text="The largest image, PDF or text file a member may attach to a message, from 1 to 100 MB. Files also count toward the workspace's storage." /></FieldLabel>
-            <Input id="ai-file-mb" type="number" min={1} max={100} step={1} required value={fileMB} onChange={(event) => setFileMB(event.target.value)} />
+            <FieldLabel htmlFor="ai-file-mb">Largest file (MB) <InfoTip text="The largest image, PDF or text file a member may attach to a message, from 1 to 25 MB. Files also count toward the workspace's storage." /></FieldLabel>
+            <Input id="ai-file-mb" type="number" min={1} max={25} step={1} required value={fileMB} onChange={(event) => setFileMB(event.target.value)} />
           </Field>
           <Field>
             <FieldLabel htmlFor="ai-user-runs">Messages per member each month <InfoTip text="How many messages one member may send to the assistant in a workspace each calendar month (UTC). Only the instance model counts; a workspace's own model has no limit. Empty: no limit." /></FieldLabel>

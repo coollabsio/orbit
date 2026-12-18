@@ -91,6 +91,8 @@ test('Limits saves the largest file members may attach, in MB', async () => {
   const view = renderWithWorkspace(<AdminAIPage />)
   const field = await view.findByLabelText(/^Largest file/)
   expect((field as HTMLInputElement).value).toBe('20')
+  // uploads are held in memory while the server checks them, so the server refuses more than 25 MB
+  expect((field as HTMLInputElement).max).toBe('25')
   await userEvent.clear(field)
   await userEvent.type(field, '5')
   await userEvent.click(view.getByRole('button', { name: 'Save limits' }))

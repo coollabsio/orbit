@@ -39,8 +39,9 @@ var (
 // DefaultStepCap is the most model turns of one run.
 const DefaultStepCap = 25
 
-// MaxUploadLimit is the largest file size an admin may allow: an upload is held in memory while it is checked.
-const MaxUploadLimit = 100 << 20
+// MaxUploadLimit is the largest file size an admin may allow: an upload is held in memory while it is checked, and
+// the model reads at most 5 MB of a file natively and 100 KB of its text, so a larger file would cost memory for nothing.
+const MaxUploadLimit = 25 << 20
 
 // Settings reads and writes the instance and workspace model settings.
 type Settings struct {
@@ -353,7 +354,7 @@ func (s *Settings) SaveInstance(ctx context.Context, in InstanceInput) (Instance
 	}
 	if in.UploadLimitBytes != nil {
 		if *in.UploadLimitBytes < 1 || *in.UploadLimitBytes > MaxUploadLimit {
-			return current, invalid("upload_limit_bytes", "The file size limit must be between 1 byte and 100 MB.")
+			return current, invalid("upload_limit_bytes", "The file size limit must be between 1 byte and 25 MB.")
 		}
 		current.UploadLimitBytes = *in.UploadLimitBytes
 	}

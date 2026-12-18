@@ -93,7 +93,7 @@ and pick a photo, take one or choose a document on mobile. The assistant reads:
 
 A file's text is cut after 100 KB. Files share the room of each request with the conversation: the newest files go to
 the model first, and the text of older ones is left out when they do not fit (the assistant says so). **Admin → AI →
-Limits → Largest file (MB)** sets the largest file (10 MB by default, at most 100 MB), and files count toward the
+Limits → Largest file (MB)** sets the largest file (10 MB by default, at most 25 MB), and files count toward the
 workspace's storage. Only the member who attached a file can open it. The assistant can attach a file of the
 conversation to a task (`attach_file`), like any other change with a receipt. A file that was uploaded but never sent
 is deleted after a day; a sent file stays with its conversation.

@@ -135,7 +135,7 @@ function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
   const steps = Number(stepCap)
   const stepsValid = Number.isInteger(steps) && steps >= 1 && steps <= 100
   const mb = Number(fileMB)
-  const fileValid = Number.isInteger(mb) && mb >= 1 && mb <= 100
+  const fileValid = Number.isInteger(mb) && mb >= 1 && mb <= 25
   const valid = stepsValid && fileValid && validLimit(userRuns) && validLimit(workspaceRuns)
   return (
     <SettingsCard title="Limits" description="How far one answer of the assistant may go, how large a file members may attach, and how many messages members may send on the instance model each month.">
@@ -155,7 +155,7 @@ function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
         <Input
           label="Largest file (MB)"
           required
-          help="The largest image, PDF or text file a member may attach to a message, from 1 to 100 MB. Files also count toward the workspace's storage."
+          help="The largest image, PDF or text file a member may attach to a message, from 1 to 25 MB. Files also count toward the workspace's storage."
           keyboardType="number-pad"
           value={fileMB}
           onChangeText={(value) => {
@@ -163,7 +163,7 @@ function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
             setFileMB(value)
           }}
         />
-        {!fileValid ? <Note error>Enter a whole number of MB from 1 to 100.</Note> : null}
+        {!fileValid ? <Note error>Enter a whole number of MB from 1 to 25.</Note> : null}
         <Input
           label="Messages per member each month"
           help="How many messages one member may send to the assistant in a workspace each calendar month (UTC). Only the instance model counts; a workspace's own model has no limit. Empty: no limit."
