@@ -1,6 +1,8 @@
 package assistant
 
 import (
+	"time"
+
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -42,11 +44,12 @@ type Settings struct {
 	db    *db.Database
 	key   *[32]byte
 	probe func(ctx context.Context, cfg model.Config) (model.Capabilities, error)
+	now   func() time.Time
 }
 
 // NewSettings uses appKey to seal API keys; without it, keys cannot be saved.
 func NewSettings(database *db.Database, appKey *config.AppKey) *Settings {
-	s := &Settings{db: database, probe: model.Probe}
+	s := &Settings{db: database, probe: model.Probe, now: time.Now}
 	if appKey != nil {
 		key := [32]byte(*appKey)
 		s.key = &key

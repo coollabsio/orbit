@@ -131,3 +131,20 @@ export function useSaveAssistantPreferences() {
     onSuccess: (data) => queryClient.setQueryData(assistantKeys.preferences(workspaceId), data),
   })
 }
+
+export function useAssistantUsage(enabled = true) {
+  const { client, workspaceId } = useOrbit()
+  return useQuery({ queryKey: assistantKeys.usage(workspaceId), queryFn: () => assistant.usage(client, workspaceId), enabled })
+}
+
+export function useSaveWorkspaceLimit() {
+  const { client, workspaceId } = useOrbit()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (limit: number | null) => assistant.saveWorkspaceLimit(client, workspaceId, limit),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: assistantKeys.usage(workspaceId) })
+      void queryClient.invalidateQueries({ queryKey: assistantKeys.status(workspaceId) })
+    },
+  })
+}

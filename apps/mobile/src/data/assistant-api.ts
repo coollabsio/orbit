@@ -10,8 +10,10 @@ import {
   createAssistantMemory,
   deleteAssistantMemory,
   getAssistantPreferences,
+  getAssistantUsage,
   listAssistantMemories,
   saveAssistantPreferences,
+  saveAssistantWorkspaceLimit,
   updateAssistantMemory,
   deleteAssistantConversation,
   getAssistantConversation,
@@ -39,6 +41,7 @@ import type {
   AssistantPageContext,
   AssistantPreferences,
   AssistantStatus,
+  AssistantUsage,
   AssistantWorkspaceBody,
   AssistantWorkspaceSettings,
 } from '@orbit/api/generated/types.gen'
@@ -57,6 +60,7 @@ export type {
   AssistantPageContext,
   AssistantPreferences,
   AssistantStatus,
+  AssistantUsage,
   AssistantWorkspaceSettings,
 }
 
@@ -68,6 +72,7 @@ export const assistantKeys = {
   instance: ['admin', 'assistant'] as const,
   memories: (workspaceId: string) => ['assistant', workspaceId, 'memories'] as const,
   preferences: (workspaceId: string) => ['assistant', workspaceId, 'preferences'] as const,
+  usage: (workspaceId: string) => ['assistant', workspaceId, 'usage'] as const,
 }
 
 export async function assistantStatus(client: OrbitClient, workspaceId: string): Promise<AssistantStatus> {
@@ -126,6 +131,16 @@ export async function preferences(client: OrbitClient, workspaceId: string): Pro
 
 export async function savePreferences(client: OrbitClient, workspaceId: string, body: AssistantPreferences): Promise<AssistantPreferences> {
   return (await saveAssistantPreferences({ client, path: { workspace_id: workspaceId }, body, throwOnError: true })).data
+}
+
+/** This month's messages and tokens per member, with the limits (Workspace settings → AI). */
+export async function usage(client: OrbitClient, workspaceId: string): Promise<AssistantUsage> {
+  return (await getAssistantUsage({ client, path: { workspace_id: workspaceId }, throwOnError: true })).data
+}
+
+/** An installation admin's monthly limit for the workspace; null uses the instance's. */
+export async function saveWorkspaceLimit(client: OrbitClient, workspaceId: string, limit: number | null): Promise<void> {
+  await saveAssistantWorkspaceLimit({ client, path: { workspace_id: workspaceId }, body: { runs_per_month_override: limit }, throwOnError: true })
 }
 
 /** Who saved a memory, as the web's Account → Assistant says it. */

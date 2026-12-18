@@ -31,6 +31,8 @@ func RegisterSettings(r *httpx.Router, auth *session.Authenticator, settings *Se
 	r.Handle("PUT /api/v1/workspaces/{workspace_id}/assistant/settings", h.putWorkspace)
 	r.Handle("POST /api/v1/workspaces/{workspace_id}/assistant/settings/test", h.testWorkspace)
 	r.Handle("GET /api/v1/workspaces/{workspace_id}/assistant/status", h.status)
+	r.Handle("GET /api/v1/workspaces/{workspace_id}/assistant/usage", h.usage)
+	r.Handle("PUT /api/v1/admin/assistant/workspaces/{workspace_id}", h.putLimit)
 }
 
 // modelBody is a model choice. api_key: absent keeps the saved key, null clears it.
@@ -69,6 +71,13 @@ type StatusView struct {
 	// ready, not_configured, disabled or unavailable.
 	State        string `json:"state"`
 	CanConfigure bool   `json:"can_configure"`
+	// The member's or the workspace's runs this month, of the closest limit; null without a limit.
+	Quota *Quota `json:"quota"`
+}
+
+// limitBody is an instance admin's monthly run limit for one workspace; null uses the instance's.
+type limitBody struct {
+	RunsPerMonthOverride *int64 `json:"runs_per_month_override"`
 }
 
 func settingsError(err error) error {
@@ -250,7 +259,60 @@ func (h *settingsRoutes) status(c *httpx.Ctx) error {
 	if err != nil {
 		return err
 	}
-	return c.OK(statusOf(c.Context(), h.settings, ws, actor))
+	out := statusOf(c.Context(), h.settings, ws, actor)
+	if out.State == "ready" {
+		q, err := h.settings.Quota(c.Context(), ws, actor.UserID, h.settings.now())
+		if err != nil {
+			return httpx.Internal(err)
+		}
+		out.Quota = q
+	}
+	return c.OK(out)
+}
+
+func (h *settingsRoutes) usage(c *httpx.Ctx) error {
+	ws, err := h.manager(c)
+	if err != nil {
+		return err
+	}
+	out, err := h.settings.Usage(c.Context(), ws, h.settings.now())
+	if err != nil {
+		return httpx.Internal(err)
+	}
+	s, err := h.auth.Require(c)
+	if err != nil {
+		return err
+	}
+	if out.CanOverride, err = h.identity.IsInstallationAdmin(c.Context(), s.User.ID); err != nil {
+		return httpx.Internal(err)
+	}
+	return c.OK(out)
+}
+
+func (h *settingsRoutes) putLimit(c *httpx.Ctx) error {
+	if err := h.requireAdmin(c); err != nil {
+		return err
+	}
+	ws, err := httpx.ParseID(c.Path("workspace_id"), notFound())
+	if err != nil {
+		return err
+	}
+	var exists db.Flag
+	if err := h.settings.db.Pool().QueryRowContext(c.Context(), "SELECT EXISTS (SELECT 1 FROM workspaces WHERE id = $1)", ws).
+		Scan(&exists); err != nil {
+		return httpx.Internal(err)
+	}
+	if !exists {
+		return notFound()
+	}
+	var body limitBody
+	if err := c.DecodeJSON(&body); err != nil {
+		return err
+	}
+	if err := h.settings.SetWorkspaceLimit(c.Context(), ws, body.RunsPerMonthOverride); err != nil {
+		return settingsError(err)
+	}
+	return c.OK(body)
 }
 
 func statusOf(ctx context.Context, settings *Settings, ws id.ID, actor *policy.Actor) StatusView {

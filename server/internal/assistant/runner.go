@@ -287,6 +287,9 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
 	if err != nil {
 		return id.ID{}, err
 	}
+	if err := r.settings.checkQuota(ctx, in.WorkspaceID, in.UserID, pre.resolved.KeySource, r.now()); err != nil {
+		return id.ID{}, err
+	}
 	trigger := in.Trigger
 	if trigger == "" {
 		trigger = OriginPanel

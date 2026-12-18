@@ -1,5 +1,5 @@
 import { useChat } from '@ai-sdk/react'
-import { runStatus, shouldContinue, showsRunError, type AskUserAnswer } from '@orbit/assistant'
+import { quotaNotice, runStatus, shouldContinue, showsRunError, type AskUserAnswer } from '@orbit/assistant'
 import { useQueryClient } from '@tanstack/react-query'
 import type { UIMessage } from 'ai'
 import { fetch as expoFetch } from 'expo/fetch'
@@ -12,7 +12,7 @@ import { Composer } from '../components/assistant/Composer'
 import { MessageList, type MessageActions } from '../components/assistant/MessageList'
 import { selectConversation, setFirstMessage, takeFirstMessage, useSelectedConversation } from '../components/assistant/store'
 import { type AssistantConversationDetail, assistantKeys, assistantTransport, cancelRun, pageContext, problemMessage, undoCall } from '../data/assistant-api'
-import { useAssistantReady, useConversation, useConversations, useCreateConversation, useDeleteConversation } from '../hooks/assistant'
+import { useAssistantReady, useAssistantStatus, useConversation, useConversations, useCreateConversation, useDeleteConversation } from '../hooks/assistant'
 import { useOrbit } from '../orbit-context'
 import { useTheme } from '../theme'
 import { EmptyState, Icon, IconButton, KeyboardSpace, PickerSheet, Spinner, Text } from '../ui'
@@ -41,8 +41,12 @@ function ChatView({ conversationId, detail, from, onReload }: { conversationId: 
     transport,
     resume: detail.active_run !== null && detail.active_run.status === 'running',
     sendAutomaticallyWhen: shouldContinue,
-    // the list's titles and order change as answers end
-    onFinish: () => void queryClient.invalidateQueries({ queryKey: assistantKeys.conversations(workspaceId) }),
+    // the list's titles and order change as answers end, and so does the count of this month's messages
+    onFinish: () => {
+      void queryClient.invalidateQueries({ queryKey: assistantKeys.conversations(workspaceId) })
+      void queryClient.invalidateQueries({ queryKey: assistantKeys.status(workspaceId) })
+    },
+    onError: () => void queryClient.invalidateQueries({ queryKey: assistantKeys.status(workspaceId) }),
   })
   const { sendMessage, status, addToolApprovalResponse, addToolOutput } = chat
   useEffect(() => {
@@ -94,10 +98,17 @@ function ChatView({ conversationId, detail, from, onReload }: { conversationId: 
         {chat.error && !showsRunError(chat.messages) ? <Text accessibilityRole="alert" className="mt-4 text-[12px] text-destructive">{problemMessage(chat.error)}</Text> : null}
       </ScrollView>
       <View className="px-3 pt-1 pb-3">
+        <QuotaNotice />
         <Composer busy={busy} waitingFor={waitingFor} onStop={() => void stop()} onSend={(text) => void sendMessage({ text })} />
       </View>
     </>
   )
+}
+
+/** A quiet line above the composer from 80 % of the monthly limit, as on the web; at the limit, why messages are refused. */
+function QuotaNotice() {
+  const text = quotaNotice(useAssistantStatus().data?.quota)
+  return text ? <Text className="px-1 pb-2 text-[12px] leading-[17px] text-muted-foreground">{text}</Text> : null
 }
 
 function NewChat() {
@@ -116,6 +127,7 @@ function NewChat() {
         {create.error ? <Text accessibilityRole="alert" className="mt-2 text-[12px] text-destructive">{problemMessage(create.error)}</Text> : null}
       </View>
       <View className="px-3 pt-1 pb-3">
+        <QuotaNotice />
         <Composer
           autoFocus
           busy={create.isPending}

@@ -57,3 +57,21 @@ test('a refused test shows the server message', async () => {
   await userEvent.click(view.getByRole('button', { name: 'Test connection' }))
   await waitFor(() => expect(view.getByRole('status').textContent).toBe('The provider refused the key. Check it and try again.'))
 })
+
+test('Limits saves the monthly message limits; an empty field means no limit', async () => {
+  const puts: unknown[] = []
+  stub(() => Response.json({ tools: true, images: false, pdfs: false }))
+  const inner = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const request = input as Request
+    if (request.method === 'PUT' && new URL(request.url).pathname === '/api/v1/admin/assistant') {
+      puts.push(await request.json())
+      return Response.json(saved)
+    }
+    return inner(input)
+  }) as typeof fetch
+  const view = renderWithWorkspace(<AdminAIPage />)
+  await userEvent.type(await view.findByLabelText(/^Messages per member each month/), '100')
+  await userEvent.click(view.getByRole('button', { name: 'Save limits' }))
+  await waitFor(() => expect(puts).toEqual([{ provider: 'anthropic', base_url: '', model: 'claude-sonnet-5-5', step_cap: 25, user_runs_per_month: 100, workspace_runs_per_month: null }]))
+})

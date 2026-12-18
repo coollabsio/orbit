@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import type { UIMessage } from 'ai'
 
-import { addMemory, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, savePreferences } from './assistant-api'
+import { addMemory, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, savePreferences, saveWorkspaceLimit, usage } from './assistant-api'
 
 type Call = { url: string; method: string; headers: Headers; body: unknown }
 
@@ -127,4 +127,21 @@ test('a memory says who saved it', () => {
   const at = Date.UTC(2026, 11, 18)
   expect(memorySource({ id: 'm1', content: 'x', source: 'assistant', conversation_id: null, created_at: at, updated_at: at, version: at })).toBe('Saved by the assistant')
   expect(memorySource({ id: 'm1', content: 'x', source: 'user', conversation_id: null, created_at: at, updated_at: at, version: at })).toBe('Written by you')
+})
+
+test('usage and an installation admin\'s workspace limit use their own routes', async () => {
+  const seen: string[] = []
+  const { createOrbitClient } = await import('@orbit/api/client')
+  const client = createOrbitClient({
+    baseUrl: 'https://orbit.test',
+    token: () => 'session-token',
+    fetch: async (request: Request) => {
+      const body = request.method === 'GET' ? '' : ` ${await request.text()}`
+      seen.push(`${request.method} ${new URL(request.url).pathname}${body}`)
+      return request.method === 'GET' ? Response.json({ runs: 0, members: [] }) : Response.json({ runs_per_month_override: null })
+    },
+  })
+  await usage(client, 'w1')
+  await saveWorkspaceLimit(client, 'w1', null)
+  expect(seen).toEqual(['GET /api/v1/workspaces/w1/assistant/usage', 'PUT /api/v1/admin/assistant/workspaces/w1 {"runs_per_month_override":null}'])
 })

@@ -53,6 +53,16 @@ test('the header links to the member\'s assistant settings, where memories are k
   expect(link.getAttribute('href')).toBe('/profile/assistant')
 })
 
+test('from 80 % of the monthly limit the panel says how many messages are used', async () => {
+  stubFetch((url) => (url.pathname.endsWith('/assistant/status')
+    ? Response.json({ state: 'ready', can_configure: false, quota: { used: 9, limit: 10, scope: 'user', resets_at: Date.UTC(2027, 0, 1) } })
+    : undefined))
+  const view = render(<Wrapper><Harness /></Wrapper>)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  openAssistant()
+  expect(await view.findByText('You used 9 of your 10 assistant messages for December. Resets on January 1.')).toBeTruthy()
+})
+
 // The preload's Response would carry its own stream class: the body is Bun's, as in a browser.
 const sse = (...chunks: object[]) => {
   const text = chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n'

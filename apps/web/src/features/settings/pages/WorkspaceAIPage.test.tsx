@@ -18,12 +18,21 @@ afterEach(() => {
 
 const base = { enabled: true, use_instance: true, instance_configured: true, provider: '', base_url: '', model: '', has_key: false, key_hint: '', capabilities: { tools: false, images: false, pdfs: false } }
 
-function stub(settings = base) {
+const member = (user_id: string, display_name: string, runs: number, input_tokens = 0, output_tokens = 0) => ({ user_id, display_name, runs, input_tokens, output_tokens })
+const noUsage = { month_start: Date.UTC(2026, 11, 1), resets_at: Date.UTC(2027, 0, 1), runs: 0, user_limit: null, workspace_limit: null, override: null, can_override: false, members: [] }
+
+function stub(settings = base, usage: Record<string, unknown> = noUsage) {
   const puts: unknown[] = []
   let current = settings
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const request = input as Request
     const url = new URL(request.url)
+    if (url.pathname.endsWith('/assistant/usage')) return Response.json(usage)
+    if (url.pathname.includes('/admin/assistant/workspaces/')) {
+      const body = await request.json()
+      puts.push({ limit: body })
+      return Response.json(body)
+    }
     if (url.pathname.endsWith('/assistant/settings')) {
       if (request.method === 'PUT') {
         const body = (await request.json()) as { enabled: boolean; override: { provider: string } | null }
@@ -83,4 +92,27 @@ test('members who are not owners or admins have no AI page in the menu, and the 
   expect(view.getByText('Only workspace owners and admins can change the AI settings.')).toBeTruthy()
   expect(requests.filter((url) => url.includes('/assistant/settings'))).toEqual([])
   expect(puts).toEqual([])
+})
+
+test('Usage this month lists each member\'s messages and tokens, with the monthly limits', async () => {
+  stub(base, { ...noUsage, runs: 3, user_limit: 100, workspace_limit: 500, members: [member('u1', 'Ada Lovelace', 2, 1200, 300), member('u2', 'Bob Kahn', 1)] })
+  const view = renderWithWorkspace(<WorkspaceAIPage />)
+  expect(await view.findByText('Ada Lovelace')).toBeTruthy()
+  expect(view.getByText('3 messages')).toBeTruthy()
+  expect(view.getByText('2 messages, 1.5K tokens')).toBeTruthy()
+  expect(view.getByText('1 message, 0 tokens')).toBeTruthy()
+  expect(view.getByText('Limits on the instance model: 100 messages per member and 500 for the workspace each month.')).toBeTruthy()
+  expect(view.queryByRole('textbox', { name: 'Monthly limit for this workspace' })).toBeNull()
+})
+
+test('an installation admin sets and clears this workspace\'s monthly limit', async () => {
+  const puts = stub(base, { ...noUsage, workspace_limit: 500, can_override: true })
+  const view = renderWithWorkspace(<WorkspaceAIPage />)
+  const field = await view.findByRole('textbox', { name: 'Monthly limit for this workspace' })
+  await userEvent.type(field, '800')
+  await userEvent.click(view.getByRole('button', { name: 'Save limit' }))
+  await waitFor(() => expect(puts).toEqual([{ limit: { runs_per_month_override: 800 } }]))
+  await userEvent.clear(field)
+  await userEvent.click(view.getByRole('button', { name: 'Save limit' }))
+  await waitFor(() => expect(puts).toEqual([{ limit: { runs_per_month_override: 800 } }, { limit: { runs_per_month_override: null } }]))
 })

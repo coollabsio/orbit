@@ -5,8 +5,10 @@ import {
   deleteAssistantMemory,
   getAssistantInstanceSettings,
   getAssistantPreferences,
+  getAssistantUsage,
   listAssistantMemories,
   saveAssistantPreferences,
+  saveAssistantWorkspaceLimit,
   updateAssistantMemory,
   getAssistantWorkspaceSettings,
   saveAssistantInstanceSettings,
@@ -107,5 +109,27 @@ export function useSaveAssistantPreferences(workspaceId: string) {
   return useMutation({
     mutationFn: async (body: AssistantPreferences) => (await saveAssistantPreferences({ client: apiClient, path: { workspace_id: workspaceId }, body, throwOnError: true })).data,
     onSuccess: (data) => client.setQueryData(queryKeys.assistant.preferences(workspaceId), data),
+  })
+}
+
+/** This month's messages and tokens per member, with the limits (Workspace settings → AI). */
+export function useAssistantUsage(workspaceId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.assistant.usage(workspaceId),
+    queryFn: async () => (await getAssistantUsage({ client: apiClient, path: { workspace_id: workspaceId }, throwOnError: true })).data,
+    enabled,
+  })
+}
+
+/** An installation admin's monthly limit for the workspace; null uses the instance's. */
+export function useSaveWorkspaceLimit(workspaceId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async (limit: number | null) =>
+      (await saveAssistantWorkspaceLimit({ client: apiClient, path: { workspace_id: workspaceId }, body: { runs_per_month_override: limit }, throwOnError: true })).data,
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: queryKeys.assistant.usage(workspaceId) })
+      void client.invalidateQueries({ queryKey: queryKeys.assistant.status(workspaceId) })
+    },
   })
 }

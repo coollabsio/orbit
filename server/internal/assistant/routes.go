@@ -69,7 +69,10 @@ func invalidTitle() *httpx.Error {
 
 // runError is the answer to a Start or Continue that did not start a run.
 func runError(err error) error {
+	var quota *QuotaError
 	switch {
+	case errors.As(err, &quota):
+		return httpx.NewError(http.StatusTooManyRequests, "assistant_quota", "No assistant messages left this month", quota.Error())
 	case errors.Is(err, ErrNotFound):
 		return notFound()
 	case errors.Is(err, ErrRunActive):

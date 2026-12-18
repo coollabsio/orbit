@@ -13906,6 +13906,7 @@ export type AssistantWorkspaceSettings = {
 export type AssistantStatus = {
     can_configure: boolean;
     state: 'ready' | 'not_configured' | 'disabled' | 'unavailable';
+    quota: null | AssistantQuota;
 };
 
 export type AssistantConversation = {
@@ -13986,6 +13987,36 @@ export type AssistantMemoryBody = {
 
 export type AssistantPreferences = {
     memory_enabled: boolean;
+};
+
+export type AssistantQuota = {
+    limit: number;
+    resets_at: number;
+    scope: 'user' | 'workspace';
+    used: number;
+};
+
+export type AssistantMemberUsage = {
+    display_name: string;
+    input_tokens: number;
+    output_tokens: number;
+    runs: number;
+    user_id: string;
+};
+
+export type AssistantUsage = {
+    can_override: boolean;
+    members: Array<AssistantMemberUsage>;
+    month_start: number;
+    override: number | null;
+    resets_at: number;
+    runs: number;
+    user_limit: number | null;
+    workspace_limit: number | null;
+};
+
+export type AssistantWorkspaceLimit = {
+    runs_per_month_override: number | null;
 };
 
 export type PublicCreateExportData = {
@@ -62942,6 +62973,64 @@ export type TestAssistantInstanceModelResponses = {
 
 export type TestAssistantInstanceModelResponse = TestAssistantInstanceModelResponses[keyof TestAssistantInstanceModelResponses];
 
+export type SaveAssistantWorkspaceLimitData = {
+    body: AssistantWorkspaceLimit;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/assistant/workspaces/{workspace_id}';
+};
+
+export type SaveAssistantWorkspaceLimitErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, installation_admin_required
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * assistant_settings_invalid
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type SaveAssistantWorkspaceLimitError = SaveAssistantWorkspaceLimitErrors[keyof SaveAssistantWorkspaceLimitErrors];
+
+export type SaveAssistantWorkspaceLimitResponses = {
+    200: AssistantWorkspaceLimit;
+};
+
+export type SaveAssistantWorkspaceLimitResponse = SaveAssistantWorkspaceLimitResponses[keyof SaveAssistantWorkspaceLimitResponses];
+
 export type GetAssistantWorkspaceSettingsData = {
     body?: never;
     headers?: {
@@ -63173,6 +63262,60 @@ export type GetAssistantStatusResponses = {
 };
 
 export type GetAssistantStatusResponse = GetAssistantStatusResponses[keyof GetAssistantStatusResponses];
+
+export type GetAssistantUsageData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/usage';
+};
+
+export type GetAssistantUsageErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_settings_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type GetAssistantUsageError = GetAssistantUsageErrors[keyof GetAssistantUsageErrors];
+
+export type GetAssistantUsageResponses = {
+    200: AssistantUsage;
+};
+
+export type GetAssistantUsageResponse = GetAssistantUsageResponses[keyof GetAssistantUsageResponses];
 
 export type ListAssistantConversationsData = {
     body?: never;
@@ -63495,6 +63638,10 @@ export type SendAssistantMessageErrors = {
      * assistant_message_invalid
      */
     422: WorkspaceProblem;
+    /**
+     * assistant_quota
+     */
+    429: WorkspaceProblem;
     /**
      * internal_error
      */

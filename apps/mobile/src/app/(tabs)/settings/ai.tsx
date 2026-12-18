@@ -1,13 +1,14 @@
+import { limitsText, messageCount, usageLine } from '@orbit/assistant'
 import { useState } from 'react'
 import { View } from 'react-native'
 
 import { ModelForm } from '../../../components/settings/ModelForm'
 import { Note, OptionHint, OptionText, SettingsCard, SettingsRow, SettingsShell, Toggle, WORKSPACE_NAV } from '../../../components/settings/Shell'
-import { type AssistantWorkspaceSettings, savedOverride } from '../../../data/assistant-api'
-import { useSaveWorkspaceAI, useTestWorkspaceAI, useWorkspaceAI } from '../../../hooks/assistant'
+import { type AssistantUsage, type AssistantWorkspaceSettings, savedOverride } from '../../../data/assistant-api'
+import { useAssistantUsage, useSaveWorkspaceAI, useSaveWorkspaceLimit, useTestWorkspaceAI, useWorkspaceAI } from '../../../hooks/assistant'
 import { useOrbit } from '../../../orbit-context'
 import { errorMessage } from '../../../session-context'
-import { Button } from '../../../ui'
+import { Avatar, Button, Input, Text } from '../../../ui'
 
 const TITLE = 'AI assistant'
 
@@ -16,8 +17,9 @@ export default function WorkspaceAIScreen() {
   const { workspace } = useOrbit()
   const canManage = workspace.permissions.includes('workspace.update')
   const settings = useWorkspaceAI(canManage)
+  const usage = useAssistantUsage(canManage)
   return (
-    <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={canManage ? () => settings.refetch() : undefined}>
+    <SettingsShell title="Settings" nav={WORKSPACE_NAV} onRefresh={canManage ? () => Promise.all([settings.refetch(), usage.refetch()]) : undefined}>
       {!canManage ? (
         <SettingsCard title={TITLE}><Note>Only workspace owners and admins can change the AI settings.</Note></SettingsCard>
       ) : settings.isPending ? (
@@ -30,7 +32,10 @@ export default function WorkspaceAIScreen() {
           </View>
         </SettingsCard>
       ) : (
-        <WorkspaceAISettings settings={settings.data} />
+        <>
+          <WorkspaceAISettings settings={settings.data} />
+          <UsageCard />
+        </>
       )}
     </SettingsShell>
   )
@@ -89,5 +94,74 @@ function WorkspaceAISettings({ settings }: { settings: AssistantWorkspaceSetting
         </SettingsCard>
       ) : null}
     </>
+  )
+}
+
+const monthName = (at: number) => new Date(at).toLocaleString('en-US', { month: 'long', timeZone: 'UTC' })
+
+/** The web's Usage this month: messages and tokens per member, the limits, and an installation admin's limit here. */
+function UsageCard() {
+  const usage = useAssistantUsage()
+  return (
+    <SettingsCard
+      title="Usage this month"
+      description="Messages members sent to the assistant since the first of the month (UTC), and the tokens the model used. Limits count only messages on the instance model; a workspace model has none."
+      flush
+      actions={usage.data ? <Text className="text-[12px] text-muted-foreground">{messageCount(usage.data.runs)}</Text> : undefined}
+    >
+      {usage.isPending ? <View className="p-4"><Note loading>Loading usage…</Note></View> : null}
+      {usage.isError ? <View className="p-4"><Note error>Usage could not be loaded.</Note></View> : null}
+      {usage.data ? <UsageRows usage={usage.data} /> : null}
+    </SettingsCard>
+  )
+}
+
+function UsageRows({ usage }: { usage: AssistantUsage }) {
+  return (
+    <>
+      {usage.members.length === 0 ? <View className="p-4"><Note>No messages since {monthName(usage.month_start)} 1.</Note></View> : null}
+      {usage.members.map((m, index) => (
+        <SettingsRow key={m.user_id} first={index === 0}>
+          <Avatar id={m.user_id} name={m.display_name} size={24} />
+          <Text numberOfLines={1} className="flex-1 min-w-0 font-noto-medium text-[13px]">{m.display_name}</Text>
+          <Text className="text-[12px] text-muted-foreground">{usageLine(m.runs, m.input_tokens + m.output_tokens)}</Text>
+        </SettingsRow>
+      ))}
+      <SettingsRow first={usage.members.length === 0}>
+        <View className="flex-1 min-w-0 gap-3">
+          <Text className="text-[12px] leading-[17px] text-muted-foreground">{limitsText(usage.user_limit, usage.workspace_limit)}</Text>
+          {usage.can_override ? <LimitForm saved={usage.override} /> : null}
+        </View>
+      </SettingsRow>
+    </>
+  )
+}
+
+/** An installation admin's monthly limit for this workspace, in place of the instance's; empty uses the instance's. */
+function LimitForm({ saved }: { saved: number | null }) {
+  const save = useSaveWorkspaceLimit()
+  const [value, setValue] = useState(saved === null ? '' : String(saved))
+  const limit = value.trim() === '' ? null : Number(value)
+  const valid = limit === null || (Number.isInteger(limit) && limit >= 0)
+  return (
+    <View className="gap-2">
+      <Input
+        label="Monthly limit for this workspace"
+        help="Messages a month on the instance model, in place of the limit in Admin → AI. Only installation administrators see this. Leave empty to use the instance limit."
+        keyboardType="number-pad"
+        placeholder="Instance limit"
+        value={value}
+        onChangeText={(text) => {
+          save.reset()
+          setValue(text)
+        }}
+      />
+      {!valid ? <Note error>Enter a whole number, or leave the field empty.</Note> : null}
+      {save.isError ? <Note error>{errorMessage(save.error)}</Note> : null}
+      {save.isSuccess ? <Note>{limit === null ? 'Using the instance limit.' : 'Limit saved.'}</Note> : null}
+      <View className="flex-row justify-end">
+        <Button label="Save limit" variant="outline" size="sm" loading={save.isPending} disabled={!valid} onPress={() => save.mutate(limit)} />
+      </View>
+    </View>
   )
 }

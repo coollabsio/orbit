@@ -27,7 +27,7 @@ export default function AdminAIScreen() {
         <>
           {/* remount on save, so the form shows what the server stored */}
           <InstanceModelCard key={`${settings.data.provider}:${settings.data.model}:${settings.data.key_hint}`} settings={settings.data} />
-          <LimitsCard key={settings.data.step_cap} settings={settings.data} />
+          <LimitsCard key={`${settings.data.step_cap}:${settings.data.user_runs_per_month}:${settings.data.workspace_runs_per_month}`} settings={settings.data} />
         </>
       ) : null}
     </AdminShell>
@@ -79,14 +79,25 @@ function InstanceModelCard({ settings }: { settings: AssistantInstanceSettings }
   )
 }
 
-// Run quotas and the upload limit are stored, but nothing counts them before M3; only the step limit shows here.
+/** A monthly limit field's value: empty is no limit. */
+const limitValue = (text: string): number | null => (text.trim() === '' ? null : Number(text))
+const limitText = (limit: number | null | undefined) => (limit === null || limit === undefined ? '' : String(limit))
+const validLimit = (text: string) => {
+  const limit = limitValue(text)
+  return limit === null || (Number.isInteger(limit) && limit >= 0)
+}
+
+// The upload limit is stored, but nothing uses it before files arrive; the step limit and the monthly limits show here.
 function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
   const save = useSaveInstanceAI()
   const [stepCap, setStepCap] = useState(String(settings.step_cap))
+  const [userRuns, setUserRuns] = useState(limitText(settings.user_runs_per_month))
+  const [workspaceRuns, setWorkspaceRuns] = useState(limitText(settings.workspace_runs_per_month))
   const steps = Number(stepCap)
-  const valid = Number.isInteger(steps) && steps >= 1 && steps <= 100
+  const stepsValid = Number.isInteger(steps) && steps >= 1 && steps <= 100
+  const valid = stepsValid && validLimit(userRuns) && validLimit(workspaceRuns)
   return (
-    <SettingsCard title="Limits" description="How far one answer of the assistant may go.">
+    <SettingsCard title="Limits" description="How far one answer of the assistant may go, and how many messages members may send on the instance model each month.">
       <View className="gap-4">
         <Input
           label="Steps per answer"
@@ -99,7 +110,30 @@ function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
             setStepCap(value)
           }}
         />
-        {!valid ? <Note error>Enter a whole number from 1 to 100.</Note> : null}
+        {!stepsValid ? <Note error>Enter a whole number from 1 to 100.</Note> : null}
+        <Input
+          label="Messages per member each month"
+          help="How many messages one member may send to the assistant in a workspace each calendar month (UTC). Only the instance model counts; a workspace's own model has no limit. Empty: no limit."
+          keyboardType="number-pad"
+          placeholder="No limit"
+          value={userRuns}
+          onChangeText={(value) => {
+            save.reset()
+            setUserRuns(value)
+          }}
+        />
+        <Input
+          label="Messages per workspace each month"
+          help="How many messages all members of one workspace may send together each calendar month (UTC), on the instance model. An installation administrator can change it for one workspace in its Settings → AI assistant. Empty: no limit."
+          keyboardType="number-pad"
+          placeholder="No limit"
+          value={workspaceRuns}
+          onChangeText={(value) => {
+            save.reset()
+            setWorkspaceRuns(value)
+          }}
+        />
+        {!validLimit(userRuns) || !validLimit(workspaceRuns) ? <Note error>Enter a whole number, or leave the field empty for no limit.</Note> : null}
         {save.isError ? <Note error>{errorMessage(save.error)}</Note> : null}
         {save.isSuccess ? <Note>Limits saved.</Note> : null}
         <View className="flex-row justify-end">
@@ -107,7 +141,12 @@ function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
             label={save.isPending ? 'Saving…' : 'Save limits'}
             disabled={save.isPending || !valid}
             // the model goes back as it is saved: an empty provider would remove it
-            onPress={() => save.mutate({ provider: settings.provider, base_url: settings.base_url, model: settings.model, step_cap: steps })}
+            onPress={() =>
+              save.mutate({
+                provider: settings.provider, base_url: settings.base_url, model: settings.model, step_cap: steps,
+                user_runs_per_month: limitValue(userRuns), workspace_runs_per_month: limitValue(workspaceRuns),
+              })
+            }
           />
         </View>
       </View>
