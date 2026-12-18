@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/coollabsio/orbit/server/internal/assistant/wire"
 )
@@ -238,5 +239,26 @@ func TestPublicOnlyRefusesPrivateAddresses(t *testing.T) {
 	named := strings.Replace(local.URL, "127.0.0.1", "localhost", 1)
 	if _, err := Probe(context.Background(), Config{Provider: OpenAICompatible, BaseURL: named, Model: "m", PublicOnly: true}); err == nil {
 		t.Fatal("a public-only model must not reach a name that resolves to a private address")
+	}
+}
+
+// A step cut off by its deadline is an error, not a short answer: the caller must not save or use what came before.
+func TestStepPastItsDeadlineFails(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(`data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"Half"},"finish_reason":null}]}` + "\n\n"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	t.Cleanup(server.Close)
+	m, err := Open(Config{Provider: OpenAICompatible, BaseURL: server.URL, APIKey: "k", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, err = m.Step(ctx, Request{System: "You are Orbit.", Messages: []wire.Message{userMessage(t, "hi")}}, func(wire.Chunk) {})
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the deadline", err)
 	}
 }

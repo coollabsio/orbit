@@ -131,6 +131,10 @@ func (m *sdkModel) Step(ctx context.Context, req Request, emit func(wire.Chunk))
 	if err := result.Err(); err != nil {
 		return StepResult{}, classify(err)
 	}
+	// the SDK ends an aborted stream without an error: what came before the deadline or the stop is not an answer
+	if err := ctx.Err(); err != nil {
+		return StepResult{}, err
+	}
 	out := StepResult{Finish: string(result.FinishReason().Unified), Usage: usage(result.Usage())}
 	for _, call := range result.ToolCalls() {
 		if call.Invalid {
