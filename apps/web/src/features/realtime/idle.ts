@@ -6,11 +6,11 @@ export const IDLE_AFTER_MS = 10 * 60_000
 const INPUT_EVENTS = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const
 
 /**
- * Reports `true` when there was no input on the window for `idleMs`, and `false` on the next input. Only a change is
- * reported. An input only notes its time; the one timer looks at that time when it fires, so a stream of
+ * Reports `true` when there was no input on the window for `idleMs`, with how long ago the last input was, and `false`
+ * on the next input. Only a change is reported. An input only notes its time; the one timer looks at that time when it fires, so a stream of
  * `pointermove` events does not set a timer for each of them. Returns the function that stops watching.
  */
-export function watchIdle(report: (idle: boolean) => void, idleMs = IDLE_AFTER_MS): () => void {
+export function watchIdle(report: (idle: boolean, absentMs?: number) => void, idleMs = IDLE_AFTER_MS): () => void {
   let idle = false
   let lastInput = Date.now()
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -22,7 +22,7 @@ export function watchIdle(report: (idle: boolean) => void, idleMs = IDLE_AFTER_M
       return
     }
     idle = true
-    report(true)
+    report(true, Date.now() - lastInput)
   }
   const onInput = () => {
     lastInput = Date.now()
@@ -90,19 +90,21 @@ export function useAwayMinutes(): [number, (minutes: number) => void] {
 }
 
 /**
- * Reports `true` when the window has been out of focus (or the tab hidden) for `awayMs`, and `false` when it has the
- * focus again. Only a change is reported. Returns the function that stops watching.
+ * Reports `true` when the window has been out of focus (or the tab hidden) for `awayMs`, with how long ago it lost the
+ * focus, and `false` when it has the focus again. Only a change is reported. Returns the function that stops watching.
  */
-export function watchAway(report: (away: boolean) => void, awayMs = DEFAULT_AWAY_MINUTES * 60_000): () => void {
+export function watchAway(report: (away: boolean, absentMs?: number) => void, awayMs = DEFAULT_AWAY_MINUTES * 60_000): () => void {
   let away = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  let leftAt = 0
 
   const left = () => {
     if (away || timer !== undefined) return
+    leftAt = Date.now()
     timer = setTimeout(() => {
       timer = undefined
       away = true
-      report(true)
+      report(true, Date.now() - leftAt)
     }, awayMs)
   }
   const back = () => {
