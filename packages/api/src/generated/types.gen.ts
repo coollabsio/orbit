@@ -14076,6 +14076,57 @@ export type AssistantWorkspaceLimits = {
     items: Array<AssistantWorkspaceLimitItem>;
 };
 
+export type AssistantApprovalBody = {
+    approved: boolean;
+};
+
+export type AssistantApprovalResult = {
+    run_id: string;
+};
+
+export type AssistantChatPrompt = {
+    run_id: string;
+    /**
+     * The assistant conversation (Open in assistant, approvals).
+     */
+    conversation_id: string;
+    chat_conversation_id: string;
+    /**
+     * The thread the prompt belongs to; null in the DM with Orbit.
+     */
+    thread_root_id: string | null;
+    kind: 'approval' | 'input' | 'held';
+    calls: Array<AssistantChatPromptCall>;
+    /**
+     * The held answer (kind held).
+     */
+    text: string;
+    /**
+     * When waiting calls expire (milliseconds); 0 for a held answer.
+     */
+    expires_at: number;
+};
+
+export type AssistantChatPromptCall = {
+    id: string;
+    tool: string;
+    /**
+     * The call's arguments, as the model sent them.
+     */
+    input: unknown;
+};
+
+export type AssistantChatPrompts = {
+    prompts: Array<AssistantChatPrompt>;
+};
+
+export type AssistantReplyBody = {
+    /**
+     * channel posts the answer in its thread; private sends it to the caller's DM with Orbit.
+     */
+    to: 'channel' | 'private';
+};
+
 export type PublicCreateExportData = {
     body: PublicCreateExportBody;
     headers?: {
@@ -63939,6 +63990,65 @@ export type CancelAssistantRunResponses = {
 
 export type CancelAssistantRunResponse = CancelAssistantRunResponses[keyof CancelAssistantRunResponses];
 
+export type AnswerAssistantApprovalsData = {
+    body: AssistantApprovalBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        conversation_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/conversations/{conversation_id}/approval';
+};
+
+export type AnswerAssistantApprovalsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_unavailable
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch, assistant_answer_in_panel, assistant_nothing_to_continue, assistant_approval_expired, assistant_not_configured, assistant_disabled
+     */
+    409: WorkspaceProblem;
+    /**
+     * assistant_quota
+     */
+    429: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type AnswerAssistantApprovalsError = AnswerAssistantApprovalsErrors[keyof AnswerAssistantApprovalsErrors];
+
+export type AnswerAssistantApprovalsResponses = {
+    200: AssistantApprovalResult;
+};
+
+export type AnswerAssistantApprovalsResponse = AnswerAssistantApprovalsResponses[keyof AnswerAssistantApprovalsResponses];
+
 export type UndoAssistantCallData = {
     body?: never;
     headers?: {
@@ -63994,6 +64104,124 @@ export type UndoAssistantCallResponses = {
 };
 
 export type UndoAssistantCallResponse = UndoAssistantCallResponses[keyof UndoAssistantCallResponses];
+
+export type ReplyAssistantHeldAnswerData = {
+    body: AssistantReplyBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        run_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/runs/{run_id}/reply';
+};
+
+export type ReplyAssistantHeldAnswerErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * assistant_reply_invalid
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ReplyAssistantHeldAnswerError = ReplyAssistantHeldAnswerErrors[keyof ReplyAssistantHeldAnswerErrors];
+
+export type ReplyAssistantHeldAnswerResponses = {
+    204: void;
+};
+
+export type ReplyAssistantHeldAnswerResponse = ReplyAssistantHeldAnswerResponses[keyof ReplyAssistantHeldAnswerResponses];
+
+export type ListAssistantChatPromptsData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query: {
+        /**
+         * The chat conversation.
+         */
+        conversation_id: string;
+    };
+    url: '/api/v1/workspaces/{workspace_id}/assistant/chat/prompts';
+};
+
+export type ListAssistantChatPromptsErrors = {
+    /**
+     * invalid_proxy_headers, invalid_request
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type ListAssistantChatPromptsError = ListAssistantChatPromptsErrors[keyof ListAssistantChatPromptsErrors];
+
+export type ListAssistantChatPromptsResponses = {
+    200: AssistantChatPrompts;
+};
+
+export type ListAssistantChatPromptsResponse = ListAssistantChatPromptsResponses[keyof ListAssistantChatPromptsResponses];
 
 export type ClearAssistantMemoriesData = {
     body?: never;

@@ -35,6 +35,8 @@ var (
 	ErrAnswerMismatch = errors.New("assistant: the answer does not match the calls that wait")
 	// ErrApprovalExpired: the calls waited more than a day; the run is cancelled.
 	ErrApprovalExpired = errors.New("assistant: the approval expired")
+	// ErrNeedsAssistant: a call waits for a form (ask_user), which only the assistant panel shows.
+	ErrNeedsAssistant = errors.New("assistant: a question waits that is answered in the assistant")
 )
 
 const (
@@ -97,6 +99,10 @@ type Runner struct {
 	outputLimit int
 	// afterCommit, when set, runs between a run's commit and its launch (tests).
 	afterCommit func()
+	// settled, when set, hears of each run that ended or parked, after its state is saved (the assistant in chat).
+	settled func(row RunRow)
+	// chatContext, when set, is the chat a chat conversation answers in, for the system prompt.
+	chatContext func(ctx context.Context, conv Conversation) string
 
 	wg       sync.WaitGroup
 	mu       sync.Mutex
@@ -274,6 +280,9 @@ func (r *Runner) prepare(ctx context.Context, ws, user, conv id.ID, page *PageCo
 	facts.MemoryOn = out.memory
 	out.page = pageSummary(ctx, r.toolbox, p, page)
 	facts.Page = out.page
+	if out.conv.ChatConversationID != nil && r.chatContext != nil {
+		facts.Chat = r.chatContext(ctx, out.conv)
+	}
 	out.resolved, out.model, out.system = resolved, m, systemPrompt(facts)
 	return out, nil
 }
@@ -778,6 +787,14 @@ func (r *Runner) park(ctx context.Context, st *runState, calls []pendingCall) {
 	waiting := &pending{MessageID: st.message.ID, Seq: st.seq, ExpiresAt: r.now().Add(parkTTL).UnixMilli(), Calls: calls}
 	if r.save(ctx, st, status, waiting, "") {
 		r.hub.Publish(st.row.ID, wire.Finish("tool-calls"))
+		r.settle(st.row)
+	}
+}
+
+// settle tells the settled hook about row.
+func (r *Runner) settle(row RunRow) {
+	if r.settled != nil {
+		r.settled(row)
 	}
 }
 
@@ -814,6 +831,7 @@ func (r *Runner) end(ctx context.Context, st *runState, status, errText string) 
 		r.hub.Publish(st.row.ID, wire.Chunk{Type: wire.ChunkError, ErrorText: errText})
 	}
 	r.hub.Publish(st.row.ID, wire.Finish("stop"))
+	r.settle(st.row)
 }
 
 const titlePrompt = "Name this conversation in at most six words, in the language of the member's message. " +
@@ -1031,6 +1049,56 @@ func (r *Runner) Continue(ctx context.Context, conv id.ID, answers wire.Message)
 	return row.ID, nil
 }
 
+// AnswerApprovals approves or denies every call that the parked run of a member's conversation waits for, as the
+// assistant in chat asks: the answer is the saved message with each approval responded, given to Continue. A
+// question (ask_user) is answered in the assistant only: ErrNeedsAssistant.
+func (r *Runner) AnswerApprovals(ctx context.Context, ws, user, conv id.ID, approved bool) (id.ID, error) {
+	_, messages, err := r.store.GetConversation(ctx, ws, user, conv)
+	if err != nil {
+		return id.ID{}, err
+	}
+	row, err := r.store.ActiveRun(ctx, conv)
+	if err != nil {
+		return id.ID{}, err
+	}
+	if row == nil || (row.Status != RunAwaitingApproval && row.Status != RunAwaitingInput) {
+		return id.ID{}, ErrNotParked
+	}
+	var waiting pending
+	if err := json.Unmarshal(row.Pending, &waiting); err != nil {
+		return id.ID{}, fmt.Errorf("assistant: pending of run %s: %w", row.ID, err)
+	}
+	for _, call := range waiting.Calls {
+		if call.Kind != kindApproval {
+			return id.ID{}, ErrNeedsAssistant
+		}
+	}
+	var answer wire.Message
+	found := false
+	for _, m := range messages {
+		if m.Seq == waiting.Seq {
+			if answer, err = fromStored(m); err != nil {
+				return id.ID{}, err
+			}
+			found = true
+		}
+	}
+	if !found {
+		return id.ID{}, ErrNotParked
+	}
+	for i, part := range answer.Parts {
+		tool, ok := part.(wire.ToolPart)
+		if !ok || tool.State != wire.ToolApprovalRequested || tool.Approval == nil {
+			continue
+		}
+		approval := *tool.Approval
+		approval.Approved = &approved
+		tool.State, tool.Approval = wire.ToolApprovalResponded, &approval
+		answer.Parts[i] = tool
+	}
+	return r.Continue(ctx, conv, answer)
+}
+
 func (r *Runner) definition(p *apitokens.Principal, name string) (mcp.ToolDef, bool) {
 	if p == nil {
 		return mcp.ToolDef{}, false
@@ -1126,7 +1194,11 @@ func (r *Runner) cancelParked(ctx context.Context, row RunRow, reason string) (b
 	if err := r.closeRun(ctx, tx, row); err != nil {
 		return false, err
 	}
-	return true, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	r.settle(row)
+	return true, nil
 }
 
 // RecoverInterrupted marks running runs whose server is gone as interrupted (the member sees Retry): runs of
@@ -1183,7 +1255,11 @@ func (r *Runner) mark(ctx context.Context, row RunRow, status, reason string) er
 	if err := r.closeRun(ctx, tx, row); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	r.settle(row)
+	return nil
 }
 
 // closeRun rewrites the message of a run that ended outside its loop (stop, expiry, restart), in tx: calls still

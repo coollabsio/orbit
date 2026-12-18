@@ -43,10 +43,16 @@ func asking(c *conversation, body string) askOrbit {
 	return askNone
 }
 
+// AsksAssistant says whether a message that SendMessage returned asks the assistant, and whether it is in the
+// member's DM with Orbit.
+func AsksAssistant(message *MessageRecord) (asks, orbitDm bool) {
+	return message.orbit != askNone, message.orbit == askDm
+}
+
 // callAssistant calls AssistantAsked when the message asks the assistant.
 func callAssistant(database *db.Database, workspaceID id.ID, message *MessageRecord) {
-	if message.orbit != askNone {
-		AssistantAsked(database, workspaceID, message, message.orbit == askDm)
+	if asks, orbitDm := AsksAssistant(message); asks {
+		AssistantAsked(database, workspaceID, message, orbitDm)
 	}
 }
 
@@ -58,8 +64,9 @@ type AssistantPost struct {
 	// The member who asked: the answer's author, so "Asked by" names them.
 	AskerID id.ID
 	// Markdown, cut to the message limit.
-	Body   string
-	Blocks []MessageBlock
+	Body string
+	// Buttons, when set, go under the answer: the message is then a Markdown block of Body and a row of them.
+	Buttons []ButtonElement
 }
 
 func (s *Store) assistantParts(ctx context.Context, body string) (string, error) {
@@ -93,8 +100,12 @@ func (s *Store) PostAsAssistant(ctx context.Context, post AssistantPost) (*Writt
 	if err := a.requireOpen(); err != nil {
 		return nil, err
 	}
+	var blocks []MessageBlock
+	if len(post.Buttons) > 0 {
+		blocks = []MessageBlock{{Value: MarkdownBlock{Text: body}}, {Value: ActionsBlock{Elements: post.Buttons}}}
+	}
 	bot := BotRecord{Kind: BotAssistant, Name: AssistantName}
-	return s.insertBotMessage(ctx, tx, a.conversation, post.ThreadRootID, post.AskerID, body, bot, post.Blocks, false, now)
+	return s.insertBotMessage(ctx, tx, a.conversation, post.ThreadRootID, post.AskerID, body, bot, blocks, false, now)
 }
 
 // AssistantNotice is a short message of the assistant that only the asker sees, live, until they reload (the

@@ -28,8 +28,10 @@ type promptFacts struct {
 	TimeZone  string
 	Now       time.Time
 	Page      string
-	MemoryOn  bool
-	Memories  []Memory
+	// Chat is the chat a chat run answers in (Chat.context).
+	Chat     string
+	MemoryOn bool
+	Memories []Memory
 }
 
 // facts reads the workspace and member names and the member's time zone.
@@ -58,6 +60,9 @@ func systemPrompt(f promptFacts) string {
 	fmt.Fprintf(&b, "Today is %s; the member's time zone is %s.\n", now.Format("Monday, 2 January 2006, 15:04"), f.TimeZone)
 	if f.Page != "" {
 		fmt.Fprintf(&b, "%s\n", f.Page)
+	}
+	if f.Chat != "" {
+		fmt.Fprintf(&b, "%s\n", f.Chat)
 	}
 	b.WriteString("\nRules:\n")
 	b.WriteString("- Use tools to find facts; never guess ids, names, dates or numbers. Every number you state comes from tool output.\n")

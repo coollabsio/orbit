@@ -106,6 +106,9 @@ CREATE TABLE assistant_runs (
     provider TEXT NOT NULL,
     model TEXT NOT NULL,
     error TEXT,
+    -- A chat run's answer that waits for its asker (held: it shows what some readers of the channel cannot see),
+    -- then where it went.
+    chat_reply TEXT CHECK (chat_reply IS NULL OR chat_reply IN ('held', 'posted', 'private')),
     started_at INTEGER NOT NULL,
     ended_at INTEGER
 );

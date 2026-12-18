@@ -68,6 +68,10 @@ type Conversation struct {
 	LoadedGroups []string `json:"-"`
 	CreatedAt    int64    `json:"created_at"`
 	UpdatedAt    int64    `json:"updated_at"`
+	// The chat conversation and thread a chat run answers in (nil for the panel); a thread root of nil with a chat
+	// conversation is the member's DM with Orbit.
+	ChatConversationID *id.ID `json:"-"`
+	ChatThreadRootID   *id.ID `json:"-"`
 }
 
 // Message is one AI SDK UIMessage: its JSON is {"id","role","parts"}. Seq is its place in the conversation.
@@ -110,14 +114,16 @@ type UsageRow struct {
 	CachedTokens int64
 }
 
-const conversationColumns = "id, workspace_id, user_id, title, loaded_groups, created_at, updated_at"
+const conversationColumns = "id, workspace_id, user_id, title, loaded_groups, created_at, updated_at, " +
+	"chat_conversation_id, chat_thread_root_id"
 
 func scanConversation(row interface{ Scan(...any) error }) (Conversation, error) {
 	var (
 		c      Conversation
 		groups string
 	)
-	if err := row.Scan(&c.ID, &c.WorkspaceID, &c.UserID, &c.Title, &groups, &c.CreatedAt, &c.UpdatedAt); err != nil {
+	if err := row.Scan(&c.ID, &c.WorkspaceID, &c.UserID, &c.Title, &groups, &c.CreatedAt, &c.UpdatedAt,
+		&c.ChatConversationID, &c.ChatThreadRootID); err != nil {
 		return c, err
 	}
 	if err := json.Unmarshal([]byte(groups), &c.LoadedGroups); err != nil {
@@ -141,6 +147,34 @@ func (s *Store) CreateConversation(ctx context.Context, ws, user id.ID, title st
 		return c, err
 	}
 	return c, tx.Commit()
+}
+
+// chatConversation is the member's conversation for a chat thread (root) or their DM with Orbit (root nil), made
+// with title when there is none.
+func (s *Store) chatConversation(ctx context.Context, ws, user, chatConversation id.ID, root *id.ID, title string) (id.ID, error) {
+	tx, err := s.db.WorkspaceTransaction(ctx, ws.String())
+	if err != nil {
+		return id.ID{}, err
+	}
+	defer tx.Rollback()
+	var found id.ID
+	err = tx.QueryRowContext(ctx, "SELECT id FROM assistant_conversations WHERE workspace_id = $1 AND user_id = $2 "+
+		"AND chat_conversation_id = $3 AND chat_thread_root_id IS NOT DISTINCT FROM $4 AND deleted_at IS NULL "+
+		"ORDER BY created_at DESC LIMIT 1", ws, user, chatConversation, root).Scan(&found)
+	if err == nil {
+		return found, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return id.ID{}, err
+	}
+	now := int64(timestamp.Now())
+	found = id.New()
+	if _, err := tx.ExecContext(ctx, "INSERT INTO assistant_conversations (id, workspace_id, user_id, title, "+
+		"chat_conversation_id, chat_thread_root_id, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $7)",
+		found, ws, user, title, chatConversation, root, now); err != nil {
+		return id.ID{}, err
+	}
+	return found, tx.Commit()
 }
 
 // ListConversations is a page of the user's live conversations, most recently updated first. cursor is the
