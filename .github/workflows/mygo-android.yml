@@ -100,7 +100,7 @@ jobs:
         run: |
           apk="$(find build -name '*.apk' | head -n 1)"
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -n 1)"
-          if "$apksigner" verify --print-certs "$apk" | grep -q "CN=Android Debug"; then
+          if grep -q "CN=Android Debug" <<< "$("$apksigner" verify --print-certs "$apk")"; then
             echo "::error::$apk is signed with the debug key"
             exit 1
           fi
