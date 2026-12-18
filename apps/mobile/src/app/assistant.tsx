@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Composer } from '../components/assistant/Composer'
 import { MessageList, type MessageActions } from '../components/assistant/MessageList'
-import { selectConversation, setPendingText, takePendingText, useSelectedConversation } from '../components/assistant/store'
+import { selectConversation, setFirstMessage, takeFirstMessage, useSelectedConversation } from '../components/assistant/store'
 import { type AssistantConversationDetail, assistantKeys, assistantTransport, cancelRun, pageContext, problemMessage } from '../data/assistant-api'
 import { useAssistantReady, useConversation, useConversations, useCreateConversation, useDeleteConversation } from '../hooks/assistant'
 import { useOrbit } from '../orbit-context'
@@ -44,9 +44,9 @@ function ChatView({ conversationId, detail, from, onReload }: { conversationId: 
   })
   const { sendMessage, status, addToolApprovalResponse, addToolOutput } = chat
   useEffect(() => {
-    const text = takePendingText()
-    if (text !== null) void sendMessage({ text })
-  }, [sendMessage])
+    const text = takeFirstMessage(conversationId)
+    if (text !== undefined) void sendMessage({ text })
+  }, [sendMessage, conversationId])
   // the list's titles and order change as runs end
   useEffect(() => {
     if (status === 'ready') void queryClient.invalidateQueries({ queryKey: assistantKeys.conversations(workspaceId) })
@@ -124,7 +124,7 @@ function NewChat() {
             create.mutate(undefined, {
               onSuccess: (conversation) => {
                 queryClient.setQueryData<AssistantConversationDetail>(assistantKeys.conversation(workspaceId, conversation.id), { conversation, messages: [], active_run: null })
-                setPendingText(text)
+                setFirstMessage(conversation.id, text)
                 selectConversation(conversation.id)
               },
             })

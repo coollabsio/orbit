@@ -32,8 +32,10 @@ export function useAssistantCommand(): void {
 
 const pageContext = () => ({ route: window.location.pathname + window.location.search, entity: currentEntity() })
 
-// The message a new conversation starts with: kept while the conversation is created and its chat mounts.
-let pendingText: string | null = null
+// The message each new conversation starts with: kept while the conversation is created and its chat mounts. Not a
+// variable read and cleared in the effect: the production minifier moved that read after the clear, and the first
+// message went out empty.
+const firstMessages = new Map<string, string>()
 
 function ChatView({ workspaceId, conversationId, detail, onReload }: { workspaceId: string; conversationId: string; detail: AssistantConversationDetail; onReload: () => void }) {
   const transport = useMemo(() => assistantTransport(workspaceId, conversationId, pageContext), [workspaceId, conversationId])
@@ -47,11 +49,11 @@ function ChatView({ workspaceId, conversationId, detail, onReload }: { workspace
   const client = useQueryClient()
   const { sendMessage, status, addToolApprovalResponse, addToolOutput } = chat
   useEffect(() => {
-    if (pendingText === null) return
-    const text = pendingText
-    pendingText = null
+    const text = firstMessages.get(conversationId)
+    if (text === undefined) return
+    firstMessages.delete(conversationId)
     void sendMessage({ text })
-  }, [sendMessage])
+  }, [sendMessage, conversationId])
   // the list's titles and order change as runs end
   useEffect(() => {
     if (status === 'ready') void client.invalidateQueries({ queryKey: queryKeys.assistant.conversations(workspaceId) })
@@ -123,7 +125,7 @@ function NewChat({ workspaceId }: { workspaceId: string }) {
             create.mutate(undefined, {
               onSuccess: (conversation) => {
                 client.setQueryData<AssistantConversationDetail>(queryKeys.assistant.conversation(workspaceId, conversation.id), { conversation, messages: [], active_run: null })
-                pendingText = text
+                firstMessages.set(conversation.id, text)
                 selectConversation(conversation.id)
               },
             })
