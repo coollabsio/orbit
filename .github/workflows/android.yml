@@ -105,7 +105,7 @@ jobs:
           apk=android/app/build/outputs/apk/release/app-release.apk
           build_tools="$(printf '%s\n' "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$build_tools/aapt2" dump badging "$apk" | grep -E "^(package|application-label):"
-          "$build_tools/apksigner" verify --print-certs "$apk" | grep -E 'Signer #1 certificate (DN|SHA-256)'
+          "$build_tools/apksigner" verify --print-certs "$apk"
           version="$(jq -r .expo.version app.json)"
           mv "$apk" "$RUNNER_TEMP/orbit-$version-$GITHUB_RUN_NUMBER.apk"
           ls -l "$RUNNER_TEMP"/orbit-*.apk
