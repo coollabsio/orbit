@@ -9,8 +9,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/coollabsio/orbit/apps/mygo/internal/api"
+	"github.com/coollabsio/orbit/apps/mygo/internal/shell"
 )
+
+type tokens string
+
+func (t tokens) Token() string { return string(t) }
+func (tokens) SetToken(string) {}
+
+func upstream(server string) shell.Upstream {
+	return shell.Upstream{Server: func() string { return server }, Tokens: tokens("tok")}
+}
 
 type fakeDevice struct {
 	goos, tok string
@@ -23,10 +32,10 @@ func (d fakeDevice) token(context.Context) (string, error) { return d.tok, d.err
 func (fakeDevice) label() string                           { return "Test phone" }
 
 func TestUnconfiguredBuildDoesNotRegister(t *testing.T) {
-	if Supported() {
+	if Supported() || Reason() == "" {
 		t.Fatal("a build without orbit_push says it supports push")
 	}
-	if _, err := Enable(context.Background(), api.New("http://127.0.0.1:1", nil), false); !errors.Is(err, ErrUnsupported) {
+	if err := Enable(context.Background(), upstream("http://127.0.0.1:1"), false); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("Enable = %v, want ErrUnsupported", err)
 	}
 }
@@ -56,8 +65,8 @@ func TestIOSGoesThroughTheRelay(t *testing.T) {
 	var calls []string
 	srv := server(t, &calls, 0)
 	defer srv.Close()
-	c := api.New(srv.URL, func() string { return "tok" })
-	if _, err := enable(context.Background(), c, fakeDevice{goos: "ios", tok: "apns-token"}, srv.URL, true); err != nil {
+	c := upstream(srv.URL)
+	if err := enable(context.Background(), c, fakeDevice{goos: "ios", tok: "apns-token"}, srv.URL, true); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"/push/v1/devices apns-tokensandbox", "/api/v1/push/apns sealed" + strings.Repeat("ab", 32)}
@@ -70,8 +79,8 @@ func TestAndroidSendsTheFCMToken(t *testing.T) {
 	var calls []string
 	srv := server(t, &calls, 0)
 	defer srv.Close()
-	c := api.New(srv.URL, func() string { return "tok" })
-	if _, err := enable(context.Background(), c, fakeDevice{goos: "android", tok: "fcm"}, srv.URL, false); err != nil {
+	c := upstream(srv.URL)
+	if err := enable(context.Background(), c, fakeDevice{goos: "android", tok: "fcm"}, srv.URL, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(calls) != 1 || calls[0] != "/api/v1/push/fcm fcm" {
@@ -83,15 +92,15 @@ func TestServerWithoutPush(t *testing.T) {
 	var calls []string
 	srv := server(t, &calls, 503)
 	defer srv.Close()
-	c := api.New(srv.URL, func() string { return "tok" })
-	_, err := enable(context.Background(), c, fakeDevice{goos: "android", tok: "fcm"}, srv.URL, false)
+	c := upstream(srv.URL)
+	err := enable(context.Background(), c, fakeDevice{goos: "android", tok: "fcm"}, srv.URL, false)
 	if !errors.Is(err, ErrNotConfigured) {
 		t.Fatalf("err = %v", err)
 	}
 }
 
 func TestDeniedPermissionStops(t *testing.T) {
-	_, err := enable(context.Background(), nil, fakeDevice{goos: "ios", err: ErrDenied}, "", false)
+	err := enable(context.Background(), upstream(""), fakeDevice{goos: "ios", err: ErrDenied}, "", false)
 	if !errors.Is(err, ErrDenied) {
 		t.Fatalf("err = %v", err)
 	}
@@ -121,22 +130,19 @@ func TestRelayAnswers(t *testing.T) {
 	}
 }
 
-func TestRoute(t *testing.T) {
+func TestPath(t *testing.T) {
 	for in, want := range map[string]string{
-		"https://orbit.example/chat/c1?thread=m1": "/chat/c1",
-		"/chat/unreads":          "/chat",
-		"/tasks/t1":              "/tasks/t1",
-		"/tasks/pulls/o/r/1":     "/tasks",
-		"/views/v1/t2":           "/tasks/t2",
-		"/docs/p1":               "/docs/p1",
-		"/docs/trash":            "/docs",
-		"/inbox":                 "/activity",
-		"/profile/notifications": "/settings/notifications",
-		"/":                      "/home",
-		"/mail/x/t/1":            "",
+		"https://orbit.example/chat/c1?thread=m1": "/chat/c1?thread=m1",
+		"https://orbit.example":                   "/",
+		"/tasks/t1":                               "/tasks/t1",
+		"https://evil.example/tasks":              "/",
+		"https://orbit.example.evil/x":            "/",
+		"//evil.example/x":                        "/",
+		"/\\evil.example":                         "/",
+		"javascript:alert(1)":                     "/",
 	} {
-		if got := Route(in); got != want {
-			t.Errorf("Route(%q) = %q, want %q", in, got, want)
+		if got := Path(in, "https://orbit.example"); got != want {
+			t.Errorf("Path(%q) = %q, want %q", in, got, want)
 		}
 	}
 	if got := OpenedURL([]byte(`{"aps":{},"url":"/docs/p1"}`)); got != "/docs/p1" {

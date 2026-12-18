@@ -1,4 +1,4 @@
-//go:build orbit_push && !js
+//go:build orbit_push
 
 package push
 
@@ -49,10 +49,6 @@ func (pluginDevice) token(ctx context.Context) (string, error) {
 	return token, err
 }
 
-func watch(open func(route string)) {
-	plugin.OnOpened(func(data []byte) {
-		if r := Route(OpenedURL(data)); r != "" {
-			open(r)
-		}
-	})
+func watch(open func(url string)) {
+	plugin.OnOpened(func(data []byte) { open(OpenedURL(data)) })
 }

@@ -1,5 +1,5 @@
-//go:build !orbit_push || js
+//go:build !orbit_push
 
 package push
 
-func watch(func(route string)) {}
+func watch(func(url string)) {}

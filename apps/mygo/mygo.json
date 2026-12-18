@@ -9,6 +9,7 @@
   "urlSchemes": [
     "orbit"
   ],
+  "buildCommand": "./scripts/frontend.sh",
   "out": "build",
   "ios": {
     "team": "8D3F6CQFS8",
@@ -28,6 +29,7 @@
     "buildNumber": "1"
   },
   "android": {
-    "splash": "#0a0a0a"
+    "splash": "#0a0a0a",
+    "cleartextLocalhost": true
   }
 }
