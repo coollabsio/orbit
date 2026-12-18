@@ -1,5 +1,6 @@
 import type { ChatAddToolApproveResponseFunction, UIMessage } from 'ai'
-import { askUserInputSchema, askUserTool, followUp, isToolPart, receiptOf, runEnded, runIdOf, runStatus, showUITool, toolInfo, type AskUserAnswer } from '@orbit/assistant'
+import { DocumentText } from 'reicon-react'
+import { askUserInputSchema, askUserTool, followUp, isImage, isToolPart, messageFiles, receiptOf, runEnded, runIdOf, runStatus, showUITool, toolInfo, type AskUserAnswer } from '@orbit/assistant'
 import { Button } from '@/components/ui/button'
 import { renderMarkdownBlocks } from '@/lib/markdown'
 import { ApprovalCard } from './ApprovalCard'
@@ -83,10 +84,34 @@ function FollowUpRow({ message, actions }: { message: UIMessage; actions: Messag
 }
 
 function UserMessage({ message }: { message: UIMessage }) {
-  const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('\n')
+  const text = message.parts.flatMap((part) => (part.type === 'text' && part.text ? [part.text] : [])).join('\n')
+  const files = messageFiles(message)
+  const images = files.filter((file) => isImage(file.mediaType))
+  const others = files.filter((file) => !isImage(file.mediaType))
   return (
-    <article aria-label="You" className="ml-8 self-end rounded-2xl rounded-br-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap break-words">
-      {text}
+    <article aria-label="You" className="ml-8 flex flex-col items-end gap-1.5 self-end">
+      {images.length > 0 ? (
+        <div className="flex flex-wrap justify-end gap-1.5">
+          {images.map((file) => (
+            <a key={file.url} href={file.url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl border border-border">
+              <img src={file.url} alt={file.name} className="max-h-40 max-w-56 object-cover" />
+            </a>
+          ))}
+        </div>
+      ) : null}
+      {others.map((file) => (
+        <a
+          key={file.url}
+          href={file.url}
+          target="_blank"
+          rel="noreferrer"
+          className="flex max-w-full items-center gap-2 rounded-xl border border-border px-2.5 py-1.5 text-xs outline-none hover:bg-muted focus-visible:bg-muted"
+        >
+          <DocumentText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <span className="truncate font-medium">{file.name}</span>
+        </a>
+      ))}
+      {text ? <div className="rounded-2xl rounded-br-md bg-muted px-3 py-2 text-sm whitespace-pre-wrap break-words">{text}</div> : null}
     </article>
   )
 }

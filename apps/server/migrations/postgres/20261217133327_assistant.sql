@@ -161,11 +161,13 @@ CREATE TABLE assistant_files (
     name TEXT NOT NULL,
     media_type TEXT NOT NULL,
     size BIGINT NOT NULL CHECK (size >= 0),
-    storage_key TEXT NOT NULL,
+    blob_id TEXT NOT NULL REFERENCES attachment_blobs(id) ON DELETE RESTRICT,
     extracted_text TEXT,
     created_at BIGINT NOT NULL
 );
 CREATE INDEX assistant_files_conversation ON assistant_files(conversation_id);
+CREATE INDEX assistant_files_blob ON assistant_files(blob_id);
+CREATE INDEX assistant_files_owner ON assistant_files(workspace_id, user_id);
 
 -- The inverse of an ordinary write, for Undo; used once.
 CREATE TABLE assistant_undo (

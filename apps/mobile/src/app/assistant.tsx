@@ -1,5 +1,5 @@
 import { useChat } from '@ai-sdk/react'
-import { quotaNotice, runStatus, shouldContinue, showsRunError, type AskUserAnswer } from '@orbit/assistant'
+import { outgoingMessage, quotaNotice, runStatus, shouldContinue, showsRunError, type AskUserAnswer } from '@orbit/assistant'
 import { useQueryClient } from '@tanstack/react-query'
 import type { UIMessage } from 'ai'
 import { fetch as expoFetch } from 'expo/fetch'
@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Composer } from '../components/assistant/Composer'
 import { MessageList, type MessageActions } from '../components/assistant/MessageList'
 import { selectConversation, setFirstMessage, takeFirstMessage, useSelectedConversation } from '../components/assistant/store'
-import { type AssistantConversationDetail, assistantKeys, assistantTransport, cancelRun, pageContext, problemMessage, undoCall } from '../data/assistant-api'
+import { type AssistantConversationDetail, assistantKeys, assistantTransport, cancelRun, pageContext, problemMessage, undoCall, uploadAssistantFile } from '../data/assistant-api'
 import { useAssistantReady, useAssistantStatus, useConversation, useConversations, useCreateConversation, useDeleteConversation } from '../hooks/assistant'
 import { useOrbit } from '../orbit-context'
 import { useTheme } from '../theme'
@@ -50,8 +50,8 @@ function ChatView({ conversationId, detail, from, onReload }: { conversationId: 
   })
   const { sendMessage, status, addToolApprovalResponse, addToolOutput } = chat
   useEffect(() => {
-    const text = takeFirstMessage(conversationId)
-    if (text !== undefined) void sendMessage({ text })
+    const first = takeFirstMessage(conversationId)
+    if (first !== undefined) void sendMessage(outgoingMessage(first.text, first.files))
   }, [sendMessage, conversationId])
 
   const last = chat.messages.at(-1)
@@ -71,6 +71,8 @@ function ChatView({ conversationId, detail, from, onReload }: { conversationId: 
 
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null)
   const pinned = useRef(true)
+  const upload = useCallback((part: Blob) => uploadAssistantFile(client, workspaceId, part), [client, workspaceId])
+
   const stop = async () => {
     await cancelRun(client, workspaceId, conversationId).catch(() => undefined)
     // a parked run has no open stream to end: load the conversation as it is now
@@ -99,7 +101,7 @@ function ChatView({ conversationId, detail, from, onReload }: { conversationId: 
       </ScrollView>
       <View className="px-3 pt-1 pb-3">
         <QuotaNotice />
-        <Composer busy={busy} waitingFor={waitingFor} onStop={() => void stop()} onSend={(text) => void sendMessage({ text })} />
+        <Composer busy={busy} waitingFor={waitingFor} upload={upload} onStop={() => void stop()} onSend={(text, files) => void sendMessage(outgoingMessage(text, files))} />
       </View>
     </>
   )
@@ -113,7 +115,7 @@ function QuotaNotice() {
 
 function NewChat() {
   const { colors } = useTheme()
-  const { workspaceId } = useOrbit()
+  const { client, workspaceId } = useOrbit()
   const create = useCreateConversation()
   const queryClient = useQueryClient()
   return (
@@ -131,11 +133,12 @@ function NewChat() {
         <Composer
           autoFocus
           busy={create.isPending}
-          onSend={(text) =>
+          upload={(part) => uploadAssistantFile(client, workspaceId, part)}
+          onSend={(text, files) =>
             create.mutate(undefined, {
               onSuccess: (conversation) => {
                 queryClient.setQueryData<AssistantConversationDetail>(assistantKeys.conversation(workspaceId, conversation.id), { conversation, messages: [], active_run: null })
-                setFirstMessage(conversation.id, text)
+                setFirstMessage(conversation.id, { text, files })
                 selectConversation(conversation.id)
               },
             })

@@ -64,10 +64,47 @@ Orbit's own pickers. The run waits until the member answers.
 
 Every change shows in the task's activity as made by the member "via Orbit assistant".
 
+A change receipt (a task or doc the assistant created or updated, a comment it wrote, a memory) has **Undo**. Undo
+trashes what the assistant created, or puts back the fields it changed. It works once, and only while the item is as
+the assistant left it: after someone else changes it, Orbit refuses and asks you to undo it by hand.
+
+## Memory
+
+The assistant can remember lasting facts about a member ("I lead the mobile team", "answer in German") and uses them
+in every later conversation of that member in the workspace. It remembers when the member asks, or when a fact will
+clearly matter again; each memory shows as a change receipt with **Undo**. A member keeps at most 50 memories.
+
+Each member sees and manages their own memories in **Account → Assistant**: add, edit, delete, **Clear all**, or switch
+off **Use memory**. With memory off, the assistant neither reads nor saves memories. No one else, workspace admins
+included, sees a member's memories. Memories go to the model provider with each message, like the rest of the
+conversation.
+
+## Files
+
+Members attach up to 5 files to one message: paste them, drop them on the composer or use the paperclip on the web,
+and pick a photo, take one or choose a document on mobile. The assistant reads:
+
+- **Images** (PNG, JPEG, GIF, WebP) when the model sees images. **Test connection** shows whether it does. With a
+  model that does not, the assistant is told an image was attached and says it cannot see it.
+- **PDFs**: the file itself when the model reads PDFs, else the text Orbit extracts from it.
+- **Text, Markdown and CSV** files, as text (UTF-8).
+
+A file's text is cut after 100,000 characters. **Admin → AI → Limits → Largest file (MB)** sets the largest file (10
+MB by default, at most 100 MB), and files count toward the workspace's storage. Only the member who attached a file
+can open it. The assistant can attach a file of the conversation to a task (`attach_file`), like any other change with
+a receipt. A file that was uploaded but never sent is deleted after a day; a sent file stays with its conversation.
+
 ## Limits
 
 **Admin → AI → Limits → Steps per answer** sets the most model calls one answer may make (1 to 100, 25 by default).
 An answer that reaches it stops and says so. A member can stop a running answer at any time.
+
+**Messages per member each month** and **Messages per workspace each month** (in the same card) limit how many
+messages members may send on the instance model in a calendar month (UTC). Empty means no limit. A workspace that
+uses its own model and key has no limit. When a limit is reached, the assistant says whose limit it is and when it
+resets, and sends nothing to the model; the panel warns from 80 %. An installation admin can set another workspace
+limit for one workspace in its **Settings → AI assistant**. That page also shows **Usage this month**: the messages
+and tokens of each member, on either model.
 
 A tool result over 200 KB is not given to the model: it gets an error that asks for less (a filter, a smaller limit or
 the next page), so one result cannot crowd out the conversation.
@@ -79,10 +116,13 @@ server stops it at once.
 A deleted conversation goes to the trash, and Orbit deletes it for good, with its messages, after 30 days. The usage
 it counted stays.
 
+## Charts
+
+Asked a question about task counts ("open tasks per assignee", "tasks done each week"), the assistant counts them with
+`aggregate_tasks` and answers with a bar, line, area or donut chart, with a table of the same numbers under it. MCP
+clients get the same counts from the `aggregate_tasks` tool.
+
 ## Not in this version yet
 
-- Memory across conversations and file uploads.
-- Charts, and run quotas with a usage meter.
-- Undo on a change receipt.
 - The assistant in chat channels and direct messages.
 - Scheduled and background runs.

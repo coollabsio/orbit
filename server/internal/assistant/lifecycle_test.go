@@ -20,6 +20,7 @@ func seedAssistantData(t *testing.T, database *db.Database, ws, user id.ID) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	blob := id.New()
 	for _, statement := range []struct {
 		sql  string
 		args []any
@@ -32,8 +33,10 @@ func seedAssistantData(t *testing.T, database *db.Database, ws, user id.ID) {
 			"updated_at) VALUES ($1, $2, $3, 'Weekly', 'Summarize', '0 9 * * 1', 'UTC', $4, $4)", []any{id.New(), ws, user, now}},
 		{"INSERT INTO assistant_member_settings (workspace_id, user_id, memory_enabled, updated_at) VALUES ($1, $2, 0, $3)",
 			[]any{ws, user, now}},
-		{"INSERT INTO assistant_files (id, workspace_id, user_id, conversation_id, name, media_type, size, storage_key, " +
-			"created_at) VALUES ($1, $2, $3, $4, 'a.txt', 'text/plain', 1, 'k', $5)", []any{id.New(), ws, user, conv.ID, now}},
+		{"INSERT INTO attachment_blobs (id, workspace_id, sha256, byte_size, storage_key, created_at, quarantine_until) " +
+			"VALUES ($1, $2, $1, 1, $1, $3, $3)", []any{blob, ws, now}},
+		{"INSERT INTO assistant_files (id, workspace_id, user_id, conversation_id, name, media_type, size, blob_id, " +
+			"created_at) VALUES ($1, $2, $3, $4, 'a.txt', 'text/plain', 1, $5, $6)", []any{id.New(), ws, user, conv.ID, blob, now}},
 	} {
 		if _, err := database.Pool().ExecContext(ctx, statement.sql, statement.args...); err != nil {
 			t.Fatal(err)

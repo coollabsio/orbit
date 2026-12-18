@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/coollabsio/orbit/server/internal/apitokens"
+	"github.com/coollabsio/orbit/server/internal/tokenapi"
 )
 
 // Annotations are the MCP tool hints the assistant's approval policy reads.
@@ -84,6 +85,9 @@ func (b *Toolbox) Call(ctx context.Context, p *apitokens.Principal, name string,
 		if err != nil {
 			return toolRefusal(err.Error()), true, nil
 		}
+		if done, ok := value.(Result); ok {
+			return done.Raw, done.IsError, nil
+		}
 		out, err := structured(value)
 		if err != nil {
 			return nil, false, err
@@ -110,4 +114,34 @@ func (b *Toolbox) Call(ctx context.Context, p *apitokens.Principal, name string,
 		return nil, false, err
 	}
 	return out, head.IsError, nil
+}
+
+// Result is a finished CallToolResult: an assistant tool that returns one (from CallAPI) answers with it as is.
+type Result struct {
+	Raw     json.RawMessage
+	IsError bool
+}
+
+// CallAPI runs op with p's token API authorized for scope, as an MCP tool runs, and returns its CallToolResult:
+// a refusal is the text an MCP client would read. For assistant tools built on a token API operation.
+func (b *Toolbox) CallAPI(ctx context.Context, p *apitokens.Principal, scope apitokens.Scope,
+	op func(api *tokenapi.Authorized) (any, error)) (Result, error) {
+	api, err := b.tools.calls.api.Authorize(ctx, p, scope, "assistant")
+	var out json.RawMessage
+	var rpcErr *RPCError
+	if err != nil {
+		out, rpcErr = toolError(err)
+	} else {
+		out, rpcErr = result(op(api))
+	}
+	if rpcErr != nil {
+		return Result{}, rpcErr
+	}
+	var head struct {
+		IsError bool `json:"isError"`
+	}
+	if err := json.Unmarshal(out, &head); err != nil {
+		return Result{}, err
+	}
+	return Result{Raw: out, IsError: head.IsError}, nil
 }

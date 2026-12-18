@@ -1,10 +1,15 @@
-import { askUserInputSchema, askUserTool, followUp, isToolPart, receiptOf, runEnded, runIdOf, runStatus, runTrace, showUITool, toolInfo, toolName, type AskUserAnswer } from '@orbit/assistant'
+import { askUserInputSchema, askUserTool, followUp, isImage, isToolPart, messageFiles, receiptOf, runEnded, runIdOf, runStatus, runTrace, showUITool, toolInfo, toolName, type AskUserAnswer, type MessageFile } from '@orbit/assistant'
 import type { UIMessage } from 'ai'
 import { useEffect, useRef, useState } from 'react'
-import { Animated, Pressable, View } from 'react-native'
+import { Animated, Image, Pressable, View } from 'react-native'
 
+import { assistantFileUrl } from '../../data/assistant-api'
 import { markdownToText } from '../../data/markdown'
-import { Button, Text, useReduceMotion } from '../../ui'
+import { showError } from '../../hooks/chat'
+import { useOrbit } from '../../orbit-context'
+import { useTheme } from '../../theme'
+import { openFile } from '../tasks/files'
+import { Button, Icon, Text, useReduceMotion } from '../../ui'
 import { ApprovalCard } from './ApprovalCard'
 import { AskUserForm } from './AskUserForm'
 import { renderers, ToolChip, type UndoState } from './renderers'
@@ -148,11 +153,42 @@ function FollowUpRow({ message, actions }: { message: UIMessage; actions: Messag
   )
 }
 
-function UserMessage({ message }: { message: UIMessage }) {
-  const text = message.parts.map((part) => (part.type === 'text' ? part.text : '')).join('\n')
+/** A file of a member's message: an image as a thumbnail, another file as a row; a press opens it. */
+function MessageFileView({ file }: { file: MessageFile }) {
+  const { colors } = useTheme()
+  const { session } = useOrbit()
+  const url = assistantFileUrl(session.server, file.url)
+  const open = () => void openFile(url, file.name, session.token ?? '').catch((error) => showError('Could not open the file', error))
+  if (isImage(file.mediaType)) {
+    return (
+      <Pressable accessibilityRole="imagebutton" accessibilityLabel={file.name} onPress={open} className="overflow-hidden rounded-xl border border-border active:opacity-80">
+        <Image source={{ uri: url, headers: { Authorization: `Bearer ${session.token}` } }} resizeMode="cover" className="h-36 w-48" />
+      </Pressable>
+    )
+  }
   return (
-    <View accessibilityLabel="You" className="ml-10 self-end rounded-2xl rounded-br-md bg-muted px-3 py-2">
-      <Text selectable className="text-[15px] leading-[22px]">{text}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={file.name} onPress={open} className="max-w-full flex-row items-center gap-2 rounded-xl border border-border px-2.5 py-2 active:bg-muted">
+      <Icon name="docText" size={16} color={colors.mutedForeground} />
+      <Text numberOfLines={1} className="shrink font-noto-medium text-[13px]">{file.name}</Text>
+    </Pressable>
+  )
+}
+
+function UserMessage({ message }: { message: UIMessage }) {
+  const text = message.parts.flatMap((part) => (part.type === 'text' && part.text ? [part.text] : [])).join('\n')
+  const files = messageFiles(message)
+  return (
+    <View accessibilityLabel="You" className="ml-10 items-end gap-1.5 self-end">
+      {files.length > 0 ? (
+        <View className="flex-row flex-wrap justify-end gap-1.5">
+          {files.map((file) => <MessageFileView key={file.url} file={file} />)}
+        </View>
+      ) : null}
+      {text ? (
+        <View className="rounded-2xl rounded-br-md bg-muted px-3 py-2">
+          <Text selectable className="text-[15px] leading-[22px]">{text}</Text>
+        </View>
+      ) : null}
     </View>
   )
 }

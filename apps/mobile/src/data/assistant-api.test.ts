@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
 import type { UIMessage } from 'ai'
 
-import { addMemory, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, savePreferences, saveWorkspaceLimit, usage } from './assistant-api'
+import { addMemory, assistantFileUrl, assistantPaths, assistantTransport, clearMemories, connectedText, deleteMemory, editMemory, memories, memorySource, modelBody, pageContext, problemMessage, savedOverride, savePreferences, saveWorkspaceLimit, uploadAssistantFile, usage } from './assistant-api'
 
 type Call = { url: string; method: string; headers: Headers; body: unknown }
 
@@ -144,4 +144,35 @@ test('usage and an installation admin\'s workspace limit use their own routes', 
   await usage(client, 'w1')
   await saveWorkspaceLimit(client, 'w1', null)
   expect(seen).toEqual(['GET /api/v1/workspaces/w1/assistant/usage', 'PUT /api/v1/admin/assistant/workspaces/w1 {"runs_per_month_override":null}'])
+})
+
+test('a file uploads as one multipart part with the session token, and its url is read with the server', async () => {
+  const { createOrbitClient } = await import('@orbit/api/client')
+  const sent: { url: string; auth: string | null; form: FormData | null }[] = []
+  const stored = { id: 'f1', name: 'a.png', media_type: 'image/png', size: 3, url: '/api/v1/workspaces/w1/assistant/files/f1' }
+  const client = createOrbitClient({
+    baseUrl: 'https://orbit.test',
+    token: () => 'secret',
+    fetch: async (request) => {
+      sent.push({ url: request.url, auth: request.headers.get('authorization'), form: await request.formData() })
+      return Response.json(stored, { status: 201 })
+    },
+  })
+  expect(await uploadAssistantFile(client, 'w1', new File(['png'], 'a.png', { type: 'image/png' }))).toEqual(stored)
+  expect(sent[0]!.url).toBe('https://orbit.test/api/v1/workspaces/w1/assistant/files')
+  expect(sent[0]!.auth).toBe('Bearer secret')
+  const part = sent[0]!.form!.get('file') as File
+  expect([part.name, await part.text()]).toEqual(['a.png', 'png'])
+  expect(assistantFileUrl('https://orbit.test/', stored.url)).toBe('https://orbit.test/api/v1/workspaces/w1/assistant/files/f1')
+})
+
+test('a refused upload throws the server words', async () => {
+  const { createOrbitClient } = await import('@orbit/api/client')
+  const client = createOrbitClient({
+    baseUrl: 'https://orbit.test',
+    token: () => 'secret',
+    fetch: async () =>
+      Response.json({ type: 'about:blank', title: 'The assistant cannot read this file', status: 415, code: 'assistant_file_type', detail: 'Attach an image, a PDF or a text file.', instance: '/x', request_id: 'r1' }, { status: 415, headers: { 'content-type': 'application/problem+json' } }),
+  })
+  await expect(uploadAssistantFile(client, 'w1', new File(['x'], 'a.zip'))).rejects.toThrow('Attach an image, a PDF or a text file.')
 })

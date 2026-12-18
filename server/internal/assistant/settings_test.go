@@ -147,6 +147,21 @@ func TestSaveRefusesModelWithoutTools(t *testing.T) {
 	})
 }
 
+func TestUploadLimitStaysWithinMemory(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		s, ctx := newSettings(database), context.Background()
+		model := ModelInput{Provider: "anthropic", Model: "claude-x"}
+		// an upload is held in memory while it is checked, so the limit has a ceiling
+		if _, err := s.SaveInstance(ctx, InstanceInput{Model: model, UploadLimitBytes: ptr(int64(MaxUploadLimit + 1))}); err == nil {
+			t.Fatal("a limit over the ceiling must be refused")
+		}
+		saved, err := s.SaveInstance(ctx, InstanceInput{Model: model, UploadLimitBytes: ptr(int64(MaxUploadLimit))})
+		if err != nil || saved.UploadLimitBytes != MaxUploadLimit {
+			t.Fatalf("the ceiling itself: %+v %v", saved, err)
+		}
+	})
+}
+
 // ---- routes ----------------------------------------------------------------------------------------------
 
 func settingsServer(database *db.Database) *httpx.Router {

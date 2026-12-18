@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChat } from '@ai-sdk/react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { UIMessage } from 'ai'
+import type { FileUIPart, UIMessage } from 'ai'
 import { Link } from 'react-router'
 import { Add, MagicStar, Setting2 as Settings, Xmark as X } from 'reicon-react'
-import { quotaNotice, runStatus, shouldContinue, showsRunError, type AskUserAnswer } from '@orbit/assistant'
+import { outgoingMessage, quotaNotice, runStatus, shouldContinue, showsRunError, type AskUserAnswer } from '@orbit/assistant'
 import type { AssistantConversationDetail } from '@orbit/api/generated/types.gen'
 import { queryKeys } from '@/api/queryKeys'
 import { Spinner } from '@/components/ui/spinner'
@@ -12,7 +12,7 @@ import { Tip } from '@/components/common/Tip'
 import { useIsGuest } from '@/features/workspaces/permissions'
 import { useWorkspace } from '@/features/workspaces/workspaceContext'
 import { useCommand } from '@/shortcuts/useCommand'
-import { assistantTransport, cancelRun, problemMessage, undoCall, useAssistantStatus, useConversation, useConversations, useCreateConversation } from './api'
+import { assistantTransport, cancelRun, problemMessage, undoCall, uploadFile, useAssistantStatus, useConversation, useConversations, useCreateConversation } from './api'
 import { Composer } from './Composer'
 import { ConversationPicker } from './ConversationPicker'
 import { MessageList, type MessageActions } from './MessageList'
@@ -42,7 +42,11 @@ const pageContext = () => ({ route: window.location.pathname + window.location.s
 // The message each new conversation starts with: kept while the conversation is created and its chat mounts. Not a
 // variable read and cleared in the effect: the production minifier moved that read after the clear, and the first
 // message went out empty.
-const firstMessages = new Map<string, string>()
+const firstMessages = new Map<string, Outgoing>()
+
+type Outgoing = { text: string; files: FileUIPart[] }
+
+const outgoing = ({ text, files }: Outgoing) => outgoingMessage(text, files)
 
 function ChatView({ workspaceId, conversationId, detail, onReload }: { workspaceId: string; conversationId: string; detail: AssistantConversationDetail; onReload: () => void }) {
   const transport = useMemo(() => assistantTransport(workspaceId, conversationId, pageContext), [workspaceId, conversationId])
@@ -62,10 +66,10 @@ function ChatView({ workspaceId, conversationId, detail, onReload }: { workspace
   })
   const { sendMessage, status, addToolApprovalResponse, addToolOutput } = chat
   useEffect(() => {
-    const text = firstMessages.get(conversationId)
-    if (text === undefined) return
+    const first = firstMessages.get(conversationId)
+    if (first === undefined) return
     firstMessages.delete(conversationId)
-    void sendMessage({ text })
+    void sendMessage(outgoing(first))
   }, [sendMessage, conversationId])
 
   const last = chat.messages.at(-1)
@@ -90,6 +94,8 @@ function ChatView({ workspaceId, conversationId, detail, onReload }: { workspace
     if (el && pinned.current) el.scrollTop = el.scrollHeight
   })
 
+  const upload = useCallback((file: File) => uploadFile(workspaceId, file), [workspaceId])
+
   const stop = async () => {
     await cancelRun(workspaceId, conversationId).catch(() => undefined)
     // a parked run has no open stream to end: load the conversation as it is now
@@ -112,7 +118,13 @@ function ChatView({ workspaceId, conversationId, detail, onReload }: { workspace
       </div>
       <div className="shrink-0 px-3 pt-1 pb-[calc(12px+env(safe-area-inset-bottom,0px))]">
         <QuotaNotice workspaceId={workspaceId} />
-        <Composer busy={busy} waitingFor={waitingFor} onStop={() => void stop()} onSend={(text) => void sendMessage({ text })} />
+        <Composer
+          busy={busy}
+          waitingFor={waitingFor}
+          upload={upload}
+          onStop={() => void stop()}
+          onSend={(text, files) => void sendMessage(outgoing({ text, files }))}
+        />
       </div>
     </>
   )
@@ -133,11 +145,12 @@ function NewChat({ workspaceId }: { workspaceId: string }) {
         <QuotaNotice workspaceId={workspaceId} />
         <Composer
           busy={create.isPending}
-          onSend={(text) =>
+          upload={(file) => uploadFile(workspaceId, file)}
+          onSend={(text, files) =>
             create.mutate(undefined, {
               onSuccess: (conversation) => {
                 client.setQueryData<AssistantConversationDetail>(queryKeys.assistant.conversation(workspaceId, conversation.id), { conversation, messages: [], active_run: null })
-                firstMessages.set(conversation.id, text)
+                firstMessages.set(conversation.id, { text, files })
                 selectConversation(conversation.id)
               },
             })

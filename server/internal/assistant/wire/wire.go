@@ -80,6 +80,7 @@ type (
 	ToolPart      = aisdk.DynamicToolUIPart
 	DataPart      = aisdk.DataPart
 	StepStartPart = aisdk.StepStartPart
+	FilePart      = aisdk.FilePart
 	ToolApproval  = aisdk.ToolApproval
 	ToolState     = aisdk.ToolInvocationState
 )

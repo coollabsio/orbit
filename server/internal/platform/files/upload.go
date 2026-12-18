@@ -30,8 +30,8 @@ const (
 var shrinking = make(chan struct{}, 2)
 
 // BlobReferenceCount counts the references to one blob (bind its id twice): task/comment attachments, docs page
-// files, chat files, profile pictures, project icons, custom emoji, stickers, received mail and the files of
-// outgoing mail. The second parameter is used for all of the newer tables.
+// files, chat files, profile pictures, project icons, custom emoji, stickers, received mail, the files of
+// outgoing mail and the assistant's files. The second parameter is used for all of the newer tables.
 const BlobReferenceCount = "SELECT (SELECT COUNT(*) FROM attachment_references WHERE blob_id = $1) " +
 	"+ (SELECT COUNT(*) FROM page_files WHERE blob_id = $2) " +
 	"+ (SELECT COUNT(*) FROM chat_message_files WHERE blob_id = $2) " +
@@ -41,12 +41,14 @@ const BlobReferenceCount = "SELECT (SELECT COUNT(*) FROM attachment_references W
 	"+ (SELECT COUNT(*) FROM custom_stickers WHERE blob_id = $2) " +
 	"+ (SELECT COUNT(*) FROM mail_receipts WHERE blob_id = $2) " +
 	"+ (SELECT COUNT(*) FROM mail_file_links WHERE blob_id = $2) " +
-	"+ (SELECT COUNT(*) FROM mail_draft_files WHERE blob_id = $2)"
+	"+ (SELECT COUNT(*) FROM mail_draft_files WHERE blob_id = $2) " +
+	"+ (SELECT COUNT(*) FROM assistant_files WHERE blob_id = $2)"
 
 // blobReferenceTables is every table that references blobs by `blob_id`.
 var blobReferenceTables = [...]string{
 	"attachment_references", "page_files", "chat_message_files", "user_avatars", "project_icons",
 	"custom_emoji", "custom_stickers", "mail_receipts", "mail_file_links", "mail_draft_files",
+	"assistant_files",
 }
 
 // InlineImageTypes are raster image types that are served inline. Video, audio and plain text are inline too

@@ -13949,6 +13949,23 @@ export type AssistantCreateConversationBody = {
     title?: string;
 };
 
+export type AssistantFile = {
+    id: string;
+    media_type: string;
+    name: string;
+    size: number;
+    /**
+     * Where its uploader downloads it; the url of the message's file part.
+     */
+    url: string;
+};
+
+export type AssistantFileDownload = Blob | File;
+
+export type AssistantFileUploadBody = {
+    file: Blob | File;
+};
+
 export type AssistantRenameBody = {
     title: string;
 };
@@ -64219,3 +64236,124 @@ export type SaveAssistantPreferencesResponses = {
 };
 
 export type SaveAssistantPreferencesResponse = SaveAssistantPreferencesResponses[keyof SaveAssistantPreferencesResponses];
+
+export type UploadAssistantFileData = {
+    body: AssistantFileUploadBody;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/files';
+};
+
+export type UploadAssistantFileErrors = {
+    /**
+     * invalid_proxy_headers, invalid_multipart
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * origin_forbidden, assistant_unavailable
+     */
+    403: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * request_too_large, upload_too_large, storage_quota_exceeded
+     */
+    413: WorkspaceProblem;
+    /**
+     * assistant_file_type
+     */
+    415: WorkspaceProblem;
+    /**
+     * validation_failed
+     */
+    422: WorkspaceProblem;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type UploadAssistantFileError = UploadAssistantFileErrors[keyof UploadAssistantFileErrors];
+
+export type UploadAssistantFileResponses = {
+    201: AssistantFile;
+};
+
+export type UploadAssistantFileResponse = UploadAssistantFileResponses[keyof UploadAssistantFileResponses];
+
+export type DownloadAssistantFileData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+        file_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/assistant/files/{file_id}';
+};
+
+export type DownloadAssistantFileErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: WorkspaceProblem;
+    /**
+     * authentication_required
+     */
+    401: WorkspaceProblem;
+    /**
+     * assistant_not_found
+     */
+    404: WorkspaceProblem;
+    /**
+     * contract_mismatch
+     */
+    409: WorkspaceProblem;
+    /**
+     * The file was deleted: a "Deleted file" image.
+     */
+    410: AssistantFileDownload;
+    /**
+     * internal_error
+     */
+    500: WorkspaceProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: WorkspaceProblem;
+};
+
+export type DownloadAssistantFileError = DownloadAssistantFileErrors[keyof DownloadAssistantFileErrors];
+
+export type DownloadAssistantFileResponses = {
+    200: AssistantFileDownload;
+};
+
+export type DownloadAssistantFileResponse = DownloadAssistantFileResponses[keyof DownloadAssistantFileResponses];

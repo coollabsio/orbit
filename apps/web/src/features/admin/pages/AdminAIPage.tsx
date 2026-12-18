@@ -21,7 +21,7 @@ export function AdminAIPage() {
     <>
       {/* remount on save, so the form shows what the server stored */}
       <InstanceModelCard key={`${settings.data.provider}:${settings.data.model}:${settings.data.key_hint}`} settings={settings.data} />
-      <LimitsCard key={`${settings.data.step_cap}:${settings.data.user_runs_per_month}:${settings.data.workspace_runs_per_month}`} settings={settings.data} />
+      <LimitsCard key={`${settings.data.step_cap}:${settings.data.upload_limit_bytes}:${settings.data.user_runs_per_month}:${settings.data.workspace_runs_per_month}`} settings={settings.data} />
     </>
   )
 }
@@ -76,10 +76,12 @@ function InstanceModelCard({ settings }: { settings: AssistantInstanceSettings }
 const limitValue = (text: string): number | null => (text.trim() === '' ? null : Number(text))
 const limitText = (limit: number | null | undefined) => (limit === null || limit === undefined ? '' : String(limit))
 
-// The upload limit is stored, but nothing uses it before files arrive; the step limit and the monthly limits show here.
+const MB = 1024 * 1024
+
 function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
   const save = useSaveInstanceAI()
   const [stepCap, setStepCap] = useState(String(settings.step_cap))
+  const [fileMB, setFileMB] = useState(String(Math.max(1, Math.round(settings.upload_limit_bytes / MB))))
   const [userRuns, setUserRuns] = useState(limitText(settings.user_runs_per_month))
   const [workspaceRuns, setWorkspaceRuns] = useState(limitText(settings.workspace_runs_per_month))
   const submit = (event: FormEvent) => {
@@ -87,7 +89,7 @@ function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
     // the model goes back as it is saved: an empty provider would remove it
     save.mutate(
       {
-        provider: settings.provider, base_url: settings.base_url, model: settings.model, step_cap: Number(stepCap),
+        provider: settings.provider, base_url: settings.base_url, model: settings.model, step_cap: Number(stepCap), upload_limit_bytes: Number(fileMB) * MB,
         user_runs_per_month: limitValue(userRuns), workspace_runs_per_month: limitValue(workspaceRuns),
       },
       {
@@ -98,11 +100,15 @@ function LimitsCard({ settings }: { settings: AssistantInstanceSettings }) {
   }
   return (
     <form onSubmit={submit}>
-      <SettingsCard title="Limits" description="How far one answer of the assistant may go, and how many messages members may send on the instance model each month.">
+      <SettingsCard title="Limits" description="How far one answer of the assistant may go, how large a file members may attach, and how many messages members may send on the instance model each month.">
         <FieldGrid>
           <Field>
             <FieldLabel htmlFor="ai-step-cap">Steps per answer <InfoTip text="The most model calls one answer may make, from 1 to 100. An answer that reaches it stops and says so." /></FieldLabel>
             <Input id="ai-step-cap" type="number" min={1} max={100} required value={stepCap} onChange={(event) => setStepCap(event.target.value)} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="ai-file-mb">Largest file (MB) <InfoTip text="The largest image, PDF or text file a member may attach to a message, from 1 to 100 MB. Files also count toward the workspace's storage." /></FieldLabel>
+            <Input id="ai-file-mb" type="number" min={1} max={100} step={1} required value={fileMB} onChange={(event) => setFileMB(event.target.value)} />
           </Field>
           <Field>
             <FieldLabel htmlFor="ai-user-runs">Messages per member each month <InfoTip text="How many messages one member may send to the assistant in a workspace each calendar month (UTC). Only the instance model counts; a workspace's own model has no limit. Empty: no limit." /></FieldLabel>

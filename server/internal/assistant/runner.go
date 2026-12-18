@@ -85,6 +85,8 @@ type Runner struct {
 	hub      *Hub
 	open     func(model.Config) (model.Model, error)
 	serverID string
+	// files are the members' files; nil when the server stores none (then messages hold text only).
+	files *Files
 
 	// backoff is the wait before each retry of a model call that failed with a retryable error.
 	backoff []time.Duration
@@ -187,9 +189,10 @@ type runState struct {
 	changed  bool // loaded changed since the last save
 	page     string
 	usage    []model.Usage
-	saves    int          // the saves of the message, as its data-run part counts them
-	undo     []undoRecord // the inverses of the writes since the last save
-	memory   bool         // the member has memory on: the memory tools are offered
+	saves    int                  // the saves of the message, as its data-run part counts them
+	undo     []undoRecord         // the inverses of the writes since the last save
+	memory   bool                 // the member has memory on: the memory tools are offered
+	files    map[string]wire.Part // the member's files as the model reads them, by URL (modelFiles)
 }
 
 // runMark is the data of a message's data-run part: the run's status and how often the message was saved. The
@@ -294,13 +297,16 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
 	if trigger == "" {
 		trigger = OriginPanel
 	}
-	row := RunRow{ID: id.New(), ConversationID: in.ConversationID, WorkspaceID: in.WorkspaceID, UserID: in.UserID,
-		Origin: trigger, Status: RunRunning, ServerID: r.serverID, KeySource: pre.resolved.KeySource,
-		Provider: string(pre.resolved.Config.Provider), Model: pre.resolved.Config.Model, StartedAt: r.now().UnixMilli()}
-	user, err := toStored(in.Message)
+	fileIDs, err := messageFiles(in.WorkspaceID, in.Message)
 	if err != nil {
 		return id.ID{}, err
 	}
+	if len(fileIDs) > 0 && r.files == nil {
+		return id.ID{}, ErrFilesInvalid
+	}
+	row := RunRow{ID: id.New(), ConversationID: in.ConversationID, WorkspaceID: in.WorkspaceID, UserID: in.UserID,
+		Origin: trigger, Status: RunRunning, ServerID: r.serverID, KeySource: pre.resolved.KeySource,
+		Provider: string(pre.resolved.Config.Provider), Model: pre.resolved.Config.Model, StartedAt: r.now().UnixMilli()}
 	tx, err := r.store.db.WorkspaceTransaction(ctx, in.WorkspaceID.String())
 	if err != nil {
 		return id.ID{}, err
@@ -313,6 +319,13 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
 	}
 	if active {
 		return id.ID{}, ErrRunActive
+	}
+	if err := bindFiles(ctx, tx, in.WorkspaceID, in.UserID, in.ConversationID, &in.Message, fileIDs); err != nil {
+		return id.ID{}, err
+	}
+	user, err := toStored(in.Message)
+	if err != nil {
+		return id.ID{}, err
 	}
 	user, err = r.store.AppendMessage(ctx, tx, in.ConversationID, user)
 	if err != nil {
@@ -404,8 +417,8 @@ func (r *Runner) loop(ctx context.Context, st *runState, emit func(wire.Chunk)) 
 		offered, tools := r.tools(p, st.loaded, st.memory)
 		emit(wire.Chunk{Type: wire.ChunkStartStep})
 		mark := len(st.chunks)
-		req := model.Request{System: st.system, Messages: forModel(append(slices.Clone(st.history), r.current(st)), modelBudget),
-			Tools: tools}
+		messages := forModel(append(slices.Clone(st.history), r.current(st)), modelBudget)
+		req := model.Request{System: st.system, Messages: r.modelFiles(ctx, st, messages), Tools: tools}
 		result, err := r.step(ctx, st, req, annotate(offered, r.missing(p), emit), mark)
 		if err != nil {
 			r.fail(ctx, st, err)
@@ -895,8 +908,13 @@ func cleanTitle(raw string) string {
 func messageText(m wire.Message) string {
 	var parts []string
 	for _, part := range m.Parts {
-		if text, ok := part.(wire.TextPart); ok {
-			parts = append(parts, text.Text)
+		switch p := part.(type) {
+		case wire.TextPart:
+			parts = append(parts, p.Text)
+		case wire.FilePart:
+			if p.Filename != nil {
+				parts = append(parts, *p.Filename)
+			}
 		}
 	}
 	return strings.Join(parts, "\n")
@@ -1353,7 +1371,11 @@ func (r *Runner) Sweep(ctx context.Context, wait time.Duration) error {
 		}
 		if time.Since(lastPurge) >= purgeEvery {
 			before := timestamp.Millis(r.now().Add(-trashKeep).UnixMilli())
-			if _, err := r.store.PurgeDeleted(ctx, before); err != nil && ctx.Err() == nil {
+			_, err := r.store.PurgeDeleted(ctx, before)
+			if err == nil && r.files != nil {
+				_, err = r.files.PurgeUnsent(ctx, r.now())
+			}
+			if err != nil && ctx.Err() == nil {
 				slog.Warn("assistant trash purge", "error", err)
 			} else {
 				lastPurge = time.Now()

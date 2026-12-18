@@ -9,8 +9,9 @@ import {
   listAssistantConversations,
   renameAssistantConversation,
   undoAssistantCall,
+  uploadAssistantFile,
 } from '@orbit/api/generated/sdk.gen'
-import type { AssistantPageContext } from '@orbit/api/generated/types.gen'
+import type { AssistantFile, AssistantPageContext } from '@orbit/api/generated/types.gen'
 import { requestMessage } from '@orbit/assistant'
 import { ApiProblem } from '@orbit/api/problem'
 import { apiClient, CONTRACT_ID } from '@/api/client'
@@ -89,6 +90,15 @@ export async function undoCall(workspaceId: string, runId: string, toolCallId: s
     await undoAssistantCall({ client: apiClient, path: { workspace_id: workspaceId, run_id: runId, call_id: toolCallId }, throwOnError: true })
   } catch (error) {
     throw new Error(error instanceof ApiProblem && error.detail ? error.detail : 'Could not undo. Try again.')
+  }
+}
+
+/** Uploads a file for the next message. A refusal throws an Error with what the member reads. */
+export async function uploadFile(workspaceId: string, file: File): Promise<AssistantFile> {
+  try {
+    return (await uploadAssistantFile({ client: apiClient, path: { workspace_id: workspaceId }, body: { file }, throwOnError: true })).data
+  } catch (error) {
+    throw new Error(error instanceof ApiProblem && error.detail ? error.detail : 'Upload failed.')
   }
 }
 

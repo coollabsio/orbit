@@ -129,3 +129,19 @@ test('a memory receipt shows the fact, Undo and where to manage memories', async
   expect(calls).toEqual(['r1/c1'])
   expect(view.getByText('Undone')).toBeTruthy()
 })
+
+test('a message with files shows its images and links its other files', () => {
+  const message: UIMessage = {
+    id: 'u1',
+    role: 'user',
+    parts: [
+      { type: 'file', mediaType: 'image/png', url: '/api/v1/workspaces/w/assistant/files/f1', filename: 'shot.png' },
+      { type: 'file', mediaType: 'application/pdf', url: '/api/v1/workspaces/w/assistant/files/f2', filename: 'spec.pdf' },
+      { type: 'text', text: 'Compare these' },
+    ],
+  }
+  const view = render(<MessageList messages={[message]} actions={actions([])} />)
+  expect(view.getByRole('img', { name: 'shot.png' }).getAttribute('src')).toBe('/api/v1/workspaces/w/assistant/files/f1')
+  expect(view.getByRole('link', { name: /spec\.pdf/ }).getAttribute('href')).toBe('/api/v1/workspaces/w/assistant/files/f2')
+  expect(view.getByText('Compare these')).toBeTruthy()
+})

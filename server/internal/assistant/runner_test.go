@@ -42,6 +42,12 @@ type harness struct {
 
 func newHarness(t *testing.T, database *db.Database, stepCap int, steps ...model.FakeStep) *harness {
 	t.Helper()
+	return newHarnessWith(t, database, toolbox(database), stepCap, steps...)
+}
+
+// newHarnessWith is newHarness over the tools of box.
+func newHarnessWith(t *testing.T, database *db.Database, box *mcp.Toolbox, stepCap int, steps ...model.FakeStep) *harness {
+	t.Helper()
 	ctx := context.Background()
 	f := setup(t, database)
 	settings := newSettings(database)
@@ -53,7 +59,7 @@ func newHarness(t *testing.T, database *db.Database, stepCap int, steps ...model
 	if _, err := settings.SaveInstance(ctx, in); err != nil {
 		t.Fatal(err)
 	}
-	store, box := NewStore(database), toolbox(database)
+	store := NewStore(database)
 	fake := &model.Fake{Steps: steps}
 	hub := NewHub(cluster.Of(database))
 	runner := NewRunner(store, settings, box, hub, func(model.Config) (model.Model, error) { return fake, nil }, "server-a")

@@ -26,13 +26,16 @@ import {
   testAssistantInstanceModel,
   testAssistantWorkspaceModel,
   undoAssistantCall,
+  uploadAssistantFile as uploadFileCall,
 } from '@orbit/api/generated/sdk.gen'
 import { CONTRACT_ID } from '@orbit/api/generated/contract'
+import { ApiProblem } from '@orbit/api/problem'
 import { modelRequestBody, requestMessage, type ModelDraft } from '@orbit/assistant'
 import type {
   AssistantCapabilities,
   AssistantConversation,
   AssistantConversationDetail,
+  AssistantFile,
   AssistantInstanceBody,
   AssistantInstanceSettings,
   AssistantMemory,
@@ -53,6 +56,7 @@ export type {
   AssistantCapabilities,
   AssistantConversation,
   AssistantConversationDetail,
+  AssistantFile,
   AssistantInstanceSettings,
   AssistantMemory,
   AssistantMemoryPage,
@@ -175,6 +179,32 @@ export async function saveInstanceAI(client: OrbitClient, body: AssistantInstanc
 
 export async function testInstanceAI(client: OrbitClient, body: AssistantModelBody): Promise<AssistantCapabilities> {
   return (await testAssistantInstanceModel({ client, body, throwOnError: true })).data
+}
+
+/** Uploads a file (a part from `uploadPart`) for the next message. */
+export async function uploadAssistantFile(client: OrbitClient, workspaceId: string, part: Blob): Promise<AssistantFile> {
+  const call = uploadFileCall({
+    client,
+    path: { workspace_id: workspaceId },
+    body: { file: part },
+    throwOnError: true,
+    // the generated serializer turns anything but a Blob into JSON; the app's `File` only implements Blob
+    bodySerializer: (body) => {
+      const form = new FormData()
+      form.append('file', (body as { file: Blob }).file)
+      return form
+    },
+  })
+  try {
+    return (await call).data
+  } catch (error) {
+    throw new Error(error instanceof ApiProblem && error.detail ? error.detail : 'Upload failed.')
+  }
+}
+
+/** The full URL of a file the member gave the assistant (its `url` is a path), read with the session token. */
+export function assistantFileUrl(server: string, path: string): string {
+  return `${server.replace(/\/+$/, '')}${path}`
 }
 
 /** The chat and stream URLs of one conversation. */

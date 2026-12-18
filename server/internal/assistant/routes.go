@@ -92,6 +92,8 @@ func runError(err error) error {
 	case errors.Is(err, ErrApprovalExpired):
 		return httpx.NewError(http.StatusConflict, "assistant_approval_expired", "The approval expired",
 			"The assistant waited too long and stopped. Ask again.")
+	case errors.Is(err, ErrFilesInvalid):
+		return invalidMessage("A file of the message is missing, or it is not yours. Attach it again.")
 	case errors.Is(err, ErrAnswerMismatch):
 		return invalidMessage("The answer does not match what the assistant asked.")
 	}
@@ -316,21 +318,31 @@ type messageRequest struct {
 	Context *pageBody       `json:"context"`
 }
 
-// userText checks a member's message: text parts only, not blank, at most maxMessageText bytes.
-func userText(m wire.Message) error {
+// userText checks a member's message: text parts and at most maxMessageFiles file parts (uploaded files of
+// workspace ws), not blank unless it has files, at most maxMessageText bytes of text.
+func userText(ws id.ID, m wire.Message) error {
 	if len(m.Parts) == 0 {
 		return invalidMessage("Write a message.")
 	}
-	size, blank := 0, true
+	size, blank, fileCount := 0, true, 0
 	for _, part := range m.Parts {
-		text, ok := part.(wire.TextPart)
-		if !ok {
-			return invalidMessage("A message holds text only.")
+		switch p := part.(type) {
+		case wire.TextPart:
+			size += len(p.Text)
+			blank = blank && strings.TrimSpace(p.Text) == ""
+		case wire.FilePart:
+			if _, ok := fileIDOf(ws, p.URL); !ok {
+				return invalidMessage("Upload a file before you send it.")
+			}
+			fileCount++
+		default:
+			return invalidMessage("A message holds text and files only.")
 		}
-		size += len(text.Text)
-		blank = blank && strings.TrimSpace(text.Text) == ""
 	}
-	if blank {
+	if fileCount > maxMessageFiles {
+		return invalidMessage("A message holds at most 5 files.")
+	}
+	if blank && fileCount == 0 {
 		return invalidMessage("Write a message.")
 	}
 	if size > maxMessageText {
@@ -371,7 +383,7 @@ func (h *conversationRoutes) messages(c *httpx.Ctx) error {
 	var run id.ID
 	switch message.Role {
 	case wire.RoleUser:
-		if err := userText(message); err != nil {
+		if err := userText(conv.WorkspaceID, message); err != nil {
 			return err
 		}
 		page, err := body.Context.page()

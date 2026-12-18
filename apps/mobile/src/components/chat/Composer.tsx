@@ -1,10 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { applyChatActions, applyChatEvents, chatQueryKeys } from '../../chat-cache'
 import * as DocumentPicker from 'expo-document-picker'
-import { requireOptionalNativeModule } from 'expo'
-import type { PasteEventPayload, TextInputWrapperViewProps } from 'expo-paste-input'
+import type { PasteEventPayload } from 'expo-paste-input'
 import * as ImagePicker from 'expo-image-picker'
-import { type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Image, Platform, Pressable, ScrollView, type TextInputInstance, View } from 'react-native'
 import { TextInput } from '../../ui/scaled'
 
@@ -25,6 +24,7 @@ import { uploadPart } from '../../upload-part'
 import { EmojiPicker } from './EmojiPicker'
 import { StickerPicker } from './StickerPicker'
 import { ActionSheet } from './Sheet'
+import { PasteField } from '../PasteField'
 
 /** A picked file: it uploads at once, and the message names it once it is there. */
 interface DraftFile {
@@ -382,15 +382,4 @@ export function Composer({ state, placeholder, nameOf, alsoSendTo }: { state: Co
       <StickerPicker visible={stickerOpen} klipy={klipy} stickers={stickers} onPick={state.sendPick} onClose={() => setStickerOpen(false)} />
     </View>
   )
-}
-
-/**
- * `expo-paste-input` hands pasted images to JavaScript; React Native's TextInput drops them. It has native code, so
- * Expo Go lacks it: there the field stays a plain TextInput.
- */
-const PasteInput: ComponentType<TextInputWrapperViewProps> | null =
-  requireOptionalNativeModule('ExpoPasteInput') ? (require('expo-paste-input') as typeof import('expo-paste-input')).TextInputWrapper : null
-
-function PasteField({ onPaste, children }: { onPaste: (payload: PasteEventPayload) => void; children: ReactNode }) {
-  return PasteInput ? <PasteInput onPaste={onPaste}>{children}</PasteInput> : children
 }
