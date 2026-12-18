@@ -54835,6 +54835,131 @@
         ]
       }
     },
+    "/api/v1/workspaces/{workspace_id}/chat/dms/orbit": {
+      "post": {
+        "tags": [
+          "crate::chat_routes::conversations"
+        ],
+        "summary": "Returns the caller's DM with the Orbit assistant, or makes it.",
+        "operationId": "open_chat_orbit_dm",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Orbit-Contract",
+            "in": "header",
+            "description": "Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatWrite_ConversationRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_proxy_headers",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "authentication_required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "origin_forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "chat_not_found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "contract_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal_error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "internal_error or another documented stable code",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskProblem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/workspaces/{workspace_id}/chat/emoji": {
       "get": {
         "tags": [
@@ -113754,8 +113879,9 @@
       },
       "BotRecord": {
         "type": "object",
-        "description": "The integration that posted a message. `author_id` of such a message is the member who set the\nintegration up; show this name and icon instead.",
+        "description": "The integration that posted a message, or the Orbit assistant (`kind` `assistant`). `author_id` of an\nintegration's message is the member who set the integration up, and of the assistant's message the member who\nasked it; show this name and icon instead.",
         "required": [
+          "kind",
           "webhook_id",
           "name",
           "icon_url",
@@ -113781,11 +113907,23 @@
             "type": "boolean",
             "description": "Its buttons without a `url` send clicks: the webhook is live and has a request URL."
           },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "webhook",
+              "assistant"
+            ],
+            "description": "`webhook` for an integration, `assistant` for the Orbit assistant."
+          },
           "name": {
             "type": "string"
           },
           "webhook_id": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The integration's webhook; null for the assistant."
           }
         }
       },
@@ -115045,6 +115183,7 @@
               "member_ids",
               "is_default",
               "self_dm",
+              "assistant",
               "archived",
               "created_by",
               "created_at",
@@ -115053,6 +115192,10 @@
             "properties": {
               "archived": {
                 "type": "boolean"
+              },
+              "assistant": {
+                "type": "boolean",
+                "description": "The member's DM with the Orbit assistant: its one member is the member, and each message there asks\nthe assistant."
               },
               "category_id": {
                 "type": [
@@ -115981,6 +116124,7 @@
           "member_ids",
           "is_default",
           "self_dm",
+          "assistant",
           "archived",
           "created_by",
           "created_at",
@@ -115989,6 +116133,10 @@
         "properties": {
           "archived": {
             "type": "boolean"
+          },
+          "assistant": {
+            "type": "boolean",
+            "description": "The member's DM with the Orbit assistant: its one member is the member, and each message there asks\nthe assistant."
           },
           "category_id": {
             "type": [
@@ -121755,6 +121903,7 @@
                 "member_ids",
                 "is_default",
                 "self_dm",
+                "assistant",
                 "archived",
                 "created_by",
                 "created_at",
@@ -121763,6 +121912,10 @@
               "properties": {
                 "archived": {
                   "type": "boolean"
+                },
+                "assistant": {
+                  "type": "boolean",
+                  "description": "The member's DM with the Orbit assistant: its one member is the member, and each message there asks\nthe assistant."
                 },
                 "category_id": {
                   "type": [

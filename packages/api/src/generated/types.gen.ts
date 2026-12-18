@@ -795,8 +795,9 @@ export type BoardLaneCount = {
 };
 
 /**
- * The integration that posted a message. `author_id` of such a message is the member who set the
- * integration up; show this name and icon instead.
+ * The integration that posted a message, or the Orbit assistant (`kind` `assistant`). `author_id` of an
+ * integration's message is the member who set the integration up, and of the assistant's message the member who
+ * asked it; show this name and icon instead.
  */
 export type BotRecord = {
     /**
@@ -811,8 +812,15 @@ export type BotRecord = {
      * Its buttons without a `url` send clicks: the webhook is live and has a request URL.
      */
     interactive: boolean;
+    /**
+     * `webhook` for an integration, `assistant` for the Orbit assistant.
+     */
+    kind: 'webhook' | 'assistant';
     name: string;
-    webhook_id: string;
+    /**
+     * The integration's webhook; null for the assistant.
+     */
+    webhook_id: string | null;
 };
 
 export type BroadcastRange = 'here' | 'channel' | 'everyone';
@@ -1296,6 +1304,11 @@ export type ChatWriteConversationRecord = {
     events: Array<ChatEvent>;
     result: {
         archived: boolean;
+        /**
+         * The member's DM with the Orbit assistant: its one member is the member, and each message there asks
+         * the assistant.
+         */
+        assistant: boolean;
         category_id: string | null;
         created_at: string;
         created_by: string;
@@ -1653,6 +1666,11 @@ export type ConversationKind = 'public' | 'private' | 'dm';
 
 export type ConversationRecord = {
     archived: boolean;
+    /**
+     * The member's DM with the Orbit assistant: its one member is the member, and each message there asks
+     * the assistant.
+     */
+    assistant: boolean;
     category_id: string | null;
     created_at: string;
     created_by: string;
@@ -4267,6 +4285,11 @@ export type ListStyle = 'bullet' | 'ordered';
 export type ListConversationRecord = {
     items: Array<{
         archived: boolean;
+        /**
+         * The member's DM with the Orbit assistant: its one member is the member, and each message there asks
+         * the assistant.
+         */
+        assistant: boolean;
         category_id: string | null;
         created_at: string;
         created_by: string;
@@ -39527,6 +39550,64 @@ export type OpenChatDmResponses = {
 };
 
 export type OpenChatDmResponse = OpenChatDmResponses[keyof OpenChatDmResponses];
+
+export type OpenChatOrbitDmData = {
+    body?: never;
+    headers?: {
+        /**
+         * Frontend contract identifier. Unsupported values return contract_mismatch; current value: orbit-api-v1.
+         */
+        'X-Orbit-Contract'?: string;
+    };
+    path: {
+        workspace_id: string;
+    };
+    query?: never;
+    url: '/api/v1/workspaces/{workspace_id}/chat/dms/orbit';
+};
+
+export type OpenChatOrbitDmErrors = {
+    /**
+     * invalid_proxy_headers
+     */
+    400: TaskProblem;
+    /**
+     * authentication_required
+     */
+    401: TaskProblem;
+    /**
+     * origin_forbidden
+     */
+    403: TaskProblem;
+    /**
+     * chat_not_found
+     */
+    404: TaskProblem;
+    /**
+     * contract_mismatch
+     */
+    409: TaskProblem;
+    /**
+     * request_too_large
+     */
+    413: TaskProblem;
+    /**
+     * internal_error
+     */
+    500: TaskProblem;
+    /**
+     * internal_error or another documented stable code
+     */
+    default: TaskProblem;
+};
+
+export type OpenChatOrbitDmError = OpenChatOrbitDmErrors[keyof OpenChatOrbitDmErrors];
+
+export type OpenChatOrbitDmResponses = {
+    200: ChatWriteConversationRecord;
+};
+
+export type OpenChatOrbitDmResponse = OpenChatOrbitDmResponses[keyof OpenChatOrbitDmResponses];
 
 export type ListChatEmojiData = {
     body?: never;

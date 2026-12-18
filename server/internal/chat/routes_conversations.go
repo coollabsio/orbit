@@ -213,6 +213,18 @@ func (h *routes) openDm(c *httpx.Ctx) error {
 	return err
 }
 
+// openOrbitDm opens the caller's DM with the Orbit assistant.
+func (h *routes) openOrbitDm(c *httpx.Ctx) error {
+	k, err := h.enter(c)
+	if err != nil {
+		return err
+	}
+	_, err = write(c, h, k, func(ctx context.Context) (*Written[ConversationRecord], error) {
+		return h.store.OpenOrbitDm(ctx, k.workspaceID, k.actorID)
+	})
+	return err
+}
+
 func (h *routes) listCategories(c *httpx.Ctx) error {
 	k, err := h.enter(c)
 	if err != nil {

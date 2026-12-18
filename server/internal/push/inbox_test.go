@@ -406,10 +406,17 @@ func TestAChatMessageIsPushedToTheMembersItIsFor(t *testing.T) {
 			t.Fatalf("dm: %v", sent)
 		}
 		bot := dm.message(f.owner, "deployed")
-		bot.Bot = &chat.BotRecord{WebhookID: id.New(), Name: "CI"}
+		bot.Bot = &chat.BotRecord{Kind: chat.BotWebhook, WebhookID: new(id.New()), Name: "CI"}
 		sent = send(bot)
 		if len(sent) != 2 || f.pushedTo(endpoint(f.owner), sent)["title"] != "CI" || f.pushedTo(endpoint(ada), sent)["icon"] != nil {
 			t.Fatalf("bot: %v", sent)
+		}
+		// The assistant's answer is news for its asker, who is its author.
+		answer := dm.message(f.owner, "Two tasks are due")
+		answer.Bot = &chat.BotRecord{Kind: chat.BotAssistant, Name: chat.AssistantName}
+		sent = send(answer)
+		if len(sent) != 2 || f.pushedTo(endpoint(f.owner), sent)["title"] != "Orbit" {
+			t.Fatalf("assistant: %v", sent)
 		}
 	})
 }

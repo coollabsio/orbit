@@ -47,6 +47,7 @@ const conversation: ConversationRecord = {
   member_ids: ['u1', 'u2'],
   is_default: false,
   self_dm: false,
+      assistant: false,
   archived: false,
   created_by: 'u2',
   created_at: '2026-10-01T00:00:00.000Z',

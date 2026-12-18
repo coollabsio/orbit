@@ -46,6 +46,7 @@ export function toConversation(record: ConversationRecord, currentUserId: string
     isMember: record.member_ids.includes(currentUserId),
     isDefault: record.is_default,
     selfDm: record.self_dm,
+    assistant: record.assistant,
     archived: record.archived,
     createdBy: record.created_by,
     createdAt: millis(record.created_at),
@@ -162,7 +163,7 @@ export function toMessage(record: MessageRecord): Message {
       createdAt: millis(record.last_reply.created_at),
       botName: record.last_reply.bot_name,
     },
-    bot: record.bot && { webhookId: record.bot.webhook_id, name: record.bot.name, iconUrl: record.bot.icon_url, iconEmoji: record.bot.icon_emoji, interactive: record.bot.interactive },
+    bot: record.bot && { kind: record.bot.kind, webhookId: record.bot.webhook_id, name: record.bot.name, iconUrl: record.bot.icon_url, iconEmoji: record.bot.icon_emoji, interactive: record.bot.interactive },
     blocks: record.blocks,
   }
 }

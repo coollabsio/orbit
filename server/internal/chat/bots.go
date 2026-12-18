@@ -5,6 +5,7 @@ package chat
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 
 	"github.com/coollabsio/orbit/server/internal/platform/db"
@@ -49,7 +50,7 @@ func botMessageParts(post BotPost, sender *BotSender, maxChars int) (string, Bot
 			return "", BotRecord{}, nil, err
 		}
 	}
-	bot := BotRecord{WebhookID: sender.WebhookID, Name: name}
+	bot := BotRecord{Kind: BotWebhook, WebhookID: new(sender.WebhookID), Name: name}
 	switch {
 	case post.IconEmoji != nil:
 		bot.IconEmoji = post.IconEmoji
@@ -122,6 +123,18 @@ func (s *Store) PostAsBot(ctx context.Context, target HookTarget, post BotPost) 
 	} else if live == 0 {
 		return nil, ErrNotFound
 	}
+	if bot.Interactive, err = webhookInteractive(ctx, tx, *bot.WebhookID); err != nil {
+		return nil, err
+	}
+	return s.insertBotMessage(ctx, tx, c, threadRootID, target.Sender.CreatedBy, body, bot, blocks, true, now)
+}
+
+// insertBotMessage posts an integration's or the assistant's message in c, or as a reply in the thread of
+// threadRootID, in tx: counters, mentions and thread state as for a member's message, but no inbox row and no read.
+// broadcasts allows @channel and @here.
+func (s *Store) insertBotMessage(ctx context.Context, tx *sql.Tx, c *conversation, threadRootID *id.ID, authorID id.ID,
+	body string, bot BotRecord, blocks []MessageBlock, broadcasts bool, now timestamp.Millis) (*Written[MessageRecord], error) {
+	var err error
 	conversationID := c.ID
 	var root *MessageRecord
 	if threadRootID != nil {
@@ -134,11 +147,8 @@ func (s *Store) PostAsBot(ctx context.Context, target HookTarget, post BotPost) 
 			return nil, invalid("thread_ts")
 		}
 	}
-	if bot.Interactive, err = webhookInteractive(ctx, tx, bot.WebhookID); err != nil {
-		return nil, err
-	}
 	// @channel and @here do nothing in a thread.
-	broadcast := func(token string) bool { return root == nil && strings.Contains(body, token) }
+	broadcast := func(token string) bool { return broadcasts && root == nil && strings.Contains(body, token) }
 	var rootID *id.ID
 	if root != nil {
 		rootID = &root.ID
@@ -147,7 +157,7 @@ func (s *Store) PostAsBot(ctx context.Context, target HookTarget, post BotPost) 
 		conversationID: conversationID,
 		threadRootID:   rootID,
 		kind:           KindMessage,
-		authorID:       target.Sender.CreatedBy,
+		authorID:       authorID,
 		body:           body,
 		mentionChannel: broadcast("<!channel>"),
 		mentionHere:    broadcast("<!here>"),

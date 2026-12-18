@@ -125,6 +125,7 @@ type conversation struct {
 	Position      int64
 	IsDefault     bool
 	SelfDm        bool
+	Assistant     bool
 	ArchivedAt    *int64
 	CreatedBy     id.ID
 	CreatedAt     int64
@@ -134,29 +135,30 @@ type conversation struct {
 
 const conversationColumns = "c.id, c.workspace_id, c.kind, c.name, c.topic, c.category_id, " +
 	"c.position, c.is_default, c.archived_at, c.created_by, c.created_at, c.last_message_at, " +
-	"c.message_count, (c.kind = 'dm' AND c.dm_key NOT LIKE '%,%') AS self_dm"
+	"c.message_count, (c.kind = 'dm' AND c.dm_key NOT LIKE '%,%' AND c.dm_key NOT LIKE 'orbit:%') AS self_dm, " +
+	"(c.kind = 'dm' AND c.dm_key LIKE 'orbit:%') AS assistant"
 
 // conversationDest is the scan targets of conversationColumns, in order.
-func (c *conversation) dest(kind *string, isDefault, selfDm *db.Flag) []any {
+func (c *conversation) dest(kind *string, isDefault, selfDm, assistant *db.Flag) []any {
 	return []any{&c.ID, &c.WorkspaceID, kind, &c.Name, &c.Topic, &c.CategoryID, &c.Position, isDefault,
-		&c.ArchivedAt, &c.CreatedBy, &c.CreatedAt, &c.LastMessageAt, &c.MessageCount, selfDm}
+		&c.ArchivedAt, &c.CreatedBy, &c.CreatedAt, &c.LastMessageAt, &c.MessageCount, selfDm, assistant}
 }
 
 // scanConversation scans conversationColumns followed by extra targets.
 func scanConversation(row interface{ Scan(...any) error }, extra ...any) (*conversation, error) {
 	var (
-		c                 conversation
-		kind              string
-		isDefault, selfDm db.Flag
+		c                            conversation
+		kind                         string
+		isDefault, selfDm, assistant db.Flag
 	)
-	if err := row.Scan(append(c.dest(&kind, &isDefault, &selfDm), extra...)...); err != nil {
+	if err := row.Scan(append(c.dest(&kind, &isDefault, &selfDm, &assistant), extra...)...); err != nil {
 		return nil, err
 	}
 	parsed, err := parseConversationKind(kind)
 	if err != nil {
 		return nil, err
 	}
-	c.Kind, c.IsDefault, c.SelfDm = parsed, bool(isDefault), bool(selfDm)
+	c.Kind, c.IsDefault, c.SelfDm, c.Assistant = parsed, bool(isDefault), bool(selfDm), bool(assistant)
 	return &c, nil
 }
 
@@ -421,6 +423,7 @@ func conversationRecord(c *conversation, memberIDs []id.ID) ConversationRecord {
 		MemberIDs:  memberIDs,
 		IsDefault:  c.IsDefault,
 		SelfDm:     c.SelfDm,
+		Assistant:  c.Assistant,
 		Archived:   c.ArchivedAt != nil,
 		CreatedBy:  c.CreatedBy,
 		CreatedAt:  timestamp.FromMillis(c.CreatedAt),
@@ -478,7 +481,7 @@ const messageSelect = "SELECT m.id, m.conversation_id, m.thread_root_id, m.kind,
 	"AS bot_interactive, " +
 	"m.blocks, " +
 	"m.sticker_id, s.workspace_id AS sticker_workspace_id, s.name AS sticker_name, " +
-	"m.media_kind, m.media_url, m.media_width, m.media_height, m.media_title " +
+	"m.media_kind, m.media_url, m.media_width, m.media_height, m.media_title, m.bot_kind " +
 	"FROM chat_messages m LEFT JOIN chat_messages l ON l.id = m.last_reply_id " +
 	"LEFT JOIN chat_messages q ON q.id = m.reply_to_id AND q.deleted_at IS NULL " +
 	"LEFT JOIN custom_stickers s ON s.id = m.sticker_id " +
@@ -513,6 +516,7 @@ type messageRow struct {
 	stickerName                                         *string
 	mediaKind, mediaURL, mediaTitle                     *string
 	mediaWidth, mediaHeight                             *int64
+	botKind                                             *string
 }
 
 func (r *messageRow) dest() []any {
@@ -523,7 +527,7 @@ func (r *messageRow) dest() []any {
 		&r.forwardOfID, &r.forwardConversationID, &r.forwardAuthorID, &r.forwardCreatedAt, &r.forwardBotName,
 		&r.quotedBotName, &r.webhookID, &r.botName, &r.botIconURL, &r.botIconEmoji, &r.botInteractive,
 		&r.blocks, &r.stickerID, &r.stickerWorkspaceID, &r.stickerName, &r.mediaKind, &r.mediaURL, &r.mediaWidth,
-		&r.mediaHeight, &r.mediaTitle}
+		&r.mediaHeight, &r.mediaTitle, &r.botKind}
 }
 
 func str(p *string) string {
@@ -618,9 +622,14 @@ func (r *messageRow) record() (MessageRecord, error) {
 		media = &MessageMediaRecord{Kind: kind, URL: *r.mediaURL, Width: width, Height: height, Title: str(r.mediaTitle)}
 	}
 	var bot *BotRecord
-	if r.webhookID != nil {
+	if r.webhookID != nil || str(r.botKind) == BotAssistant {
+		kind := BotWebhook
+		if r.webhookID == nil {
+			kind = BotAssistant
+		}
 		bot = &BotRecord{
-			WebhookID:   *r.webhookID,
+			Kind:        kind,
+			WebhookID:   r.webhookID,
 			Name:        str(r.botName),
 			IconURL:     r.botIconURL,
 			IconEmoji:   r.botIconEmoji,

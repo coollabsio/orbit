@@ -73,6 +73,7 @@ func Register(r *httpx.Router, auth *session.Authenticator, store *Store, servic
 	r.Handle("POST "+ws+"/chat/conversations/{conversation_id}/members", h.addMembers)
 	r.Handle("DELETE "+ws+"/chat/conversations/{conversation_id}/members/{user_id}", h.removeMember)
 	r.Handle("POST "+ws+"/chat/dms", h.openDm)
+	r.Handle("POST "+ws+"/chat/dms/orbit", h.openOrbitDm)
 	r.Handle("GET "+ws+"/chat/categories", h.listCategories)
 	r.Handle("POST "+ws+"/chat/categories", h.createCategory)
 	r.Handle("PATCH "+ws+"/chat/categories/{category_id}", h.renameCategory)

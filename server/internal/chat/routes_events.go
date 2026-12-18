@@ -273,7 +273,10 @@ func (h *routes) readHookMessages(c *httpx.Ctx) error {
 		}
 		if message.Bot != nil {
 			hook.Username = new(message.Bot.Name)
-			hook.BotID = new(message.Bot.WebhookID.String())
+			hook.BotID = new(BotAssistant)
+			if message.Bot.WebhookID != nil {
+				hook.BotID = new(message.Bot.WebhookID.String())
+			}
 		} else if name, ok := names[message.AuthorID]; ok {
 			hook.Username = &name
 		}
