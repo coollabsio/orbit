@@ -790,8 +790,7 @@ func (r *Runner) nameConversation(run RunRow, m model.Model, question string) {
 	}()
 }
 
-// name asks the model for a short title, outside any transaction. A failure keeps the default title, and a name the
-// member gave meanwhile stays.
+// name asks the model for a short title, outside any transaction; a name the member gave meanwhile stays.
 func (r *Runner) name(ctx context.Context, run RunRow, m model.Model, question string) {
 	runes := []rune(question)
 	if len(runes) > 1000 {
@@ -804,29 +803,39 @@ func (r *Runner) name(ctx context.Context, run RunRow, m model.Model, question s
 			text.WriteString(c.Delta)
 		}
 	})
-	if err != nil {
-		return
-	}
 	// the writes have their own time: the model call may have used most of ctx's
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), titleWriteTimeout)
 	defer cancel()
+	// a failed or slow call (a reasoning model may think for a minute) names the conversation after the message
+	title := cleanTitle(question)
+	if err == nil {
+		r.saveTitleUsage(ctx, run, result.Usage)
+		if named := cleanTitle(text.String()); named != "" {
+			title = named
+		}
+	}
+	if title == "" {
+		return
+	}
+	if err := r.store.NameConversation(ctx, run.WorkspaceID, run.UserID, run.ConversationID, title); err != nil {
+		slog.Warn("assistant title not saved", "run", run.ID, "error", err)
+	}
+}
+
+// saveTitleUsage counts the title call in the run's usage.
+func (r *Runner) saveTitleUsage(ctx context.Context, run RunRow, u model.Usage) {
 	tx, err := r.store.db.WorkspaceTransaction(ctx, run.WorkspaceID.String())
 	if err == nil {
 		defer tx.Rollback()
 		err = r.store.AddUsage(ctx, tx, UsageRow{WorkspaceID: run.WorkspaceID, UserID: run.UserID, RunID: run.ID,
-			Provider: run.Provider, Model: run.Model, KeySource: run.KeySource, InputTokens: result.Usage.Input,
-			OutputTokens: result.Usage.Output, CachedTokens: result.Usage.Cached})
+			Provider: run.Provider, Model: run.Model, KeySource: run.KeySource, InputTokens: u.Input,
+			OutputTokens: u.Output, CachedTokens: u.Cached})
 		if err == nil {
 			err = tx.Commit()
 		}
 	}
 	if err != nil {
 		slog.Warn("assistant title usage not saved", "run", run.ID, "error", err)
-	}
-	if title := cleanTitle(text.String()); title != "" {
-		if err := r.store.NameConversation(ctx, run.WorkspaceID, run.UserID, run.ConversationID, title); err != nil {
-			slog.Warn("assistant title not saved", "run", run.ID, "error", err)
-		}
 	}
 }
 

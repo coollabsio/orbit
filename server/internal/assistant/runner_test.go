@@ -776,10 +776,10 @@ func TestTitleNamesTheConversationFromItsFirstMessage(t *testing.T) {
 		h.newConversation()
 		h.fake.Steps = append(h.fake.Steps, model.FakeStep{Text: "Answer"})
 		h.fake.Titles = append(h.fake.Titles, model.FakeStep{Err: model.ErrUnavailable})
-		h.start("Hi", nil)
+		h.start("Plan the  team\noffsite for March, with a budget of five thousand euros and a vote on the place", nil)
 		conv, _, _ = h.store.GetConversation(h.ctx, h.f.ws, h.f.owner, h.conv)
-		if conv.Title != DefaultTitle {
-			t.Errorf("a failed title call: %q", conv.Title)
+		if want := "Plan the team offsite for March, with a budget of five…"; conv.Title != want {
+			t.Errorf("a failed title call names the conversation after the member's message: %q, want %q", conv.Title, want)
 		}
 	})
 }
