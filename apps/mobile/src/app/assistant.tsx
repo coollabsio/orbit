@@ -214,6 +214,7 @@ export default function AssistantScreen() {
         </Pressable>
         <View className="flex-1" />
         <IconButton icon="plus" label="New chat" size={36} iconSize={18} color={colors.mutedForeground} onPress={() => selectConversation(null)} />
+        <IconButton icon="settings" label="Assistant settings" size={36} iconSize={18} color={colors.mutedForeground} onPress={() => router.push('/settings/assistant')} />
         <IconButton icon="close" label="Close assistant" size={36} iconSize={18} color={colors.mutedForeground} onPress={() => router.back()} />
       </View>
       <KeyboardSpace className="flex-1">

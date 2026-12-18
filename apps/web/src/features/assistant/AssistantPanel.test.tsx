@@ -44,6 +44,15 @@ test('⌘J opens and closes the panel at once, with no transition', async () => 
   expect(view.queryByRole('complementary', { name: 'Assistant' })).toBeNull()
 })
 
+test('the header links to the member\'s assistant settings, where memories are kept', async () => {
+  stubFetch(status('ready'))
+  const view = render(<Wrapper><Harness /></Wrapper>)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  openAssistant()
+  const link = await view.findByRole('link', { name: 'Assistant settings' })
+  expect(link.getAttribute('href')).toBe('/profile/assistant')
+})
+
 // The preload's Response would carry its own stream class: the body is Bun's, as in a browser.
 const sse = (...chunks: object[]) => {
   const text = chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n'

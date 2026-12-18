@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useChat } from '@ai-sdk/react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { UIMessage } from 'ai'
-import { Add, MagicStar, Xmark as X } from 'reicon-react'
+import { Link } from 'react-router'
+import { Add, MagicStar, Setting2 as Settings, Xmark as X } from 'reicon-react'
 import { runStatus, shouldContinue, showsRunError, type AskUserAnswer } from '@orbit/assistant'
 import type { AssistantConversationDetail } from '@orbit/api/generated/types.gen'
 import { queryKeys } from '@/api/queryKeys'
@@ -174,6 +175,11 @@ export function AssistantPanel() {
             <button type="button" aria-label="New chat" className="assistant-press flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted" onClick={() => selectConversation(null)}>
               <Add className="size-4" />
             </button>
+          </Tip>
+          <Tip label="Assistant settings">
+            <Link to="/profile/assistant" aria-label="Assistant settings" className="assistant-press flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted">
+              <Settings className="size-4" />
+            </Link>
           </Tip>
           <Tip label="Close">
             <button type="button" aria-label="Close assistant" className="assistant-press flex size-8 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted" onClick={closeAssistant}>
