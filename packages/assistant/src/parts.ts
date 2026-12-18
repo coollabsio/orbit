@@ -46,16 +46,25 @@ export function toolInfo(part: Part): ToolInfo | null {
   return { name, renders, decision }
 }
 
-// The status of the run that wrote this message, from its last data-run part.
-export function runStatus(message: UIMessage): RunStatus | null {
+function runMark(message: UIMessage): { status?: unknown; error?: unknown } | null {
   for (let i = message.parts.length - 1; i >= 0; i--) {
     const part = message.parts[i]
-    if (part.type === 'data-run') {
-      const status = (part.data as { status?: unknown } | undefined)?.status
-      return typeof status === 'string' ? (status as RunStatus) : null
-    }
+    if (part.type === 'data-run') return (part.data ?? {}) as { status?: unknown; error?: unknown }
   }
   return null
+}
+
+// The status of the run that wrote this message, from its last data-run part.
+export function runStatus(message: UIMessage): RunStatus | null {
+  const status = runMark(message)?.status
+  return typeof status === 'string' ? (status as RunStatus) : null
+}
+
+// Why the run that wrote this message failed, was interrupted or was stopped by
+// the server ("Approval expired"), as the server saved it with the message.
+export function runError(message: UIMessage): string | null {
+  const error = runMark(message)?.error
+  return typeof error === 'string' && error !== '' ? error : null
 }
 
 const pastTense: Record<string, string> = {
@@ -149,7 +158,7 @@ export function runTrace(message: UIMessage): string[] {
     return phrase(past(verb), noun, searchVerbs.has(verb) ? 1 : count)
   })
   const status = runStatus(message)
-  const tail = status ? waiting[status] : undefined
+  const tail = status === 'cancelled' ? (runError(message) ?? waiting.cancelled) : status ? waiting[status] : undefined
   if (tail) segments.push(tail)
   if (segments.length === 0 && status === 'running') segments.push('Working')
   return segments
@@ -247,10 +256,17 @@ export type FollowUp = { note: string | null; label: 'Continue' | 'Retry'; text:
 export function followUp(message: UIMessage): FollowUp | null {
   if (message.role !== 'assistant') return null
   const status = runStatus(message)
-  if (status === 'failed' || status === 'interrupted') return { note: null, label: 'Retry', text: 'Try again.' }
+  if (status === 'failed' || status === 'interrupted') return { note: runError(message), label: 'Retry', text: 'Try again.' }
   if (status !== 'done') return null
   const stopped = message.parts.find((part) => part.type === 'data-stopped')
   if (!stopped) return null
   const steps = (stopped as { data?: { steps?: unknown } }).data?.steps
   return { note: typeof steps === 'number' ? `Stopped after ${steps} steps.` : 'Stopped at the step limit.', label: 'Continue', text: 'Continue.' }
+}
+
+/** Whether the last message is a failed answer that says why: the panel then
+ * leaves out the chat's own error, which says the same. */
+export function showsRunError(messages: UIMessage[]): boolean {
+  const last = messages.at(-1)
+  return !!last && last.role === 'assistant' && followUp(last)?.label === 'Retry' && followUp(last)?.note !== null
 }

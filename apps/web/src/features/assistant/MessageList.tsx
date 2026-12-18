@@ -56,13 +56,14 @@ function AssistantMessage({ message, actions }: { message: UIMessage; actions: M
   )
 }
 
-/** Under the last answer: Continue a run stopped at the step limit, or Retry a failed or interrupted one. */
+/** Under the last answer: Continue a run stopped at the step limit, or Retry a failed or interrupted one, with why it
+ * ended. */
 function FollowUpRow({ message, actions }: { message: UIMessage; actions: MessageActions }) {
   const next = followUp(message)
   if (!next) return null
   return (
     <div className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-muted-foreground">
-      {next.note ? <span>{next.note}</span> : null}
+      {next.note ? next.label === 'Retry' ? <span role="alert" className="text-destructive">{next.note}</span> : <span>{next.note}</span> : null}
       <Button type="button" size="sm" variant="outline" className="assistant-press" onClick={() => actions.reply(next.text)}>
         {next.label}
       </Button>

@@ -87,3 +87,28 @@ test('a first message creates the conversation and streams the answer, with the 
   expect(sent!.message.parts[0]?.text).toBe('What is due?')
   expect(sent!.context.route).toBe(window.location.pathname)
 })
+
+test('a failed answer says why once, under the answer, with Retry', async () => {
+  const conversation = { id: 'conv-1', workspace_id: 'workspace-1', user_id: 'user-1', title: '', created_at: 1, updated_at: 1 }
+  stubFetch(status('ready'), async (url, request) => {
+    if (request.method === 'POST' && url.pathname.endsWith('/assistant/conversations')) return Response.json(conversation, { status: 201 })
+    if (request.method === 'POST' && url.pathname.endsWith('/conv-1/messages')) {
+      return sse(
+        { type: 'start', messageId: 'message-1' },
+        { type: 'data-run', id: 'run-1', data: { status: 'running', saves: 0 } },
+        { type: 'data-run', id: 'run-1', data: { status: 'failed', saves: 1, error: 'The AI key was refused.' } },
+        { type: 'error', errorText: 'The AI key was refused.' },
+        { type: 'finish' },
+      )
+    }
+    return undefined
+  })
+  const user = userEvent.setup()
+  openAssistant()
+  const view = render(<Wrapper><Harness /></Wrapper>)
+  const box = await view.findByRole('textbox', { name: 'Message the assistant' })
+  await user.type(box, 'What is due?{Enter}')
+  expect(await view.findByRole('button', { name: 'Retry' })).toBeTruthy()
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(view.getAllByText('The AI key was refused.')).toHaveLength(1)
+})

@@ -1,5 +1,5 @@
 import { useChat } from '@ai-sdk/react'
-import { runStatus, shouldContinue, type AskUserAnswer } from '@orbit/assistant'
+import { runStatus, shouldContinue, showsRunError, type AskUserAnswer } from '@orbit/assistant'
 import { useQueryClient } from '@tanstack/react-query'
 import type { UIMessage } from 'ai'
 import { fetch as expoFetch } from 'expo/fetch'
@@ -92,7 +92,7 @@ function ChatView({ conversationId, detail, from, onReload }: { conversationId: 
       >
         <MessageList messages={chat.messages} actions={actions} />
         {status === 'submitted' ? <View className="mt-4 self-start"><Spinner /></View> : null}
-        {chat.error ? <Text accessibilityRole="alert" className="mt-4 text-[12px] text-destructive">{problemMessage(chat.error)}</Text> : null}
+        {chat.error && !showsRunError(chat.messages) ? <Text accessibilityRole="alert" className="mt-4 text-[12px] text-destructive">{problemMessage(chat.error)}</Text> : null}
       </ScrollView>
       <View className="px-3 pt-1 pb-3">
         <Composer busy={busy} waitingFor={waitingFor} onStop={() => void stop()} onSend={(text) => void sendMessage({ text })} />

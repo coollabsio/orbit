@@ -125,7 +125,13 @@ function FollowUpRow({ message, actions }: { message: UIMessage; actions: Messag
   if (!next) return null
   return (
     <View className="flex-row flex-wrap items-center gap-2">
-      {next.note ? <Text className="text-[13px] text-muted-foreground">{next.note}</Text> : null}
+      {next.note ? (
+        next.label === 'Retry' ? (
+          <Text accessibilityRole="alert" className="text-[13px] text-destructive">{next.note}</Text>
+        ) : (
+          <Text className="text-[13px] text-muted-foreground">{next.note}</Text>
+        )
+      ) : null}
       <Button label={next.label} variant="outline" size="sm" onPress={() => actions.reply(next.text)} />
     </View>
   )

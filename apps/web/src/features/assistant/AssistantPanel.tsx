@@ -3,7 +3,7 @@ import { useChat } from '@ai-sdk/react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { UIMessage } from 'ai'
 import { Add, MagicStar, Xmark as X } from 'reicon-react'
-import { runStatus, shouldContinue, type AskUserAnswer } from '@orbit/assistant'
+import { runStatus, shouldContinue, showsRunError, type AskUserAnswer } from '@orbit/assistant'
 import type { AssistantConversationDetail } from '@orbit/api/generated/types.gen'
 import { queryKeys } from '@/api/queryKeys'
 import { Spinner } from '@/components/ui/spinner'
@@ -96,7 +96,7 @@ function ChatView({ workspaceId, conversationId, detail, onReload }: { workspace
       >
         <MessageList messages={chat.messages} actions={actions} />
         {status === 'submitted' ? <Spinner className="mt-4 size-4 text-muted-foreground" /> : null}
-        {chat.error ? <p role="alert" className="mt-4 text-xs text-destructive">{problemMessage(chat.error)}</p> : null}
+        {chat.error && !showsRunError(chat.messages) ? <p role="alert" className="mt-4 text-xs text-destructive">{problemMessage(chat.error)}</p> : null}
       </div>
       <div className="shrink-0 px-3 pt-1 pb-[calc(12px+env(safe-area-inset-bottom,0px))]">
         <Composer busy={busy} waitingFor={waitingFor} onStop={() => void stop()} onSend={(text) => void sendMessage({ text })} />
