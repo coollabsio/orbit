@@ -1,6 +1,6 @@
 # iOS push relay
 
-Date: 2026-12-18. Status: design, not built. Model: Jean's relay (`coollabsio/jean`, `internal/pushrelay`,
+Date: 2026-12-18. Status: built (ada6f78f); relay deployed on `push.orbit.so` (Coolify app "Orbit push relay"). Model: Jean's relay (`coollabsio/jean`, `internal/pushrelay`,
 `docs/developer/push-relay.md`, PR #1032 and #1033).
 
 ## Problem

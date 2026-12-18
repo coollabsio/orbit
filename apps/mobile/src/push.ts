@@ -98,9 +98,16 @@ function relayDevice(token: string, environment: ApnsEnvironment): Promise<Relay
   return pending
 }
 
+/**
+ * The token of the last registration. On iOS each `getDevicePushTokenAsync()` also fires the push token listener with
+ * the same token, so the listener must only register again for a new one; else it loops and floods the server.
+ */
+let registeredToken: string | null = null
+
 async function register(client: OrbitClient): Promise<ThisDevice> {
   try {
     const { data: token } = await Notifications.getDevicePushTokenAsync()
+    registeredToken = String(token)
     const label = deviceLabel()
     const device =
       Platform.OS === 'android'
@@ -197,7 +204,9 @@ export function usePushNotifications() {
 
   useEffect(() => {
     if (!on) return
-    const subscription = Notifications.addPushTokenListener(() => void queryClient.invalidateQueries({ queryKey: thisDeviceKey(workspaceId) }))
+    const subscription = Notifications.addPushTokenListener(({ data }) => {
+      if (String(data) !== registeredToken) void queryClient.invalidateQueries({ queryKey: thisDeviceKey(workspaceId) })
+    })
     return () => subscription.remove()
   }, [on, queryClient, workspaceId])
 
