@@ -94,3 +94,40 @@ test('Back returns to the password step', async () => {
   expect(await view.findByRole('button', { name: 'Sign in' })).toBeTruthy()
   expect(view.queryAllByLabelText('Authentication code')).toHaveLength(0)
 })
+
+function renderWithProviders() {
+  globalThis.fetch = (async (request: Request) => {
+    if (new URL(request.url).pathname.endsWith('/auth/options')) {
+      return Response.json({ registration_open: false, email_enabled: false, passkeys_enabled: true, providers: ['github'] })
+    }
+    throw new Error('Unexpected request ' + request.url)
+  }) as typeof fetch
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={['/login']}><LoginPage /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+test('in a browser, the sign-in page offers the providers and no server link', async () => {
+  const view = renderWithProviders()
+  expect(await view.findByRole('button', { name: /Continue with/ })).toBeTruthy()
+  expect(view.queryByRole('link', { name: 'Change server' })).toBeNull()
+})
+
+test('in the Orbit app, the sign-in page links to the server choice instead of providers', async () => {
+  const agent = Object.getOwnPropertyDescriptor(navigator, 'userAgent')
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (iPhone) OrbitApp/1.0.0' })
+  Object.assign(window, { mygo: { call: async () => ({ server: 'https://app.orbit.so', version: '1.0.0', push: '' }) } })
+  try {
+    const view = renderWithProviders()
+    expect(await view.findByText('app.orbit.so')).toBeTruthy()
+    expect(view.getByRole('link', { name: 'Change server' }).getAttribute('href')).toBe('/__orbit/server')
+    expect(view.queryByRole('button', { name: /Continue with|passkey/ })).toBeNull()
+  } finally {
+    if (agent) Object.defineProperty(navigator, 'userAgent', agent)
+    else Reflect.deleteProperty(navigator, 'userAgent')
+    Reflect.deleteProperty(window, 'mygo')
+  }
+})

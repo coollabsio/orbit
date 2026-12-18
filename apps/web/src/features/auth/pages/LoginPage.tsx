@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ApiProblem } from '@orbit/api/problem'
+import { AppServerLink } from '@/components/common/OrbitAppParts'
 import { Button } from '@/components/ui/button'
 import { isTwoFactorChallenge, useAuthOptions, useLogin, usePasskeyLogin } from '@/features/auth/api'
 import { initialLoginValues } from '@/features/auth/authState'
@@ -10,6 +11,7 @@ import { TwoFactorStep } from '@/features/auth/components/TwoFactorStep'
 import { isPasskeyCancel, passkeysSupported } from '@/features/auth/passkey'
 
 import { loginDestination } from '@/features/auth/returnTo'
+import { inOrbitApp } from '@/lib/orbitApp'
 
 /** The server sends an expired or replayed provider sign-in back here with `?sign_in_error=provider_expired`. */
 function signInError(code: string | null): Error | null {
@@ -38,7 +40,9 @@ export function LoginPage() {
     }} />
   }
 
-  const showPasskey = options.data?.passkeys_enabled === true && passkeysSupported()
+  // The Orbit app's page is not on the server's origin, which passkeys and provider callbacks are bound to.
+  const app = inOrbitApp()
+  const showPasskey = !app && options.data?.passkeys_enabled === true && passkeysSupported()
   const passkeyError = passkey.error && !isPasskeyCancel(passkey.error) ? passkey.error : null
   return (
     <AuthForm title="Orbit" description="Sign in to your tasks, docs, mail and chat." error={mutation.error ?? passkeyError ?? returnError} pending={mutation.isPending || passkey.isPending} submitLabel="Sign in" onSubmit={async () => {
@@ -58,7 +62,7 @@ export function LoginPage() {
       }}>
         Sign in with a passkey
       </Button> : null}
-      <ProviderButtons providers={options.data?.providers ?? []} returnTo={params.get('return_to')} disabled={mutation.isPending || passkey.isPending} />
+      {app ? <AppServerLink /> : <ProviderButtons providers={options.data?.providers ?? []} returnTo={params.get('return_to')} disabled={mutation.isPending || passkey.isPending} />}
     </>} footer={options.data?.registration_open || options.data?.provider_registration_open || options.data?.oidc_provision ? <>New to Orbit? <Link to="/register" className="font-medium text-foreground">Create an account</Link></> : undefined}>
       <AuthInput label="Email" type="email" value={email} onChange={setEmail} />
       <AuthInput label="Password" type="password" value={password} onChange={setPassword} />
