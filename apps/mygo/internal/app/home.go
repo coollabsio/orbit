@@ -51,8 +51,7 @@ func (w *ws) home() {
 					ui.Dynamic(func() {
 						d, meta := data.Get(), w.data.Get()
 						open := slices.DeleteFunc(slices.Clone(d.Tasks), func(t api.Task) bool {
-							cat := meta.Status[t.StatusID].Category
-							return cat == "completed" || cat == "canceled"
+							return model.Closed(meta.Status[t.StatusID].Category)
 						})
 						mobile.Section("My tasks", func() {
 							if len(open) == 0 {

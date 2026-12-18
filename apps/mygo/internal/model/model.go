@@ -51,7 +51,7 @@ func priorityRank(p string) int {
 	return len(api.Priorities)
 }
 
-// GroupTasks puts tasks under their statuses: started first, then unstarted, backlog, completed and canceled,
+// GroupTasks puts tasks under their statuses: started first, then unstarted, backlog, completed, cancelled and duplicate,
 // each by the status's position; in a group by priority, then number, newest first. Statuses without tasks are left
 // out, unless keepEmpty. Tasks whose status is unknown go last, under "No status".
 func GroupTasks(tasks []api.Task, statuses []api.Status, keepEmpty bool) []TaskGroup {
@@ -101,6 +101,11 @@ func FilterTasks(tasks []api.Task, projects map[string]api.Project, query string
 		}
 	}
 	return out
+}
+
+// Closed is whether a status category closes its tasks (completed, cancelled or duplicate).
+func Closed(category string) bool {
+	return category == "completed" || category == "cancelled" || category == "duplicate"
 }
 
 // PriorityLabel is a priority as the web writes it.

@@ -221,3 +221,11 @@ func TestNotifications(t *testing.T) {
 		t.Error("a notification without a target must open nothing")
 	}
 }
+
+func TestClosed(t *testing.T) {
+	for cat, want := range map[string]bool{"started": false, "unstarted": false, "completed": true, "cancelled": true, "duplicate": true} {
+		if Closed(cat) != want {
+			t.Errorf("Closed(%q) = %v", cat, !want)
+		}
+	}
+}

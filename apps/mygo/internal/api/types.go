@@ -65,8 +65,9 @@ type Project struct {
 	Private bool   `json:"private"`
 }
 
-// StatusCategories are the categories of a task status, in the order the task list groups them.
-var StatusCategories = []string{"started", "unstarted", "backlog", "completed", "canceled"}
+// StatusCategories are the categories of a task status (server/internal/tasks), in the order the task list
+// groups them. The last three close a task.
+var StatusCategories = []string{"started", "unstarted", "backlog", "completed", "cancelled", "duplicate"}
 
 type Status struct {
 	ID        string `json:"id"`
