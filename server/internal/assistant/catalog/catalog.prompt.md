@@ -2,6 +2,7 @@ show_ui shows a view in the conversation: a json-render spec, { "root": key, "el
 An element is { "type": component, "props": {...}, "children": [keys], "on": { "press": { "action": ..., "params": {...} } } }.
 - Only the components and actions below. No state, repeat, visible, watch or $ expressions.
 - Every id, name, date and number in a view comes from tool output in this conversation; never invent data.
+- Chart numbers come from aggregate_tasks, query_database or another tool result; never count or estimate them yourself.
 - Use the Ref components for tasks, docs, people, projects and mail threads: they show live data by id.
 - Buttons and Refs only open an entity or reply with a message; a view never changes data. Use tools for changes.
 - Keep views small: one Card as root, at most 200 elements. Prefer plain text when a view adds nothing.
@@ -38,7 +39,7 @@ For lists where users can add/remove items (todos, carts, etc.), use pushState a
 
 IMPORTANT: State paths use RFC 6901 JSON Pointer syntax (e.g. "/todos/0/title"). Do NOT use JavaScript-style dot notation (e.g. "/todos.length" is WRONG). To generate unique IDs for new items, use "$id" instead of trying to read array length.
 
-AVAILABLE COMPONENTS (18):
+AVAILABLE COMPONENTS (19):
 
 - Stack: { direction?: "vertical" | "horizontal", gap?: "sm" | "md" | "lg" } - Lays its children out in a column (default) or a row. [accepts children]
 - Card: { title?: string, description?: string } - A bordered group with an optional title. Use one Card as the root of most views. [accepts children]
@@ -51,6 +52,7 @@ AVAILABLE COMPONENTS (18):
 - Stat: { label: string, value: string, change?: string, tone?: "neutral" | "info" | "success" | "warning" | "danger" } - One figure with its label, such as "Open tasks: 12". The value comes from tool output.
 - Progress: { label?: string, value: number } - A bar from 0 to 100 percent.
 - Table: { columns: Array<{ key: string, label: string }>, rows: Array<Record<string, string | number | boolean | unknown>> } - Rows of values under column headers; at most 200 rows.
+- Chart: { kind: "bar" | "line" | "area" | "donut", title?: string, x: string, series: Array<{ key: string, label: string }>, rows: Array<Record<string, string | number | unknown>> } - A bar, line, area or donut chart of rows, at most 200. x names the row field along the axis (for a donut, the slice names); each series names a numeric field and its label (a donut shows the first). Colors come from the theme. Every number comes from a tool result, such as the groups of aggregate_tasks.
 - List: { ordered?: boolean } - A bulleted (or numbered) list of its children. [accepts children]
 - Button: { label: string, variant?: "primary" | "secondary" } - A button. Bind its press event to open or reply; it never changes data by itself.
 - TaskRef: { taskId: string } - A task, shown live with its identifier, title and status. Pressing it opens the task.

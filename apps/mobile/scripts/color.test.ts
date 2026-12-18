@@ -28,3 +28,9 @@ test('resolves var() and mixes in oklab', () => {
   expect(cssColorToRn('var(--primary)', resolve)).toBe('#f2458f')
   expect(cssColorToRn('color-mix(in oklab, var(--primary) 10%, oklch(0.2002 0 0))', resolve)).toBe('#2a1c20')
 })
+
+test('mixes in oklch: hue takes the shorter arc, and a gray takes the other hue', () => {
+  expect(cssColorToRn('color-mix(in oklch, oklch(0.7 0.1 30), oklch(0.5 0.2 350))')).toBe(cssColorToRn('oklch(0.6 0.15 10)'))
+  expect(cssColorToRn('color-mix(in oklch, oklch(0.7 0.1 30), black 50%)')).toBe(cssColorToRn('oklch(0.35 0.05 30)'))
+  expect(cssColorToRn('color-mix(in oklch, #fafafa, black 6%)')).toBe(cssColorToRn('color-mix(in oklab, #fafafa, black 6%)'))
+})

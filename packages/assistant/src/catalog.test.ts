@@ -89,3 +89,20 @@ describe('validateSpec', () => {
     expect(validateSpec(leaf)).not.toBeNull()
   })
 })
+
+describe('Chart', () => {
+  const chart = (props: Record<string, unknown>) => ({ root: 'c', elements: { c: { type: 'Chart', props } } })
+  const rows = [{ status: 'Todo', tasks: 4 }, { status: 'Done', tasks: 9 }]
+
+  test('accepts a bar chart of rows with named series', () => {
+    expect(validateSpec(chart({ kind: 'bar', title: 'Tasks by status', x: 'status', series: [{ key: 'tasks', label: 'Tasks' }], rows }))).toBeNull()
+  })
+
+  test('rejects an unknown kind, no series, colors from the model and more than 200 rows', () => {
+    expect(validateSpec(chart({ kind: 'pie3d', x: 'status', series: [{ key: 'tasks', label: 'Tasks' }], rows }))).not.toBeNull()
+    expect(validateSpec(chart({ kind: 'bar', x: 'status', series: [], rows }))).not.toBeNull()
+    expect(validateSpec(chart({ kind: 'bar', x: 'status', series: [{ key: 'tasks', label: 'Tasks', color: '#f00' }], rows }))).not.toBeNull()
+    const many = Array.from({ length: 201 }, (_, i) => ({ status: `s${i}`, tasks: i }))
+    expect(validateSpec(chart({ kind: 'line', x: 'status', series: [{ key: 'tasks', label: 'Tasks' }], rows: many }))).not.toBeNull()
+  })
+})

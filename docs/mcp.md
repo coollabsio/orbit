@@ -214,6 +214,7 @@ chat is read-only there too. See [Orbit public REST API](public-api.md).
 | --- | --- | --- |
 | `list_projects` | None | Approved live projects only. |
 | `list_tasks` | Optional `project_id`, `query`, `parent_task_id`, `milestone_id`, `cycle_id`, `view_id`, `cursor`, `limit` | Tasks and `next_cursor`. `view_id` (from `list_views`) gives the tasks of that saved view, in its order. |
+| `aggregate_tasks` | Required `group_by` (`status`, `assignee`, `label`, `project`, `cycle`, `priority`, `milestone` or `week`); optional `measure` (`count`, `estimate` or `logged_minutes`), `week_of` (`created`, `completed` or `due`), `completed` and the filters of `list_tasks` | `groups` (`key`, `label`, `value`), `total`, `tasks` and `truncated`. It reads up to 2,000 tasks; a task with several assignees or labels counts in each of their groups. Statuses, labels or milestones with the same name in several projects are one group, whose `key` lists their ids separated by commas. |
 | `get_task` | Required `task_id` | One task in an approved project. |
 | `create_project` | Required `name`, `key`; optional `color` | The new project, with the default statuses. Needs task write and an all-projects connection. |
 | `list_task_statuses`, `list_labels` | Required `project_id`; optional `cursor`, `limit` | Statuses or labels (names, colors) of an approved project. |
@@ -407,7 +408,7 @@ Service-account tokens support tasks only; docs, chat and mail require a persona
 
 | Permission | Tools |
 | --- | --- |
-| Task read | `list_projects`, `list_tasks`, `get_task`, `list_task_statuses`, `list_labels`, `list_milestones`, `list_cycles`, `list_members`, `list_comments`, `list_task_relations`, `list_time_entries`, `list_task_activity`, `list_task_trash`, `get_trashed_task`, `list_task_github_links`, `list_project_trash`, `get_trashed_project`, `list_project_members`, `list_task_fields`, `get_task_field_values` |
+| Task read | `list_projects`, `list_tasks`, `aggregate_tasks`, `get_task`, `list_task_statuses`, `list_labels`, `list_milestones`, `list_cycles`, `list_members`, `list_comments`, `list_task_relations`, `list_time_entries`, `list_task_activity`, `list_task_trash`, `get_trashed_task`, `list_task_github_links`, `list_project_trash`, `get_trashed_project`, `list_project_members`, `list_task_fields`, `get_task_field_values` |
 | Task write | `create_task`, `update_task`, `delete_task`, `restore_task`, `create_comment`, `update_comment`, `delete_comment`, `create_project`, `update_project`, `create_task_status`, `update_task_status`, `delete_task_status`, `create_label`, `update_label`, `delete_label`, `create_milestone`, `update_milestone`, `delete_milestone`, `create_cycle`, `update_cycle`, `delete_cycle`, `create_task_relation`, `delete_task_relation`, `log_time`, `update_time_entry`, `delete_time_entry`, `bulk_update_tasks`, `reorder_tasks`, `empty_task_trash`, `delete_project`, `restore_project`, `purge_project`, `add_project_member`, `remove_project_member`, `reorder_task_statuses`, `reorder_milestones`, `move_unfinished_cycle_tasks`, `set_task_field_value`, `create_task_field`, `update_task_field`, `delete_task_field`, `set_project_task_fields` |
 | None | `get_me` |
 | Any of task, docs, chat or mail read | `search` |

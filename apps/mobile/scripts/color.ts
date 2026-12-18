@@ -72,6 +72,8 @@ export function parseColor(input: string, resolve: Resolve = (name) => { throw n
   const value = input.trim()
   const fn = /^([a-z-]+)\((.*)\)$/is.exec(value)
   if (value === 'transparent') return { r: 0, g: 0, b: 0, alpha: 0 }
+  if (value === 'black') return { r: 0, g: 0, b: 0, alpha: 1 }
+  if (value === 'white') return { r: 1, g: 1, b: 1, alpha: 1 }
   if (value.startsWith('#')) {
     const hex = value.slice(1)
     const full = hex.length <= 4 ? [...hex].map((c) => c + c).join('') : hex
@@ -109,10 +111,14 @@ export function parseColor(input: string, resolve: Resolve = (name) => { throw n
   }
 }
 
-/** `color-mix(in oklab, A p%, B q%)` per CSS Color 5: premultiplied interpolation in OKLab. */
+/**
+ * `color-mix(in oklab | oklch, A p%, B q%)` per CSS Color 5: premultiplied interpolation. In OKLCh the hue takes the
+ * shorter arc and is not premultiplied, and a gray (no chroma) has no hue, so it takes the other color's.
+ */
 function colorMix(body: string, resolve: Resolve): Rgba {
   const [space, ...stops] = topLevelArgs(body)
-  if (space.trim() !== 'in oklab') throw new Error(`Unsupported color-mix space: ${space}`)
+  const polar = space.trim() === 'in oklch'
+  if (!polar && space.trim() !== 'in oklab') throw new Error(`Unsupported color-mix space: ${space}`)
   const parsed = stops.map((stop) => {
     const match = /^(.*?)(?:\s+([\d.]+%))?$/s.exec(stop.trim())!
     return { color: parseColor(match[1], resolve), percent: match[2] ? Number.parseFloat(match[2]) / 100 : undefined }
@@ -125,6 +131,24 @@ function colorMix(body: string, resolve: Resolve): Rgba {
   const lab1 = rgbToOklab(first.color.r, first.color.g, first.color.b)
   const lab2 = rgbToOklab(second.color.r, second.color.g, second.color.b)
   const alpha = first.color.alpha * w1 + second.color.alpha * w2
+  if (polar) {
+    const lch = (lab: Lab) => {
+      const C = Math.hypot(lab[1], lab[2])
+      return { L: lab[0], C, h: C < 1e-4 ? Number.NaN : Math.atan2(lab[2], lab[1]) }
+    }
+    const [c1, c2] = [lch(lab1), lch(lab2)]
+    const h1 = Number.isNaN(c1.h) ? c2.h : c1.h
+    const h2 = Number.isNaN(c2.h) ? c1.h : c2.h
+    let delta = (h2 || 0) - (h1 || 0)
+    if (delta > Math.PI) delta -= 2 * Math.PI
+    else if (delta < -Math.PI) delta += 2 * Math.PI
+    const h = (h1 || 0) + delta * w2
+    const premultiplied = (a: number, b: number) => (a * first.color.alpha * w1 + b * second.color.alpha * w2) / (alpha || 1)
+    const L = premultiplied(c1.L, c2.L)
+    const C = premultiplied(c1.C, c2.C)
+    const [r, g, b] = oklabToRgb([L, C * Math.cos(h), C * Math.sin(h)])
+    return { r, g, b, alpha: alpha * Math.min(total, 1) }
+  }
   const mixed = [0, 1, 2].map((i) => (lab1[i] * first.color.alpha * w1 + lab2[i] * second.color.alpha * w2) / (alpha || 1)) as Lab
   const [r, g, b] = oklabToRgb(mixed)
   return { r, g, b, alpha: alpha * Math.min(total, 1) }

@@ -3,7 +3,7 @@ import { schema } from '@json-render/react/schema'
 import { z } from 'zod'
 
 // The show_ui catalog (spec §6.3): layout, content and references to live entities. References carry ids only:
-// the client loads titles, statuses and permissions through its own API. Chart arrives with M2.
+// the client loads titles, statuses and permissions through its own API.
 
 const tone = z.enum(['neutral', 'info', 'success', 'warning', 'danger']).nullish()
 const cell = z.union([z.string().max(500), z.number(), z.boolean(), z.null()])
@@ -64,6 +64,19 @@ export const components = {
       rows: z.array(z.record(z.string(), cell)).max(200),
     }),
     description: 'Rows of values under column headers; at most 200 rows.',
+  },
+  Chart: {
+    props: z.object({
+      kind: z.enum(['bar', 'line', 'area', 'donut']),
+      title: z.string().max(120).nullish(),
+      x: z.string().max(40),
+      series: z.array(z.strictObject({ key: z.string().max(40), label: z.string().max(80) })).min(1).max(6),
+      rows: z.array(z.record(z.string(), z.union([z.string().max(200), z.number(), z.null()]))).min(1).max(200),
+    }),
+    description:
+      'A bar, line, area or donut chart of rows, at most 200. x names the row field along the axis (for a donut, ' +
+      'the slice names); each series names a numeric field and its label (a donut shows the first). Colors come ' +
+      'from the theme. Every number comes from a tool result, such as the groups of aggregate_tasks.',
   },
   List: {
     props: z.object({ ordered: z.boolean().nullish() }),
@@ -169,6 +182,7 @@ export const promptRules = `show_ui shows a view in the conversation: a json-ren
 An element is { "type": component, "props": {...}, "children": [keys], "on": { "press": { "action": ..., "params": {...} } } }.
 - Only the components and actions below. No state, repeat, visible, watch or $ expressions.
 - Every id, name, date and number in a view comes from tool output in this conversation; never invent data.
+- Chart numbers come from aggregate_tasks, query_database or another tool result; never count or estimate them yourself.
 - Use the Ref components for tasks, docs, people, projects and mail threads: they show live data by id.
 - Buttons and Refs only open an entity or reply with a message; a view never changes data. Use tools for changes.
 - Keep views small: one Card as root, at most ${maxElements} elements. Prefer plain text when a view adds nothing.`

@@ -85,6 +85,19 @@ type listTasksArgs struct {
 	Limit        *uint   `json:"limit"`
 }
 
+type aggregateTasksArgs struct {
+	GroupBy      string  `json:"group_by"`
+	Measure      *string `json:"measure"`
+	WeekOf       *string `json:"week_of"`
+	Completed    *bool   `json:"completed"`
+	ProjectID    *string `json:"project_id"`
+	Query        *string `json:"query"`
+	ParentTaskID *string `json:"parent_task_id"`
+	MilestoneID  *string `json:"milestone_id"`
+	CycleID      *string `json:"cycle_id"`
+	ViewID       *string `json:"view_id"`
+}
+
 type commentsArgs struct {
 	TaskID string  `json:"task_id"`
 	Cursor *string `json:"cursor"`
@@ -379,31 +392,8 @@ func init() {
 		if err := decode(args, &a); err != nil {
 			return nil, err
 		}
-		projectID, err := optionalID(a.ProjectID)
+		query, err := taskQuery(ctx, api, a)
 		if err != nil {
-			return nil, err
-		}
-		viewID, err := optionalID(a.ViewID)
-		if err != nil {
-			return nil, err
-		}
-		query := tokenapi.TaskQuery{ProjectID: projectID, ViewID: viewID, Query: a.Query, Cursor: a.Cursor,
-			Limit: limit(a.Limit)}
-		if a.MilestoneID != nil {
-			filter, err := tokenapi.ParseMilestoneFilter(*a.MilestoneID)
-			if err != nil {
-				return nil, err
-			}
-			query.Milestone = &filter
-		}
-		if a.CycleID != nil {
-			filter, err := tokenapi.ParseCycleFilter(*a.CycleID)
-			if err != nil {
-				return nil, err
-			}
-			query.Cycle = &filter
-		}
-		if query.ParentTaskID, err = api.OptionalTaskID(ctx, a.ParentTaskID); err != nil {
 			return nil, err
 		}
 		p, err := api.ListTasks(ctx, query)
@@ -411,6 +401,19 @@ func init() {
 			return nil, err
 		}
 		return page(p), nil
+	})
+	register("aggregate_tasks", func(ctx context.Context, api *tokenapi.Authorized, args map[string]json.RawMessage) (any, error) {
+		var a aggregateTasksArgs
+		if err := decode(args, &a); err != nil {
+			return nil, err
+		}
+		query, err := taskQuery(ctx, api, listTasksArgs{ProjectID: a.ProjectID, Query: a.Query, ParentTaskID: a.ParentTaskID,
+			MilestoneID: a.MilestoneID, CycleID: a.CycleID, ViewID: a.ViewID})
+		if err != nil {
+			return nil, err
+		}
+		return api.AggregateTasks(ctx, tokenapi.AggregateQuery{TaskQuery: query, GroupBy: a.GroupBy,
+			Measure: deref(a.Measure), WeekOf: deref(a.WeekOf), Completed: a.Completed})
 	})
 	register("get_task", func(ctx context.Context, api *tokenapi.Authorized, args map[string]json.RawMessage) (any, error) {
 		var a taskArgs
@@ -466,4 +469,36 @@ func taskPatch(ctx context.Context, api *tokenapi.Authorized, a updateTaskArgs) 
 		return patch, err
 	}
 	return patch, nil
+}
+
+// taskQuery is the list_tasks filters of a, as a query.
+func taskQuery(ctx context.Context, api *tokenapi.Authorized, a listTasksArgs) (tokenapi.TaskQuery, error) {
+	projectID, err := optionalID(a.ProjectID)
+	if err != nil {
+		return tokenapi.TaskQuery{}, err
+	}
+	viewID, err := optionalID(a.ViewID)
+	if err != nil {
+		return tokenapi.TaskQuery{}, err
+	}
+	query := tokenapi.TaskQuery{ProjectID: projectID, ViewID: viewID, Query: a.Query, Cursor: a.Cursor,
+		Limit: limit(a.Limit)}
+	if a.MilestoneID != nil {
+		filter, err := tokenapi.ParseMilestoneFilter(*a.MilestoneID)
+		if err != nil {
+			return tokenapi.TaskQuery{}, err
+		}
+		query.Milestone = &filter
+	}
+	if a.CycleID != nil {
+		filter, err := tokenapi.ParseCycleFilter(*a.CycleID)
+		if err != nil {
+			return tokenapi.TaskQuery{}, err
+		}
+		query.Cycle = &filter
+	}
+	if query.ParentTaskID, err = api.OptionalTaskID(ctx, a.ParentTaskID); err != nil {
+		return tokenapi.TaskQuery{}, err
+	}
+	return query, nil
 }

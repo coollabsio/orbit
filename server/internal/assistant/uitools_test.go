@@ -65,6 +65,34 @@ func TestShowUIRejectsInvalidSpec(t *testing.T) {
 	}
 }
 
+// A chart of tool output passes the server's check; more than 200 rows or a color from the model do not.
+func TestShowUIChecksCharts(t *testing.T) {
+	rows := func(n int) string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = `{"status":"s","tasks":1}`
+		}
+		return "[" + strings.Join(out, ",") + "]"
+	}
+	chart := func(series, rows string) json.RawMessage {
+		return json.RawMessage(`{"root":"c","elements":{"c":{"type":"Chart","props":{"kind":"bar","title":"Tasks","x":"status",` +
+			`"series":` + series + `,"rows":` + rows + `}}}}`)
+	}
+	tasks := `[{"key":"tasks","label":"Tasks"}]`
+	if err := catalog.Validate(chart(tasks, rows(200))); err != nil {
+		t.Fatalf("200 rows: %v", err)
+	}
+	if err := catalog.Validate(chart(tasks, rows(201))); err == nil {
+		t.Error("201 rows accepted")
+	}
+	if err := catalog.Validate(chart(`[{"key":"tasks","label":"Tasks","color":"#f00"}]`, rows(2))); err == nil {
+		t.Error("a series color accepted")
+	}
+	if !strings.Contains(catalog.Prompt, "aggregate_tasks") {
+		t.Error("the prompt does not say where chart numbers come from")
+	}
+}
+
 const askInput = `{"title":"New task","fields":[
 	{"name":"title","label":"Title","kind":"text","required":true},
 	{"name":"priority","label":"Priority","kind":"priority"},

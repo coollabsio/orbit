@@ -6,6 +6,7 @@ import { Pressable, ScrollView, View } from 'react-native'
 
 import { markdownToText } from '../../data/markdown'
 import { Button, Text } from '../../ui'
+import { AssistantChart } from './AssistantChart'
 import { DocRef, MailThreadRef, openEntity, PersonRef, ProjectRef, TaskRef } from './refs'
 
 const TONE: Record<string, { box: string; text: string }> = {
@@ -106,6 +107,7 @@ const { registry } = defineRegistry(catalog, {
         </View>
       </ScrollView>
     ),
+    Chart: ({ props }) => <AssistantChart spec={props} />,
     List: ({ props, children }) => (
       <View className="gap-1">
         {(Array.isArray(children) ? children : [children]).map((child, i) => (

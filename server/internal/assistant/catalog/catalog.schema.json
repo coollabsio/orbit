@@ -598,6 +598,90 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "Chart"
+              },
+              "props": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "bar",
+                      "line",
+                      "area",
+                      "donut"
+                    ]
+                  },
+                  "title": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "x": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "series": {
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema16"
+                    }
+                  },
+                  "rows": {
+                    "minItems": 1,
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/__schema17"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "x",
+                  "series",
+                  "rows"
+                ]
+              },
+              "children": {
+                "maxItems": 0,
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema18"
+                }
+              },
+              "on": {
+                "type": "object",
+                "properties": {
+                  "press": {
+                    "$ref": "#/$defs/__schema1"
+                  }
+                },
+                "required": [
+                  "press"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "props"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "List"
               },
               "props": {
@@ -615,7 +699,7 @@
                 "maxItems": 200,
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/__schema16"
+                  "$ref": "#/$defs/__schema19"
                 }
               },
               "on": {
@@ -674,7 +758,7 @@
                 "maxItems": 0,
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/__schema17"
+                  "$ref": "#/$defs/__schema20"
                 }
               },
               "on": {
@@ -718,7 +802,7 @@
                 "maxItems": 0,
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/__schema18"
+                  "$ref": "#/$defs/__schema21"
                 }
               },
               "on": {
@@ -762,7 +846,7 @@
                 "maxItems": 0,
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/__schema19"
+                  "$ref": "#/$defs/__schema22"
                 }
               },
               "on": {
@@ -806,7 +890,7 @@
                 "maxItems": 0,
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/__schema20"
+                  "$ref": "#/$defs/__schema23"
                 }
               },
               "on": {
@@ -850,7 +934,7 @@
                 "maxItems": 0,
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/__schema21"
+                  "$ref": "#/$defs/__schema24"
                 }
               },
               "on": {
@@ -894,7 +978,7 @@
                 "maxItems": 0,
                 "type": "array",
                 "items": {
-                  "$ref": "#/$defs/__schema22"
+                  "$ref": "#/$defs/__schema25"
                 }
               },
               "on": {
@@ -1114,10 +1198,42 @@
       "type": "string"
     },
     "__schema16": {
-      "type": "string"
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "key",
+        "label"
+      ],
+      "additionalProperties": false
     },
     "__schema17": {
-      "type": "string"
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 200
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
     },
     "__schema18": {
       "type": "string"
@@ -1132,6 +1248,15 @@
       "type": "string"
     },
     "__schema22": {
+      "type": "string"
+    },
+    "__schema23": {
+      "type": "string"
+    },
+    "__schema24": {
+      "type": "string"
+    },
+    "__schema25": {
       "type": "string"
     }
   }

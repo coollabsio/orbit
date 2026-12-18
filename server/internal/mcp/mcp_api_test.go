@@ -528,3 +528,89 @@ func TestReadDocFileReturnsImages(t *testing.T) {
 		}
 	})
 }
+
+// aggregate_tasks counts and sums the tasks list_tasks would list, grouped by one field, with names for each group.
+func TestAggregateTasks(t *testing.T) {
+	eachBackend(t, func(t *testing.T, f *fixture) {
+		writer := f.mustToken(apitokens.Projects{All: true}, apitokens.TasksRead, apitokens.TasksWrite).Token
+		projectID, todo := f.project(writer, "AGG")
+		statuses := f.ok(writer, "list_task_statuses", map[string]any{"project_id": projectID})["items"].([]any)
+		var done string
+		for _, s := range statuses {
+			if status := s.(map[string]any); status["category"] == "completed" {
+				done = status["id"].(string)
+			}
+		}
+		create := func(status, priority string, estimate int, assignees ...string) map[string]any {
+			if assignees == nil {
+				assignees = []string{}
+			}
+			return f.ok(writer, "create_task", map[string]any{"project_id": projectID, "status_id": status, "title": "t",
+				"priority": priority, "estimate": estimate, "assignee_ids": assignees})
+		}
+		owner := f.ownerID.String()
+		first := create(todo, "high", 3, owner)
+		create(todo, "high", 5)
+		create(done, "low", 2, owner)
+
+		byStatus := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "status"})
+		groups := byStatus["groups"].([]any)
+		if byStatus["total"] != float64(3) || byStatus["tasks"] != float64(3) || byStatus["truncated"] != false || len(groups) != 2 {
+			t.Fatalf("by status: %v", byStatus)
+		}
+		top := groups[0].(map[string]any)
+		if top["key"] != todo || top["value"] != float64(2) || top["label"] == "" {
+			t.Fatalf("largest group first, named: %v", top)
+		}
+
+		// statuses belong to a project: the same name in two projects is one group, keyed by both ids
+		otherProject, otherTodo := f.project(writer, "AGH")
+		extra := f.ok(writer, "create_task", map[string]any{"project_id": otherProject, "status_id": otherTodo, "title": "t"})
+		merged := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "status"})
+		if got := merged["groups"].([]any); len(got) != 2 || got[0].(map[string]any)["value"] != float64(3) ||
+			!strings.Contains(got[0].(map[string]any)["key"].(string), todo) ||
+			!strings.Contains(got[0].(map[string]any)["key"].(string), otherTodo) {
+			t.Fatalf("same-named statuses of two projects: %v", merged)
+		}
+		f.ok(writer, "delete_task", map[string]any{"task_id": extra["id"], "expected_version": extra["version"]})
+
+		byPriority := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "priority", "measure": "estimate"})
+		if got := byPriority["groups"].([]any); len(got) != 2 || got[0].(map[string]any)["label"] != "High" ||
+			got[0].(map[string]any)["value"] != float64(8) || byPriority["total"] != float64(10) {
+			t.Fatalf("estimate by priority: %v", byPriority)
+		}
+
+		open := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "assignee", "completed": false})
+		labels := map[string]float64{}
+		for _, g := range open["groups"].([]any) {
+			labels[g.(map[string]any)["label"].(string)] = g.(map[string]any)["value"].(float64)
+		}
+		if len(labels) != 2 || labels["Unassigned"] != 1 || open["tasks"] != float64(2) {
+			t.Fatalf("open tasks by assignee: %v", open)
+		}
+
+		if _, err := f.database.Pool().ExecContext(context.Background(), "INSERT INTO task_time_entries (id, workspace_id, "+
+			"task_id, user_id, minutes, worked_on, created_by, created_at, updated_at) VALUES ($1, $2, $3, $4, 90, "+
+			"'2026-12-01', $4, 1, 1)", id.New(), f.workspaceID, first["id"], f.ownerID); err != nil {
+			t.Fatal(err)
+		}
+		logged := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "project", "measure": "logged_minutes"})
+		if got := logged["groups"].([]any); len(got) != 1 || got[0].(map[string]any)["value"] != float64(90) ||
+			got[0].(map[string]any)["label"] != "Project AGG" {
+			t.Fatalf("logged minutes by project: %v", logged)
+		}
+
+		weeks := f.ok(writer, "aggregate_tasks", map[string]any{"group_by": "week"})
+		if got := weeks["groups"].([]any); len(got) != 1 || got[0].(map[string]any)["value"] != float64(3) {
+			t.Fatalf("by week created: %v", weeks)
+		}
+
+		if got := f.call(writer, "aggregate_tasks", map[string]any{"group_by": "color"}); got.result != nil {
+			t.Fatalf("unknown group_by: %+v", got)
+		}
+		reader := f.mustToken(apitokens.Projects{All: true}, apitokens.DocsRead).Token
+		if got := f.call(reader, "aggregate_tasks", map[string]any{"group_by": "status"}); got.result != nil {
+			t.Fatalf("without tasks:read: %+v", got)
+		}
+	})
+}

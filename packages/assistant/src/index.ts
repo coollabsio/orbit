@@ -58,3 +58,4 @@ export {
 } from './parts'
 export { keepsSavedKey, modelRequestBody, type ModelDraft } from './settings'
 export { limitsText, messageCount, quotaNotice, usageLine, type Quota } from './quota'
+export { axisLabel, chartLabel, chartPoints, chartTable, chartValue, compactNumber, donutSlices, maxSlices, type ChartSpec } from './chart'

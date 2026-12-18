@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { mailThreadPath } from '@/features/mail/mailLib'
 import { renderMarkdownBlocks } from '@/lib/markdown'
 import { taskPath } from '@/lib/taskLinks'
+import { AssistantChart } from './AssistantChart'
 import { DocRef, MailThreadRef, PersonRef, ProjectRef, TaskRef } from './refs'
 
 const toneClass: Record<string, string> = {
@@ -87,6 +88,7 @@ const { registry } = defineRegistry(catalog, {
         </table>
       </div>
     ),
+    Chart: ({ props }) => <AssistantChart spec={props} />,
     List: ({ props, children }) => (props.ordered ? <ol className="ml-4 list-decimal space-y-1">{children}</ol> : <ul className="ml-4 list-disc space-y-1">{children}</ul>),
     Button: ({ props, emit }) => (
       <Button size="sm" variant={props.variant === 'primary' ? 'default' : 'outline'} className="w-fit" onClick={() => emit('press')}>

@@ -158,7 +158,7 @@ func TestEveryToolHasAGroup(t *testing.T) {
 }
 
 // The MCP tools of the core set (spec §3.2); the assistant-only ones register as core themselves.
-var mcpCore = []string{"get_me", "search", "list_projects", "list_tasks", "get_task", "create_task", "update_task",
+var mcpCore = []string{"get_me", "search", "list_projects", "list_tasks", "aggregate_tasks", "get_task", "create_task", "update_task",
 	"create_comment", "list_members", "list_task_statuses", "get_doc", "search_docs", "create_doc", "update_doc"}
 
 func TestCoreToolsExist(t *testing.T) {
