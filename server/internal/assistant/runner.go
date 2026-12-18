@@ -22,6 +22,7 @@ import (
 	"github.com/coollabsio/orbit/server/internal/mcp"
 	"github.com/coollabsio/orbit/server/internal/platform/db"
 	"github.com/coollabsio/orbit/server/internal/platform/id"
+	"github.com/coollabsio/orbit/server/internal/platform/timestamp"
 )
 
 var (
@@ -43,6 +44,9 @@ const (
 	titleRunes = 60
 	// titleTimeout bounds the call that names a conversation.
 	titleTimeout = 20 * time.Second
+	// maxToolOutput is the longest tool result, in JSON bytes (about 50k tokens): a longer one would crowd out the
+	// conversation, so the model is told to ask for less.
+	maxToolOutput = 200_000
 )
 
 // The messages of failed runs, as members see them (spec §5.5).
@@ -85,6 +89,10 @@ type Runner struct {
 	now     func() time.Time
 	// alive says whether a server id is a running server (for RecoverInterrupted).
 	alive func(server string) bool
+	// outputLimit is the longest tool result a call returns (maxToolOutput; tests set less).
+	outputLimit int
+	// afterCommit, when set, runs between a run's commit and its launch (tests).
+	afterCommit func()
 
 	wg       sync.WaitGroup
 	mu       sync.Mutex
@@ -97,9 +105,21 @@ func NewRunner(store *Store, settings *Settings, toolbox *mcp.Toolbox, hub *Hub,
 	serverID string) *Runner {
 	registerUITools(toolbox)
 	r := &Runner{store: store, settings: settings, toolbox: toolbox, hub: hub, open: open, serverID: serverID,
-		backoff: []time.Duration{time.Second, 4 * time.Second}, now: time.Now, active: map[id.ID]context.CancelCauseFunc{}}
+		backoff: []time.Duration{time.Second, 4 * time.Second}, now: time.Now, outputLimit: maxToolOutput,
+		active: map[id.ID]context.CancelCauseFunc{}}
 	r.alive = func(server string) bool { return server == r.serverID || hub.Alive(server) }
+	hub.OnCancel(r.stop)
 	return r
+}
+
+// stop cancels run if it runs on this server (a member's Stop that reached another server).
+func (r *Runner) stop(run id.ID) {
+	r.mu.Lock()
+	cancel, here := r.active[run]
+	r.mu.Unlock()
+	if here {
+		cancel(errCancelled)
+	}
 }
 
 // Wait waits until no run goroutine of this runner runs (tests, shutdown).
@@ -170,12 +190,14 @@ type runState struct {
 type runMark struct {
 	Status string `json:"status"`
 	Saves  int    `json:"saves"`
+	// Error is why the run failed, was interrupted or was stopped by the server, as members read it.
+	Error string `json:"error,omitempty"`
 }
 
 const runPart = "run"
 
-func markChunk(run id.ID, status string, saves int) wire.Chunk {
-	c := wire.Data(runPart, runMark{Status: status, Saves: saves}, false)
+func markChunk(run id.ID, status string, saves int, errText string) wire.Chunk {
+	c := wire.Data(runPart, runMark{Status: status, Saves: saves, Error: errText}, false)
 	c.ID = run.String()
 	return c
 }
@@ -288,17 +310,23 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
 	if err := r.store.CreateRun(ctx, tx, row); err != nil {
 		return id.ID{}, err
 	}
+	runCtx, release := r.reserve(row.ID)
 	if err := tx.Commit(); err != nil {
+		release()
 		return id.ID{}, err
+	}
+	if r.afterCommit != nil {
+		r.afterCommit()
 	}
 	history, err := fromStoredAll(append(pre.messages, user))
 	if err != nil {
+		release()
 		return id.ID{}, err
 	}
 	st := &runState{row: row, resolved: pre.resolved, model: pre.model, system: pre.system, history: history,
 		message: wire.Message{ID: assistant.ID, Role: wire.RoleAssistant, Parts: []wire.Part{}}, seq: assistant.Seq,
 		loaded: pre.conv.LoadedGroups, title: pre.conv.Title == DefaultTitle, page: pre.page}
-	r.launch(st, func(_ context.Context, emit func(wire.Chunk)) {
+	r.launch(runCtx, release, st, func(_ context.Context, emit func(wire.Chunk)) {
 		if st.page != "" {
 			emit(wire.Data("context", map[string]string{"summary": st.page}, false))
 		}
@@ -306,28 +334,36 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (id.ID, error) {
 	return row.ID, nil
 }
 
-// launch runs st in its own goroutine; prelude emits the segment's first chunks (answers of parked calls). The
-// segment's start chunk is sent before launch returns, so a request that subscribes then gets this segment.
-func (r *Runner) launch(st *runState, prelude func(ctx context.Context, emit func(wire.Chunk))) {
+// reserve makes run one of this server's active runs before the commit that starts it, so the sweeper never takes
+// it for a run of a stopped server. ctx is the run's context; release ends the reservation (when the run does not
+// start) or the run.
+func (r *Runner) reserve(run id.ID) (ctx context.Context, release func()) {
 	ctx, cancel := context.WithCancelCause(context.Background())
 	r.mu.Lock()
 	if r.stopping {
 		cancel(errShutdown)
 	}
-	r.active[st.row.ID] = cancel
+	r.active[run] = cancel
 	r.wg.Add(1)
 	r.mu.Unlock()
+	return ctx, func() {
+		r.mu.Lock()
+		delete(r.active, run)
+		r.mu.Unlock()
+		cancel(nil)
+		r.wg.Done()
+	}
+}
+
+// launch runs st in its own goroutine with the context of its reservation; prelude emits the segment's first
+// chunks (answers of parked calls). The segment's start chunk is sent before launch returns, so a request that
+// subscribes then gets this segment.
+func (r *Runner) launch(ctx context.Context, release func(), st *runState, prelude func(ctx context.Context, emit func(wire.Chunk))) {
 	r.hub.Publish(st.row.ID, wire.Start(st.message.ID))
 	go func() {
-		defer r.wg.Done()
-		defer func() {
-			r.mu.Lock()
-			delete(r.active, st.row.ID)
-			r.mu.Unlock()
-			cancel(nil)
-		}()
+		defer release()
 		emit := func(c wire.Chunk) { r.emit(st, c) }
-		emit(markChunk(st.row.ID, RunRunning, st.saves))
+		emit(markChunk(st.row.ID, RunRunning, st.saves, ""))
 		prelude(ctx, emit)
 		r.loop(ctx, st, emit)
 	}()
@@ -351,7 +387,7 @@ func (r *Runner) loop(ctx context.Context, st *runState, emit func(wire.Chunk)) 
 		mark := len(st.chunks)
 		req := model.Request{System: st.system, Messages: forModel(append(slices.Clone(st.history), r.current(st)), modelBudget),
 			Tools: tools}
-		result, err := r.step(ctx, st, req, annotate(offered, emit), mark)
+		result, err := r.step(ctx, st, req, annotate(offered, r.missing(p), emit), mark)
 		if err != nil {
 			r.fail(ctx, st, err)
 			return
@@ -444,16 +480,29 @@ func toolMetadata(def mcp.ToolDef) json.RawMessage {
 	return raw
 }
 
-// annotate adds the tool metadata of the offered tools to the model's tool chunks.
-func annotate(offered map[string]mcp.ToolDef, emit func(wire.Chunk)) func(wire.Chunk) {
+// annotate adds the tool metadata of the offered tools to the model's tool chunks. A call of a tool the step did
+// not offer (the SDK ends it with an input error) gets missing's error instead, which the model reads next step.
+func annotate(offered map[string]mcp.ToolDef, missing func(name string) string, emit func(wire.Chunk)) func(wire.Chunk) {
 	return func(c wire.Chunk) {
 		switch c.Type {
 		case wire.ChunkToolInputStart, wire.ChunkToolInputAvailable, wire.ChunkToolInputError:
 			if def, ok := offered[c.ToolName]; ok {
 				c.ToolMetadata = toolMetadata(def)
+			} else if c.Type == wire.ChunkToolInputError {
+				c.ErrorText = missing(c.ToolName)
 			}
 		}
 		emit(c)
+	}
+}
+
+// missing is the error of a call of a tool a step did not offer: load its group first when p may call it.
+func (r *Runner) missing(p *apitokens.Principal) func(name string) string {
+	return func(name string) string {
+		if _, ok := r.definition(p, name); ok {
+			return name + " is not loaded: call find_tools with its group first."
+		}
+		return "There is no tool " + name + "."
 	}
 }
 
@@ -465,12 +514,8 @@ func toolError(emit func(wire.Chunk), callID, text string) {
 func (r *Runner) execute(ctx context.Context, st *runState, p *apitokens.Principal, offered map[string]mcp.ToolDef,
 	c model.ToolCall, emit func(wire.Chunk)) *pendingCall {
 	def, ok := offered[c.Name]
-	if !ok {
-		if slices.ContainsFunc(r.toolbox.List(p), func(d mcp.ToolDef) bool { return d.Name == c.Name }) {
-			toolError(emit, c.ID, c.Name+" is not loaded: call find_tools with its group first.")
-		} else {
-			toolError(emit, c.ID, "There is no tool "+c.Name+".")
-		}
+	if !ok { // a model adapter that does not check the names, as the SDK does
+		toolError(emit, c.ID, r.missing(p)(c.Name))
 		return nil
 	}
 	if !isObject(c.Input) {
@@ -508,6 +553,11 @@ func (r *Runner) run(ctx context.Context, st *runState, p *apitokens.Principal, 
 		return
 	}
 	output, text := toolOutput(out)
+	if !isError && len(output) > r.outputLimit {
+		toolError(emit, callID, fmt.Sprintf("The result is too large (%d KB; at most %d KB). Ask for less: use a "+
+			"filter, a smaller limit or the next page.", (len(output)+999)/1000, r.outputLimit/1000))
+		return
+	}
 	if isError {
 		if text == "" {
 			text = "The tool failed."
@@ -604,7 +654,7 @@ func positiveZero(value any) any {
 // is false when the run was ended by someone else meanwhile (cancelled from another server): the loop stops.
 func (r *Runner) save(ctx context.Context, st *runState, status string, parked *pending, errText string) bool {
 	st.saves++
-	r.emit(st, markChunk(st.row.ID, status, st.saves))
+	r.emit(st, markChunk(st.row.ID, status, st.saves, errText))
 	message := r.current(st)
 	stored, err := toStored(message)
 	if err != nil {
@@ -838,8 +888,13 @@ func (r *Runner) Continue(ctx context.Context, conv id.ID, answers wire.Message)
 	if !ok {
 		return id.ID{}, ErrNotParked
 	}
+	runCtx, release := r.reserve(row.ID)
 	if err := tx.Commit(); err != nil {
+		release()
 		return id.ID{}, err
+	}
+	if r.afterCommit != nil {
+		r.afterCommit()
 	}
 	var history []Message
 	var saved *Message
@@ -853,18 +908,20 @@ func (r *Runner) Continue(ctx context.Context, conv id.ID, answers wire.Message)
 	st := &runState{row: claimed, resolved: pre.resolved, model: pre.model, system: pre.system, seq: waiting.Seq,
 		loaded: pre.conv.LoadedGroups, title: pre.conv.Title == DefaultTitle}
 	if saved == nil {
+		release()
 		return id.ID{}, ErrNotFound
 	}
 	if st.history, err = fromStoredAll(history); err == nil {
 		st.message, err = fromStored(*saved)
 	}
 	if err != nil {
+		release()
 		return id.ID{}, err
 	}
 	if mark, ok := markOf(st.message, st.row.ID); ok {
 		st.saves = mark.Saves
 	}
-	r.launch(st, func(ctx context.Context, emit func(wire.Chunk)) {
+	r.launch(runCtx, release, st, func(ctx context.Context, emit func(wire.Chunk)) {
 		p, err := r.store.Principal(ctx, st.row.WorkspaceID, st.row.UserID)
 		for _, a := range resolved {
 			switch {
@@ -939,7 +996,7 @@ func match(waiting pending, answers wire.Message) ([]answered, error) {
 }
 
 // Cancel ends the active run of a conversation: a run of this server stops at once and saves what it has; a
-// parked run, or a run of another server, is marked cancelled (the other server stops at its next save).
+// parked run, or a run of another server, is marked cancelled, and the other server is told to stop it.
 func (r *Runner) Cancel(ctx context.Context, conv id.ID) error {
 	row, err := r.store.ActiveRun(ctx, conv)
 	if err != nil {
@@ -957,6 +1014,10 @@ func (r *Runner) Cancel(ctx context.Context, conv id.ID) error {
 	}
 	if _, err := r.cancelParked(ctx, *row, ""); err != nil {
 		return err
+	}
+	if row.Status == RunRunning {
+		// the server that runs it stops it at once, not at its next save
+		r.hub.SendCancel(row.ID)
 	}
 	r.hub.Publish(row.ID, wire.Finish("stop"))
 	return nil
@@ -1058,7 +1119,7 @@ func (r *Runner) closeRun(ctx context.Context, tx *sql.Tx, row RunRow) error {
 			return nil // the message of another run
 		}
 	}
-	closed, err := toStored(closeMessage(message, row.ID, row.Status))
+	closed, err := toStored(closeMessage(message, row.ID, row.Status, row.Error))
 	if err != nil {
 		return err
 	}
@@ -1068,8 +1129,9 @@ func (r *Runner) closeRun(ctx context.Context, tx *sql.Tx, row RunRow) error {
 // msgUnanswered is the error of a call whose run ended before the member answered it.
 const msgUnanswered = "Not answered: the run ended first."
 
-// closeMessage is m with every unanswered call closed and the data-run part of run set to status (one more save).
-func closeMessage(m wire.Message, run id.ID, status string) wire.Message {
+// closeMessage is m with every unanswered call closed and the data-run part of run set to status and reason (one
+// more save).
+func closeMessage(m wire.Message, run id.ID, status, reason string) wire.Message {
 	parts := make([]wire.Part, 0, len(m.Parts)+1)
 	marked := false
 	for _, part := range m.Parts {
@@ -1080,14 +1142,14 @@ func closeMessage(m wire.Message, run id.ID, status string) wire.Message {
 			if p.DataName == runPart && p.ID == run.String() {
 				var mark runMark
 				_ = json.Unmarshal(p.Data, &mark)
-				p.Data, _ = json.Marshal(runMark{Status: status, Saves: mark.Saves + 1})
+				p.Data, _ = json.Marshal(runMark{Status: status, Saves: mark.Saves + 1, Error: reason})
 				part, marked = p, true
 			}
 		}
 		parts = append(parts, part)
 	}
 	if !marked {
-		data, _ := json.Marshal(runMark{Status: status, Saves: 1})
+		data, _ := json.Marshal(runMark{Status: status, Saves: 1, Error: reason})
 		parts = append(parts, wire.DataPart{DataName: runPart, ID: run.String(), Data: data})
 	}
 	m.Parts = parts
@@ -1189,6 +1251,9 @@ func (s *Store) runsWithStatus(ctx context.Context, statuses ...string) ([]RunRo
 const (
 	sweepEvery  = time.Minute
 	expireEvery = 10 * time.Minute
+	purgeEvery  = time.Hour
+	// trashKeep is how long a deleted conversation stays before it is purged.
+	trashKeep = 30 * 24 * time.Hour
 )
 
 // SweepWait is how long the sweeper waits before its first round: on Postgres long enough to hear every other
@@ -1200,15 +1265,16 @@ func SweepWait(shared bool) time.Duration {
 	return 0
 }
 
-// Sweep marks the runs of stopped servers interrupted every minute and expires parked calls every ten, until ctx
-// ends. A failed round (a lock timeout) is retried at the next one; it never stops the server.
+// Sweep marks the runs of stopped servers interrupted every minute, expires parked calls every ten and purges
+// conversations deleted 30 days ago every hour, until ctx ends. A failed round (a lock timeout) is retried at the
+// next one; it never stops the server.
 func (r *Runner) Sweep(ctx context.Context, wait time.Duration) error {
 	select {
 	case <-time.After(wait):
 	case <-ctx.Done():
 		return nil
 	}
-	lastExpiry := time.Time{}
+	lastExpiry, lastPurge := time.Time{}, time.Time{}
 	for {
 		if err := r.RecoverInterrupted(ctx); err != nil && ctx.Err() == nil {
 			slog.Warn("assistant sweep", "error", err)
@@ -1218,6 +1284,14 @@ func (r *Runner) Sweep(ctx context.Context, wait time.Duration) error {
 				slog.Warn("assistant approval expiry", "error", err)
 			} else {
 				lastExpiry = time.Now()
+			}
+		}
+		if time.Since(lastPurge) >= purgeEvery {
+			before := timestamp.Millis(r.now().Add(-trashKeep).UnixMilli())
+			if _, err := r.store.PurgeDeleted(ctx, before); err != nil && ctx.Err() == nil {
+				slog.Warn("assistant trash purge", "error", err)
+			} else {
+				lastPurge = time.Now()
 			}
 		}
 		select {

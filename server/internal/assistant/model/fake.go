@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/coollabsio/orbit/server/internal/assistant/wire"
@@ -60,8 +62,19 @@ func (f *Fake) Step(ctx context.Context, req Request, emit func(wire.Chunk)) (St
 	}
 	dynamic := true
 	var calls []ToolCall
+	var offered []string
+	for _, tool := range req.Tools {
+		offered = append(offered, tool.Name)
+	}
 	for _, call := range step.Calls {
 		emit(wire.Chunk{Type: wire.ChunkToolInputStart, ToolCallID: call.ID, ToolName: call.Name, Dynamic: &dynamic})
+		if !slices.Contains(offered, call.Name) {
+			// As the SDK does with a tool the request did not offer.
+			emit(wire.Chunk{Type: wire.ChunkToolInputError, ToolCallID: call.ID, ToolName: call.Name, Dynamic: &dynamic,
+				ErrorText: "AI_NoSuchToolError: Model tried to call unavailable tool '" + call.Name + "'. Available tools: " +
+					strings.Join(offered, ", ") + "."})
+			continue
+		}
 		if !json.Valid(call.Input) {
 			// As the SDK does with input that does not parse: the call ends with an error and is not returned.
 			emit(wire.Chunk{Type: wire.ChunkToolInputError, ToolCallID: call.ID, ToolName: call.Name, Dynamic: &dynamic,

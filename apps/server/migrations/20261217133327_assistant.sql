@@ -77,6 +77,8 @@ CREATE TABLE assistant_conversations (
 );
 CREATE INDEX assistant_conversations_user ON assistant_conversations(workspace_id, user_id, updated_at);
 CREATE INDEX assistant_conversations_chat ON assistant_conversations(chat_conversation_id, chat_thread_root_id);
+-- The trash, for the purge 30 days after a delete.
+CREATE INDEX assistant_conversations_trash ON assistant_conversations(deleted_at) WHERE deleted_at IS NOT NULL;
 
 -- One AI SDK UIMessage per row; parts is its JSON parts array.
 CREATE TABLE assistant_messages (

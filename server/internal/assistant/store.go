@@ -279,6 +279,78 @@ func (s *Store) DeleteConversation(ctx context.Context, ws, user, conv id.ID) er
 	return s.changeConversation(ctx, ws, user, conv, "deleted_at = $4", int64(timestamp.Now()))
 }
 
+// purgeBatch is the conversations deleted per write transaction: each takes its messages and runs with it.
+const purgeBatch = 200
+
+// PurgeDeleted deletes the conversations moved to the trash before before, with their messages and runs (their
+// usage stays), in short transactions of one workspace and at most purgeBatch conversations. A purge that stops
+// midway is finished by the next one.
+func (s *Store) PurgeDeleted(ctx context.Context, before timestamp.Millis) (int, error) {
+	purged := 0
+	for {
+		rows, err := s.db.Pool().QueryContext(ctx, "SELECT id, workspace_id FROM assistant_conversations WHERE "+
+			"deleted_at IS NOT NULL AND deleted_at < $1 ORDER BY workspace_id LIMIT $2", int64(before), purgeBatch)
+		if err != nil {
+			return purged, err
+		}
+		batches := map[id.ID][]id.ID{}
+		n := 0
+		for rows.Next() {
+			var conv, ws id.ID
+			if err := rows.Scan(&conv, &ws); err != nil {
+				rows.Close()
+				return purged, err
+			}
+			batches[ws] = append(batches[ws], conv)
+			n++
+		}
+		if err := rows.Close(); err != nil {
+			return purged, err
+		}
+		if err := rows.Err(); err != nil {
+			return purged, err
+		}
+		for ws, convs := range batches {
+			deleted, err := s.purge(ctx, ws, convs, before)
+			purged += deleted
+			if err != nil {
+				return purged, err
+			}
+		}
+		if n < purgeBatch {
+			return purged, nil
+		}
+	}
+}
+
+// purge deletes convs of workspace ws that are still in the trash since before.
+func (s *Store) purge(ctx context.Context, ws id.ID, convs []id.ID, before timestamp.Millis) (int, error) {
+	tx, err := s.db.WorkspaceTransaction(ctx, ws.String())
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	query := db.NewSqlBuilder("DELETE FROM assistant_conversations WHERE workspace_id = ")
+	query.PushBind(ws)
+	query.Push(" AND deleted_at IS NOT NULL AND deleted_at < ")
+	query.PushBind(int64(before))
+	query.Push(" AND id IN (")
+	list := query.Separated(", ")
+	for _, conv := range convs {
+		list.PushBind(conv)
+	}
+	query.Push(")")
+	result, err := tx.ExecContext(ctx, query.SQL(), query.Args()...)
+	if err != nil {
+		return 0, err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	return int(n), tx.Commit()
+}
+
 func (s *Store) changeConversation(ctx context.Context, ws, user, conv id.ID, set string, value any) error {
 	tx, err := s.db.WorkspaceTransaction(ctx, ws.String())
 	if err != nil {

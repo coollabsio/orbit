@@ -4,7 +4,7 @@ data: {"data":{"saves":0,"status":"running"},"id":"run-1","type":"data-run"}
 
 data: {"type":"start-step"}
 
-data: {"data":{"saves":1,"status":"failed"},"id":"run-1","type":"data-run"}
+data: {"data":{"error":"The AI key was refused.","saves":1,"status":"failed"},"id":"run-1","type":"data-run"}
 
 data: {"errorText":"The AI key was refused.","type":"error"}
 

@@ -69,7 +69,15 @@ Every change shows in the task's activity as made by the member "via Orbit assis
 **Admin → AI → Limits → Steps per answer** sets the most model calls one answer may make (1 to 100, 25 by default).
 An answer that reaches it stops and says so. A member can stop a running answer at any time.
 
+A tool result over 200 KB is not given to the model: it gets an error that asks for less (a filter, a smaller limit or
+the next page), so one result cannot crowd out the conversation.
+
 A run keeps going on the server when the page is closed or reloaded; the conversation picks it up again when it opens.
+With several servers on one Postgres database, a run's live answer reaches members on every server, and Stop on any
+server stops it at once.
+
+A deleted conversation goes to the trash, and Orbit deletes it for good, with its messages, after 30 days. The usage
+it counted stays.
 
 ## Not in this version yet
 

@@ -513,8 +513,11 @@ func TestBadToolCallsBecomeToolErrors(t *testing.T) {
 				t.Errorf("%s = %+v", callID, tool)
 			}
 		}
-		if !strings.Contains(*parts["c4"].ErrorText, "find_tools") {
-			t.Errorf("a tool of a group not loaded: %q", *parts["c4"].ErrorText)
+		if got := *parts["c4"].ErrorText; got != "delete_project is not loaded: call find_tools with its group first." {
+			t.Errorf("a tool of a group not loaded: %q", got)
+		}
+		if got := *parts["c1"].ErrorText; got != "There is no tool launch_rockets." {
+			t.Errorf("a tool that does not exist: %q", got)
 		}
 		if requests := h.stepRequests(); len(requests) != 2 {
 			t.Errorf("%d step requests", len(requests))
@@ -970,6 +973,115 @@ func TestAttemptThatStreamedIsNotRetried(t *testing.T) {
 		}
 		if n := len(h.stepRequests()); n != 1 {
 			t.Errorf("%d attempts, want 1", n)
+		}
+	})
+}
+
+// A member's Stop reaches the server that runs the run: it stops at once, in the middle of its model call.
+func TestCancelReachesTheRunsServer(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0)
+		block := make(chan struct{})
+		defer close(block)
+		other := NewHub(nil)
+		other.server = "server-b"
+		h.hub.send = func(body json.RawMessage) { other.Subscriber().Receive(h.ctx, "server-a", body) }
+		other.send = func(body json.RawMessage) { h.hub.Subscriber().Receive(h.ctx, "server-b", body) }
+		fake := &model.Fake{Steps: []model.FakeStep{{Block: block, Text: "never"}}}
+		b := NewRunner(h.store, h.runner.settings, toolbox(database), other,
+			func(model.Config) (model.Model, error) { return fake, nil }, "server-b")
+		runID, err := b.Start(h.ctx, StartInput{WorkspaceID: h.f.ws, UserID: h.f.owner, ConversationID: h.conv,
+			Message: userMessage("hi"), Trigger: OriginPanel})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := h.runner.Cancel(h.ctx, h.conv); err != nil {
+			t.Fatal(err)
+		}
+		stopped := make(chan struct{})
+		go func() { b.Wait(); close(stopped) }()
+		select {
+		case <-stopped:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the server that runs the run did not stop it")
+		}
+		if run := h.run(runID); run.Status != RunCancelled {
+			t.Errorf("run = %+v", run)
+		}
+	})
+}
+
+// The sweeper never takes a run that is about to start for a run of a stopped server.
+func TestSweeperLeavesARunAboutToStart(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0)
+		h.runner.afterCommit = func() {
+			if err := h.runner.RecoverInterrupted(h.ctx); err != nil {
+				t.Error(err)
+			}
+		}
+		h.fake.Steps = append(h.fake.Steps, model.FakeStep{Text: "Hello."}, model.FakeStep{Text: "Greeting"})
+		if run := h.run(h.start("Hi", nil)); run.Status != RunDone || texts(h.answer()) != "Hello." {
+			t.Fatalf("started run = %+v, %q", run, texts(h.answer()))
+		}
+		taskID, version := h.task("Old task")
+		h.runner.afterCommit = nil
+		runID := destructive(h, taskID, version, model.FakeStep{Text: "Deleted."})
+		h.runner.afterCommit = func() {
+			if err := h.runner.RecoverInterrupted(h.ctx); err != nil {
+				t.Error(err)
+			}
+		}
+		if _, err := h.runner.Continue(h.ctx, h.conv, h.respond(true)); err != nil {
+			t.Fatal(err)
+		}
+		h.runner.Wait()
+		if run := h.run(runID); run.Status != RunDone || !strings.HasSuffix(texts(h.answer()), "Deleted.") {
+			t.Errorf("continued run = %+v, %q", run, texts(h.answer()))
+		}
+	})
+}
+
+// A failed or interrupted run keeps its reason in its message: a client that loads it later shows it.
+func TestEndedRunKeepsItsReason(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0, model.FakeStep{Err: model.ErrKeyRefused})
+		runID := h.start("Hello", nil)
+		if mark, _ := markOf(h.answer(), runID); mark.Status != RunFailed || mark.Error != msgKeyRefused {
+			t.Errorf("failed: data-run = %+v", mark)
+		}
+		h.newConversation()
+		block := make(chan struct{})
+		h.fake.Steps = append(h.fake.Steps, model.FakeStep{Block: block, Text: "never"})
+		runID, err := h.runner.Start(h.ctx, StartInput{WorkspaceID: h.f.ws, UserID: h.f.owner, ConversationID: h.conv,
+			Message: userMessage("hi"), Trigger: OriginPanel})
+		if err != nil {
+			t.Fatal(err)
+		}
+		row := h.run(runID)
+		if err := h.runner.mark(h.ctx, row, RunInterrupted, msgRestarted); err != nil {
+			t.Fatal(err)
+		}
+		close(block)
+		h.runner.Wait()
+		if mark, _ := markOf(h.answer(), runID); mark.Status != RunInterrupted || mark.Error != msgRestarted {
+			t.Errorf("interrupted: data-run = %+v", mark)
+		}
+	})
+}
+
+// A tool result too large for the model's context becomes an error that tells the model to ask for less.
+func TestTooLargeToolResultIsRefused(t *testing.T) {
+	testdb.EachBackend(t, func(t *testing.T, database *db.Database) {
+		h := newHarness(t, database, 0,
+			model.FakeStep{Calls: []model.ToolCall{fakeCall("c1", "list_projects", `{}`)}},
+			model.FakeStep{Text: "Too many."}, model.FakeStep{Text: "Projects"})
+		createProject(t, h.store, h.box, h.f.ws, h.f.owner, "Engineering", "ENG")
+		h.runner.outputLimit = 20
+		h.start("List my projects", nil)
+		tool := toolParts(h.answer())["c1"]
+		if tool.State != wire.ToolOutputError || tool.ErrorText == nil || !strings.Contains(*tool.ErrorText, "too large") {
+			t.Errorf("tool = %+v", tool)
 		}
 	})
 }
